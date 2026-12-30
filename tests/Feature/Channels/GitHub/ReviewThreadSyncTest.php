@@ -1,5 +1,6 @@
 <?php
 
+use App\Jobs\ReadPullRequestFeedbackJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\GitHubInstallationToken;
@@ -15,6 +16,7 @@ use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
 
 const REVIEW_THREAD_SYNC_PR_URL = 'https://github.com/acme/web/pull/9';
@@ -180,6 +182,10 @@ function fakeReviewFetch(array $threads, array $reviews = [], bool $hasNextPage 
 function runReviewThreadSync(): void
 {
     (new SyncPullRequestReviewThreadsJob('acme/web', 9))->handle(app(TeammateReviewSync::class));
+
+    if (Queue::getFacadeRoot() instanceof QueueFake) {
+        app()->call([Queue::pushed(ReadPullRequestFeedbackJob::class)->last(), 'handle']);
+    }
 }
 
 it('stores a teammate\'s review thread with its author, review state, code and ids', function () {

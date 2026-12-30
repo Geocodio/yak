@@ -312,6 +312,8 @@ class ThreadRepository extends Model
             'review_notified_for' => null,
             'review_bypass' => null,
             'review_acted_at' => null,
+            'feedback_synced_at' => null,
+            'feedback_sync_failed_at' => null,
         ]);
     }
 

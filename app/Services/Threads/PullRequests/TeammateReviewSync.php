@@ -6,18 +6,15 @@ use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Channels\GitHub\FollowUpCommentParser;
 use App\Enums\FeedbackIntent;
-use App\Jobs\Threads\AdvanceReviewLoopJob;
+use App\Jobs\ReadPullRequestFeedbackJob;
 use App\Models\PrTeammateComment;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ThreadRepository;
-use App\Services\Threads\Reviews\FeedbackNotices;
 use App\Services\Threads\Reviews\FeedbackReader;
 use App\Services\Threads\Reviews\PostedReplies;
-use App\Services\Threads\Reviews\ReviewAddressFlow;
-use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\ThreadPageRevision;
 use Carbon\CarbonImmutable;
 
@@ -25,7 +22,7 @@ use Carbon\CarbonImmutable;
  * Copies what people other than Yak said about a pull request a thread holds: each submitted review, each review thread
  * with its comments and whether GitHub calls it resolved, and each comment on the pull request itself. Bots and commands
  * for Yak such as `/yak` are left out. Calls GitHub, so only a queued job runs it. All lists are read before anything is
- * written, so a failed read leaves what is stored as it was. What is new is then read for what it asks.
+ * written, so a failed read leaves what is stored as it was. Another job then reads what is new for what it asks.
  */
 class TeammateReviewSync
 {
@@ -36,14 +33,10 @@ class TeammateReviewSync
         'dismissed' => 'dismissed',
     ];
 
-    private const HISTORY_HOURS = 24;
-
     public function __construct(
         private readonly AppService $github,
         private readonly AllowedPeople $allowedPeople,
         private readonly FollowUpCommentParser $commands,
-        private readonly FeedbackReader $reader,
-        private readonly FeedbackNotices $notices,
     ) {}
 
     public function sync(string $repoFullName, int $prNumber): void
@@ -67,29 +60,19 @@ class TeammateReviewSync
         $botLogin = $this->github->appBotLogin();
         $prUrl = (string) $row->pull_request_url;
 
-        // Rows from before authors were checked are completed here. That is no news, so the sweep takes them up in its order.
-        $isCompletion = PrTeammateReview::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists()
+        // The first read of a pull request, and rows from before authors were checked, are completed here. That is no news,
+        // so the sweep takes them up in its order.
+        $isCatchUp = $row->feedback_synced_at === null
+            || PrTeammateReview::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists()
             || PrTeammateReviewThread::query()->where('pr_url', $prUrl)->whereNull('author_permitted')->exists();
-        $since = now();
+        $since = now()->getTimestamp();
         $hasNewReview = $this->storeReviews($slug, $repoFullName, $prNumber, $prUrl, $reviews, $botLogin);
         $hasNewThread = $this->storeThreads($slug, $repoFullName, $prNumber, $prUrl, $threads, $botLogin);
         $hasNewComment = $this->storeComments($slug, $repoFullName, $prNumber, $prUrl, $comments, $botLogin);
         $this->withdrawGone($prUrl);
         ThreadRepository::query()->where('pull_request_url', $prUrl)->update(['feedback_synced_at' => now(), 'feedback_sync_failed_at' => null]);
-        $this->reader->read($prUrl, $slug);
-
         ThreadPageRevision::bumpForPullRequest($prUrl);
-        rescue(fn () => app(ReviewAddressFlow::class)->teammatesChanged($prUrl));
-
-        if ($hasNewReview || $hasNewThread || $hasNewComment) {
-            rescue(fn () => app(ReviewLoop::class)->teammateActed($prUrl));
-        }
-
-        if (! $isCompletion || $hasNewReview || $hasNewThread || $hasNewComment) {
-            rescue(fn () => AdvanceReviewLoopJob::dispatch($prUrl));
-        }
-
-        rescue(fn () => $this->notices->send($prUrl, $slug, $since));
+        ReadPullRequestFeedbackJob::dispatch($prUrl, $slug, $since, $hasNewReview || $hasNewThread || $hasNewComment, $isCatchUp);
     }
 
     /**
@@ -249,7 +232,7 @@ class TeammateReviewSync
                 'body' => $body,
                 'url' => isset($comment['html_url']) ? (string) $comment['html_url'] : null,
                 'commented_at' => $commentedAt,
-                ...($isNew && $commentedAt?->lessThan(now()->subHours(self::HISTORY_HOURS)) === true ? ['intent' => FeedbackIntent::Note] : []),
+                ...($isNew && $commentedAt?->lessThan(now()->subHours(FeedbackReader::HISTORY_HOURS)) === true ? ['intent' => FeedbackIntent::Note] : []),
             ])->save();
             $hasNew = $hasNew || ($isNew && $author['permitted'] === true && $stored->intent === null);
         }

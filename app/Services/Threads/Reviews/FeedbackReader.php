@@ -19,6 +19,9 @@ use Throwable;
  */
 class FeedbackReader
 {
+    /** What waited longer than this before Yak saw it is history: it starts nothing by itself. */
+    public const HISTORY_HOURS = 24;
+
     private const BATCH = 30;
 
     /** How many comments that were read already go along, so a new one can disagree with them. The newest count. */

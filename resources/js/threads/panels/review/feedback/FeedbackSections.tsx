@@ -54,9 +54,11 @@ export function FeedbackFilters({ filters, active, onPick }: { filters: Feedback
 export function LoadNote({ feedback, actions, canAct }: { feedback: ThreadFeedback; actions: FeedbackActions; canAct: boolean }) {
     const refusal = actions.refusals.sync;
 
-    return feedback.load !== 'failed' && refusal === undefined ? null : (
+    const isRetrying = feedback.load === 'retrying';
+
+    return feedback.load !== 'failed' && !isRetrying && refusal === undefined ? null : (
         <div className="shrink-0 border-b border-hair bg-warn-soft px-5 py-1 @max-[640px]:px-4">
-            <ErrorLine actions={canAct && <Button variant="secondary" className="max-sm:h-11" onClick={() => void actions.sync()} data-testid="feedback-retry">Try again</Button>} testId="feedback-load-failed">
+            <ErrorLine actions={canAct && <Button variant="secondary" className="max-sm:h-11" disabled={isRetrying} onClick={() => void actions.sync()} data-testid="feedback-retry">{isRetrying ? 'Trying again' : 'Try again'}</Button>} testId="feedback-load-failed">
                 {refusal ?? (feedback.syncedAt === null ? 'GitHub does not answer. Yak could not read what people said yet.' : `GitHub does not answer. This is what Yak knew at ${clockTime(feedback.syncedAt)}.`)}
             </ErrorLine>
         </div>

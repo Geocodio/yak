@@ -66,8 +66,8 @@ class ThreadFeedbackController extends Controller
 
     public function sync(FeedbackRequest $request, Thread $thread): RedirectResponse
     {
-        [, $held] = $this->held($request, $thread, mayBeOver: true);
-        SyncPullRequestReviewThreadsJob::dispatch(Repository::githubNameFor($held->repo), (int) $held->pull_request_number);
+        [$holder, $held] = $this->held($request, $thread, mayBeOver: true);
+        ActionRuns::startAndDispatch($holder, SyncPullRequestReviewThreadsJob::kind($held->id), $this->person($request), fn (ActionRun $run) => SyncPullRequestReviewThreadsJob::dispatch(Repository::githubNameFor($held->repo), (int) $held->pull_request_number, $run->id));
 
         return back();
     }

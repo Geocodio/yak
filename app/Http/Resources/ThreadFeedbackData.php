@@ -3,8 +3,10 @@
 namespace App\Http\Resources;
 
 use App\Http\Controllers\Settings\GitHubAccountController;
+use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\PostReviewReplyJob;
 use App\Jobs\Threads\RerequestTeammatesJob;
+use App\Models\ActionRun;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\ReviewAddressItem;
@@ -76,7 +78,7 @@ use Illuminate\Support\Str;
  * @phpstan-type FeedbackHeadline array{kind: string, people: list<FeedbackAuthor>, itemKey: ?string, count: int, fixed: int, answered: int, at: ?string}
  * @phpstan-type FeedbackEvent array{key: string, kind: 'reviewed'|'fixed'|'asked_again', at: string, author: FeedbackAuthor, isOutside: bool, verdict: ?string, url: ?string, html: string, itemKeys: list<string>, more: int, count: int, total: int, sha: ?string, commitUrl: ?string}
  * @phpstan-type ThreadFeedback array{
- *     load: 'loading'|'failed'|'ready',
+ *     load: 'loading'|'failed'|'retrying'|'ready',
  *     syncedAt: ?string,
  *     isClosed: bool,
  *     canSendAsPerson: bool,
@@ -128,7 +130,7 @@ final class ThreadFeedbackData
 
         return [
             'load' => match (true) {
-                $held->feedback_sync_failed_at !== null => 'failed',
+                $held->feedback_sync_failed_at !== null => self::isReadAgain($held) ? 'retrying' : 'failed',
                 $held->feedback_synced_at === null => 'loading',
                 default => 'ready',
             },
@@ -142,6 +144,14 @@ final class ThreadFeedbackData
             'items' => $items,
             'events' => self::events($subjects, $items, $reviews, $people, $url),
         ];
+    }
+
+    /** Whether a person asked for another try that is still under way. */
+    private static function isReadAgain(ThreadRepository $held): bool
+    {
+        $run = ActionRun::query()->where('subject_type', (new Thread)->getMorphClass())->where('subject_id', $held->thread_id)->where('kind', SyncPullRequestReviewThreadsJob::kind($held->id))->latest('id')->first();
+
+        return $run?->status === 'pending' && ! $run->isStale();
     }
 
     /**

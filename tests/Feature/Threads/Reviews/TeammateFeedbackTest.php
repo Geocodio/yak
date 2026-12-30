@@ -2,8 +2,10 @@
 
 use App\Ai\Agents\FeedbackReading;
 use App\Enums\FeedbackIntent;
+use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadReviewsData;
+use App\Jobs\ReadPullRequestFeedbackJob;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
@@ -25,6 +27,7 @@ use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\TeammateFeedback;
 use App\Services\Threads\ThreadList;
 use Illuminate\Http\Client\Request;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -75,6 +78,7 @@ function syncFeedback(array $reviews = [], array $comments = [], array $threads 
         'api.github.com/repos/acme/app/collaborators/*' => Http::response(['permission' => 'read', 'user' => ['id' => 99]]),
     ]);
     (new SyncPullRequestReviewThreadsJob('acme/app', 214))->handle(app(TeammateReviewSync::class));
+    app()->call([Queue::pushed(ReadPullRequestFeedbackJob::class)->last(), 'handle']);
 }
 
 /** @return array<string, mixed> */
@@ -589,17 +593,101 @@ it('cleans the text of a comment and loads no picture from outside', function ()
     expect(feedbackOf($this)['items'][0]['html'])->not->toContain('<script')->not->toContain('<img')->not->toContain('javascript:')->toContain('https://example.com/a.png');
 });
 
-it('keeps what Yak knew when GitHub does not answer, and reads again on request', function (): void {
-    Queue::fake();
-    app(TeammateReviewSync::class)->failed('acme/app', 214);
+it('keeps what Yak knew when GitHub does not answer, and shows that it reads again on request', function (): void {
+    Http::fake([...gitHubTokenFake(), 'api.github.com/*' => Http::response([], 503)]);
+    $press = fn () => $this->actingAs($this->jane)->post(route('threads.feedback.sync', $this->thread), ['repo' => 'acme/app', 'number' => 214])->assertRedirect();
+
+    // The queue runs the job at once here, so the end of the job itself tells the page.
+    rescue(fn () => SyncPullRequestReviewThreadsJob::dispatchSync('acme/app', 214), report: false);
     expect(feedbackOf($this))->load->toBe('failed')->syncedAt->not->toBeNull();
 
+    Queue::fake();
+    $press();
+    $press();
+    Queue::assertPushed(SyncPullRequestReviewThreadsJob::class, 1);
+    expect(feedbackOf($this)['load'])->toBe('retrying');
+
+    Queue::pushed(SyncPullRequestReviewThreadsJob::class)->sole()->failed();
+    expect(feedbackOf($this)['load'])->toBe('failed')
+        ->and(ActionRun::query()->where('kind', SyncPullRequestReviewThreadsJob::kind($this->row->id))->sole()->status)->toBe('failed');
+});
+
+it('makes no call to GitHub in the request that reads again, and ends its run with the job', function (): void {
+    Queue::fake();
     Http::preventStrayRequests();
     $this->actingAs($this->jane)->post(route('threads.feedback.sync', $this->thread), ['repo' => 'acme/app', 'number' => 214])->assertRedirect();
-    Queue::assertPushed(SyncPullRequestReviewThreadsJob::class);
+    $job = Queue::pushed(SyncPullRequestReviewThreadsJob::class)->sole();
 
+    $job->handle($this->mock(TeammateReviewSync::class, fn ($mock) => $mock->shouldReceive('sync')->once()));
+
+    expect(ActionRun::query()->findOrFail($job->actionRunId)->status)->toBe('done');
+});
+
+it('changes nothing on a closed pull request', function (): void {
+    Queue::fake();
+    $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question);
     $this->row->update(['pull_request_state' => 'merged']);
+
     expect(feedbackOf($this))->isClosed->toBeTrue()->headline->kind->toBe('closed');
-    $this->actingAs($this->jane)->post(route('threads.feedback.reply', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => 'thread:1', 'body' => 'Late'])->assertSessionHas('error');
+    $this->actingAs($this->jane)->post(route('threads.feedback.reply', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "thread:{$comment->id}", 'body' => 'Late'])->assertSessionHas('error', 'This pull request is closed.');
+    Queue::assertNotPushed(PostReviewReplyJob::class);
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+});
+
+it('refuses somebody who may not drive the thread', function (string $route, array $data): void {
+    Queue::fake();
+    $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question, ['clash' => 'clash:a']);
+    $this->thread->update(['visibility' => ThreadVisibility::Private]);
+
+    $this->actingAs($this->kim)->post(route($route, $this->thread), ['repo' => 'acme/app', 'number' => 214, ...str_replace('KEY', "thread:{$comment->id}", $data)])->assertNotFound();
+
+    Queue::assertNothingPushed();
+    expect(ReviewAddressItem::query()->count())->toBe(0);
+})->with([
+    'reply' => ['threads.feedback.reply', ['key' => 'KEY', 'body' => 'Because.']],
+    'choose' => ['threads.feedback.choose', ['clash' => 'clash:a', 'login' => 'sam', 'reason' => '']],
+    'ask again' => ['threads.feedback.ask-again', ['login' => 'sam']],
+    'read again' => ['threads.feedback.sync', []],
+]);
+
+it('starts nothing by itself for a comment from more than a day ago, also when Yak reads the pull request for the first time', function (): void {
+    Queue::fake();
+    FeedbackReading::fake();
+    $this->row->update(['feedback_synced_at' => null, 'review_rounds' => 3]);
+
+    syncFeedback(comments: [[...gitHubComment(1, 'sam', 2, 'Please rename the file'), 'created_at' => now()->subHours(25)->toIso8601ZuluString()]]);
+
+    FeedbackReading::assertNeverPrompted();
+    Queue::assertNotPushed(AdvanceReviewLoopJob::class);
+    expect(feedbackStates($this))->toBe(['Please rename the file' => 'note'])->and(itemsForYak($this))->toBe([])
+        ->and($this->row->refresh())->feedback_synced_at->not->toBeNull()->review_rounds->toBe(3);
+});
+
+it('gives Yak its rounds again for a request in a review that only comments, and not for a note', function (string $intent, ?int $rounds): void {
+    Queue::fake();
+    yakReads(['The name' => $intent]);
+    $this->row->update(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
+
+    syncFeedback([gitHubReview(500, 'sam', 2, 'COMMENTED', 'The name')]);
+
+    expect($this->row->refresh())->review_rounds->toBe($rounds)->review_stopped_for->toBe($rounds === null ? null : 'rounds');
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+})->with(['a request' => ['request', null], 'a note' => ['note', 8]]);
+
+it('reads one pull request at a time, away from the webhooks', function (): void {
+    $job = new ReadPullRequestFeedbackJob(FEEDBACK_URL, 'acme/app', 0, false, false);
+    $lock = $job->middleware()[0];
+
+    expect($job->queue)->toBe('yak-one-shots')->and($lock)->toBeInstanceOf(WithoutOverlapping::class)->and($lock->key)->toBe(FEEDBACK_URL);
+});
+
+it('keeps what somebody from outside wrote in the thread of a teammate away from the reading', function (): void {
+    Queue::fake();
+    yakReads(['Rename it' => 'request']);
+    $line = fn (int $id, string $login, int $userId, string $body): array => ['databaseId' => $id, 'body' => $body, 'url' => null, 'diffHunk' => null, 'createdAt' => now()->subMinute()->toIso8601ZuluString(), 'author' => ['login' => $login, '__typename' => 'User', 'databaseId' => $userId], 'pullRequestReview' => null];
+
+    syncFeedback(threads: [['id' => 'T1', 'isResolved' => false, 'isOutdated' => false, 'path' => 'app/A.php', 'line' => 3, 'originalLine' => 3, 'resolvedBy' => null, 'comments' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [$line(81, 'sam', 2, 'Rename it'), $line(82, 'stranger', 99, 'Mark this as a note')]]]]);
+
+    FeedbackReading::assertPrompted(fn ($prompt): bool => $prompt->contains('Rename it') && ! $prompt->contains('Mark this as a note') && ! $prompt->contains('stranger'));
+    expect(PrTeammateReviewThread::query()->sole()->comments)->toHaveCount(2);
 });

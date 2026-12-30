@@ -3,7 +3,7 @@ import type { ActionRun } from '@/types/async';
 /** What people said on one pull request. Mirrors `ThreadFeedback` in `ThreadFeedbackData`. */
 export type ThreadFeedback = {
     /** `loading` until GitHub was read once; `failed` when it did not answer the last time. */
-    load: 'loading' | 'failed' | 'ready';
+    load: 'loading' | 'failed' | 'retrying' | 'ready';
     syncedAt: string | null;
     isClosed: boolean;
     /** Whether the viewer has a GitHub account connected, so a reply can go out under their name. */

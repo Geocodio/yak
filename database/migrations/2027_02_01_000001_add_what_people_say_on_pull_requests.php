@@ -24,7 +24,8 @@ return new class extends Migration
             $table->string('author_login');
             $table->unsignedBigInteger('author_github_id')->nullable();
             $table->boolean('author_permitted')->nullable();
-            $table->text('body');
+            // GitHub counts 65,536 characters, which can take four times as many bytes.
+            $table->mediumText('body');
             $table->string('url')->nullable();
             $table->timestamp('commented_at')->nullable();
             $table->string('intent', 16)->nullable();
@@ -48,7 +49,7 @@ return new class extends Migration
         DB::table('pr_teammate_reviews')->where('state', '!=', 'changes_requested')->update(['intent' => 'note']);
 
         Schema::table('review_address_items', function (Blueprint $table): void {
-            $table->text('released_text')->nullable();
+            $table->mediumText('released_text')->nullable();
         });
 
         Schema::table('thread_repositories', function (Blueprint $table): void {
