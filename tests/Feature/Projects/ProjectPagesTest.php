@@ -373,6 +373,30 @@ it('links to Linear with the threads that the person may move, says which of the
     expect($project->refresh()->linear_project_id)->toBeNull();
 })->with(['Use in Yak' => true, 'Link to Linear' => false]);
 
+it('goes to the list of projects when Undo takes away the project whose page is open', function (): void {
+    LinearOauthConnection::factory()->create();
+    [$thread, $other] = [threadHere(null, $this->person), threadHere(null, $this->teammate)];
+
+    foreach ([$thread, $other] as $holder) {
+        ThreadLinearIssue::factory()->create(['thread_id' => $holder->id, 'linear_project_id' => 'lin-9', 'linear_project_name' => 'Search', 'is_linear_project_offered' => true]);
+    }
+
+    $this->post(route('threads.project.linear', $thread))->assertSessionHas('flashUndo');
+    $page = route('projects.show', $thread->refresh()->project);
+
+    $this->from($page)->post((string) session('flashUndo'))->assertRedirect(route('projects.index'))->assertSessionHas('success', 'The threads are back where they were.');
+    $this->get($page)->assertNotFound();
+});
+
+it('stays on the project page when Undo of a link leaves the project', function (): void {
+    $connection = LinearOauthConnection::factory()->create();
+    RemoteRead::put("linear-projects:{$connection->id}", [['id' => 'lin-7', 'name' => 'Newsletter', 'url' => null, 'statusType' => 'started']]);
+    ThreadLinearIssue::factory()->create(['thread_id' => threadHere(null, $this->person, ['repo' => Repository::WORKSPACE_SLUG])->id, 'linear_project_id' => 'lin-7']);
+    $this->put(route('projects.linear.link', $this->project), ['linear_project' => 'lin-7']);
+
+    $this->from(route('projects.show', $this->project))->post((string) session('flashUndo'))->assertRedirect(route('projects.show', $this->project));
+});
+
 it('asks only the owner about their private thread, and nobody else can move it', function (): void {
     $thread = threadHere(null, $this->person, ['visibility' => 'private']);
     $move = ProjectMove::query()->create(['thread_id' => $thread->id, 'to_project_id' => $this->project->id, 'cause' => 'linear', 'state' => 'asking', 'actor_user_id' => $this->teammate->id, 'issue_identifier' => 'ENG-7']);

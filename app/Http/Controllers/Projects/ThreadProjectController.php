@@ -126,13 +126,18 @@ class ThreadProjectController extends Controller
 
     public function undoBatch(Request $request, string $batch): RedirectResponse
     {
+        $project = ProjectMove::query()->where('batch', $batch)->whereNotNull('to_project_id')->first()?->toProject;
         ['undone' => $undone, 'skipped' => $skipped] = $this->moves->undoBatch($batch, $this->person($request));
-
-        return $this->done(match (true) {
+        $message = match (true) {
             $undone === 0 && $skipped === 0 => 'There is nothing to take back any more.',
             $skipped === 0 => 'The threads are back where they were.',
             default => "{$undone} " . ($undone === 1 ? 'thread is' : 'threads are') . " back. {$skipped} moved again since, so Yak left " . ($skipped === 1 ? 'it' : 'them') . ' there.',
-        });
+        };
+
+        // The page that the person is on goes away with the project that the moves had made.
+        return $project !== null && $project->newQuery()->whereKey($project->id)->doesntExist() && Str::before(url()->previous(), '?') === route('projects.show', $project)
+            ? redirect()->route('projects.index')->with('success', $message)
+            : $this->done($message);
     }
 
     /** "Try again" for the project files that did not open in the sandbox of the thread. */
