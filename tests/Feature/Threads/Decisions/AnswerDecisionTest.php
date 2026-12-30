@@ -6,9 +6,11 @@ use App\Enums\RepositoryPermission;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadMessagesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\ThreadDecision;
 use App\Models\ThreadParticipant;
 use App\Models\User;
@@ -70,7 +72,11 @@ it('lets the running turn end before the answered request starts, ahead of the o
     $this->actingAs($world->jonas)->patch(route('threads.queued-messages.update', [$world->thread, $held->id]), ['text' => 'Something else entirely'])
         ->assertSessionHas('error', 'This request waits for a decision. Answer the decision first.');
 
-    expect($held->refresh()->text)->toBe('Group the board by owner');
+    $this->patchJson("/api/app/v1/threads/{$world->thread->public_id}/queued-messages/{$held->uuid}", ['text' => 'Something else entirely'], phoneHeadersFor($world->jonas))
+        ->assertStatus(409)->assertJson(['error' => 'decision_waits']);
+
+    expect($held->refresh()->text)->toBe('Group the board by owner')
+        ->and($held->canEditTextBy($world->jonas))->toBeFalse();
 
     $running->forceFill(['turn_state' => TurnState::Completed])->save();
     app(QueuedMessageRunner::class)->afterTurn($running);
@@ -148,7 +154,9 @@ it('refuses Build both for a code change and a choice it does not know', functio
 it('blocks /clear until the decision is answered', function () {
     [$world, $decision] = decisionHeld();
 
-    expect(ClearCommand::isBlockedByDecision(decisionThreadOf($world)))->toBeTrue();
+    expect(ClearCommand::isBlockedByDecision(decisionThreadOf($world)))->toBeTrue()
+        ->and(fn () => ClearCommand::apply(decisionThreadOf($world), $world->task))->toThrow(ThreadActionRefused::class, ClearCommand::DECISION_OPEN_SENTENCE)
+        ->and(Thread::query()->where('continued_from_thread_id', $world->thread->id)->exists())->toBeFalse();
 
     app(ThreadDecisions::class)->choose(decisionThreadOf($world), $decision, $world->sam, DecisionChoice::Second);
 

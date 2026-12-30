@@ -95,7 +95,7 @@ it('refuses a request that cannot be held and offers the button only where it ca
     $canRaise = array_column(ThreadQueuedMessagesData::for(decisionThreadOf($world), $world->sam), 'canRaise', 'id');
 
     expect($canRaise[$held->id])->toBeTrue()
-        ->and(array_values(array_intersect_key($canRaise, array_flip(array_map(fn ($row) => $row->id, $refused)))))->not->toContain(true)
+        ->and(array_map(fn ($row) => $canRaise[$row->id], $refused))->toBe([false, false, false, false])
         ->and(ThreadDecision::query()->count())->toBe(0)
         ->and(decisionThreadOf($world)->queue_paused_reason)->toBeNull();
 });

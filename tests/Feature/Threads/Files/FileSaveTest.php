@@ -252,7 +252,13 @@ it('answers not found for a save by nobody who may see the thread', function () 
 
     $this->actingAs(User::factory()->create())->putJson(route('threads.files.update', $this->thread), $body)->assertNotFound();
 
-    expect($this->disk->calls)->toBe([])->and(shareThreadWith($this->thread, $this->user))->toBeInstanceOf(User::class);
+    expect($this->disk->calls)->toBe([]);
+
+    $shared = shareThreadWith($this->thread, $this->user);
+    $this->actingAs($shared)->putJson(route('threads.files.update', $this->thread), $body)->assertOk()->assertJsonPath('state', 'saved');
+    $this->getJson(route('threads.files.show', [$this->thread, 'scope' => 'repo', 'path' => 'a.txt']))->assertOk()->assertJsonPath('canEdit', true);
+
+    expect(file_get_contents("{$this->disk->workspace}/a.txt"))->toBe('x');
 });
 
 it('wraps paths relative to the workspace', function () {

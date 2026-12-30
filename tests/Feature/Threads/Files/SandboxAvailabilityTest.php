@@ -76,6 +76,16 @@ it('answers waking at once for a sleeping sandbox and queues the wake', function
     Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $this->thread->id);
 })->with([ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
+it('wakes and offers a restore for a person a private thread is shared with, like its owner', function () {
+    Queue::fake();
+    $shared = shareThreadWith($this->thread, $this->owner);
+
+    expect(($this->check)(ThreadSandboxState::Paused, [], $shared))->toEqual(new SandboxUnavailable('waking'))
+        ->and(($this->check)(ThreadSandboxState::Destroyed, [], $shared))->toEqual(new SandboxUnavailable('destroyed', canRestore: true));
+
+    Queue::assertPushed(WakeThreadSandboxJob::class);
+});
+
 it('never wakes or restores for a person who cannot drive the thread', function () {
     Queue::fake();
     $stranger = User::factory()->create();

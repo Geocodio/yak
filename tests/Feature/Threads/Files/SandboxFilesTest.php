@@ -2,6 +2,7 @@
 
 use App\Enums\FileScope;
 use App\Exceptions\SandboxCommandFailed;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
@@ -236,6 +237,9 @@ it('resolves paths under the root of the named repository', function () {
         ->and(SandboxPath::display($this->thread, FileScope::Repository, "{$workspace}/site/app/a.php", 'acme/site'))->toBe('app/a.php')
         ->and(SandboxPath::display($this->thread, FileScope::Sandbox, '/etc/hosts'))->toBe('/etc/hosts')
         ->and(fn () => SandboxPath::resolve($this->thread, FileScope::Repository, "{$workspace}-other/a.ts"))->toThrow(InvalidFilePath::class);
+
+    // A thread without a checkout row has the workspace as its root.
+    expect(SandboxPath::root(Thread::factory()->create(), FileScope::Repository))->toBe($workspace);
 
     $this->disk->write('workspace/site/index.html', 'x');
     expect($this->files->listFolder($this->thread, FileScope::Repository, '', 'acme/site')->entries[0]->path)->toBe('index.html');
