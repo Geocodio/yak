@@ -4,6 +4,7 @@ use App\DataTransferObjects\YakToolCall;
 use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
+use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\ActionRun;
@@ -82,6 +83,16 @@ function projectThread(Project $project, string $repo): Thread
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $repo]);
 
     return $thread;
+}
+
+/** A research sub-thread that runs in the sandbox of its parent, so both see one disk. */
+function researchInSandboxOf(Thread $parent): Thread
+{
+    $child = Thread::factory()->child($parent)->create(['kind' => ThreadKind::Research, 'repo' => $parent->repo, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => $parent->sandbox_container]);
+    test()->sandboxes->disks[$parent->id] ??= [];
+    test()->sandboxes->disks[$child->id] = &test()->sandboxes->disks[$parent->id];
+
+    return $child;
 }
 
 /** The thread saves a file in its shared folder, and Yak has collected it. */
@@ -275,6 +286,42 @@ it('tells Claude with the next message, once, of a new version that "Try again" 
     expect($this->sandboxes->disks[$this->reader->id]['/home/yak/project/plan.md'])->toBe('two')
         ->and($sandbox->bringUpToDate($this->reader))->toContain('have a new version')->toContain('plan.md')
         ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
+});
+
+it('tells a main thread and the research sub-threads in its sandbox of a new version, each once', function (): void {
+    [$first, $second, $late] = [researchInSandboxOf($this->reader), researchInSandboxOf($this->reader), researchInSandboxOf($this->reader)];
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+
+    foreach ([$this->reader, $first, $second] as $thread) {
+        expect($sandbox->bringUpToDate($thread))->toBeNull();
+    }
+
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+
+    foreach ([$first, $this->reader, $second] as $thread) {
+        expect($sandbox->bringUpToDate($thread))->toContain('have a new version')->toContain('plan.md')
+            ->and($sandbox->bringUpToDate($thread))->toBeNull();
+    }
+
+    // It never had an older one.
+    expect($sandbox->bringUpToDate($late))->toBeNull();
+});
+
+it('tells a main thread of a new version that a research sub-thread put in their new sandbox', function (): void {
+    $child = researchInSandboxOf($this->reader);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox->bringUpToDate($this->reader);
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+    $this->sandboxes->disks[$this->reader->id] = [];
+
+    expect($sandbox->bringUpToDate($child))->toBeNull()
+        ->and($sandbox->bringUpToDate($this->reader))->toContain('have a new version');
 });
 
 it('remembers which files Claude read in a turn', function (): void {

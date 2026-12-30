@@ -105,6 +105,8 @@ class ProjectSandbox
         $outdated = [];
         $failed = [];
         $isChanged = false;
+        // A research sub-thread runs in the sandbox of its parent, and each of the two must hear of a new version.
+        $runners = $thread->sharesParentSandbox() ? [$thread->id, (int) $thread->parent_thread_id] : [$thread->id];
 
         foreach ($present as $publicId => $entry) {
             $file = $wanted->get($publicId);
@@ -140,10 +142,13 @@ class ProjectSandbox
 
         foreach ($outdated as $publicId => $file) {
             $use = $uses->get($file->id);
-            // The uses are kept for the whole family, so a sub-thread counts only what its own sandbox has and what it gave itself.
-            $isGiver = ($use->artifact->task->thread_id ?? $root->id) === $thread->id;
-            $deliveredVersion = $present[$publicId]['version'] ?? ($thread->is($root) ? (int) $use?->delivered_version : 0);
-            $knownVersion = max($deliveredVersion, $isGiver ? (int) $use?->given_version : 0);
+            // `remember` moves the delivered version, so what each runner of this sandbox had is written down before it.
+            $told = $present[$publicId]['told'] ?? [];
+
+            foreach ($runners as $runnerId) {
+                $told[$runnerId] ??= $this->knownVersion($runnerId, $root, $use);
+            }
+
             $isDelivered = in_array($publicId, $delivered, true);
             $this->remember($file, $root, $use, $isDelivered);
 
@@ -153,15 +158,25 @@ class ProjectSandbox
                 continue;
             }
 
-            $isUntold = isset($present[$publicId]['isUntold']) || ($knownVersion > 0 && $knownVersion < $file->current_version);
-            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version, ...$isUntold ? ['isUntold' => true] : []];
+            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version, 'told' => array_filter($told)];
             $isChanged = true;
         }
 
-        $new = $isForMessage ? array_column(array_filter($present, fn (array $entry): bool => isset($entry['isUntold'])), 'name') : [];
+        $new = [];
 
-        if ($new !== []) {
-            $present = array_map(fn (array $entry): array => ['name' => $entry['name'], 'version' => $entry['version']], $present);
+        foreach ($isForMessage ? $present : [] as $publicId => $entry) {
+            $toldVersion = $entry['told'][$thread->id] ?? null;
+
+            if ($toldVersion === $entry['version']) {
+                continue;
+            }
+
+            // A runner that never had the file reads it like any other: it is not new to it.
+            if ($toldVersion !== null && $toldVersion < $entry['version']) {
+                $new[] = $entry['name'];
+            }
+
+            $present[$publicId]['told'][$thread->id] = $entry['version'];
             $isChanged = true;
         }
 
@@ -178,13 +193,25 @@ class ProjectSandbox
     }
 
     /**
-     * @return array<string, array{name: string, version: int, isUntold?: bool}> by public id; `isUntold` when no message told Claude of this new version yet
+     * The version a runner had before the list says so. The uses are kept for the whole family, so a sub-thread counts
+     * only what it gave itself.
+     */
+    private function knownVersion(int $threadId, Thread $root, ?ProjectFileUse $use): int
+    {
+        $isGiver = ($use->artifact->task->thread_id ?? $root->id) === $threadId;
+
+        return max($threadId === $root->id ? (int) $use?->delivered_version : 0, $isGiver ? (int) $use?->given_version : 0);
+    }
+
+    /**
+     * @return array<string, array{name: string, version: int, told: array<int, int>}> by public id; `told` is the version that each thread of this sandbox knows of, by thread id
      */
     private function present(SandboxShell $shell, string $container): array
     {
         $listed = json_decode($shell->run($container, 'cat ' . self::LIST . ' 2>/dev/null || true', timeout: 10, asRoot: true)->output(), true);
+        $entries = array_filter(is_array($listed) ? $listed : [], fn (mixed $entry): bool => is_array($entry) && is_string($entry['name'] ?? null) && is_int($entry['version'] ?? null));
 
-        return array_filter(is_array($listed) ? $listed : [], fn (mixed $entry): bool => is_array($entry) && is_string($entry['name'] ?? null) && is_int($entry['version'] ?? null));
+        return array_map(fn (array $entry): array => ['name' => $entry['name'], 'version' => $entry['version'], 'told' => is_array($entry['told'] ?? null) ? $entry['told'] : []], $entries);
     }
 
     /**
