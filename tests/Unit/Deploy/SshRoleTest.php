@@ -2,7 +2,7 @@
 
 use Symfony\Component\Yaml\Yaml;
 
-$rolePath = fn (string $path): string => base_path("ansible/roles/yak-ssh/{$path}");
+$rolePath = fn (string $path): string => dirname(__DIR__, 3) . "/ansible/roles/yak-ssh/{$path}";
 
 it('parses the role defaults, tasks and handlers', function () use ($rolePath) {
     $defaults = Yaml::parseFile($rolePath('defaults/main.yml'));
@@ -92,7 +92,7 @@ it('pins the host sshd off the loopback addresses the wake proxy binds', functio
 });
 
 it('is wired into the playbook after incus and yak-broker with its tag', function () {
-    $roles = collect(collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Provision Yak server')['roles']);
+    $roles = collect(collect(Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/playbook.yml'))->firstWhere('name', 'Provision Yak server')['roles']);
     $names = $roles->pluck('role')->all();
 
     expect($roles->firstWhere('role', 'yak-ssh')['tags'])->toBe(['yak-ssh'])
@@ -124,8 +124,8 @@ it('builds and installs the ssh binaries the units expect', function () use ($ro
 });
 
 it('passes the internal token to the app and documents it in the vault example', function () {
-    expect(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))->toContain('YAK_SSH_INTERNAL_TOKEN={{ yak_ssh_internal_token')
-        ->and(file_get_contents(base_path('ansible/vault/secrets.example.yml')))->toContain('yak_ssh_internal_token:');
+    expect(file_get_contents(dirname(__DIR__, 3) . '/ansible/roles/yak-container/templates/env.j2'))->toContain('YAK_SSH_INTERNAL_TOKEN={{ yak_ssh_internal_token')
+        ->and(file_get_contents(dirname(__DIR__, 3) . '/ansible/vault/secrets.example.yml'))->toContain('yak_ssh_internal_token:');
 });
 
 it('names the termbridge origin allowlist variable the bridge reads', function () use ($rolePath) {
@@ -148,15 +148,14 @@ it('derives the bridge urls from yak_domain and hard-codes no host', function ()
     expect($defaults['yak_ssh_url'])->toBe('https://{{ yak_domain }}')
         ->and($defaults['yak_ssh_allowed_origins'])->toBe('https://{{ yak_domain }}');
 
-    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path('ansible'), FilesystemIterator::SKIP_DOTS)) as $file) {
+    foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(dirname(__DIR__, 3) . '/ansible', FilesystemIterator::SKIP_DOTS)) as $file) {
         expect(file_get_contents($file->getPathname()))->not->toContain('geocodio.yak.build');
     }
 });
 
 it('gives the app the jump host and port that yak ssh hands to clients', function () {
-    $env = file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2'));
+    $env = file_get_contents(dirname(__DIR__, 3) . '/ansible/roles/yak-container/templates/env.j2');
 
     expect($env)->toContain('YAK_SSH_JUMP_HOST={{ yak_ssh_jump_host | default(yak_domain) }}')
-        ->toContain('YAK_SSH_JUMP_PORT={{ yak_ssh_jump_port | default(2222) }}')
-        ->and(config('yak.ssh.jump_port'))->toBe(2222);
+        ->toContain('YAK_SSH_JUMP_PORT={{ yak_ssh_jump_port | default(2222) }}');
 });

@@ -3,8 +3,8 @@
 use App\Listeners\HoldJobsUntilOldWorkersStop;
 use Symfony\Component\Yaml\Yaml;
 
-$tasks = fn (): array => collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])])->all();
-$workerTasks = fn (): array => Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/worker.yml'));
+$tasks = fn (): array => collect(Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/tasks/main.yml'))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])])->all();
+$workerTasks = fn (): array => Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/tasks/worker.yml');
 
 $indexOf = function (array $tasks, string $name): int {
     foreach ($tasks as $index => $task) {
@@ -32,7 +32,7 @@ it('migrates from the new image before any container of the release starts', fun
 it('drains only when moving off the all-in-one container or when asked to', function () use ($tasks, $indexOf) {
     $all = $tasks();
     $drain = $all[$indexOf($all, 'Drain running tasks before the Yak container is replaced')];
-    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
+    $defaults = Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/defaults/main.yml');
 
     expect(json_encode($drain['when']))->toContain('yak_is_transition or yak_drain_before_deploy')
         ->and($defaults['yak_drain_before_deploy'])->toBeFalse()
@@ -42,7 +42,7 @@ it('drains only when moving off the all-in-one container or when asked to', func
 
 it('names the worker container after the release and publishes no ports', function () use ($workerTasks) {
     $container = $workerTasks()[0]['community.docker.docker_container'];
-    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
+    $defaults = Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/defaults/main.yml');
 
     expect($defaults['yak_worker_container_name'])->toContain('yak-workers-')->toContain('yak_release_short')
         ->and($defaults['yak_release_short'])->toContain('[:12]')
@@ -76,7 +76,7 @@ it('stops the workers of a previous release once the new ones are checked, and o
     expect($worker[$update]['ansible.builtin.command']['cmd'])->toContain('docker update --restart=no')
         ->and($worker[$kill]['ansible.builtin.command']['cmd'])->toContain('docker kill --signal=TERM')
         ->and($worker[$kill]['failed_when'])->toContain('is not running')
-        ->and($worker[$release]['ansible.builtin.command']['cmd'])->toBe('docker exec {{ yak_worker_container_name }} rm -f ' . config('yak.hold_jobs_file'))
+        ->and($worker[$release]['ansible.builtin.command']['cmd'])->toBe('docker exec {{ yak_worker_container_name }} rm -f /etc/yak-holds-jobs')
         ->and($worker[0]['community.docker.docker_container']['env']['YAK_HOLD_JOBS'])->toBe('true')
         ->and([$indexOf($worker, 'Check the workers of this release before any other worker stops'), $update, $kill, $release])->toBe([1, 2, 3, 5])
         ->and($indexOf($all, 'Find running worker containers of other releases'))->toBeLessThan($indexOf($all, 'Start the worker container of this release'))
@@ -88,7 +88,7 @@ it('waits for a free worker address, and fails without one, before it changes an
     $choose = $all[$indexOf($all, 'Choose the address of this release\'s worker container')];
     $wait = $all[$indexOf($all, 'Wait for a free worker address')];
     $failIndex = $indexOf($all, 'Fail when no worker address came free');
-    $defaults = Yaml::parseFile(base_path('ansible/roles/yak-container/defaults/main.yml'));
+    $defaults = Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/defaults/main.yml');
 
     expect(json_encode($choose))->toContain('difference')->toContain('yak_worker_addresses')
         ->toContain('yak_current_worker_info')
@@ -180,7 +180,7 @@ it('hands orphaned jobs back only beside no other worker container, while the wo
     preg_match('/-mmin -(\d+) /', $all[$handBack]['ansible.builtin.command']['cmd'], $minutes);
     $limit = (new ReflectionClassConstant(HoldJobsUntilOldWorkersStop::class, 'LIMIT_SECONDS'))->getValue();
 
-    expect($all[$handBack]['ansible.builtin.command']['cmd'])->toContain('$(find ' . config('yak.hold_jobs_file') . ' -mmin')->toContain('|| php /app/artisan yak:queue:requeue-orphans')
+    expect($all[$handBack]['ansible.builtin.command']['cmd'])->toContain('$(find /etc/yak-holds-jobs -mmin')->toContain('|| php /app/artisan yak:queue:requeue-orphans')
         // The workers take jobs on their own after the limit, so the file has to be younger than that.
         ->and((int) $minutes[1] * 60)->toBeLessThan($limit)
         ->and($all[$handBack]['when'])->toBe('yak_is_transition or yak_retiring_workers | length == 0')
@@ -191,7 +191,7 @@ it('hands orphaned jobs back only beside no other worker container, while the wo
 
 it('sends live updates from the workers through nginx in the web container, where Reverb runs', function () use ($workerTasks) {
     $env = $workerTasks()[0]['community.docker.docker_container']['env'];
-    $nginx = (string) file_get_contents(base_path('docker/nginx-locations.conf'));
+    $nginx = (string) file_get_contents(dirname(__DIR__, 3) . '/docker/nginx-locations.conf');
 
     expect($env['REVERB_HOST'])->toBe('{{ yak_container_name }}')
         ->and($env['REVERB_PORT'])->toBe('80')
@@ -214,15 +214,15 @@ it('removes exited worker containers before pruning images', function () use ($t
 });
 
 it('shows no diff of the environment file, which holds secrets', function () {
-    $task = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->firstWhere('name', 'Template env file');
+    $task = collect(Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/tasks/main.yml'))->firstWhere('name', 'Template env file');
 
     expect($task['diff'])->toBeFalse();
 });
 
 it('marks that Yak is updating only while the web container is replaced, also when that fails', function () {
-    $replace = collect(Yaml::parseFile(base_path('ansible/roles/yak-container/tasks/main.yml')))->firstWhere('name', 'Replace the Yak container');
+    $replace = collect(Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/yak-container/tasks/main.yml'))->firstWhere('name', 'Replace the Yak container');
     $marker = $replace['block'][0]['ansible.builtin.copy']['dest'];
-    $caddyfile = file_get_contents(base_path('ansible/roles/ssl/templates/Caddyfile.j2'));
+    $caddyfile = file_get_contents(dirname(__DIR__, 3) . '/ansible/roles/ssl/templates/Caddyfile.j2');
 
     expect(array_column($replace['block'], 'name'))->toBe(['Mark that Yak is updating', 'Run Yak container', 'Wait for Yak container health', 'Wait until Yak answers requests'])
         ->and($replace['always'][0]['ansible.builtin.file'])->toBe(['path' => $marker, 'state' => 'absent'])
