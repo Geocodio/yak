@@ -229,7 +229,7 @@ class ProjectFiles
     private function idsWithConnection(Collection $files, callable $isClosed): array
     {
         $ids = $files->flatMap(fn (ProjectFile $file): array => $file->connection_ids)->unique();
-        $closed = $ids->isEmpty() ? [] : Connection::withTrashed()->where('is_sensitive', true)->whereKey($ids)->get()->filter($isClosed)->modelKeys();
+        $closed = $ids->isEmpty() ? [] : Connection::withTrashed()->with('users')->where('is_sensitive', true)->whereKey($ids)->get()->filter($isClosed)->modelKeys();
 
         return array_fill_keys($files->filter(fn (ProjectFile $file): bool => array_intersect($file->connection_ids, $closed) !== [])->modelKeys(), true);
     }

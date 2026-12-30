@@ -26,6 +26,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -326,6 +327,24 @@ it('closes a file to people and threads once the connection that its thread read
     // The file remembers it, also when the thread is gone.
     $this->giver->forceDelete();
     expect($this->files->openableBy($other, $this->project->files()->get()))->toHaveCount(0);
+});
+
+it('reads who may use a connection with as many queries for a big team as for a small one', function (): void {
+    $connection = Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Chosen]);
+    ProjectFile::factory()->for($this->project)->containing('numbers')->create(['connection_ids' => [$connection->id]]);
+    $connection->users()->attach(User::factory()->create());
+    $queries = function (): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        expect($this->files->readableIn($this->reader))->toHaveCount(User::query()->count() === 1 ? 1 : 0);
+
+        return count(DB::getQueryLog());
+    };
+    $queries();
+    $forOne = $queries();
+    User::factory()->count(4)->create();
+
+    expect($queries())->toBe($forOne);
 });
 
 it('passes the rules of a sensitive connection on to what a thread gives after it got such a file', function (): void {
