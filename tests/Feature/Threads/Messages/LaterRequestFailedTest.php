@@ -6,6 +6,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadCardsData;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\RunThreadTaskActionJob;
@@ -14,6 +15,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
+use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -23,6 +25,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ActiveRequester;
+use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\PullRequests\ConflictFixes;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
@@ -346,4 +349,14 @@ it('still refuses Retry on a thread where nothing failed', function () {
 
     expect(messageRewriteRetry()->id)->toBe($done->id)
         ->and(ActionRun::query()->where('kind', 'task.retry')->sole())->toMatchArray(['status' => 'failed', 'message' => 'This task cannot be retried right now.']);
+});
+
+it('refuses Retry while a step is held and starts nothing', function () {
+    $failed = messageRewriteFailedRequest();
+    StepHold::factory()->create(['thread_id' => $this->thread->id]);
+    fakeTurnCollaborators();
+
+    expect(fn () => app(ThreadRecovery::class)->retryFailedRequest($this->thread->refresh(), $failed, $this->user))
+        ->toThrow(ThreadActionRefused::class, HoldAnswerers::refusal($this->thread, $this->user)->getMessage())
+        ->and(TaskRun::query()->count())->toBe(1);
 });

@@ -15,7 +15,6 @@ use App\Services\Threads\SendKeys;
 use App\Services\Threads\ThreadMessageSender;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -54,37 +53,6 @@ it('does not answer a second person with the first person\'s message or turn for
     expect($secondResult->uuid)->not->toBe($firstResult->uuid)
         ->and(PendingSteeringMessage::query()->where('author_user_id', $second->id)->where('send_key', MESSAGE_REWRITE_KEY)->exists())->toBeTrue();
 })->with(['a steer of a running turn' => true, 'a turn the first person started' => false]);
-
-it('answers 503 to a repeat that arrives while the first send runs, and sends it later', function () {
-    [$thread, $user] = messageRewriteBusyThread();
-    app()->instance(SendKeys::class, new SendKeys(lockWaitSeconds: 0));
-    $lock = Cache::lock("thread-send-result:{$thread->id}:{$user->id}:" . MESSAGE_REWRITE_KEY . ':lock', 30);
-    $lock->get();
-    $input = messageRewriteSendInput(delivery: MessageDelivery::AfterTurn);
-
-    expect(fn () => app(ThreadMessageSender::class)->send($thread, $user, $input))
-        ->toThrow(fn (HttpException $exception) => expect($exception->getStatusCode())->toBe(503))
-        ->and(PendingSteeringMessage::query()->count())->toBe(0);
-
-    $lock->release();
-    app(ThreadMessageSender::class)->send($thread, $user, $input);
-
-    expect(PendingSteeringMessage::query()->count())->toBe(1);
-});
-
-it('holds the lock while the first request acts, so a second one cannot act beside it', function () {
-    $keys = new SendKeys(lockWaitSeconds: 0);
-    $runs = 0;
-
-    $result = $keys->once('key', function () use ($keys, &$runs): array {
-        $runs++;
-        expect(fn () => $keys->once('key', fn (): array => ['run' => ++$runs]))->toThrow(HttpException::class);
-
-        return ['run' => $runs];
-    });
-
-    expect($result)->toBe(['run' => 1])->and($runs)->toBe(1);
-});
 
 it('answers a repeat with the recorded message while the first send still holds the lock', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');

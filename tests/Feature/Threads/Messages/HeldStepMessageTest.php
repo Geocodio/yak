@@ -3,6 +3,8 @@
 use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\StepHoldAnswer;
+use App\Enums\ThreadLockHolder;
+use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PendingSteeringMessage;
@@ -85,7 +87,8 @@ it('closes every open held step as replied when a person types a message, and no
     $second = StepHold::factory()->create(['thread_id' => $thread->id]);
     fakeTurnCollaborators()['commands']->shouldReceive('steer');
 
-    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Skip it', null, 'held_step', null, MessageDelivery::AfterTurn, null, isHoldAnswer: true));
+    // Also without an intent and with every step shown, a hold answer is no typed reply.
+    app(ThreadMessageSender::class)->send($thread, $user, new ThreadMessageInput('Skip it', null, null, null, MessageDelivery::AfterTurn, null, isHoldAnswer: true, shownHoldIds: array_values(StepHold::query()->pluck('public_id')->all())));
     expect($first->refresh()->answer)->toBeNull();
 
     app(ThreadMessageSender::class)->send($thread, $user, messageRewriteTyped('Skip it', MessageDelivery::AfterTurn));
@@ -133,7 +136,9 @@ it('steers the running turn with the answer of a person who did not start it, an
     app(ThreadMessageSender::class)->send($thread, $other, new ThreadMessageInput('Go on', null, 'held_step', null, MessageDelivery::Steer, null, isHoldAnswer: true, answerUuid: $uuid));
 
     $message = PendingSteeringMessage::query()->where('text', 'Go on')->sole();
-    expect($message->mode->value)->toBe('steer')->and($message->intent)->toBe('held_step');
+    expect($message->mode->value)->toBe('steer')
+        ->and($message->intent)->toBe('held_step')
+        ->and(ThreadTurnMessage::query()->where('uuid', $uuid)->value('intent'))->toBe('held_step');
 });
 
 it('refuses a button on an idle thread while a step is held and sends its answerer to the card', function () {
@@ -159,12 +164,14 @@ it('lets a person who cannot answer clear the thread, which ends the held steps 
 it('stops the turn for anyone and ends the held steps only for a person who may answer them', function (bool $mayAnswer) {
     [$thread, $requester] = messageRewriteHeldThread();
     fakeTurnCollaborators()['commands']->shouldReceive('interrupt');
+    $unsent = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'answered_at' => now(), 'reply_message_uuid' => (string) Str::uuid()]);
 
     app(ThreadTurns::class)->stop($thread, $mayAnswer ? $requester : messageRewriteReader($thread));
 
     expect(ThreadTurns::activeTurn($thread->refresh()))->toBeNull()
         ->and(StepHold::isOpenIn($thread->id))->toBe(! $mayAnswer)
-        ->and(StepHold::query()->sole()->answer?->value)->toBe($mayAnswer ? 'ended' : null);
+        ->and(StepHold::query()->whereKeyNot($unsent->id)->sole()->answer?->value)->toBe($mayAnswer ? 'ended' : null)
+        ->and($unsent->refresh()->answer?->value)->toBe($mayAnswer ? 'ended' : 'allow_once');
 })->with(['an answerer' => true, 'a reader' => false]);
 
 it('does not close held steps for a message that was not typed in the composer', function () {
@@ -321,4 +328,51 @@ it('does not let a taken-back allowance whose author may no longer answer hold u
     app(ThreadTurns::class)->steer($thread, 'You may no longer run npm publish.', messageRewriteReader($thread), null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
 
     expect(PendingSteeringMessage::nextRequestFor($thread)?->is($first))->toBeTrue();
+});
+
+it('does not answer the held steps with a slash command the thread lists, though all of them were shown', function () {
+    [$thread, $requester] = messageRewriteHeldThread();
+    fakeTurnCollaborators();
+    $thread->forceFill(['slash_commands' => [['name' => 'review', 'description' => '', 'argumentHint' => null, 'kind' => 'command']]])->save();
+
+    $result = app(ThreadMessageSender::class)->send($thread, $requester, messageRewriteTyped('/review'));
+
+    expect($result->status)->toBe('queued')
+        ->and(StepHold::query()->sole()->answer)->toBeNull();
+});
+
+it('opens the held step again when sending the typed reply throws', function () {
+    [$thread, $requester] = messageRewriteHeldThread();
+    $thread->forceFill(['status' => ThreadStatus::Closed])->save();
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $requester, messageRewriteTyped()))->toThrow(ThreadActionRefused::class, 'This thread is closed.')
+        ->and(StepHold::query()->sole()->answer)->toBeNull()
+        ->and(StepHold::query()->sole()->reply_message_uuid)->toBeNull();
+});
+
+it('does not let a hold answer wait behind a busy thread', function () {
+    [$thread, $requester] = messageRewriteHeldThread();
+    fakeTurnCollaborators();
+    $thread = messageRewriteIdle($thread);
+    $thread->forceFill(['lock_holder' => ThreadLockHolder::Sandbox])->save();
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $requester, null, $uuid);
+
+    expect(fn () => app(ThreadMessageSender::class)->send($thread, $requester, new ThreadMessageInput('Go on', null, null, null, MessageDelivery::Steer, null, isHoldAnswer: true, answerUuid: $uuid)))
+        ->toThrow(ThreadActionRefused::class, 'This thread is already starting a turn.')
+        ->and(PendingSteeringMessage::query()->count())->toBe(0);
+});
+
+it('continues the task of the latest turn with the answer, not a newer task whose turn has not started', function () {
+    [$thread, $requester] = messageRewriteHeldThread();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel', 'setEffort', 'kill');
+    $thread = messageRewriteIdle($thread);
+    $answered = TaskRun::query()->where('thread_id', $thread->id)->sole();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'parent_task_id' => $answered->yak_task_id]);
+    $uuid = (string) Str::uuid();
+    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $requester, null, $uuid);
+
+    app(ThreadMessageSender::class)->send($thread->refresh(), $requester, new ThreadMessageInput('Go on', null, 'held_step', null, MessageDelivery::Steer, null, isHoldAnswer: true, answerUuid: $uuid));
+
+    expect(TaskRun::query()->latest('id')->firstOrFail()->yak_task_id)->toBe($answered->yak_task_id);
 });

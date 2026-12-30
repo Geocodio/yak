@@ -230,8 +230,13 @@ it('retries a start that meets a held lock later, a little later each time, and 
     ['thread' => $thread, 'run' => $run, 'first' => $first] = queueRewriteAfterTurn();
     Cache::lock("thread-queued-start:{$thread->id}", 600)->get();
 
-    expect(queueRewriteRunner()->afterTurn($run))->toBeNull();
+    // Ten seconds for each attempt made, from the moment the lock wait gave up.
+    $secondsUntilRetry = fn (): int => (int) round(now()->diffInSeconds(Queue::pushed(RetryQueuedMessageStartJob::class)->last()->delay));
+
+    expect(queueRewriteRunner()->afterTurn($run))->toBeNull()
+        ->and($secondsUntilRetry())->toBe(10);
     queueRewriteRunner()->afterTurn($run, 5);
+    expect($secondsUntilRetry())->toBe(50);
     queueRewriteRunner()->afterTurn($run, 6);
     queueRewriteRunner()->startNext($thread, ignoresPause: true, requestId: $first->id);
     queueRewriteRunner()->startNext($thread, attempt: 6);
@@ -245,15 +250,6 @@ it('retries a start that meets a held lock later, a little later each time, and 
         ->and(queueRewriteRunsAfter($run))->toBe([]);
     Exceptions::assertReported(fn (RuntimeException $gaveUp): bool => $gaveUp->getMessage() === "Queued messages of thread {$thread->id} still could not start after 6 attempts.");
 });
-
-it('delays a retry by ten seconds for each attempt made', function (int $attempt, int $seconds) {
-    Queue::fake();
-    ['thread' => $thread, 'run' => $run] = queueRewriteAfterTurn();
-    Cache::lock("thread-queued-start:{$thread->id}", 600)->get();
-    queueRewriteRunner()->afterTurn($run, $attempt);
-
-    Queue::assertPushed(RetryQueuedMessageStartJob::class, fn (RetryQueuedMessageStartJob $job): bool => (int) round(now()->diffInSeconds($job->delay)) === $seconds);
-})->with([[1, 10], [5, 50]]);
 
 it('retries a start that meets a busy thread lock, and only reports any other failure', function (Throwable $failure, int $retries) {
     Queue::fake();

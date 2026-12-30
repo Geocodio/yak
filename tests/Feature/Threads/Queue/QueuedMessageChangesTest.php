@@ -115,7 +115,7 @@ it('records who steered another person\'s message into the turn and who queued i
     expect($waiting->fresh()->mode)->toBe(SteeringMode::Queue)
         ->and($steered['kind'])->toBe('queue.steered')
         ->and($steered['actor']['name'])->toBe('Priya Nair')
-        ->and($steered['forPerson']['name'])->toBe('Ada Author')
+        ->and($steered['forPerson'])->toMatchArray(['id' => $ada->id, 'name' => 'Ada Author'])
         ->and($steered['text'])->toBe('Then update the docs')
         ->and($queued['kind'])->toBe('queue.queued');
 });

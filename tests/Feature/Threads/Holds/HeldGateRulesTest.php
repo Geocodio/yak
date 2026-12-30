@@ -4,12 +4,9 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\Enums\MessageDelivery;
 use App\Enums\StepHoldAnswer;
 use App\Exceptions\ThreadActionRefused;
-use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\User;
-use App\Services\CoOwner\GitHubWriteAccess;
-use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\ThreadMessageSender;
@@ -48,6 +45,11 @@ it('keeps the gate closed until the bound reply reached Claude, and lets only th
     expect(StepHold::gateClosedFor($thread->id))->toBeTrue()
         ->and(StepHold::gateClosedFor($thread->id, $other))->toBeTrue()
         ->and(StepHold::gateClosedFor($thread->id, HOLD_REWRITE_REPLY))->toBeFalse();
+
+    // Another open step keeps the gate closed for the bound message too.
+    $open = StepHold::factory()->create(['thread_id' => $thread->id]);
+    expect(StepHold::gateClosedFor($thread->id, HOLD_REWRITE_REPLY))->toBeTrue();
+    $open->delete();
 
     StepHold::markSentBy($other);
     expect(StepHold::gateClosedFor($thread->id))->toBeTrue();
@@ -99,37 +101,12 @@ it('closes nothing by a typed reply when a step opened that the person was not s
         ->and(app(StepHolds::class)->closeOpen($shown->thread, StepHoldAnswer::Replied, null, HOLD_REWRITE_REPLY, [$shown->public_id, $later->public_id]))->toEqualCanonicalizing([$shown->id, $later->id]);
 });
 
-it('refuses a message from a person who may not answer while a step is held, also one that names the step', function () {
-    [$thread] = holdWorld();
-    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
-    $sam = User::factory()->create(['github_id' => 502]);
-    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->sole(), $sam), 'read');
-
-    expect(fn () => app(ThreadMessageSender::class)->send($thread, $sam, holdRewriteTyped('Yes, go ahead', [$hold->public_id])))->toThrow(ThreadActionRefused::class, 'Waits for Dana')
-        ->and($hold->refresh()->answer)->toBeNull();
-});
-
 it('refuses Claude in another thread a /clear while a step is held', function () {
     [$thread, $dana] = holdWorld();
     $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
 
     expect(fn () => app(ThreadMessageSender::class)->send($thread, $dana, holdRewriteTyped('/clear', source: 'agent')))->toThrow(ThreadActionRefused::class, 'Answer the held step first.')
         ->and($hold->refresh()->answer)->toBeNull();
-});
-
-it('takes the typed reply of a writer who was shown every step as their answer', function () {
-    $fakes = fakeTurnCollaborators();
-    $fakes['commands']->shouldIgnoreMissing();
-    [$thread, $task] = threadWithTask();
-    [, $dana] = holdWorld();
-    $thread->forceFill(['repo' => Repository::query()->latest('id')->first()->slug, 'owner_user_id' => $dana->id])->save();
-    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
-
-    $result = app(ThreadMessageSender::class)->send($thread, $dana, holdRewriteTyped('Yes, go ahead', [$hold->public_id]));
-
-    expect($hold->refresh())->answer->toBe(StepHoldAnswer::Replied)
-        ->answered_by_user_id->toBe($dana->id)
-        ->reply_message_uuid->toBe($result->uuid);
 });
 
 it('lets a taken-back allowance pass only from a person who may answer, under its own intent', function (string $case, bool $passes) {

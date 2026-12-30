@@ -5,6 +5,7 @@ use App\Enums\MessageDelivery;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadStatus;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Middleware\EnsureThreadDriveRights;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskAttachment;
@@ -13,8 +14,11 @@ use App\Models\Thread;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadRecovery;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -148,3 +152,16 @@ it('publishes a private thread from a message only for its owner and with the ac
     'the owner who did not' => [true, false, 'private', ValidationException::class],
     'a person it is shared with' => [false, true, 'Only Jane Cooper can publish it to GitHub.'],
 ]);
+
+it('continues a turn only for a person who may view and drive the thread', function (string $ability, ?int $status) {
+    [$thread] = threadWithTask();
+    $this->mock(ThreadRecovery::class)->shouldNotReceive('continueTurn');
+    $ability === 'view'
+        ? Gate::before(fn (User $user, string $asked): ?bool => $asked === 'view' ? false : null)
+        : $this->partialMock(ThreadAccess::class)->shouldReceive('canDrive')->andReturnFalse();
+    $this->withoutMiddleware(EnsureThreadDriveRights::class);
+
+    $response = $this->actingAs(User::factory()->create())->post(route('threads.continue', $thread));
+
+    $status === null ? $response->assertSessionHas('error', 'You cannot continue this thread.') : $response->assertStatus($status);
+})->with(['may not view' => ['view', 404], 'may not drive' => ['drive', null]]);

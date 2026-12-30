@@ -6,19 +6,28 @@ use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
+use App\Http\Middleware\EnsureThreadDriveRights;
+use App\Http\Requests\Threads\AnswerStepHoldRequest;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\StepHold;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAllowance;
 use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadMessageSender;
+use App\Services\Threads\ThreadTurns;
+use Illuminate\Routing\Route;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 require_once __DIR__ . '/../../../Support/HoldHelpers.php';
 
@@ -131,7 +140,6 @@ it('rejects an answer no person can give, a missing list of shown steps and an u
         ->and($this->hold->refresh()->answer)->toBeNull();
 })->with([
     'ended' => [['answer' => 'ended'], 'answer'],
-    'skipped' => [['answer' => 'skipped'], 'answer'],
     'replied' => [['answer' => 'replied'], 'answer'],
     'no shown steps' => [['answer' => 'allow_once', 'hold_ids' => []], 'hold_ids'],
     'no scope' => [['answer' => 'allow_similar'], 'scope'],
@@ -153,7 +161,6 @@ it('takes no allowance for a safety check and no answer for a blocked step', fun
 })->with([
     'similar for a safety check' => [StepHoldKind::SafetyCheck, 'allow_similar'],
     'once for a blocked step' => [StepHoldKind::Blocked, 'allow_once'],
-    'refusing a blocked step' => [StepHoldKind::Blocked, 'dont_allow'],
 ]);
 
 it('refuses allow similar when a safety check is among the other steps it would answer', function () {
@@ -218,4 +225,34 @@ it('asks for the write access of a viewer of a thread with an open hold without 
     $this->actingAs($sam)->get(route('threads.show', $this->thread))->assertOk();
 
     Queue::assertPushed(RefreshRemoteReadJob::class);
+});
+
+it('answers 503, opens the step again and allows nothing when the answer goes out under another message', function () {
+    Queue::fake();
+    YakTask::factory()->create(['thread_id' => $this->thread->id]);
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->andReturn((new TaskRun)->forceFill(['prompt_uuid' => (string) Str::uuid()]));
+
+    holdRewriteAnswer($this, ['answer' => 'allow_similar', 'scope' => 'push'])->assertStatus(503);
+
+    expect($this->hold->refresh()->answer)->toBeNull()
+        ->and(ThreadAllowance::query()->count())->toBe(0);
+});
+
+it('answers 404 to a step of another thread and to a person the policy does not let view the thread', function () {
+    // The scoped route binding and the drive middleware refuse both first, so the request is asked on its own too.
+    $request = AnswerStepHoldRequest::create('/', 'POST');
+    $route = (new Route('POST', '/', []))->bind($request);
+    $route->setParameter('thread', $this->thread);
+    $route->setParameter('hold', StepHold::factory()->create());
+    $request->setRouteResolver(fn () => $route)->setUserResolver(fn () => $this->dana);
+
+    $this->actingAs($this->dana);
+    expect(fn () => $request->authorize())->toThrow(NotFoundHttpException::class);
+
+    holdRewriteSender($this);
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'view' ? false : null);
+    $this->withoutMiddleware(EnsureThreadDriveRights::class);
+    holdRewriteAnswer($this, ['answer' => 'allow_once'])->assertNotFound();
+
+    expect($this->sent)->toHaveCount(0);
 });

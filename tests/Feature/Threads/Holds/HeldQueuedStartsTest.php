@@ -1,7 +1,9 @@
 <?php
 
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\NotificationType;
 use App\Enums\StepHoldAnswer;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
@@ -10,6 +12,7 @@ use App\Jobs\RunFollowUpJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\StartRepositoryTurnJob;
+use App\Models\ClaudeAccount;
 use App\Models\GitHubInstallationToken;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
@@ -19,7 +22,9 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\FollowUpTaskFactory;
+use App\Services\Remote\RemoteRead;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessageRunner;
@@ -239,3 +244,44 @@ it('claims the task again when a parked start runs', function () {
     expect($restored->claimTask())->toBeTrue()
         ->and($task->refresh()->status)->toBe(TaskStatus::Running);
 });
+
+/** A thread with a writer, a task that takes follow-ups and a completed turn. */
+function holdRewriteQueueWorld(): array
+{
+    $fakes = fakeTurnCollaborators();
+    $fakes['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    $fakes['resolver']->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->create(), 'sonnet'));
+    [$thread, $task] = threadWithTask();
+    DB::table('tasks')->where('id', $task->id)->update(['mode' => TaskMode::Research->value, 'status' => TaskStatus::Success->value]);
+    $repository = Repository::factory()->create(['slug' => $thread->repo]);
+    $dana = User::factory()->create(['github_id' => 801]);
+    $thread->forceFill(['owner_user_id' => $dana->id])->save();
+    RemoteRead::put(GitHubWriteAccess::readKey($repository, $dana), 'write');
+
+    return [$thread, $task, $dana];
+}
+
+it('starts no channel /clear or follow-up task from the queue while a step is held', function (string $text, ?string $startsAs) {
+    [$thread, $task] = holdRewriteQueueWorld();
+    $row = PendingSteeringMessage::queueFor($task, $text, 'slack', authorName: 'Sam Example');
+    $row->forceFill(['starts_as' => $startsAs])->save();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+
+    expect(app(QueuedMessageRunner::class)->startNext($thread->refresh()))->toBeNull()
+        ->and($row->fresh())->not->toBeNull()
+        ->and(YakTask::query()->count())->toBe(1)
+        ->and(Thread::query()->where('continued_from_thread_id', $thread->id)->exists())->toBeFalse();
+})->with([
+    'a /clear' => ['/clear', null],
+    'a reply that becomes a follow-up task' => ['Please rename it', PendingSteeringMessage::STARTS_AS_FOLLOW_UP_TASK],
+]);
+
+it('still starts a queued hold answer and a queued taken-back allowance while the gate is closed', function (bool $isAnswer) {
+    [$thread, , $dana] = holdRewriteQueueWorld();
+    StepHold::factory()->create(['thread_id' => $thread->id]);
+    $uuid = (string) Str::uuid();
+    $isAnswer && app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, $uuid);
+    app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: $isAnswer ? 'held_step' : 'allowed_list', uuid: $isAnswer ? $uuid : null);
+
+    expect(app(QueuedMessageRunner::class)->startNext($thread->refresh())?->prompt)->toContain('Go on');
+})->with(['the answer' => true, 'the taken-back allowance' => false]);

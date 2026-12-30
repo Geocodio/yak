@@ -22,12 +22,10 @@ use App\Models\YakTask;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Decisions\ThreadDecisions;
-use App\Services\Threads\HeldStepWaits;
 use App\Services\Threads\Holds\HoldAnswerers;
 use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\QueuedMessages;
 use App\Services\Threads\SteeringDelivery;
-use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Str;
@@ -77,19 +75,8 @@ it('keeps a forwarded email note waiting while a step is held and delivers it af
     StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     expect(app(SteeringDelivery::class)->deliver($thread, $note))->toBeTrue()
+        ->and($note->refresh()->mode)->toBe(SteeringMode::Steer)
         ->and(ThreadTurnMessage::query()->where('uuid', $note->uuid)->exists())->toBeTrue();
-});
-
-it('delivers the answer bound to the held step and keeps its intent on the turn message', function () {
-    [$thread] = holdRewriteRunningThread();
-    $dana = holdRewriteWriter($thread);
-    $uuid = (string) Str::uuid();
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, $uuid);
-
-    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', intent: 'held_step', uuid: $uuid);
-
-    expect($answer->refresh()->mode)->toBe(SteeringMode::Steer)
-        ->and(ThreadTurnMessage::query()->where('uuid', $answer->uuid)->value('intent'))->toBe('held_step');
 });
 
 it('does not drain a Yak note into a new prompt while a step is held', function () {
@@ -105,43 +92,6 @@ it('does not drain a Yak note into a new prompt while a step is held', function 
     expect(PendingSteeringMessage::yakNotesFor($task->refresh())->pluck('id')->all())->toBe([$note->id]);
 });
 
-it('does not start a turn for an email note on an idle thread while a step is held', function () {
-    fakeTurnCollaborators();
-    [$thread, $task] = threadWithTask();
-    StepHold::factory()->create(['thread_id' => $thread->id]);
-
-    expect(fn () => app(ThreadTurns::class)->start($task, 'Forwarded note', null, null))->toThrow(ThreadBusy::class);
-
-    expect(TaskRun::query()->where('thread_id', $thread->id)->exists())->toBeFalse();
-});
-
-it('lets only the bound answer through, and keeps the gate closed for it while another step is open', function () {
-    [$thread] = holdRewriteRunningThread();
-    $dana = holdRewriteWriter($thread);
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02');
-
-    expect(StepHold::gateClosedFor($thread->id))->toBeTrue()
-        ->and(StepHold::gateClosedFor($thread->id, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02'))->toBeFalse()
-        ->and(StepHold::gateClosedFor($thread->id, 'someone-else'))->toBeTrue();
-
-    StepHold::factory()->create(['thread_id' => $thread->id]);
-
-    expect(StepHold::gateClosedFor($thread->id, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a02'))->toBeTrue();
-});
-
-it('marks only the steps bound to a message sent, and only when Claude starts it', function () {
-    [$thread, $hold] = holdRewriteRunningThread();
-    $dana = holdRewriteWriter($thread);
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowOnce, $dana, null, '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
-    $removal = app(ThreadTurns::class)->steer($thread, 'You may no longer push.', $dana, null, source: 'thread', isQueueOnly: true, intent: 'allowed_list');
-
-    StepHold::markSentBy((string) $removal->uuid);
-    expect($hold->refresh()->reply_sent_at)->toBeNull();
-
-    StepHold::markSentBy('0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
-    expect($hold->refresh()->reply_sent_at)->not->toBeNull();
-});
-
 it('opens the step again when its queued answer is withdrawn, and refuses to edit it', function () {
     [$thread, $hold] = holdRewriteRunningThread();
     $dana = holdRewriteWriter($thread);
@@ -151,13 +101,14 @@ it('opens the step again when its queued answer is withdrawn, and refuses to edi
     $root = $thread->headTask()->rootTask();
 
     expect($answer->answers_hold_ids)->toBe([$hold->id])
-        ->and(fn () => app(QueuedMessages::class)->update($root, $dana, $answer->id, null, 'Actually, no'))->toThrow(ThreadActionRefused::class);
+        ->and(fn () => app(QueuedMessages::class)->update($root, $dana, $answer->id, null, 'Actually, no'))->toThrow(ThreadActionRefused::class)
+        ->and(fn () => app(QueuedMessages::class)->update($root, $dana, $answer->id, SteeringMode::Steer, null))->toThrow(ThreadActionRefused::class, QueuedMessages::HOLD_ANSWER_SENTENCE);
 
     $stranger = User::factory()->create(['github_id' => 899]);
     expect(fn () => app(QueuedMessages::class)->withdraw($root, $answer->id, $stranger))->toThrow(ThreadActionRefused::class)
         ->and($hold->refresh()->answer)->not->toBeNull();
 
-    app(QueuedMessages::class)->withdraw($root, $answer->id, $dana);
+    app(QueuedMessages::class)->withdraw($root, $answer->id, holdRewriteWriter($thread, 'Sam Rivera', 802));
 
     expect($hold->refresh()->answer)->toBeNull()->and($hold->reply_message_uuid)->toBeNull();
 });
@@ -273,22 +224,6 @@ it('leaves the answer to a step held in any other turn an ordinary answer', func
     app(ThreadTurns::class)->start($task, 'Go on', $dana, null, intent: 'held_step', answerUuid: '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01');
 
     expect(ThreadTurnMessage::query()->where('uuid', '0f9b1c4e-6d2a-4b7f-9a53-2c8e5d7f1a01')->value('intent'))->toBe('held_step');
-});
-
-it('opens the step again for good when a turn would start from an answer whose author may no longer answer', function () {
-    [$thread, $task] = threadWithTask();
-    $dana = holdRewriteWriter($thread);
-    $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
-    $uuid = (string) Str::uuid();
-    app(StepHolds::class)->closeAll($thread, StepHoldAnswer::AllowSimilar, $dana, null, $uuid);
-    $answer = app(ThreadTurns::class)->steer($thread, 'Go on', $dana, null, source: 'thread', isQueueOnly: true, intent: 'held_step', uuid: $uuid);
-    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $dana->id, 'step_hold_id' => $hold->id]);
-    RemoteRead::put(GitHubWriteAccess::readKey(Repository::query()->where('slug', $thread->repo)->firstOrFail(), $dana), 'read');
-
-    expect(fn () => app(ThreadTurns::class)->startRequest($task, $answer->id))->toThrow(HeldStepWaits::class)
-        ->and($hold->refresh()->answer)->toBeNull()
-        ->and(PendingSteeringMessage::query()->whereKey($answer->id)->exists())->toBeFalse()
-        ->and(ThreadAllowance::query()->whereKey($allowance->id)->exists())->toBeFalse();
 });
 
 it('takes the allowance back when the unsent answer that gave it is withdrawn', function () {

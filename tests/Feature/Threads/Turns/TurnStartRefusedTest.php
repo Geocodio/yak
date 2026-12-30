@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadAllowance;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -189,12 +190,17 @@ it('opens the step again and starts nothing when the author of the answer may no
 
     $hold = turnRewriteHold($thread, $priya, ['answer' => StepHoldAnswer::AllowOnce, 'reply_message_uuid' => $uuid]);
 
+    $request?->forceFill(['answers_hold_ids' => [$hold->id], 'intent' => 'held_step'])->save();
+    $allowance = ThreadAllowance::query()->create(['thread_id' => $thread->id, 'scope' => 'run npm publish', 'user_id' => $jonas->id, 'step_hold_id' => $hold->id]);
+
     turnRewriteRefuses(fn () => $isQueued
         ? app(ThreadTurns::class)->startRequest($task, $request->id)
         : app(ThreadTurns::class)->start($task, 'Go on', $jonas, null, answerUuid: $uuid), HeldStepWaits::class, $task);
 
     expect($hold->refresh()->answer)->toBeNull()
-        ->and($hold->reply_message_uuid)->toBeNull();
+        ->and($hold->reply_message_uuid)->toBeNull()
+        ->and($allowance->fresh())->toBeNull()
+        ->and($request?->fresh())->toBeNull();
 })->with(['sent directly' => false, 'queued' => true]);
 
 it('lets only a person who may answer take an allowance back past a held step, with nothing else', function () {
@@ -209,3 +215,22 @@ it('lets only a person who may answer take an allowance back past a held step, w
     expect($run->prompt)->toBe("[Yak: request from {$priya->name}]\n\nStop allowing it")
         ->and(PendingSteeringMessage::query()->count())->toBe(1);
 });
+
+it('takes an empty prompt without a request, for Yak\'s own notes alone', function () {
+    [$thread, $task] = threadWithTask();
+    PendingSteeringMessage::queueFor($task, 'The build is red', 'system');
+
+    expect(app(ThreadTurns::class)->start($task, '', null, null)->prompt)->toBe('- The build is red');
+});
+
+it('keeps the model of a queued message, and makes its sender the owner only of a thread without one', function (bool $hasOwner) {
+    [$thread] = threadWithTask();
+    $owner = User::factory()->create();
+    $thread->forceFill(['owner_user_id' => $hasOwner ? $owner->id : null])->save();
+    $sender = User::factory()->create();
+
+    $message = app(ThreadTurns::class)->steer($thread->refresh(), 'Rename it', $sender, 'opus', null, 'thread', null, true);
+
+    expect($message->refresh()->model)->toBe('opus')
+        ->and($thread->refresh()->owner_user_id)->toBe($hasOwner ? $owner->id : $sender->id);
+})->with(['a thread with an owner' => true, 'a thread without one' => false]);

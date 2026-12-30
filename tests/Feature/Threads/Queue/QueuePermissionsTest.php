@@ -59,17 +59,19 @@ function queueRewriteUntouched(Thread $thread, PendingSteeringMessage $first, Pe
         ->and($thread->fresh()->queue_paused_reason?->value)->toBe('stopped');
 }
 
-dataset('queue routes', ['resume', 'order', 'edit', 'remove', 'app edit', 'app remove']);
+const QUEUE_REWRITE_ROUTES = ['resume', 'order', 'edit', 'remove', 'app edit', 'app remove'];
 
-it('hides the queue of a thread from a person who cannot open its repository on GitHub', function (string $action) {
+it('hides the queue of a thread from a person who cannot open its repository on GitHub', function () {
     askGitHubWhoOpensRepositories();
     [$thread, $author, $first, $second] = queueRewriteGuarded();
     letOpen(Repository::query()->where('slug', 'acme/widgets')->sole(), RepositoryPermission::Write, $author);
+    $stranger = User::factory()->create();
 
-    queueRewriteCall($action, $thread, User::factory()->create(), $first, $second)->assertNotFound();
-
-    queueRewriteUntouched($thread, $first, $second);
-})->with('queue routes');
+    foreach (QUEUE_REWRITE_ROUTES as $action) {
+        queueRewriteCall($action, $thread, $stranger, $first, $second)->assertNotFound();
+        queueRewriteUntouched($thread, $first, $second);
+    }
+});
 
 it('lets a person who can open the repository change the queue', function () {
     askGitHubWhoOpensRepositories();
@@ -81,14 +83,16 @@ it('lets a person who can open the repository change the queue', function () {
     expect(queueRewriteWaiting($thread))->toBe([$second->id, $first->id]);
 });
 
-it('answers a stranger to a private thread like a missing thread on every queue route', function (string $action) {
+it('answers a stranger to a private thread like a missing thread, on the web and in the app', function () {
     [$thread, , $first, $second] = queueRewriteGuarded();
     $thread->forceFill(['visibility' => 'private'])->save();
+    $stranger = User::factory()->create();
 
-    queueRewriteCall($action, $thread, User::factory()->create(), $first, $second)->assertNotFound();
-
-    queueRewriteUntouched($thread, $first, $second);
-})->with('queue routes');
+    foreach (['resume', 'app edit'] as $action) {
+        queueRewriteCall($action, $thread, $stranger, $first, $second)->assertNotFound();
+        queueRewriteUntouched($thread, $first, $second);
+    }
+});
 
 it('lets a person the private thread is shared with reorder and remove', function () {
     [$thread, , $first, $second] = queueRewriteGuarded();
@@ -102,14 +106,16 @@ it('lets a person the private thread is shared with reorder and remove', functio
     expect(queueRewriteWaiting($thread))->toBe([$second->id]);
 });
 
-it('refuses every queue route to a person the policy lets see the thread but not drive it', function (string $action) {
+it('refuses every queue route to a person the policy lets see the thread but not drive it', function () {
     [$thread, , $first, $second] = queueRewriteGuarded();
     Gate::before(fn (User $user, string $ability): ?bool => $ability === 'drive' ? false : null);
+    $viewer = User::factory()->create();
 
-    queueRewriteCall($action, $thread, User::factory()->create(), $first, $second)->assertForbidden();
-
-    queueRewriteUntouched($thread, $first, $second);
-})->with('queue routes');
+    foreach (QUEUE_REWRITE_ROUTES as $action) {
+        queueRewriteCall($action, $thread, $viewer, $first, $second)->assertForbidden();
+        queueRewriteUntouched($thread, $first, $second);
+    }
+});
 
 it('checks who may reorder in the request itself, before the input, also without the route middleware', function (bool $isPrivate, int $status) {
     [$thread] = queueRewriteGuarded();

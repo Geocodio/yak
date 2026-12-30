@@ -5,6 +5,7 @@ use App\DataTransferObjects\ThreadMessageInput;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\MessageDelivery;
 use App\Enums\RunnerState;
+use App\Enums\StepHoldAnswer;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
@@ -15,10 +16,15 @@ use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ActionRun;
 use App\Models\PendingSteeringMessage;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\CoOwner\PushHold;
+use App\Services\Threads\Holds\HoldAnswerers;
+use App\Services\Threads\SteeringDelivery;
 use App\Services\Threads\ThreadBlockClearer;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadMessageSender;
@@ -30,6 +36,7 @@ use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 
+require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../../Support/LiveQuestionHelpers.php';
 
@@ -335,3 +342,33 @@ it('queues a second person behind the turn of a Slack sender, leaving the open q
     expect(ThreadLiveQuestions::isOpen($task->refresh()))->toBeTrue()
         ->and(PendingSteeringMessage::queuedRequestsFor($thread)->pluck('author_user_id')->all())->toBe([$sam->id]);
 });
+
+it('takes a message back only while its turn waits', function (?TurnState $state) {
+    [$thread, $task] = threadWithTask();
+    $state !== null && TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => $state, 'finished_at' => null]);
+
+    $this->actingAs(User::factory()->create())->postJson(route('threads.messages.discard', $thread))->assertUnprocessable();
+
+    expect(TaskRun::query()->pluck('turn_state')->all())->toBe($state === null ? [] : [$state]);
+})->with(['no turn' => null, 'a running turn' => TurnState::Running]);
+
+it('holds a message back while the sandbox tokens still push for others, unless it answers a held step', function (string $source, bool $isFromPerson, bool $isAnswer, bool $waits, bool $starts, bool $isSent) {
+    [$thread, $run] = runningTurnFor();
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $sender = $isFromPerson ? User::factory()->create(['github_id' => 801]) : null;
+    $message = PendingSteeringMessage::queueFor($task, 'Go on', $source, authorName: $sender?->name, authorUserId: $sender?->id);
+    $message->forceFill(['uuid' => (string) Str::uuid()])->save();
+
+    if ($isAnswer) {
+        StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'reply_message_uuid' => $message->uuid, 'answerable_by' => HoldAnswerers::DRIVERS, 'answerer_ids' => [$sender->id]]);
+    }
+    $this->fakes['commands']->shouldReceive('steer')->times((int) $isSent);
+    $this->mock(PushHold::class)->shouldReceive(['waitsForTokens' => $waits, 'startsWith' => $starts]);
+
+    expect(app(SteeringDelivery::class)->deliver($thread, $message))->toBe($isSent);
+})->with([
+    'a text no person wrote here' => ['ci', false, false, true, false, false],
+    'a message of a person' => ['thread', true, false, false, true, false],
+    'a note of Yak itself' => ['system', false, false, false, true, true],
+    'the answer to a held step' => ['thread', true, true, true, true, true],
+]);

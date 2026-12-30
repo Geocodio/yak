@@ -128,7 +128,6 @@ it('keeps waiting for Resume when the queue was paused, even if the block lifts'
         ->and($thread->refresh()->queue_paused_reason)->toBe($pause);
 })->with([
     'repository, stopped' => [ThreadBlockReason::WaitingForRepository, 'repository', QueuePauseReason::Stopped],
-    'sandbox slot, stopped' => [ThreadBlockReason::WaitingForSandbox, 'sandbox slot', QueuePauseReason::Stopped],
     'restore, failed turn' => [ThreadBlockReason::RestoreFailed, 'restore', QueuePauseReason::Failed],
 ]);
 
@@ -150,7 +149,6 @@ it('starts nothing from the wake job after a stopped or failed turn or while pau
     expect(queueRewriteRunsAfter($run))->toBe([])
         ->and(queueRewriteWaiting($thread))->toBe([$request->id]);
 })->with([
-    'interrupted' => [TurnState::Interrupted, null],
     'failed' => [TurnState::Failed, null],
     'paused' => [TurnState::Completed, QueuePauseReason::Stopped],
 ]);

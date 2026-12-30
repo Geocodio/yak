@@ -176,7 +176,6 @@ it('comes back later when the sandbox is not ready, and lets go of it', function
 });
 
 it('lets go of the sandbox and reports the error when the setup fails', function () {
-    $this->shell->failCommand('git fetch');
     app()->bind(ThreadShell::class, fn () => throw new RuntimeException('no shell'));
     $this->fakes['sandbox']->shouldReceive('releaseHold')->once();
     [$job] = turnRewriteJob();
@@ -184,3 +183,12 @@ it('lets go of the sandbox and reports the error when the setup fails', function
     expect($job->handle())->toBeFalse()
         ->and($job->error)->toBe('no shell');
 });
+
+it('lets the author of the task drive before its starter, and on a stack task only the speaker', function (string $source, bool $authorDrives) {
+    $jonas = User::factory()->create();
+    [$job] = turnRewriteJob(['source' => $source, 'started_by_user_id' => $this->priya->id, 'author_user_id' => $jonas->id]);
+
+    $job->handle();
+
+    expect(TaskRun::query()->sole()->driver_user_id)->toBe($authorDrives ? $jonas->id : $this->priya->id);
+})->with(['a dashboard task' => ['dashboard', true], 'a stack task' => [YakTask::SOURCE_STACK, false]]);

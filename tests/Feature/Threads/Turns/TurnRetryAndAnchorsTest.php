@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RunnerState;
+use App\Enums\StepHoldAnswer;
 use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -24,7 +25,7 @@ it('gives a retried thread that already ran a new session, ending a live runner 
     app(ThreadRetryReset::class)->prepare($task);
 
     expect($thread->fresh()->fresh_session_pending)->toBeTrue()
-        ->and($hold->refresh()->answer)->not->toBeNull();
+        ->and($hold->refresh()->answer)->toBe(StepHoldAnswer::Ended);
 })->with(['live runner' => [RunnerState::Idle, 1], 'no runner' => [RunnerState::None, 0]]);
 
 it('leaves a thread that never ran untouched', function () {
