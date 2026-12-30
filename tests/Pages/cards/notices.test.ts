@@ -205,11 +205,11 @@ test.describe('the account and limit notices', () => {
         await expect(page.getByTestId('usage-limit-check')).toBeDisabled();
         expect(yak.sentTo('PUT', '/threads/thread01/account')[0].body).toEqual({ claude_account_id: target });
 
-        yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'failed', message: 'Side projects is at its usage limit too, so the thread stays where it is. Pick another account.', result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:04+00:00' } };
+        yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'failed', message: 'This account is at its usage limit too, so the thread stays where it is. Pick another account.', result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:04+00:00' } };
         await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
         yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: 'usage_limit', showKey: 'switch-failed' });
 
-        await expect(notice(page).getByRole('alert')).toContainText('Side projects is at its usage limit too');
+        await expect(notice(page).getByRole('alert')).toContainText('This account is at its usage limit too');
         await expect(suggested).toBeEnabled();
     });
 

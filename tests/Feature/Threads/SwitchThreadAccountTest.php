@@ -86,7 +86,7 @@ it('reports why a switch did not work on the action run', function (): void {
 
     app()->call([Queue::pushed(SwitchThreadAccountJob::class)->sole(), 'handle']);
 
-    expect(ActionRun::query()->sole()->message)->toBe('Work is at its usage limit too, so the thread stays where it is. Pick another account.')
+    expect(ActionRun::query()->sole()->message)->toBe('This account is at its usage limit too, so the thread stays where it is. Pick another account.')
         ->and($thread->fresh()->claude_account_id)->toBe($this->personal->id);
 });
 

@@ -107,7 +107,7 @@ class ThreadAccountSwitch
         }
 
         if ($this->limits->limitResetsAt($to) !== null) {
-            throw ThreadActionRefused::because('account_at_limit', "{$to->name} is at its usage limit too, so the thread stays where it is. Pick another account.");
+            throw ThreadActionRefused::because('account_at_limit', 'This account is at its usage limit too, so the thread stays where it is. Pick another account.');
         }
 
         $wasBlocked = $this->move->moveAny($thread->id, $from, $to)
