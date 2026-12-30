@@ -2,7 +2,7 @@
 
 // Questions, running copies and videos of a pull request read no thread: a person reaches only their own questions and copies, and only of a repository they can open. ReviewRouteAccessTest proves that for each route.
 // The Reviews list holds pull requests, not threads, and shows those of repositories that the person can open on GitHub.
-// ReviewListTest proves that, for the list, the number and the address of one pull request.
+// ReviewListTest proves that, for the list and the number. The page of one pull request is in VisibilityRoutes::global().
 return [
     'classified' => [
         'reviews',

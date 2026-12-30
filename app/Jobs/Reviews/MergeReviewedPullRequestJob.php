@@ -57,7 +57,7 @@ class MergeReviewedPullRequestJob extends ThreadActionJob
             });
         }
 
-        PullRequestSync::syncNow($repository, $this->number);
         $run->succeed(['method' => $result['method']]);
+        PullRequestSync::syncNow($repository, $this->number);
     }
 }

@@ -18,6 +18,7 @@ use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadStarter;
+use Illuminate\Support\Facades\Cache;
 
 /**
  * What an author does with the review of their own pull request. GitHub takes no approval of one's own work, so nothing of
@@ -59,8 +60,7 @@ final class SelfReviews
     public function askForFixes(ReviewDraft $draft, User $user, Repository $repository, array $pull, array $comments, string $message, string $sendKey): Thread
     {
         $text = self::request($pull['number'], $comments, $message);
-        // The thread that an earlier try started can hold the pull request by now: it has the points already.
-        $thread = Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first();
+        $thread = self::earlier($user, $sendKey);
 
         if ($thread === null) {
             $thread = $this->holder($user, $repository, $draft->number);
@@ -69,11 +69,25 @@ final class SelfReviews
                 : $this->sender->send($thread, $user, new ThreadMessageInput($text, null, null, $sendKey, MessageDelivery::AfterTurn, null));
         }
 
+        Cache::put(self::sentKey($user, $sendKey), $thread->id, now()->addDay());
+
         foreach ($comments as $comment) {
             ReviewDrafts::deleteComment($draft, $comment['id']);
         }
 
         return $thread;
+    }
+
+    /** The thread that got the points of an earlier try, whose answer the page did not hear. */
+    public static function earlier(User $user, string $sendKey): ?Thread
+    {
+        return Thread::query()->find((int) Cache::get(self::sentKey($user, $sendKey)))
+            ?? Thread::query()->where('created_by_user_id', $user->id)->where('send_key', $sendKey)->first();
+    }
+
+    private static function sentKey(User $user, string $sendKey): string
+    {
+        return "review-fixes:{$user->id}:{$sendKey}";
     }
 
     private function start(User $user, Repository $repository, int $number, string $text, string $sendKey): Thread

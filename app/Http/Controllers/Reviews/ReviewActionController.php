@@ -97,7 +97,8 @@ class ReviewActionController extends Controller
         $comments = ReviewPageData::draft($user, $repository, $number, $draft)['comments'];
         $message = (string) ($input['message'] ?? '');
 
-        if ($comments === [] && trim($message) === '') {
+        // The first try took the comments away, so a second one after a lost answer comes without them.
+        if ($comments === [] && trim($message) === '' && SelfReviews::earlier($user, $input['send_key']) === null) {
             return response()->json(['message' => 'Write what Yak should fix first.'], 422);
         }
 

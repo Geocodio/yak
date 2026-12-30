@@ -2,8 +2,8 @@
 
 namespace App\Jobs\Reviews;
 
+use App\Events\PullRequestsChanged;
 use App\Models\Repository;
-use App\Services\Remote\RemoteAudience;
 use App\Services\Reviews\PullRequestSync;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -50,7 +50,7 @@ class SyncRepositoryPullRequestsJob implements ShouldBeUnique, ShouldQueue
         Cache::put(PullRequestSync::failedKey($repository), true, now()->addHour());
 
         if ($this->userId !== null) {
-            RemoteAudience::forUser($this->userId, ['reviewList'])->notify();
+            rescue(fn () => PullRequestsChanged::dispatch($this->userId, ['reviewList']));
         }
     }
 }

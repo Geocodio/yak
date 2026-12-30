@@ -66,7 +66,7 @@ export default function Index({ reviewList, savedViews }: Props) {
     const { rows } = reviewList;
     const sections = useMemo(() => arrange(rows, { view, filters, group, order }), [rows, view, filters, group, order]);
 
-    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['reviewList', 'reviewCount'], isWaiting: reviewList.state === 'loading' });
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['reviewList', 'reviewCount'], isWaiting: reviewList.state === 'loading', event: 'pull-requests.changed' });
 
     useEffect(() => {
         try {

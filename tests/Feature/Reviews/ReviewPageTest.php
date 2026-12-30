@@ -171,19 +171,36 @@ it('gives the fixes of an author to the thread that made the pull request', func
         ->and($this->github->mutations)->toBe([]);
 });
 
-it('starts one thread for the fixes, also when the answer got lost and the person tries again', function (): void {
+it('starts one thread for the fixes, also when the answer got lost and the person tries again', function (?string $message): void {
     $this->github->pull['viewerDidAuthor'] = true;
     $this->get(route('reviews.show', ['acme/api', 7]));
     Queue::fake();
     $this->mock(ThreadMessageSender::class)->shouldNotReceive('send');
     ClaudeAccount::factory()->system()->default()->create();
-    $request = ['message' => 'Use the time zone of the owner.', 'send_key' => (string) Str::uuid()];
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'all', 'body' => 'Use the time zone of the owner.'])->assertOk();
+    $request = ['message' => $message, 'send_key' => (string) Str::uuid()];
 
     $first = $this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl');
     ThreadRepository::query()->sole()->forceFill(['pull_request_number' => 7])->save();
 
     expect($this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->json('threadUrl'))->toBe($first)
         ->and(Thread::query()->count())->toBe(1);
+})->with(['with a message' => 'Two things.', 'with comments only' => null]);
+
+it('answers a second try with the thread that got the comments', function (): void {
+    $this->github->pull['viewerDidAuthor'] = true;
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
+    ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+    $this->get(route('reviews.show', ['acme/api', 7]));
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'all', 'body' => 'Use the time zone of the owner.'])->assertOk();
+    $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id));
+    $request = ['send_key' => (string) Str::uuid()];
+
+    foreach (['first', 'after a lost answer'] as $try) {
+        $this->postJson(route('reviews.fixes', ['acme/api', 7]), $request)->assertOk()->assertJsonPath('threadUrl', route('threads.show', $thread, absolute: false));
+    }
+
+    $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertUnprocessable();
 });
 
 it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {

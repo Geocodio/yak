@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Reviews;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ReviewListData;
+use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\UnsentComments;
 use Illuminate\Http\RedirectResponse;
@@ -36,6 +38,12 @@ class ReviewListController extends Controller
     public function retry(Request $request): RedirectResponse
     {
         $user = $request->user() ?? abort(401);
+
+        // Without a read of who can open the repositories, this person has none to try again.
+        if (Cache::pull(RepositoryPeople::FAILED_KEY) !== null) {
+            SyncRepositoryPeopleJob::dispatchForAll();
+        }
+
         ReviewListData::unread($user)->each(fn (Repository $repository) => Cache::forget(PullRequestSync::failedKey($repository)));
         $this->readUnread($user);
 
