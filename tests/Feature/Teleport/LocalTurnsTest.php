@@ -109,6 +109,7 @@ it('shows nothing without a completed teleport up', function () {
 });
 
 it('gives nothing to a person who cannot read the thread', function () {
+    $this->withoutVite();
     [$thread] = teleportedThread();
     $thread->update(['visibility' => ThreadVisibility::Private]);
     $this->actingAs(User::factory()->create());
