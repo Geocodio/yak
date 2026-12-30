@@ -23,7 +23,6 @@ it('refuses a stranger behind the lookup of a hidden thread on the phone app rou
 
     expect($answers)->toBe([]);
 })->with(function (): iterable {
-    // The file reads are in Files/FilesVisibilityTest.
     $probed = array_diff(array_keys(VisibilityRoutes::appThreadProbes()), ['app.threads.files.tree', 'app.threads.files.show', 'app.threads.files.search']);
 
     foreach (array_chunk($probed, 8) as $index => $names) {
