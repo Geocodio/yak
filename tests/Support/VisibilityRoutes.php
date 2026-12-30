@@ -116,6 +116,7 @@ class VisibilityRoutes
         'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
         'threads.review-items.reply.post' => ['POST', '/threads/{thread}/review-items/999999/reply', [], 404],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
+        'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
         'threads.pull-requests.merge' => ['POST', '/threads/{thread}/pull-requests/{row}/merge', ['head_sha' => 'abc1234'], 202],
         'threads.pull-requests.merge-all' => ['POST', '/threads/{thread}/pull-requests/merge-all', ['heads' => ['1' => 'abc1234']], 422],

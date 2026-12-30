@@ -35,7 +35,7 @@ import { useReviewQuestions } from '@/reviews/questions/useReviewQuestions';
 import { ReviewProvider, firstName, type Review, type ShownText, type Spot } from '@/reviews/ReviewContext';
 import { RIGHT_TABS, ReviewHeader, type RightTab } from '@/reviews/ReviewHeader';
 import { useReviewFiles } from '@/reviews/reviewFiles';
-import { sendReviewRequest } from '@/reviews/reviewRequest';
+import { sendAs, sendReviewRequest } from '@/reviews/reviewRequest';
 import { useFollowedRun } from '@/reviews/useFollowedRun';
 import { useIsOnline } from '@/reviews/useIsOnline';
 import { keep, reviewKey, useReviewDraft } from '@/reviews/useReviewDraft';
@@ -86,6 +86,8 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const isOnline = useIsOnline();
     const address = useMemo(() => ({ repoSlug: repository.slug, number }), [repository.slug, number]);
     const storageKey = reviewKey(userId, address);
+    // Before the draft, which sends what waits in the browser as soon as the page opens.
+    useEffect(() => sendAs(userId), [userId]);
     const draft = useReviewDraft({ address, userId, server: page.draft, isOnline });
     const texts = useTexts(`${storageKey}:texts`);
     const [message, setMessage] = useReviewMessage(`${storageKey}:message`);

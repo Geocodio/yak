@@ -282,7 +282,7 @@ content.head = (args: { repoSlug: string | number, number: string | number } | [
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 export const linearIssues = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -297,7 +297,7 @@ linearIssues.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -323,7 +323,7 @@ linearIssues.url = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -333,7 +333,7 @@ linearIssues.get = (args: { repoSlug: string | number, number: string | number }
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewIssueSearchController::__invoke
-* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:19
+* @see app/Http/Controllers/Reviews/ReviewIssueSearchController.php:20
 * @route '/reviews/{repoSlug}/{number}/linear-issues'
 */
 linearIssues.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -394,7 +394,7 @@ viewed.put = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::submit
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:31
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:32
 * @route '/reviews/{repoSlug}/{number}/submit'
 */
 export const submit = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -409,7 +409,7 @@ submit.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::submit
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:31
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:32
 * @route '/reviews/{repoSlug}/{number}/submit'
 */
 submit.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -435,7 +435,7 @@ submit.url = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::submit
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:31
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:32
 * @route '/reviews/{repoSlug}/{number}/submit'
 */
 submit.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -445,7 +445,7 @@ submit.post = (args: { repoSlug: string | number, number: string | number } | [r
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::ask
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:43
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:44
 * @route '/reviews/{repoSlug}/{number}/reviewers'
 */
 export const ask = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -460,7 +460,7 @@ ask.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::ask
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:43
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:44
 * @route '/reviews/{repoSlug}/{number}/reviewers'
 */
 ask.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -486,7 +486,7 @@ ask.url = (args: { repoSlug: string | number, number: string | number } | [repoS
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::ask
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:43
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:44
 * @route '/reviews/{repoSlug}/{number}/reviewers'
 */
 ask.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -496,7 +496,7 @@ ask.post = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::merge
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:53
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:54
 * @route '/reviews/{repoSlug}/{number}/merge'
 */
 export const merge = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -511,7 +511,7 @@ merge.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::merge
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:53
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:54
 * @route '/reviews/{repoSlug}/{number}/merge'
 */
 merge.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -537,7 +537,7 @@ merge.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::merge
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:53
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:54
 * @route '/reviews/{repoSlug}/{number}/merge'
 */
 merge.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -547,7 +547,7 @@ merge.post = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::linkIssue
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:63
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:64
 * @route '/reviews/{repoSlug}/{number}/issue'
 */
 export const linkIssue = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -562,7 +562,7 @@ linkIssue.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::linkIssue
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:63
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:64
 * @route '/reviews/{repoSlug}/{number}/issue'
 */
 linkIssue.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -588,7 +588,7 @@ linkIssue.url = (args: { repoSlug: string | number, number: string | number } | 
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::linkIssue
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:63
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:64
 * @route '/reviews/{repoSlug}/{number}/issue'
 */
 linkIssue.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -598,7 +598,7 @@ linkIssue.post = (args: { repoSlug: string | number, number: string | number } |
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::selfReview
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:74
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:76
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 export const selfReview = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -613,7 +613,7 @@ selfReview.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::selfReview
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:74
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:76
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 selfReview.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -639,7 +639,7 @@ selfReview.url = (args: { repoSlug: string | number, number: string | number } |
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::selfReview
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:74
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:76
 * @route '/reviews/{repoSlug}/{number}/self-review'
 */
 selfReview.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -649,7 +649,7 @@ selfReview.post = (args: { repoSlug: string | number, number: string | number } 
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::fixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 export const fixes = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -664,7 +664,7 @@ fixes.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::fixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 fixes.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -690,7 +690,7 @@ fixes.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewActionController::fixes
-* @see app/Http/Controllers/Reviews/ReviewActionController.php:87
+* @see app/Http/Controllers/Reviews/ReviewActionController.php:89
 * @route '/reviews/{repoSlug}/{number}/fixes'
 */
 fixes.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
