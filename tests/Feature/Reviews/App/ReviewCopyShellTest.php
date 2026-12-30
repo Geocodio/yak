@@ -74,6 +74,7 @@ test('the owner gets a shell as a user of their own, and the request waits for n
     askForCopyShell($this->person)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => null, 'restoring' => false]);
     expect($this->ran)->toBe([]);
     Queue::assertPushed(PrepareCopyShellJob::class, 1);
+    Queue::assertPushedOn('yak-one-shots', PrepareCopyShellJob::class);
 
     redeemCopyShell(copyShellToken($this->copy))->assertOk()->assertExactJson([
         'thread_id' => -$this->copy->id,

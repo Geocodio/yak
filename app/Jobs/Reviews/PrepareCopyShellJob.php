@@ -23,7 +23,11 @@ class PrepareCopyShellJob implements ShouldBeUnique, ShouldQueue
 
     public int $uniqueFor = 1590;
 
-    public function __construct(public readonly int $copyId) {}
+    public function __construct(public readonly int $copyId)
+    {
+        // The first setup takes minutes. The workers of `default` also take webhooks and notifications.
+        $this->onQueue('yak-one-shots');
+    }
 
     public function uniqueId(): string
     {
