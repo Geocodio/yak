@@ -322,6 +322,8 @@
     - name: Wait until Yak answers requests
       ansible.builtin.uri:
         url: http://127.0.0.1:8080/up
+        # The default of 30 seconds would hold the deploy for most of an hour when requests hang.
+        timeout: 3
       register: yak_answers
       until: yak_answers.status == 200
       retries: 90
