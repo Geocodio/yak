@@ -76,7 +76,7 @@ it('reads the merge state up to three times while GitHub works it out', function
 
     $result = mergeRuleAttempt();
 
-    expect($result)->outcome->toBe('blocked')->headSha->toBe('abc123')->and(array_column($result['blockers'], 'label'))->toBe([PullRequestMerger::STILL_WORKING_OUT]);
+    expect($result)->outcome->toBe('blocked')->headSha->toBe('abc123')->blockers->toBe([['kind' => 'other', 'label' => PullRequestMerger::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]]);
     Sleep::assertSleptTimes(2);
 });
 
@@ -252,13 +252,13 @@ it('reports a refused merge, records nothing, and takes the choice back', functi
     'without one' => [422, null, 'refused', 'GitHub refused the merge.'],
 ]);
 
-it('keeps the choice after a lost answer unless the pull request is open still', function (Closure $second, bool $isKept) {
+it('keeps the choice after a lost answer unless the pull request is open still', function (Closure $second, bool $isKept, int $status = 502) {
     ['row' => $row] = mergeRuleWorld();
     $reads = 0;
     $this->github->shouldReceive('pullRequest')->twice()->andReturnUsing(function () use (&$reads, $second): ?array {
         return ++$reads === 1 ? mergeRuleState() : $second();
     });
-    mergeRuleGitHubMerges(false, 502);
+    mergeRuleGitHubMerges(false, $status);
 
     mergeRuleAttempt(['row' => $row, 'keepsOpen' => true]);
 
@@ -266,6 +266,7 @@ it('keeps the choice after a lost answer unless the pull request is open still',
 })->with([
     'open' => [fn () => mergeRuleState(), false],
     'merged' => [fn () => mergeRuleState(['state' => 'MERGED']), true],
+    'merged behind a plain 500' => [fn () => mergeRuleState(['state' => 'MERGED']), true, 500],
     'not found' => [fn () => null, true],
     'no token' => [fn () => throw new GitHubNeedsToken, true],
     'no answer' => [fn () => throw new GitHubRequestFailed('down'), true],

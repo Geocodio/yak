@@ -136,6 +136,14 @@ it('pins a pull request that no thread holds and goes on in the same check', fun
     expect($armed)->state->toBe('merged')->head_sha->toBe('abc123')->and($armed->armed_at->equalTo(now()->subHour()))->toBeTrue();
 });
 
+it('keeps the seen head of a pull request that no thread holds, and pauses when it moves', function () {
+    ['armed' => $armed] = mergeRuleWorld(['thread_repository_id' => null]);
+
+    $armed = mergeRuleRun($armed, mergeRuleState(['headSha' => 'fff999']));
+
+    expect($armed)->state->toBe('paused')->reason->toBe('commit')->head_sha->toBe('abc123');
+});
+
 it('pins to the pushed head without merging in the same check', function (?string $waitsFor) {
     ['armed' => $armed] = mergeRuleWorld(['head_sha' => null, 'waits_for_push_from' => $waitsFor, 'armed_at' => now()->subHour()]);
 
