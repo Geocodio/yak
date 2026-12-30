@@ -25,6 +25,7 @@ use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
@@ -300,6 +301,11 @@ class Thread extends Model
     protected static function booted(): void
     {
         static::saving(fn (self $thread) => $thread->settlePublicRepoLimits());
+        static::saved(function (self $thread): void {
+            if ($thread->wasRecentlyCreated || $thread->wasChanged(['repo', 'root_thread_id', 'owner_user_id'])) {
+                app(RepositoryPeople::class)->forgetFamilies();
+            }
+        });
     }
 
     /**
