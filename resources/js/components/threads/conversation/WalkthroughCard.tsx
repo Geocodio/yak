@@ -1,6 +1,7 @@
 import { Button, Menu, cn, toast } from '@geocodio/console-ui';
 import { Check, ChevronDown, Circle, Clock, Link2, Play, Sparkles, TriangleAlert, Wrench } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Fold } from '@/components/Fold';
 import { useNow } from '@/components/activity/Elapsed';
 import { splitFixedStep } from '@/components/threads/board/boardWords';
 import { STATE_WORD } from '@/components/threads/board/StepList';
@@ -240,11 +241,13 @@ export function EarlierWalkthroughCard({ walkthrough, threadId, startAt = null }
                     <Link2 className="size-4" aria-hidden />
                 </button>
             </div>
-            {isOpen && (
-                <div className="px-2.5 pb-2.5" data-testid="earlier-walkthrough-media">
-                    <WalkthroughMedia number={number} video={video} screenshots={screenshots} startAt={startAt} />
-                </div>
-            )}
+            <Fold isOpen={isOpen}>
+                {isOpen && (
+                    <div className="px-2.5 pb-2.5" data-testid="earlier-walkthrough-media">
+                        <WalkthroughMedia number={number} video={video} screenshots={screenshots} startAt={startAt} />
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

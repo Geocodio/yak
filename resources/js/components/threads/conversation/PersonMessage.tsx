@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
 import { Clock, Laptop, ListChecks, RotateCw, ShieldCheck } from 'lucide-react';
@@ -23,7 +23,7 @@ import { NoteSetCard } from './NoteSetCard';
 /** A phone folds a message longer than this many characters behind a button. */
 const LONG_MESSAGE_CHARACTERS = 320;
 
-export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, deliveryNote, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; /** Where the message is on its way to a subagent, in place of "Not read yet". */ deliveryNote?: string; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
+export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabels = {}, showsModel = true, deliveryNote, footer, isRequest = false, notes = [], isLayerOn = false, onShowNotePin }: { notes?: ThreadNote[]; isLayerOn?: boolean; onShowNotePin?: (number: number) => void; showsModel?: boolean; /** Where the message is on its way to a subagent, in place of "Not read yet". */ deliveryNote?: string; /** What a person can do with the message, under it. */ footer?: ReactNode; isRequest?: boolean; origin?: 'local'; modelLabels?: Record<string, string>; message: ThreadMessage; pending: boolean; onOpenMedia: (media: MediaItem[], index: number) => void }) {
     const [isExpanded, setIsExpanded] = useState(false);
     const isPublicRepo = usePublicRepoLimits() !== undefined;
     const isLong = !message.email && !message.review && !message.answeredQuestions && !message.noteSet && message.bodyHtml.replace(/<[^>]*>/g, '').length > LONG_MESSAGE_CHARACTERS;
@@ -48,7 +48,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
     return (
         <div
             id={`message-${message.uuid ?? message.id}`}
-            className="flex scroll-mt-3 gap-3 rounded-[10px]"
+            className="group/message flex scroll-mt-3 gap-3 rounded-[10px]"
             data-testid={pending ? 'thread-message-pending' : 'thread-message'}
             title={pending && deliveryNote === undefined ? 'Yak reads this as soon as it can.' : undefined}
         >
@@ -117,6 +117,7 @@ export function PersonMessage({ message, pending, onOpenMedia, origin, modelLabe
                         {intentCaption(message.intent, isPublicRepo)}
                     </p>
                 )}
+                {footer}
             </div>
         </div>
     );

@@ -8,6 +8,7 @@ import { retry } from '@/routes/servers/copies';
 import type { Server, TemplateCopy } from '@/types/servers';
 import { reloadServers } from './reload';
 import { copyWhen, failedNote, shortList } from './serverRules';
+import { Fold } from '@/components/Fold';
 
 const ICONS: Record<TemplateCopy['state'], { icon: typeof Check; className: string; label: string }> = {
     ready: { icon: Check, className: 'text-ok', label: 'Ready' },
@@ -132,7 +133,7 @@ export function Templates({ server, copies }: { server: Server; copies: Template
                     <i className="block h-full rounded-[3px] bg-info" style={{ width: `${(counts.ready / counts.total) * 100}%` }} />
                 </div>
             )}
-            {isOpen && list.length > 0 && (
+            <Fold isOpen={isOpen && list.length > 0}>
                 <Card>
                     <ul className="divide-y divide-hair">
                         {/* The list stays open after a try, also when nothing is left to look at, so its answer stays. */}
@@ -151,7 +152,7 @@ export function Templates({ server, copies }: { server: Server; copies: Template
                         </div>
                     )}
                 </Card>
-            )}
+            </Fold>
         </section>
     );
 }

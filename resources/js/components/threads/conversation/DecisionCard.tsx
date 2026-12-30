@@ -1,6 +1,7 @@
 import { Button, TextInput, cn } from '@geocodio/console-ui';
 import { CircleCheck, Columns2, GitMerge, Loader2, PanelRight, Split, Users } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { PersonChip } from '@/components/threads/people/PersonChip';
 import { answeredLabel, askStatus, choiceLabel, clashTitle, isVariantShown, outcomeSentence, preferenceLabel, raisedByLabel, variantPerson, variantsHead, variantTitle, withdrawnLabel } from '@/threads/decisions/decisionWords';
@@ -286,22 +287,22 @@ export function VariantsCard({ decision, files, canAnswer, isWorking, shown = nu
                     )}
                 </div>
             )}
-            {canAnswer && !isSettled && isMixing && (
-                <form
-                    className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        if (mixText.trim() !== '') {
-                            void answer('mix', mixText.trim());
-                        }
-                    }}
-                >
-                    <TextInput autoFocus value={mixText} onChange={(event) => setMixText(event.target.value)} placeholder="Say how to mix them" maxLength={2000} aria-label="Say how to mix them" className="min-w-0 flex-1" data-testid="variants-mix-input" />
-                    <Button type="submit" variant="primary" pending={pending === 'mix'} disabled={mixText.trim() === '' || pending !== null} data-testid="variants-mix-apply">
-                        Apply
-                    </Button>
-                </form>
-            )}
+            <Fold isOpen={canAnswer && !isSettled && isMixing}>
+                    <form
+                        className="flex items-center gap-2 border-t border-hair px-3.5 py-2.5"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            if (mixText.trim() !== '') {
+                                void answer('mix', mixText.trim());
+                            }
+                        }}
+                    >
+                        <TextInput autoFocus value={mixText} onChange={(event) => setMixText(event.target.value)} placeholder="Say how to mix them" maxLength={2000} aria-label="Say how to mix them" className="min-w-0 flex-1" data-testid="variants-mix-input" />
+                        <Button type="submit" variant="primary" pending={pending === 'mix'} disabled={mixText.trim() === '' || pending !== null} data-testid="variants-mix-apply">
+                            Apply
+                        </Button>
+                    </form>
+            </Fold>
             {error !== null && (
                 <p className="border-t border-hair px-3.5 py-2 text-[12px] text-fail" role="alert" data-testid="variants-error">
                     {error}

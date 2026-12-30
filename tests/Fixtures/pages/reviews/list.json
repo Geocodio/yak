@@ -43,6 +43,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -154,7 +158,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -552,7 +556,7 @@
         "savedViews": []
     },
     "url": "/reviews",
-    "version": "7925deee92066fd86f52b963c1ea31f7",
+    "version": "95305ce1913d1163592d8f72768b6528",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -102,6 +102,9 @@ final class ThreadActionRefused extends RuntimeException
 
     public const REVIEW_ADDRESS = 'review_address';
 
+    /** Somebody changed the project, or the project of the thread, a moment ago. */
+    public const PROJECT_CHANGED = 'project_changed';
+
     /**
      * @param  array<string, mixed>  $details
      */

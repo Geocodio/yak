@@ -61,21 +61,13 @@ struct WidgetContentTests {
         #expect(task.link.absoluteString == "yak://task?instance=https%3A%2F%2Fyak.example.com&id=k3m9p2qa")
     }
 
-    @Test func privateItemsShowAPrivateThread() throws {
-        let content = needsYou(try snapshot("scenario-widgets-thread-list-busy"), .medium)
-        let all =
-            try needsYou(snapshot("scenario-widgets-thread-list-busy"), .medium).rows
-            + (try needsYou(snapshot("scenario-widgets-thread-list-busy"), .small).rows)
-        #expect(all.count == 4)
-        let privateTask = custom(needsYou: [item("p9p9p9p9", kind: .task, title: nil, isPrivate: true, detail: "Label")]
-        )
-        let row = try #require(needsYou(privateTask, .small).rows.first)
-        #expect(row.title == .privateThread && row.detail == "Label")
-        let described =
-            String(describing: running(try snapshot("scenario-widgets-thread-list-busy"), .medium))
-            + String(describing: content)
-        #expect(!described.contains("Private task about payroll") && !described.contains("Reading payroll.csv"))
-        // a public item without a title is also shown as private
+    @Test func privateItemsShowTheirTitles() throws {
+        let content = running(try snapshot("scenario-widgets-thread-list-busy"), .medium)
+        #expect(content.rows[1].title == .text("Reading payroll.csv notes"))
+        let task = item("p9p9p9p9", kind: .task, title: "Private task", isPrivate: true, detail: "Label")
+        let row = try #require(needsYou(custom(needsYou: [task]), .small).rows.first)
+        #expect(row.title == .task("Private task") && row.detail == "Label")
+        // A snapshot that an older app saved has no title for a private thread.
         #expect(needsYou(custom(needsYou: [item("abcd1234", title: nil)]), .small).rows.first?.title == .privateThread)
     }
 
@@ -118,7 +110,6 @@ struct WidgetContentTests {
         #expect(content.countLabel == "8+" && content.count == 8 && content.rows.count == 3)
         #expect(
             content.rows[0].detail == "Running the test suite" && content.rows[0].title == .text("Run the test suite"))
-        #expect(content.rows[1].title == .privateThread && content.rows[1].detail == nil)
         #expect(running(custom(running: [item("bbbbbbb1"), item("bbbbbbb2")]), .small).countLabel == "2")
         #expect(running(try snapshot("scenario-widgets-thread-list-busy"), .small).rows.count == 1)
     }

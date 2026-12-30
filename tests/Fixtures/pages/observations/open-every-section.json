@@ -118,6 +118,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "errorFixes": [
                 {
                     "id": "error003",
@@ -858,7 +862,7 @@
         }
     },
     "url": "/observations/open",
-    "version": "621aa571876fef402612843a3a91c6b0",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

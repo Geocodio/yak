@@ -3,6 +3,7 @@
 namespace App\Channels\Linear;
 
 use App\DataTransferObjects\LinearIssueSnapshot;
+use App\DataTransferObjects\LinearProjectSnapshot;
 use App\Services\Linear\LinearTickets;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -49,6 +50,8 @@ class LinearIssueClient
 
     /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
     private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
+
+    private const PROJECT_FIELDS = 'id name url status { type } teams(first: 10) { nodes { visibility } }';
 
     private const ISSUE_FIELDS = 'id identifier title url createdAt team { id key visibility } state { name type } assignee { name email }';
 
@@ -512,6 +515,102 @@ class LinearIssueClient
         return is_array($people)
             ? array_values(collect($people)->map(fn (array $person): array => ['name' => (string) $person['name'], 'email' => (string) $person['email']])->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->all())
             : throw new RuntimeException('Linear could not be reached.');
+    }
+
+    /**
+     * The Linear project a ticket is in now, and the email address of who put it there or took it out; null when Linear
+     * has no such ticket. Nobody is named when an integration moved it or the change is long ago.
+     *
+     * @return array{project: ?LinearProjectSnapshot, movedByEmail: ?string}|null
+     *
+     * @throws RuntimeException
+     */
+    public function projectOfIssueOrFail(string $issueId): ?array
+    {
+        $json = $this->post(
+            'query($id: String!) { issue(id: $id) { id project { ' . self::PROJECT_FIELDS . ' } history(first: 50) { nodes { createdAt fromProjectId toProjectId actor { email } } } } }',
+            ['id' => $issueId],
+            self::LIST_TIMEOUT_SECONDS,
+        );
+
+        if ($json === null && ! $this->lastErrorWasEntityNotFound) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        $issue = data_get($json, 'data.issue');
+
+        if (! is_array($issue)) {
+            return null;
+        }
+
+        $projectId = $issue['project']['id'] ?? null;
+        $moves = array_filter($issue['history']['nodes'] ?? [], fn (array $change): bool => ($change['fromProjectId'] ?? null) !== null || ($change['toProjectId'] ?? null) !== null);
+        usort($moves, fn (array $first, array $second): int => $second['createdAt'] <=> $first['createdAt']);
+        $latest = $moves[0] ?? null;
+
+        return [
+            'project' => is_array($issue['project'] ?? null) ? LinearProjectSnapshot::fromGraphql($issue['project']) : null,
+            'movedByEmail' => $latest !== null && ($latest['toProjectId'] ?? null) === $projectId ? $latest['actor']['email'] ?? null : null,
+        ];
+    }
+
+    /**
+     * The Linear project of each ticket, for up to 100 tickets at once. A ticket that Linear does not have is left out.
+     *
+     * @param  list<string>  $issueIds
+     * @return array<string, ?LinearProjectSnapshot> by ticket id
+     *
+     * @throws RuntimeException
+     */
+    public function projectsOfIssuesOrFail(array $issueIds): array
+    {
+        $nodes = data_get($this->post(
+            'query($ids: [ID!]!) { issues(first: 100, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id project { ' . self::PROJECT_FIELDS . ' } } } }',
+            ['ids' => $issueIds],
+            self::LIST_TIMEOUT_SECONDS,
+        ), 'data.issues.nodes');
+
+        if (! is_array($nodes)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return collect($nodes)->mapWithKeys(fn (array $node): array => [(string) $node['id'] => is_array($node['project'] ?? null) ? LinearProjectSnapshot::fromGraphql($node['project']) : null])->all();
+    }
+
+    /**
+     * These projects, or without ids every project that is not over.
+     *
+     * @param  list<string>|null  $ids
+     * @return list<LinearProjectSnapshot>
+     *
+     * @throws RuntimeException
+     */
+    public function projectsOrFail(?array $ids = null): array
+    {
+        $found = [];
+        $after = null;
+
+        // shortcut: at most 1,000 projects, far more than a workspace has open; search in Linear when one has more.
+        for ($page = 0; $page < 10; $page++) {
+            $connection = data_get($this->post(
+                'query($filter: ProjectFilter!, $after: String) { projects(first: 100, after: $after, filter: $filter) { pageInfo { hasNextPage endCursor } nodes { ' . self::PROJECT_FIELDS . ' } } }',
+                ['filter' => $ids === null ? ['status' => ['type' => ['nin' => ['completed', 'canceled']]]] : ['id' => ['in' => $ids]], 'after' => $after],
+                self::LIST_TIMEOUT_SECONDS,
+            ), 'data.projects');
+
+            if (! is_array($connection)) {
+                throw new RuntimeException('Linear could not be reached.');
+            }
+
+            $found = [...$found, ...array_map(LinearProjectSnapshot::fromGraphql(...), $connection['nodes'] ?? [])];
+            $after = $connection['pageInfo']['endCursor'] ?? null;
+
+            if (($connection['pageInfo']['hasNextPage'] ?? false) !== true || $after === null) {
+                break;
+            }
+        }
+
+        return array_values($found);
     }
 
     /**
