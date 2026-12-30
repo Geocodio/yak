@@ -38,12 +38,14 @@ it('lists my threads by default and every visible one for everyone, never a priv
     $theirs = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     $private = Thread::factory()->private($owner)->create(['created_by_user_id' => $owner->id]);
     Thread::factory()->child($private)->create();
+    $shared = Thread::factory()->private($owner)->create(['created_by_user_id' => $owner->id]);
+    ThreadShare::factory()->create(['thread_id' => $shared->id, 'user_id' => $user->id]);
 
     $this->actingAs($user)->getJson(route('threads.list'))->assertOk()->assertJsonCount(1, 'threads')->assertJsonPath('threads.0.id', $mine->public_id);
 
     $everyone = $this->getJson(route('threads.list', ['filter' => 'everyone']))->assertOk();
 
-    expect(array_column($everyone->json('threads'), 'id'))->toEqualCanonicalizing([$mine->public_id, $theirs->public_id]);
+    expect(array_column($everyone->json('threads'), 'id'))->toEqualCanonicalizing([$mine->public_id, $theirs->public_id, $shared->public_id]);
 });
 
 it('leaves out a thread whose repository the viewer cannot open on GitHub', function () {
@@ -233,7 +235,9 @@ it('asks the database the same number of times for one row and for several, apar
         $slug = "acme/repo-{$number}";
         Repository::factory()->create(['slug' => $slug]);
         $creator = $filter === ThreadListFilter::Everyone ? User::factory()->create() : $user;
-        listsPullRequestThread($creator, $number, ['repo' => $slug], ['repo' => $slug]);
+        $thread = listsPullRequestThread($creator, $number, ['repo' => $slug], ['repo' => $slug]);
+        YakTask::factory()->create(['thread_id' => $thread->id]);
+        Thread::factory()->child($thread)->create(['created_by_user_id' => User::factory()->create()->id]);
         ThreadListView::factory()->shared()->create(['repos' => [$slug]]);
     };
     $queries = function () use ($user, $filter): int {
