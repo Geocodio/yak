@@ -207,20 +207,27 @@ it('answers a second try with the thread that got the comments', function (): vo
     $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertUnprocessable();
 });
 
-it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point): void {
+it('keeps the words of a private issue out of the thread that gets the fixes', function (bool $isPrivate, string $point, string $issue = 'SEC-3', bool $isLimited = false): void {
     $this->github->pull['viewerDidAuthor'] = true;
     linearIssueOfTeam('SEC-3', $isPrivate, ['SEC']);
     app(LinearTickets::class)->readForReview($this->jane, 'SEC-3');
+
+    if ($isLimited) {
+        Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen])->users()->attach($this->jane);
+    }
+
     $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
     ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
     $this->get(route('reviews.show', ['acme/api', 7]));
-    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => 'issue:SEC-3:1', 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
+    $this->putJson(route('reviews.comments.save', ['acme/api', 7, (string) Str::uuid()]), ['place' => "issue:{$issue}:1", 'body' => 'This part is missing.', 'quote' => 'The old keys'])->assertOk();
     $this->mock(ThreadMessageSender::class)->shouldReceive('send')->once()->andReturn(new ThreadMessageResult('sent', null, $thread->public_id))->withArgs(fn (Thread $to, User $user, ThreadMessageInput $input): bool => str_ends_with($input->text, $point));
 
     $this->postJson(route('reviews.fixes', ['acme/api', 7]), ['send_key' => (string) Str::uuid()])->assertOk();
 })->with([
     'of a private team' => [true, "\n\n1. On the issue, line 1:\n   This part is missing."],
     'of a public team' => [false, "\n\n1. On SEC-3, line 1:\n   > The old keys\n   This part is missing."],
+    'that Yak never read' => [false, "\n\n1. On the issue, line 1:\n   This part is missing.", 'OPS-9'],
+    'of a connection for chosen people' => [false, "\n\n1. On the issue, line 1:\n   This part is missing.", 'SEC-3', true],
 ]);
 
 it('asks somebody for a review as the person, and shows why GitHub refused', function (bool $isTaken): void {

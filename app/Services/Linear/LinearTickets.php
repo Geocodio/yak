@@ -185,13 +185,14 @@ class LinearTickets
     }
 
     /**
-     * Whether everybody in the organization can read this issue in Linear, as far as Yak read it. False when that is not known.
+     * Whether everybody in the organization may read this issue: its team is public, as far as Yak read it, and the
+     * Linear connection is open to all. False when the team is not known.
      */
     public static function isOfPublicTeam(string $identifier): bool
     {
         $connection = LinearOauthConnection::active();
 
-        return $connection !== null && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
+        return $connection !== null && app(self::class)->isOpenTo(null) && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
     }
 
     /**
