@@ -237,6 +237,22 @@ test('a source link to a file outside the changes opens it, with its question un
     await expect(file(page, other).getByTestId('review-question')).toContainText('What is this line?');
 });
 
+test('picking a commit closes a file from outside the changes', async ({ yak, page }) => {
+    const other = 'app/Models/Owner.php';
+    keepQuestions(yak, [question(1, 'all', { answerHtml: `<p><a href="#code:${other}:RIGHT:3">Owner line 3</a></p>` })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change');
+    await page.getByTestId('review-about-tab-questions').click();
+    await page.getByRole('link', { name: 'Owner line 3' }).click();
+    await expect(file(page, other)).toBeVisible();
+
+    await page.keyboard.press('c');
+    await page.getByRole('menuitemcheckbox', { name: /Show the next watering/ }).or(page.getByRole('menuitem', { name: /Show the next watering/ })).click();
+
+    await expect(file(page, service)).toBeVisible();
+    await expect(file(page, other)).toHaveCount(0);
+});
+
 test('another commit after a jump shows its own files', async ({ yak, page }) => {
     keepQuestions(yak, [question(1, 'code:app/Models/Plant.php:RIGHT:24')]);
     yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));

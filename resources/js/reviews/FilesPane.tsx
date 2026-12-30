@@ -262,6 +262,13 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
     }, [target?.key, files === null]);
 
+    /** A file from outside the changes belongs to no commit, so picking what to show closes it. */
+    const pickRange = (picked: Range) => {
+        setOther(null);
+        closeSpot();
+        onRange(picked);
+    };
+
     const findFile = useCallback(() => {
         if (isWide) {
             filter.current?.focus();
@@ -321,7 +328,7 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
             </div>
         );
     } else if (files.length === 0) {
-        body = <EmptyState title="No files changed" body={range.kind === 'since' ? 'The new commits change nothing in the files of this pull request.' : range.kind === 'commit' ? 'This commit changes no files.' : 'The branch is the same as the base branch.'} action={range.kind === 'all' ? undefined : <Button onClick={() => onRange({ kind: 'all' })}>Show everything</Button>} />;
+        body = <EmptyState title="No files changed" body={range.kind === 'since' ? 'The new commits change nothing in the files of this pull request.' : range.kind === 'commit' ? 'This commit changes no files.' : 'The branch is the same as the base branch.'} action={range.kind === 'all' ? undefined : <Button onClick={() => pickRange({ kind: 'all' })}>Show everything</Button>} />;
     } else {
         body = (
             <div className="p-3">
@@ -378,7 +385,7 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
                     </span>
                 )}
                 <div className="ml-auto flex min-w-0 items-center gap-2">
-                    <CommitMenu commits={pull.commits} range={range} since={since} onRange={onRange} buttonRef={commitButton} />
+                    <CommitMenu commits={pull.commits} range={range} since={since} onRange={pickRange} buttonRef={commitButton} />
                     {!isPhone && (
                         <div role="group" aria-label="How the diff shows" className="grid @max-[27rem]:hidden shrink-0 grid-cols-2 gap-0.5 rounded-control bg-panel-2 p-0.5">
                             {(['unified', 'split'] as const).map((key) => (
@@ -413,7 +420,7 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
                     {range.kind === 'all' || shown.isRewritten ? (
                         <a href={`${pull.url}/files`} target="_blank" rel="noreferrer" className="text-accent-text hover:underline">See them on GitHub</a>
                     ) : (
-                        <Button onClick={() => onRange({ kind: 'all' })}>Show everything</Button>
+                        <Button onClick={() => pickRange({ kind: 'all' })}>Show everything</Button>
                     )}
                 </div>
             )}
