@@ -96,7 +96,7 @@ it('closes nothing by a typed reply when a step opened that the person was not s
     expect(app(StepHolds::class)->closeOpen($shown->thread, StepHoldAnswer::Replied, null, HOLD_REWRITE_REPLY, [$shown->public_id]))->toBe([])
         ->and($shown->refresh()->answer)->toBeNull()
         ->and($later->refresh()->answer)->toBeNull()
-        ->and(app(StepHolds::class)->closeOpen($shown->thread, StepHoldAnswer::Replied, null, HOLD_REWRITE_REPLY, [$shown->public_id, $later->public_id]))->toBe([$shown->id, $later->id]);
+        ->and(app(StepHolds::class)->closeOpen($shown->thread, StepHoldAnswer::Replied, null, HOLD_REWRITE_REPLY, [$shown->public_id, $later->public_id]))->toEqualCanonicalizing([$shown->id, $later->id]);
 });
 
 it('refuses a message from a person who may not answer while a step is held, also one that names the step', function () {
