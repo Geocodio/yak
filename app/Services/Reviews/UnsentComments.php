@@ -3,6 +3,7 @@
 namespace App\Services\Reviews;
 
 use App\Channels\GitHub\GitHubReviewsAsPerson;
+use App\Events\PullRequestsChanged;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\ReviewDraft;
@@ -49,7 +50,7 @@ final class UnsentComments
             app(self::class)->countAll(User::query()->findOrFail($userId));
 
             return true;
-        }, RemoteAudience::forUser($userId, ['reviewList']));
+        }, RemoteAudience::nobody());
     }
 
     /**
@@ -124,7 +125,7 @@ final class UnsentComments
         });
 
         if ($isChanged) {
-            RemoteAudience::forUser($user, ['reviewList'])->notify();
+            rescue(fn () => PullRequestsChanged::dispatch($user->id, ['reviewList']));
         }
     }
 }

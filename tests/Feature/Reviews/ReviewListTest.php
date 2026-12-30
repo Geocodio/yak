@@ -146,6 +146,8 @@ it('keeps a saved view on its repository when the repository is renamed', functi
 
 it('counts for a page and not for an image that the page loads', function (string $accept, bool $counts): void {
     PullRequest::factory()->asking('robin')->create();
+    // The page queues a job that counts unsent comments, and that one reads the pull requests too.
+    Queue::fake();
     DB::enableQueryLog();
 
     $this->actingAs($this->me)->get(route('reviews'), ['Accept' => $accept]);

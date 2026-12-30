@@ -1,5 +1,7 @@
 <?php
 
+use App\Events\PullRequestsChanged;
+use App\Events\RemoteDataChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
@@ -10,6 +12,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Reviews\ReviewQueue;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
 
@@ -110,9 +113,13 @@ it('follows comments that a person writes and sends on GitHub', function (): voi
     $comment = fn (string $id): array => ['id' => $id, 'path' => 'a.php', 'side' => 'RIGHT', 'line' => 1, 'startLine' => null, 'body' => 'On GitHub'];
     $this->github->ask('jane')->pending = ['id' => 'PRR_theirs', 'comments' => [$comment('PRRC_a'), $comment('PRRC_b')]];
     $this->travel(2)->minutes();
+    Event::fake([PullRequestsChanged::class, RemoteDataChanged::class]);
     $this->get(route('reviews'))->assertOk();
 
     expect(listRow($this->jane)['unsentComments'])->toBe(3);
+    Event::assertDispatched(fn (PullRequestsChanged $event): bool => $event->userId === $this->jane->id && $event->props === ['reviewList']);
+    // Every other open page of the person listens to this one, and loads all it has when it names none of its props.
+    Event::assertNotDispatched(fn (RemoteDataChanged $event): bool => array_intersect($event->props, ['reviewList', 'reviewCount']) !== [] || $event->props === []);
 
     $this->github->sendOnGitHub('jane');
     $this->travel(10)->seconds();
