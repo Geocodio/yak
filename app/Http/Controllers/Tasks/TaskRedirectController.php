@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Tasks;
 
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\RepositoryRunData;
 use App\Models\Repository;
@@ -40,9 +41,17 @@ class TaskRedirectController extends Controller
 
         $this->giveWaitingConversationItsThread($found);
 
+        // A widget can be older than the close of its thread, and it never leads to a closed one.
+        $isFromWidget = $request->boolean('if_open');
+
+        if ($isFromWidget && Thread::query()->withoutGlobalScopes()->whereKey($found->thread_id)->where('status', ThreadStatus::Closed)->exists()) {
+            return redirect()->route('home');
+        }
+
         $url = TaskPageUrl::for($found, null, $request->only(['t', 'repo', 'log'])) ?? abort(404);
 
-        return redirect()->to($url, 301);
+        // A browser keeps a 301, and the thread can close later.
+        return redirect()->to($url, $isFromWidget ? 302 : 301);
     }
 
     /**

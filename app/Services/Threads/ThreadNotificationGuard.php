@@ -30,11 +30,11 @@ class ThreadNotificationGuard
     }
 
     /**
-     * The title of a Live Activity. The phone app shows no title for a private thread, so none is sent.
+     * The title of a Live Activity, which goes through Apple.
      */
     public function liveActivityTitle(Thread $thread): string
     {
-        return $thread->isPrivate() ? 'Private thread' : $thread->title;
+        return $this->hidesContent($thread) ? 'Private thread' : $thread->title;
     }
 
     /**
