@@ -242,7 +242,7 @@ class PullRequestSync
         if ($logins !== []) {
             User::query()->whereNotNull('github_login')->get()
                 ->filter(fn (User $person): bool => in_array(PullRequest::login($person->github_login), $logins, true))
-                ->each(fn (User $person) => UnsentComments::read($person, hasNews: true));
+                ->each(fn (User $person) => UnsentComments::read($person, hasNews: true, pullRequestId: $pullRequest->id));
         }
     }
 

@@ -17,6 +17,7 @@ use App\Services\Reviews\ReviewQueue;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
@@ -180,6 +181,18 @@ it('follows comments that a person writes and sends on GitHub', function (): voi
     SyncPullRequestJob::dispatch($this->repository->id, 7);
 
     expect(listRow($this->jane)['unsentComments'])->toBe(1);
+});
+
+it('reads only the pull request that a delivery is about for unsent comments', function (): void {
+    PullRequest::factory()->asking('jane')->create(['number' => 8, 'head_sha' => $this->head]);
+    draftCommentAs($this->jane, 'pr:3', 'Only in Yak');
+    $this->travel(2)->minutes();
+
+    SyncPullRequestJob::dispatch($this->repository->id, 7);
+
+    $queries = Http::recorded()->map(fn (array $pair): string => (string) ($pair[0]['query'] ?? ''))->filter(fn (string $query): bool => str_contains($query, 'repository0:'));
+    expect($queries)->not->toBeEmpty()
+        ->and($queries->implode(' '))->toContain('pull7:')->not->toContain('pull8:');
 });
 
 it('groups an own pull request by the self-review of the page', function (): void {
