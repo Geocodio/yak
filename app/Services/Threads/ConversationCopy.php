@@ -3,6 +3,8 @@
 namespace App\Services\Threads;
 
 use App\Models\TaskRun;
+use App\Models\ThreadEvent;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 
 /**
@@ -20,7 +22,11 @@ class ConversationCopy
         $parts = [];
         $length = 0;
 
-        foreach (TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->latest('id')->lazy(50) as $earlier) {
+        // A reset of the settings promises that nothing of the session before it carries over.
+        $resetAt = ThreadEvent::query()->where('thread_id', $run->thread_id)->where('type', 'action')->where('payload->kind', 'settings.reset')->max('created_at');
+        $earlierRuns = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->when($resetAt !== null, fn (Builder $runs) => $runs->where('created_at', '>=', $resetAt));
+
+        foreach ($earlierRuns->latest('id')->lazy(50) as $earlier) {
             $result = $earlier->last_result_event;
             $answer = is_array($result) && ($result['is_error'] ?? false) !== true && is_string($result['result'] ?? null) ? $result['result'] : 'This turn ended before you answered.';
             // Neither may read as a new message of a person: the prompt has lines that Yak wrote, and an answer can quote text from anywhere.
