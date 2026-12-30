@@ -174,35 +174,29 @@ it('gives a person alone no names, no Working person and no account line', funct
         ->and($queued[0]['author'])->toBeNull();
 });
 
-it('labels every reason the queue waits for and says whether Resume can lift it', function () {
+it('labels why the queue waits and says whether Resume can lift it', function (array $state, bool $isPausedByPriya, string $reason, string $label, bool $canResume, ?string $by) {
     ['thread' => $thread, 'run' => $run, 'task' => $task] = queueRewriteWorkingForJonas();
     $priya = queueRewritePerson('Priya Nair');
     queueRewriteMessage($task, 'one', $priya);
     queueRewriteEnd($run);
-    $stopped = QueuePauseReason::Stopped;
+    $thread->forceFill(['queue_paused_reason' => null, 'queue_paused_by_user_id' => $isPausedByPriya ? $priya->id : null, 'blocked_reason' => null, ...$state])->save();
 
-    $cases = [
-        [['queue_paused_reason' => $stopped, 'queue_paused_by_user_id' => $priya->id], 'stopped', 'Paused by Priya', true, 'Priya Nair'],
-        [['queue_paused_reason' => $stopped], 'stopped', 'Paused', true, null],
-        [['queue_paused_reason' => QueuePauseReason::Failed], 'failed', 'Paused: the last turn failed', true, null],
-        [['queue_paused_reason' => QueuePauseReason::Decision], 'decision', 'Paused: waiting for a decision', false, null],
-        [['blocked_reason' => ThreadBlockReason::UsageLimit], 'blocked', 'Paused: usage limit', false, null],
-        [['blocked_reason' => ThreadBlockReason::AccountInvalid], 'blocked', 'Paused: the Claude account needs attention', false, null],
-        [['blocked_reason' => ThreadBlockReason::WaitingForSandbox], 'blocked', 'Paused: waiting for a sandbox', false, null],
-        [['blocked_reason' => ThreadBlockReason::WaitingForAccount], 'blocked', 'Paused: waiting for an account slot', false, null],
-        [['blocked_reason' => ThreadBlockReason::WaitingForRepository], 'blocked', 'Paused: the repository is not ready', false, null],
-        [['blocked_reason' => ThreadBlockReason::CredentialExposure], 'blocked', 'Paused: blocked', false, null],
-    ];
+    $queue = queueRewriteBuild($thread, $priya)[0];
 
-    foreach ($cases as [$state, $reason, $label, $canResume, $by]) {
-        $thread->forceFill(['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'blocked_reason' => null, ...$state])->save();
-
-        $queue = queueRewriteBuild($thread, $priya)[0];
-
-        expect([$queue['state'], $queue['pause']['reason'], $queue['pause']['label'], $queue['pause']['canResume'], $queue['pause']['by']['name'] ?? null])
-            ->toBe(['paused', $reason, $label, $canResume, $by]);
-    }
-});
+    expect([$queue['state'], $queue['pause']['reason'], $queue['pause']['label'], $queue['pause']['canResume'], $queue['pause']['by']['name'] ?? null])
+        ->toBe(['paused', $reason, $label, $canResume, $by]);
+})->with([
+    'stopped by a person' => [['queue_paused_reason' => QueuePauseReason::Stopped], true, 'stopped', 'Paused by Priya', true, 'Priya Nair'],
+    'stopped' => [['queue_paused_reason' => QueuePauseReason::Stopped], false, 'stopped', 'Paused', true, null],
+    'failed turn' => [['queue_paused_reason' => QueuePauseReason::Failed], false, 'failed', 'Paused: the last turn failed', true, null],
+    'decision' => [['queue_paused_reason' => QueuePauseReason::Decision], false, 'decision', 'Paused: waiting for a decision', false, null],
+    'usage limit' => [['blocked_reason' => ThreadBlockReason::UsageLimit], false, 'blocked', 'Paused: usage limit', false, null],
+    'account problem' => [['blocked_reason' => ThreadBlockReason::AccountInvalid], false, 'blocked', 'Paused: the Claude account needs attention', false, null],
+    'no sandbox' => [['blocked_reason' => ThreadBlockReason::WaitingForSandbox], false, 'blocked', 'Paused: waiting for a sandbox', false, null],
+    'no account slot' => [['blocked_reason' => ThreadBlockReason::WaitingForAccount], false, 'blocked', 'Paused: waiting for an account slot', false, null],
+    'repository not ready' => [['blocked_reason' => ThreadBlockReason::WaitingForRepository], false, 'blocked', 'Paused: the repository is not ready', false, null],
+    'any other block' => [['blocked_reason' => ThreadBlockReason::CredentialExposure], false, 'blocked', 'Paused: blocked', false, null],
+]);
 
 it('offers Resume for a request that waits with no pause on an idle thread', function () {
     ['thread' => $thread, 'run' => $run, 'task' => $task, 'jonas' => $jonas] = queueRewriteWorkingForJonas(shared: false);
