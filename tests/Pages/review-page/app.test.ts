@@ -231,6 +231,26 @@ test('a place in the app takes a question and a comment, which show below the ap
     await expect(page.getByTestId('review-app-notes').getByTestId('review-question')).toBeVisible();
 });
 
+test('the notes below the app open smoothly to the height they keep, and scroll when they are long', async ({ yak, page }) => {
+    await openReview(yak, undefined, (props) => {
+        props.draft.comments = Array.from({ length: 12 }, (_, index) => ({ id: `note-${index}`, place: `app:/plants/${index}`, startLine: null, body: `Show nickname ${index} too.`, quote: `Plant ${index}`, state: 'kept', error: null }));
+    });
+    const notes = page.getByTestId('review-app-notes');
+    await expect(notes.getByRole('button', { name: /Show/ })).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    await notes.getByRole('button', { name: /Show/ }).click();
+    const panel = notes.locator('.fold');
+    await expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
+    const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
+
+    await panel.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(target, 0);
+    expect(target).toBeGreaterThan((await notes.boundingBox())!.height);
+    await notes.getByText('Show nickname 11 too.').scrollIntoViewIfNeeded();
+    await expect(notes.getByText('Show nickname 11 too.')).toBeInViewport();
+});
+
 test('the keyboard goes from the tabs to a case, and Escape leaves the pick and the editor', async ({ yak, page }) => {
     await openReview(yak);
     await tab(page, 'files').focus();
