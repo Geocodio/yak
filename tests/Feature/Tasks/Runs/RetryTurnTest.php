@@ -111,6 +111,8 @@ test('a retry that leaves the branch unchanged fails when no CI job can rerun', 
 
     expect($task->status)->toBe(TaskStatus::Failed)
         ->and($task->error_log)->toContain('Retry made no changes');
+    // A refused rerun was still asked for.
+    expect(Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/rerun-failed-jobs'))->isNotEmpty())->toBe($conclusion !== null);
 })->with([
     'there is no run' => [null, 201, []],
     'GitHub refuses the rerun' => ['failure', 403, ['Security Audit' => 'failure', 'browser' => 'failure']],

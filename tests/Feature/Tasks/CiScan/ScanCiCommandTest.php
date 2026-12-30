@@ -136,6 +136,7 @@ it('opens one fix task for the tests that fail at one commit, with each method a
         ->and($task->mode->value)->toBe('fix')
         ->and($task->external_url)->toBe($context['build_url'])
         ->and($context['commit_sha'])->toBe('sha-a')
+        ->and($context['build_url'])->toBe('https://ci.example.com/runs/' . $context['build_id'])
         ->and($tests)->toHaveCount(3)
         ->and($tests['Tests\Feature\CheckoutTest > guest checkout'])->toMatchArray(['test_class' => 'Tests\Feature\CheckoutTest', 'failure_output' => 'GUEST', 'failure_count' => 2, 'build_urls' => ['https://ci.example.com/runs/101', 'https://ci.example.com/runs/104'], 'distinct_commits' => ['sha-a']])
         ->and($tests['Tests\Feature\CheckoutTest > member checkout'])->toMatchArray(['failure_output' => 'MEMBER', 'failure_count' => 1, 'build_urls' => ['https://ci.example.com/runs/102']])
@@ -212,6 +213,7 @@ it('leaves a test alone while a claim covers it', function (Closure $claim, stri
     'flaky pull request open' => [fn () => tasksG3FlakyClaim(['status' => TaskStatus::Success, 'pr_url' => 'u']), 'flaky_test.already_claimed', null],
     'fix merged inside the window' => [fn () => tasksG3FlakyClaim(['status' => TaskStatus::Success, 'pr_url' => 'u', 'pr_merged_at' => now()->subHour()]), 'flaky_test.already_claimed', null],
     'skipped for a pull request' => [fn () => FlakyTestClaim::factory()->create(['repo' => 'scan-repo', 'test_class' => 'Tests\Feature\LoginTest', 'skipped_pr_url' => 'https://github.com/org/repo/pull/1']), 'flaky_test.already_claimed', 'https://github.com/org/repo/pull/1'],
+    'two claims, the newest one reported' => [fn () => collect([1, 2])->each(fn (int $number) => FlakyTestClaim::factory()->create(['repo' => 'scan-repo', 'test_class' => 'Tests\Feature\LoginTest', 'skipped_pr_url' => "https://github.com/org/repo/pull/{$number}"])), 'flaky_test.already_claimed', 'https://github.com/org/repo/pull/2'],
     'ci-failure task' => [fn () => CiFailureClaim::factory()->create(['repo' => 'scan-repo', 'job_name' => null, 'test_class' => 'Tests\Feature\LoginTest', 'yak_task_id' => YakTask::factory()->pending()->create(['repo' => 'scan-repo', 'source' => 'ci-failure'])->id]), 'flaky_test.ci_failure_in_flight', null],
 ]);
 
