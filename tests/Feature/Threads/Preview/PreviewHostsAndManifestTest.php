@@ -148,7 +148,7 @@ it('writes declared apps back without their default values', function () {
     ]]);
 
     expect($manifest->toArray()['apps'])->toBe([
-        ['name' => 'web', 'default' => true, 'port' => 3000],
+        ['name' => 'web', 'default' => true],
         ['name' => 'admin', 'port' => 3001, 'path' => '/admin'],
     ]);
 });
