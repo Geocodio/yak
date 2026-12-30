@@ -1,12 +1,13 @@
 import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
-import { Button, EmptyState, PageHeader, Skeleton, cn } from '@geocodio/console-ui';
-import { CircleCheck, WifiOff } from 'lucide-react';
+import { Button, EmptyState, Skeleton, cn } from '@geocodio/console-ui';
+import { CircleCheck, FunnelX, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
+import { ErrorOverview } from '@/components/errorFixes/ErrorOverview';
 import { ErrorRow } from '@/components/errorFixes/ErrorRow';
 import { QuietErrors } from '@/components/errorFixes/QuietErrors';
-import { SECTIONS, repoCounts } from '@/components/errorFixes/errorFixes';
-import { ObservationViews } from '@/components/observations/ObservationViews';
+import { NO_ERROR_FILTERS, SECTIONS, filterErrors, reposOf, type ErrorFilters } from '@/components/errorFixes/errorFixes';
+import { ObservationsHeader } from '@/components/observations/ObservationsHeader';
 import { repoNamer } from '@/components/shell/repoNames';
 import { AppLayout } from '@/layouts/AppLayout';
 import { useRetained } from '@/lib/useRetained';
@@ -33,7 +34,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
     // A visit that brings the page again, as after a claim, comes without its errors at first.
     const errors = useRetained('error-fixes', latest);
     const [hasFailed, setHasFailed] = useState(false);
-    const [repo, setRepo] = useState<string | null>(null);
+    const [picked, setPicked] = useState<ErrorFilters>(NO_ERROR_FILTERS);
     const userId = usePage<PageProps>().props.auth.user?.id;
     const hasScrolled = useRef(false);
 
@@ -55,83 +56,71 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
         }
     }, [errors]);
 
-    const repos = errors === undefined ? [] : repoCounts(errors);
-    // A repository whose last error is gone filters nothing any more.
-    const picked = repos.some((entry) => entry.repo === repo) ? repo : null;
-    const isPicked = (error: { repo: string }) => picked === null || error.repo === picked;
-    const rows = (errors?.rows ?? []).filter(isPicked);
-    const quiet = (errors?.quiet ?? []).filter(isPicked);
-    const quietCount = picked === null ? (errors?.quietCount ?? 0) : quiet.length;
-    const isCalm = !rows.some(({ section }) => section !== 'done') && quiet.length === 0;
-    const repoName = repoNamer(repos.map((entry) => entry.repo));
+    const repos = errors === undefined ? [] : reposOf(errors);
+    const isCalm = errors !== undefined && !errors.rows.some(({ section }) => section !== 'done') && errors.quiet.length === 0;
+    // A repository whose last error is gone filters nothing any more, and without open work the column is gone, so a pick
+    // could not be taken away.
+    const filters = isCalm ? NO_ERROR_FILTERS : { ...picked, repo: picked.repo !== null && repos.includes(picked.repo) ? picked.repo : null };
+    const { rows, quiet, quietCount } = errors === undefined ? { rows: [], quiet: [], quietCount: 0 } : filterErrors(errors, filters);
+    const hasNoMatch = !isCalm && rows.length === 0 && quiet.length === 0;
 
     return (
         <AppLayout>
             <Head title="Observations" />
-            <PageHeader crumbs={['Observations']}>
-                <ObservationViews current="open" />
-            </PageHeader>
+            <ObservationsHeader current="open" />
 
-            <div className="flex-1 overflow-auto p-4 sm:p-6">
-                <div className="mx-auto w-full max-w-[820px] pb-10" data-testid="error-fixes-page">
-                    <p className="max-w-[62ch] text-[13.5px] text-muted">Yak starts these by itself when Sentry reports an error, CI fails or a preview does not start. Everyone on the team sees them.</p>
-
-                    {isSentryDown ? (
-                        <div role="status" className="mt-4 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn" data-testid="errors-sentry-down">
-                            <WifiOff size={14} className="shrink-0" aria-hidden />
-                            <span className="min-w-0 flex-1">Yak cannot reach Sentry. New errors show up here when it is back.</span>
-                            <Button variant="secondary" onClick={() => router.reload({ only: ['isSentryDown'] })}>Try again</Button>
+            <div className="@container flex-1 overflow-auto">
+                <div className="grid max-w-[1800px] gap-x-9 px-4 pb-12 sm:px-5 @4xl:grid-cols-[minmax(0,1fr)_272px]" data-testid="error-fixes-page">
+                    <aside aria-label="Overview" className="pt-4 @4xl:order-2">
+                        {/* The column can be taller than the window, so it scrolls by itself. */}
+                        <div className="@4xl:sticky @4xl:top-4 @4xl:-mx-2 @4xl:max-h-[calc(100dvh-5rem)] @4xl:overflow-y-auto @4xl:px-2 @4xl:pb-2">
+                            <ErrorOverview errors={errors === undefined ? (hasFailed ? null : undefined) : isCalm ? null : errors} filters={filters} onFilter={(next) => setPicked({ ...filters, ...next })} repoName={repoNamer(repos)} />
                         </div>
-                    ) : null}
+                    </aside>
 
-                    {errors === undefined ? (
-                        hasFailed ? (
-                            <EmptyState
-                                role="alert"
-                                className="mt-10"
-                                title="The errors did not load"
-                                body="Yak could not read the list. Your threads are safe."
-                                action={<Button variant="secondary" onClick={() => { setHasFailed(false); reloadErrors(); }}>Try again</Button>}
-                                data-testid="errors-failed"
-                            />
-                        ) : <LoadingErrors />
-                    ) : (
-                        <>
-                            {repos.length > 1 ? (
-                                <div role="group" aria-label="Repository" className="mt-5 flex flex-wrap gap-1.5" data-testid="errors-repos">
-                                    {[{ repo: null, count: repos.reduce((total, entry) => total + entry.count, 0) }, ...repos].map((entry) => (
-                                        <button
-                                            key={entry.repo ?? 'all'}
-                                            type="button"
-                                            aria-pressed={picked === entry.repo}
-                                            onClick={() => setRepo(entry.repo)}
-                                            className={cn('inline-flex h-8 max-w-full cursor-pointer items-center gap-1.5 rounded-pill border px-3 text-[12.5px] max-sm:h-10', picked === entry.repo ? 'border-transparent bg-brand-soft font-medium text-body' : 'border-hair text-muted hover:bg-panel-2 hover:text-body')}
-                                        >
-                                            <span className="truncate">{entry.repo === null ? 'All' : repoName(entry.repo)}</span>
-                                            <span className="tnum text-muted">{entry.count}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            ) : null}
+                    <div className="min-w-0">
+                        {isSentryDown ? (
+                            <div role="status" className="mt-4 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn" data-testid="errors-sentry-down">
+                                <WifiOff size={14} className="shrink-0" aria-hidden />
+                                <span className="min-w-0 flex-1">Yak cannot reach Sentry. New errors show up here when it is back.</span>
+                                <Button variant="secondary" onClick={() => router.reload({ only: ['isSentryDown'] })}>Try again</Button>
+                            </div>
+                        ) : null}
 
-                            {isCalm ? <EmptyState className="mt-10" icon={<CircleCheck size={28} className="text-ok" aria-hidden />} title="Nothing is open" body="New errors show up here when Yak starts on them. The timeline has what Yak noticed before." action={<Link href={observations.url()} className="text-[13px] text-accent-text hover:underline">Open the timeline</Link>} data-testid="errors-calm" /> : null}
+                        {errors === undefined ? (
+                            hasFailed ? (
+                                <EmptyState
+                                    role="alert"
+                                    className="mt-10"
+                                    title="The errors did not load"
+                                    body="Yak could not read the list. Your threads are safe."
+                                    action={<Button variant="secondary" onClick={() => { setHasFailed(false); reloadErrors(); }}>Try again</Button>}
+                                    data-testid="errors-failed"
+                                />
+                            ) : <LoadingErrors />
+                        ) : (
+                            <>
+                                {isCalm ? <EmptyState className="mt-10" icon={<CircleCheck size={28} className="text-ok" aria-hidden />} title="Nothing is open" body="New errors show up here when Yak starts on them. The timeline has what Yak noticed before." action={<Link href={observations.url()} className="text-[13px] text-accent-text hover:underline">Open the timeline</Link>} data-testid="errors-calm" /> : null}
 
-                            {SECTIONS.map(({ key, title }) => {
-                                const inSection = rows.filter((row) => row.section === key);
+                                {hasNoMatch ? <EmptyState className="mt-10" icon={<FunnelX size={20} aria-hidden />} title="Nothing matches these filters" body="Pick another section, repository or start, or clear the filters." action={<Button variant="secondary" onClick={() => setPicked(NO_ERROR_FILTERS)}>Clear filters</Button>} data-testid="errors-no-match" /> : null}
 
-                                return inSection.length === 0 ? null : (
-                                    <section key={key} className="mt-7" aria-labelledby={`errors-${key}-title`} data-testid={`errors-${key}`}>
-                                        <h2 id={`errors-${key}-title`} className="mb-1 text-[14px] font-semibold text-body">
-                                            {title} <span className="tnum ml-1 font-normal text-muted">{inSection.length}</span>
-                                        </h2>
-                                        <ul className="sm:-mx-3">{inSection.map((row) => <ErrorRow key={row.id} row={row} />)}</ul>
-                                    </section>
-                                );
-                            })}
+                                {SECTIONS.map(({ key, title }) => {
+                                    const inSection = rows.filter((row) => row.section === key);
 
-                            {quiet.length > 0 ? <QuietErrors quiet={quiet} count={quietCount} /> : null}
-                        </>
-                    )}
+                                    return inSection.length === 0 ? null : (
+                                        <section key={key} className="mt-7 first:mt-3" aria-labelledby={`errors-${key}-title`} data-testid={`errors-${key}`}>
+                                            <h2 id={`errors-${key}-title`} className="sticky top-0 z-[2] bg-app py-1 text-[15px] font-semibold tracking-tight text-body">
+                                                {title} <span className="tnum ml-1 font-normal text-muted">{inSection.length}</span>
+                                            </h2>
+                                            <ul className="sm:-mx-3">{inSection.map((row) => <ErrorRow key={row.id} row={row} />)}</ul>
+                                        </section>
+                                    );
+                                })}
+
+                                {quiet.length > 0 ? <QuietErrors quiet={quiet} count={quietCount} /> : null}
+                            </>
+                        )}
+                    </div>
                 </div>
             </div>
         </AppLayout>
