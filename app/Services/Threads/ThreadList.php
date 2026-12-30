@@ -171,7 +171,9 @@ class ThreadList
         $quietErrorCount = $hasOwnerGroup && $sources === [] && $starters === [] && $repos === [] ? self::quietErrorCount($user, $errorFixes, $errorRoots) : 0;
         $errorFixes = array_values(array_filter($errorFixes, fn (array $row): bool => ErrorFixSection::from($row['section'])->isOpenError()));
         // A search shows each thread it finds as a row of its own.
-        $rows = $withSidebarExtras && $searchText === '' && $filter !== ThreadListFilter::Review ? self::withBuildsUnderIdeas($rows, $roots) : $rows;
+        $hasBuildsUnderIdeas = $withSidebarExtras && $searchText === '' && $filter !== ThreadListFilter::Review;
+        $ownRows = array_column($rows, null, 'id');
+        $rows = $hasBuildsUnderIdeas ? self::withBuildsUnderIdeas($rows, $roots) : $rows;
         $rows = $filter === ThreadListFilter::Review ? $rows : self::withFailuresGrouped($rows);
         $summaries = $filter === ThreadListFilter::Review ? self::reviewSummaries($roots, $user) : [];
 
@@ -186,6 +188,8 @@ class ThreadList
         };
         // They wait for anybody, so neither count includes them.
         $needsOwner = $hasOwnerGroup ? self::needsOwnerRows($ownerlessRows, $extraRoots, $user) : [];
+        // A filter and its counts look at an idea and each of its builds on their own, as a build can have another starter, source or repository.
+        $rows = array_merge(...array_map(fn (array $row): array => isset($row['builds']) ? [$ownRows[$row['id']], ...array_reverse($row['builds'])] : [$row], $rows));
         $facets = self::withPickedKeys(self::facets(array_values(array_column([...$rows, ...$needsOwner, ...$errorFixes], null, 'id')), $user, withNoOwner: $withSidebarExtras), $sources, $starters, $repos);
         $isWithoutOwnerOnly = in_array(self::NO_OWNER_KEY, $starters, true);
         $starters = array_values(array_diff($starters, [self::NO_OWNER_KEY]));
@@ -195,7 +199,8 @@ class ThreadList
             && ($starters === [] || in_array($row['starter']['key'], $starters, true))
             && (! $isWithoutOwnerOnly || $row['hasNoOwner'])
             && ($repos === [] || array_intersect(array_keys($row['repoWork']), $repos) !== []);
-        $rows = array_map(self::withoutListKeys(...), array_filter($rows, $isPicked));
+        $rows = array_filter($rows, $isPicked);
+        $rows = array_map(self::withoutListKeys(...), $hasBuildsUnderIdeas ? self::withBuildsUnderIdeas(array_values($rows), $roots) : $rows);
         $needsOwner = array_values(array_map(self::withoutListKeys(...), array_filter($needsOwner, $isPicked)));
         $errorFixes = array_values(array_map(self::withoutListKeys(...), array_filter($errorFixes, $isPicked)));
         $snoozed = array_values(array_filter(array_column([...$errorFixes, ...$rows, ...$needsOwner], null, 'id'), fn (array $row): bool => ! $isAwake($row)));

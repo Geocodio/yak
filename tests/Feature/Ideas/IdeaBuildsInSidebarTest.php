@@ -80,3 +80,24 @@ it('shows a build as its own row in a search and outside the web sidebar', funct
     expect(array_keys(($this->rows)(($this->list)(search: 'Tile'))))->toBe(['Tile cache'])
         ->and(($this->rows)(($this->list)(withSidebarExtras: false)))->toHaveKeys(['Tile cache', 'Offline maps']);
 });
+
+it('finds a build by its own starter, source and repository, and counts it there', function (): void {
+    $priya = User::factory()->create();
+    $this->idea->forceFill(['visibility' => 'team'])->save();
+    ($this->build)('Tile cache', ['visibility' => 'team', 'source' => 'slack', 'owner_user_id' => $priya->id, 'created_by_user_id' => $priya->id]);
+    ($this->build)('Storage limits', ['visibility' => 'team', 'created_by_user_id' => $this->jane->id]);
+    $everyone = fn (array $filters = []): array => ThreadList::for($this->jane, ThreadListFilter::Everyone, ...$filters, withSidebarExtras: true);
+    $counts = fn (string $facet): array => array_column($everyone()['facets'][$facet], 'count', 'key');
+
+    expect(array_keys(($this->rows)($everyone(['starters' => ["user:{$priya->id}"]]))))->toBe(['Tile cache'])
+        ->and(array_keys(($this->rows)($everyone(['sources' => ['slack']]))))->toBe(['Tile cache'])
+        ->and(array_keys(($this->rows)($everyone(['repos' => ['acme/app']]))))->toEqualCanonicalizing(['Tile cache', 'Storage limits'])
+        ->and($counts('starters'))->toMatchArray(["user:{$priya->id}" => 1, "user:{$this->jane->id}" => 2])
+        ->and($counts('repos'))->toMatchArray(['acme/app' => 2]);
+
+    $rows = ($this->rows)($everyone(['starters' => ["user:{$this->jane->id}"]]));
+
+    expect(array_keys($rows))->toBe(['Offline maps'])
+        ->and(array_column($rows['Offline maps']['builds'], 'title'))->toBe(['Storage limits'])
+        ->and(array_column(($this->rows)($everyone())['Offline maps']['builds'], 'title'))->toBe(['Tile cache', 'Storage limits']);
+});
