@@ -52,6 +52,15 @@ it('takes the logins in any order and data without a size', function (): void {
         ->and(Dataset::sole()->size_cap_gb)->toBeNull();
 });
 
+it('approves an S3 store with the longest prefix that the config allows', function (): void {
+    $prefix = str_repeat('a', 500);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  prefix: {$prefix}\n  version_key: data/CURRENT\n"]);
+
+    dataSetupPost('enable', ['secret_names' => ["S3 store ({$prefix})"], 'size_gb' => null])->assertRedirect();
+
+    expect(Dataset::sole()->isEnabled())->toBeTrue();
+});
+
 it('refuses to approve anything but what the config asks for now', function (): void {
     foreach ([
         [['secret_names' => ['OTHER'], 'size_gb' => 50], 'settings'],
@@ -60,7 +69,7 @@ it('refuses to approve anything but what the config asks for now', function (): 
         [['size_gb' => 50], 'secret_names'],
         [['secret_names' => 'STORE_PASSWORD', 'size_gb' => 50], 'secret_names'],
         [['secret_names' => array_fill(0, 11, 'A'), 'size_gb' => 50], 'secret_names'],
-        [['secret_names' => [str_repeat('A', 65)], 'size_gb' => 50], 'secret_names.0'],
+        [['secret_names' => [str_repeat('A', 521)], 'size_gb' => 50], 'secret_names.0'],
         [['secret_names' => [['A']], 'size_gb' => 50], 'secret_names.0'],
         [['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 0], 'size_gb'],
         [['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 'big'], 'size_gb'],
