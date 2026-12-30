@@ -117,6 +117,27 @@ it('tells a sub-thread the project once, and again only after a change', functio
     expect(ProjectRules::update($child))->toContain('is in no project now');
 });
 
+it('tells a main session that goes on what changed in the project, and that its thread left', function (): void {
+    $main = Thread::factory()->create(['project_id' => $this->project->id, 'sandbox_container' => 'thread-1', 'sandbox_state' => 'running']);
+    $resumes = function (?string $sessionId) use ($main): ?string {
+        $main->refresh()->forceFill(['append_system_prompt' => "Be brief.\n\n" . ProjectRules::text($main)])->save();
+        startsSession($main, $sessionId);
+
+        return ProjectRules::update($main);
+    };
+    expect($resumes(null))->toBeNull()->and($resumes('session-1'))->toBeNull();
+
+    ProjectDecision::factory()->create(['project_id' => $this->project->id, 'text' => 'One page']);
+    expect($resumes('session-1'))->toContain('- One page');
+    $main->save();
+    expect($resumes('session-1'))->toBeNull();
+
+    $main->update(['project_id' => null]);
+    expect($resumes('session-1'))->toContain('is in no project now')
+        // A fresh session never heard of the project.
+        ->and($resumes(null))->toBeNull();
+});
+
 it('names a file from a public repository as one that outsiders can have shaped', function (): void {
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     ProjectFile::factory()->containing('text')->create(['project_id' => $this->project->id, 'name' => 'report.md', 'repositories' => ['acme/open']]);

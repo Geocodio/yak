@@ -164,8 +164,9 @@ class ThreadCommands
             'append_system_prompt' => $appendSystemPrompt,
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
-            // A sub-thread keeps its older prompt, and a session that goes on also knows what its messages told it since.
-            'runner_project_fingerprint' => $thread->isChild() && $resumeSessionId !== null && $thread->runner_project_fingerprint !== null
+            // A session that goes on holds what its messages said of the project, which a new prompt does not take back. So it
+            // keeps what it knows, and the next message tells it what changed or that the thread left.
+            'runner_project_fingerprint' => $resumeSessionId !== null && $thread->runner_project_fingerprint !== null
                 ? $thread->runner_project_fingerprint
                 : ProjectRules::fingerprintIn($appendSystemPrompt, $thread),
         ])->save();
