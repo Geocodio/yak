@@ -545,6 +545,16 @@ for (const [name, change, words] of [
     });
 }
 
+test('a pull request that GitHub did not answer about says that it is from an earlier read', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.state = 'unreachable';
+    });
+
+    await expect(page.getByTestId('review-stale')).toContainText('GitHub did not answer');
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await expect(page.getByTestId('review-stale').getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
 test('the page shows its shape until GitHub answered', async ({ yak, page }) => {
     let ready: Props | null = null;
     await yak.open('review-page/change', (props: Props) => {

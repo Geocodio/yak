@@ -360,6 +360,11 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
             <div className="flex min-h-0 flex-1 flex-col" data-testid="review-page">
                 <ReviewHeader repositoryName={repository.name} reviewers={reviewers} asking={asking} isAskOpen={isAskOpen} onAskOpen={setIsAskOpen} tabs={isReading ? rightTabs : []} tab={rightTab} onTab={setTab} finish={finish} />
                 {!isOnline && <Banner tone="warn" testId="review-offline" icon={<CloudOff size={15} />}>You are offline. Keep reading and writing, nothing gets lost. You can send your review when you are back.</Banner>}
+                {isOnline && page.pull.state === 'unreachable' && (
+                    <Banner tone="warn" testId="review-stale" icon={<CloudOff size={15} />} action={<Button onClick={() => router.reload({ data: { retry: 1 }, replace: true })}>Try again</Button>}>
+                        GitHub did not answer. You see the pull request as Yak read it before.
+                    </Banner>
+                )}
                 {isReading && pull.state !== firstState && (
                     <Banner tone="info" testId="review-closed" icon={<GitMerge size={15} />} action={<ActionLink href={REVIEWS_URL}>All reviews</ActionLink>}>
                         This pull request was {pull.state} while you read. You can still send comments, and nothing you wrote is lost.
