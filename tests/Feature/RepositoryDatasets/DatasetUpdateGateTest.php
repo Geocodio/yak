@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\DatasetUnitState;
 use App\Enums\DatasetStatus;
 use App\Enums\DatasetUpdateStatus;
 use App\Enums\GitHubVisibility;
@@ -100,6 +101,21 @@ it('tells no admin about a pause while there is data, or when only the storage c
     expect($dataset->pause_reason)->toBe($hasData ? 'Updates are paused: the server has 84 GB free.' : 'Updates are paused: the storage of this server could not be read.');
     Mail::assertNothingSent();
 })->with(['has data' => [true], 'free space unreadable' => [false], 'pool unreadable' => [false, true]]);
+
+it('keeps the notice for the first failure when the approval came before the login', function () {
+    Mail::fake();
+    User::factory()->create(['is_admin' => true]);
+    putenv('YAK_DATASET_SECRET_STORE_PASSWORD');
+
+    dataUpdateAdvance();
+    Mail::assertNothingSent();
+
+    putenv('YAK_DATASET_SECRET_STORE_PASSWORD=store-pass-9');
+    dataUpdateAdvance();
+    $this->sandbox->unit = DatasetUnitState::Failed;
+    dataUpdateAdvance();
+    Mail::assertSentCount(1);
+});
 
 it('clears a pause without starting when the dataset is not due', function () {
     $this->dataset->update(['next_check_at' => now()->addHours(3), 'pause_reason' => 'Updates are paused: the server has 84 GB free.']);

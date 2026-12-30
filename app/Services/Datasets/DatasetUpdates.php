@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -65,6 +66,8 @@ class DatasetUpdates
 
     private const STORAGE_UNREADABLE = 'Updates are paused: the storage of this server could not be read.';
 
+    public const NO_VALUE = 'This server has no value for ';
+
     private const LOCK_SECONDS = 1200;
 
     private const JOB_SECONDS = 870;
@@ -95,11 +98,12 @@ class DatasetUpdates
 
     /**
      * Copies the `data` block of the repository's default branch to its row, and writes the login names
-     * every time. Only the default branch is read, whatever a thread has checked out.
+     * every time. Only the default branch is read, whatever a thread has checked out. A request passes the config
+     * that Yak read last, so it never waits for GitHub; every update step reads it again.
      */
-    public function sync(Repository $repository): ?Dataset
+    public function sync(Repository $repository, ?DatasetConfig $config = null): ?Dataset
     {
-        $config = DatasetConfig::fromRepository($repository);
+        $config ??= DatasetConfig::fromRepository($repository);
 
         return $config === null ? null : $this->write($repository, $config);
     }
@@ -145,12 +149,10 @@ class DatasetUpdates
                 return self::SETTINGS_CHANGED;
             }
 
-            if ($locked->hasHadLogin() && $locked->repository->isPublicOnGitHub()) {
-                return match (true) {
-                    $locked->repository->github_visibility === null => self::UNKNOWN_VISIBILITY_LOGIN,
-                    $names !== [] => self::PUBLIC_LOGIN,
-                    default => self::PUBLIC_HAD_LOGIN,
-                };
+            $publicRefusal = self::publicRefusal($locked, $names);
+
+            if ($publicRefusal !== null) {
+                return $publicRefusal;
             }
 
             $locked->update([
@@ -171,6 +173,21 @@ class DatasetUpdates
         }
 
         return $refusal;
+    }
+
+    /**
+     * Why a public repository, or one whose visibility is unknown, may not use this dataset, or null when it may.
+     *
+     * @param  list<string>  $names
+     */
+    public static function publicRefusal(Dataset $dataset, array $names): ?string
+    {
+        return match (true) {
+            ! $dataset->hasHadLogin($names) || ! $dataset->repository->isPublicOnGitHub() => null,
+            $dataset->repository->github_visibility === null => self::UNKNOWN_VISIBILITY_LOGIN,
+            $names !== [] => self::PUBLIC_LOGIN,
+            default => self::PUBLIC_HAD_LOGIN,
+        };
     }
 
     /** Turns updates off and keeps the data. The next `advance` ends an active update and deletes its sandbox. */
@@ -216,6 +233,16 @@ class DatasetUpdates
         $secrets = DatasetSecrets::for($config);
 
         if ($active !== null) {
+            try {
+                $secrets = $secrets->alsoRedacting($active->login_values);
+            } catch (DecryptException $exception) {
+                // Without the values it started with, the output cannot be redacted, so none of it is kept.
+                report($exception);
+                $this->end($active, DatasetUpdateStatus::Failed, 'The app key changed during the download.', isFailure: true);
+
+                return;
+            }
+
             $this->progress($dataset, $active, $config, $secrets);
 
             return;
@@ -231,7 +258,8 @@ class DatasetUpdates
             $dataset->update(['pause_reason' => $reason]);
         }
 
-        if ($reason !== null && $dataset->current_version_id === null && ! $this->isReadFailure($reason)) {
+        // The admin sees a missing value while they approve. A notice about it would use up the one that the first failure needs.
+        if ($reason !== null && $secrets->missing() === [] && $dataset->current_version_id === null && ! $this->isReadFailure($reason)) {
             $this->notifier->problem($dataset->fresh() ?? $dataset, $reason);
         }
 
@@ -283,13 +311,14 @@ class DatasetUpdates
      */
     private function refusal(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets): ?string
     {
+        return $this->missingSentence($secrets) ?? ($this->poolIsFull() === false ? null : $this->pausedSentence());
+    }
+
+    private function missingSentence(DatasetSecrets $secrets): ?string
+    {
         $missing = $secrets->missing();
 
-        if ($missing !== []) {
-            return 'This server has no value for ' . implode(', ', $missing) . '.';
-        }
-
-        return $this->poolIsFull() === false ? null : $this->pausedSentence();
+        return $missing === [] ? null : self::NO_VALUE . implode(', ', $missing) . '.';
     }
 
     /** True above the watermark, null when the pool cannot be read. */
@@ -362,7 +391,9 @@ class DatasetUpdates
                 return;
             }
 
-            $reason = $this->stopReason($fresh, $config);
+            // Making the sandbox takes minutes, so somebody may have replaced or removed a login.
+            $secrets = DatasetSecrets::for($config);
+            $reason = $this->stopReason($fresh, $config) ?? $this->missingSentence($secrets);
 
             if ($reason !== null) {
                 $this->end($update, DatasetUpdateStatus::Failed, $reason);
@@ -370,7 +401,11 @@ class DatasetUpdates
                 return;
             }
 
-            $this->sandbox->start($dataset, $config, $update->wanted_versions ?? []);
+            if ($config->isCommand()) {
+                $update->update(['login_values' => $secrets->environment()]);
+            }
+
+            $this->sandbox->start($dataset, $config, $secrets, $update->wanted_versions ?? []);
             $update->update(['status' => DatasetUpdateStatus::Running, 'commit_sha' => $commit]);
         } catch (Throwable $failure) {
             if (! $failure instanceof DatasetCommandFailed) {
@@ -526,7 +561,7 @@ class DatasetUpdates
     private function succeed(Dataset $dataset, DatasetUpdate $update, DatasetUpdateStatus $status): void
     {
         DB::transaction(function () use ($dataset, $update, $status): void {
-            $update->update(['status' => $status, 'sandbox_name' => null, 'snapshot_name' => null, 'error' => null, 'finished_at' => now()]);
+            $update->update(['status' => $status, 'sandbox_name' => null, 'snapshot_name' => null, 'error' => null, 'login_values' => null, 'finished_at' => now()]);
             $dataset->update([
                 'status' => DatasetStatus::Ready,
                 'last_error' => null,
@@ -550,7 +585,7 @@ class DatasetUpdates
         $attempts = $dataset->failed_attempts + 1;
 
         DB::transaction(function () use ($update, $dataset, $status, $sentence, $tail, $isFailure, $pauseReason, $attempts, $nextCheckAt): void {
-            $update->update(['status' => $status, 'error' => $sentence, 'output_tail' => $tail === '' ? null : $tail, 'finished_at' => now()]);
+            $update->update(['status' => $status, 'error' => $sentence, 'output_tail' => $tail === '' ? null : $tail, 'login_values' => null, 'finished_at' => now()]);
             $dataset->update([
                 'status' => $dataset->current_version_id === null ? ($isFailure ? DatasetStatus::Failed : DatasetStatus::Absent) : DatasetStatus::Ready,
                 'pause_reason' => $pauseReason ?? $dataset->pause_reason,
