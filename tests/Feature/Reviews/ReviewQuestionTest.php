@@ -19,6 +19,7 @@ use App\Models\LinearOauthConnection;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Ask\AskSandboxes;
+use App\Services\Reviews\ReviewQuestionContext;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -280,6 +281,18 @@ test('a person whom the Linear connection leaves out gets no issue', function ()
 
     expect($without)->not->toContain('Make it the morning.')
         ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('Make it the morning.');
+});
+
+test('a question on the second issue keeps the order of the issues, so the session goes on', function (): void {
+    $issue = fn (string $identifier): LinearIssueLookup => LinearIssueLookup::found(LinearIssueSnapshot::fromGraphql(['id' => $identifier, 'identifier' => $identifier, 'title' => 'Reminders', 'url' => "https://linear.app/x/issue/{$identifier}", 'team' => ['id' => 't', 'key' => 'ABC', 'visibility' => 'public']]));
+    $linear = $this->mock(LinearIssueClient::class);
+    $linear->shouldReceive('ticketsOfPullRequestOrFail')->andReturn(['ABC-12', 'ABC-13']);
+    $linear->shouldReceive('lookup')->andReturnUsing($issue);
+    $this->mock(IssueFetcher::class)->shouldReceive('fetchWithComments')->andReturnUsing(fn (string $identifier): array => ['title' => "Words of {$identifier}", 'description' => '', 'comments' => []]);
+    $read = fn (?string $place): string => app(ReviewQuestionContext::class)->of($this->person, $this->repository, 7, $place)['text'];
+
+    expect($read('issue:ABC-13:1'))->toBe($read(null))
+        ->and($read('issue:ABC-40:1'))->toContain('Words of ABC-40', 'Words of ABC-13');
 });
 
 test('a page of another person neither reads nor asks', function (): void {
