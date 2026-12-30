@@ -225,7 +225,8 @@ it('answers the list without asking GitHub and queues the read of open pull requ
     Queue::assertPushed(RefreshRemoteReadJob::class);
 });
 
-it('asks the database the same number of times for one row and for several', function (ThreadListFilter $filter) {
+// ThreadReviews reads the stored settings of each pull request's repository on its own, so that table is not counted.
+it('asks the database the same number of times for one row and for several, apart from repository settings', function (ThreadListFilter $filter) {
     Queue::fake();
     $user = User::factory()->create(['github_login' => 'alex']);
     $add = function (int $number) use ($user, $filter): void {
