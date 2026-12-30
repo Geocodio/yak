@@ -116,7 +116,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                 </div>
             )}
             {showsRan && selected !== null && <WhatYakRan commands={commandsOf(selected, copy)} />}
-            {showsRan && selected !== null && copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} empty={null} />}
+            {showsRan && selected !== null && copy?.state === 'running' && <CopyOutput key={side} app={app} side={side} copy={copy} />}
         </div>
     );
 }

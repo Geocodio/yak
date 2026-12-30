@@ -54,14 +54,14 @@ function useCopyOutput(app: ReviewApp, side: Side, copy: ReviewCopy): Output | n
     return output;
 }
 
-/** What the start of a copy prints. `empty` shows instead of the box while a start that is over has no lines. */
-export function CopyOutput({ app, side, copy, empty }: { app: ReviewApp; side: Side; copy: ReviewCopy; empty?: React.ReactNode }) {
+/** What the start of a copy prints. A start that is over and has no lines shows no box. */
+export function CopyOutput({ app, side, copy }: { app: ReviewApp; side: Side; copy: ReviewCopy }) {
     const output = useCopyOutput(app, side, copy);
     const isStarting = copy.state === 'starting';
     const lines = output?.lines ?? [];
 
     if (!isStarting && lines.length === 0) {
-        return empty;
+        return null;
     }
 
     const copyText = (): void => {

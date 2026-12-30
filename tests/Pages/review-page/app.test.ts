@@ -452,3 +452,14 @@ test('a long start says that a person can leave, and a failed one keeps its outp
     await expect(failedCard.getByTestId('review-copy-output')).toContainText('#5 [2/9]');
     await expect(failedCard.getByRole('button', { name: 'Ask Yak to make it faster' })).toBeVisible();
 });
+
+test('a failure outside a command shows its cause below the output', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+
+    Object.assign(start.state.copies.head, { state: 'failed', code: 'start_failed', reason: 'No eth0 IPv4 for container deploy' });
+    await nextPoll(page);
+    const failedCard = page.getByTestId('review-copy-failed');
+
+    await expect(failedCard.getByTestId('review-copy-output')).toContainText('#5 [2/9]');
+    await expect(failedCard).toContainText('No eth0 IPv4');
+});

@@ -76,13 +76,8 @@ export function CopyState({ app, copy, isBase = false, isCompact = false }: { ap
                     <div className="min-w-0 [&>ol]:mt-0">
                         <StepList steps={copySteps(copy)} />
                         {copy.limitNote !== null && <p className="mt-3 text-[12.5px] text-muted">{copy.limitNote}</p>}
-                        <CopyOutput
-                            key={side}
-                            app={app}
-                            side={side}
-                            copy={copy}
-                            empty={copy.reason !== null && copy.reason !== copy.note && <pre className="mt-4 max-h-48 overflow-auto rounded-chip border border-hair bg-panel-2 px-2.5 py-2 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap text-body" tabIndex={0}>{copy.reason}</pre>}
-                        />
+                        <CopyOutput key={side} app={app} side={side} copy={copy} />
+                        {copy.note === null && copy.reason !== null && <pre className="mt-4 max-h-48 overflow-auto rounded-chip border border-hair bg-panel-2 px-2.5 py-2 font-mono text-[12px] leading-5 break-words whitespace-pre-wrap text-body" tabIndex={0}>{copy.reason}</pre>}
                     </div>
                     <div className="flex flex-wrap gap-2">
                         {!isBase && <Button variant="primary" className="max-sm:h-11" pending={app.pending === 'fix'} disabled={!app.isOnline} onClick={() => void fix()}>{isTooSlow ? 'Ask Yak to make it faster' : 'Ask Yak to fix my copy'}</Button>}
