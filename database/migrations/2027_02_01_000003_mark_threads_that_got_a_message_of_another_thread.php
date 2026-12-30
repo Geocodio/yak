@@ -5,8 +5,8 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Marks the main thread of every thread that has a message Claude wrote in another thread, read or still waiting, as the
- * tool does for a new message.
+ * Marks the main thread of every thread that has a message Claude wrote in another thread, read or still waiting, and
+ * of the threads that go on from it, as Yak does for a new message.
  */
 return new class extends Migration
 {
@@ -19,11 +19,25 @@ return new class extends Migration
             ->join('tasks', 'tasks.id', '=', 'pending_steering_messages.root_task_id')
             ->join('threads', 'threads.id', '=', 'tasks.thread_id');
 
-        collect([$read, $waiting])
-            ->flatMap(fn ($messages): Collection => $messages->distinct()->pluck(DB::raw('coalesce(threads.root_thread_id, threads.id) as root_id')))
-            ->unique()
-            ->chunk(500)
-            ->each(fn (Collection $rootIds) => DB::table('threads')->whereIn('id', $rootIds)->update(['holds_text_of_another_thread' => true]));
+        $rootId = DB::raw('coalesce(threads.root_thread_id, threads.id) as root_id');
+        $marked = [];
+        $found = collect([$read, $waiting])->flatMap(fn ($messages): Collection => $messages->distinct()->pluck($rootId))->unique()->values();
+
+        // A thread that goes on from a marked stack takes its text along, and so does the one after it.
+        while ($found->isNotEmpty()) {
+            $next = collect();
+
+            foreach ($found->chunk(500) as $rootIds) {
+                DB::table('threads')->whereIn('id', $rootIds)->update(['holds_text_of_another_thread' => true]);
+                $next = $next->concat(DB::table('threads')
+                    ->join('threads as earlier', 'earlier.id', '=', 'threads.continued_from_thread_id')
+                    ->where(fn ($family) => $family->whereIn('earlier.id', $rootIds)->orWhereIn('earlier.root_thread_id', $rootIds))
+                    ->distinct()->pluck($rootId));
+            }
+
+            $marked += array_fill_keys($found->all(), true);
+            $found = $next->unique()->reject(fn (mixed $id): bool => isset($marked[$id]))->values();
+        }
     }
 
     public function down(): void
