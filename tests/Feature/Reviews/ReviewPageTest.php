@@ -237,12 +237,16 @@ it('shows, finds and links no issue for a person the Linear connection is not fo
     linearConnection();
     Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => ConnectionAccess::Chosen]);
     $linear = $this->mock(LinearIssueClient::class);
-    $linear->shouldNotReceive('searchOrFail', 'lookup', 'ticketsOfPullRequestOrFail', 'addThreadAttachment');
+    // Linear would find the issue, so only the rule of the connection stops the link.
+    $linear->shouldReceive('lookup')->andReturn(LinearIssueLookup::found(new LinearIssueSnapshot('issue-1', 'SEC-3', 'Rotate the keys', 'https://linear.app/acme/issue/SEC-3', teamKey: 'SEC', isTeamPrivate: false)));
+    $linear->shouldNotReceive('searchOrFail', 'ticketsOfPullRequestOrFail', 'addThreadAttachment');
 
     $this->getJson(route('reviews.linear-issues', ['acme/api', 7, 'q' => 'keys']))->assertNotFound();
     $this->get(route('reviews.show', ['acme/api', 7]))->assertOk()->assertInertia(fn (AssertableInertia $page) => $page->where('issues.canLink', false)->where('issues.items', []));
     $this->postJson(route('reviews.link-issue', ['acme/api', 7]), ['identifier' => 'SEC-3'])->assertStatus(202);
-    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole()->status)->toBe('failed');
+    expect(ActionRun::query()->where('kind', LinkReviewIssueJob::kindFor($this->repository->id, 7))->sole())
+        ->status->toBe('failed')
+        ->message->toBe('Linear did not find this issue.');
 });
 
 it('knows the private teams of a person whose ticket list Yak has not read yet', function (): void {
