@@ -371,6 +371,17 @@ it('passes the mark of an outside text on with a message, until a person writes 
         ->and($outsideText->started($target))->toBeTrue();
 });
 
+it('leaves the mark of an outside text as it was when the target refuses the message', function (?string $markedBefore) {
+    $this->target->forceFill(['outside_text_at' => $markedBefore])->save();
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::Failed, 'pr_url' => null, 'session_id' => null]);
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($text)->toContain('This work stopped')
+        ->and($this->target->fresh()->outside_text_at?->toDateTimeString())->toBe($markedBefore);
+})->with(['no mark' => [null], 'an earlier mark' => ['2026-12-01 10:00:00']]);
+
 it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     [$held] = threadWithTask();

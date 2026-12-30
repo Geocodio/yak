@@ -7,10 +7,12 @@ use App\Enums\EffortLevel;
 use App\Enums\MessageDelivery;
 use App\Enums\StackThreadMessageKind;
 use App\Exceptions\StackRuleViolation;
+use App\Exceptions\ThreadActionRefused;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\CoOwner\OutsideText;
 use App\Services\Stacks\StackMessenger;
@@ -84,12 +86,26 @@ class SendMessage extends YakTool
         ThreadTarget::carryFromCaller($caller, $target);
 
         // Before the message goes out, so no push of the target slips in between.
-        if ($caller->thread !== null && app(OutsideText::class)->started($caller->thread)) {
-            $target->forceFill(['outside_text_at' => now()])->save();
+        $markedBefore = $target->outside_text_at;
+        $markedNow = $caller->thread !== null && app(OutsideText::class)->started($caller->thread) ? now()->startOfSecond() : null;
+
+        if ($markedNow !== null) {
+            $target->forceFill(['outside_text_at' => $markedNow])->save();
         }
 
         $text = $caller->thread === null ? $text : StackResultBatcher::marked($caller->thread, $target, $text);
-        $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
+
+        try {
+            $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
+        } catch (ThreadActionRefused $refusal) {
+            // The target never got the text. After any other failure it may have, so the mark stays.
+            if ($markedNow !== null) {
+                Thread::query()->withoutGlobalScopes()->whereKey($target->id)->where('outside_text_at', $markedNow)->update(['outside_text_at' => $markedBefore]);
+            }
+
+            throw $refusal;
+        }
+
         ToolAttribution::record($caller, $target, 'message.sent');
 
         // A public id also reaches a thread of the caller's own stack, whose text is not of another one.
