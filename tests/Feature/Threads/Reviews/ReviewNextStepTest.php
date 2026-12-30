@@ -10,6 +10,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\PendingSteeringMessage;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
@@ -92,7 +93,7 @@ it('stops on the usage limit of a failed deep review only until a person acts af
 it('waits for whatever runs: a review, a turn, the end of a fix turn, a conflict fix or the replies of a round', function (): void {
     $wait = fn (string $reason): array => ['step' => 'wait', 'reason' => $reason];
     $round = fn (string $state, int $minutesAgo) => ReviewAddressRound::factory()->create(['pr_url' => LOOP_CASE_URL, 'state' => $state, 'created_at' => now()->subMinutes($minutesAgo)]);
-    $olderReview = fn () => $this->review->forceFill(['created_at' => now()->subHour()])->save();
+    $olderReview = fn () => $this->review->fresh()->forceFill(['created_at' => now()->subHour()])->save();
 
     foreach ([TaskStatus::Pending, TaskStatus::Running] as $status) {
         expect(loopCaseStep(fn () => loopCaseReviewTask($status)))->toBe($wait('review_running'));
@@ -256,6 +257,7 @@ it('holds the walkthrough only while it has a step of its own to take', function
 
     expect($active())->toBeTrue()
         ->and($active($heldBacklog))->toBeFalse()
+        ->and($active(fn () => loopCaseTurn($this->thread, 'running')))->toBeTrue()
         ->and($active(fn () => [$heldBacklog(), loopCaseReviewTask(TaskStatus::Running)]))->toBeTrue()
         ->and($active(fn () => loopCaseRow()->update(['review_stopped_for' => 'person'])))->toBeFalse()
         ->and($active(fn () => $this->finding->update(['resolution_status' => 'fixed'])))->toBeFalse()
@@ -331,4 +333,92 @@ it('takes nits only beside a must-fix or a should-fix, and a teammate thread unt
         ->and($plan('skipped'))->toBe([])
         ->and($plan('held'))->toBe([])
         ->and($plan('handled'))->toBe([$thread]);
+});
+
+it('keeps the eight rounds, and reads no push before it fixes a finding that no fix took yet', function (): void {
+    expect(loopCaseStep(fn () => loopCaseRow()->update(['review_rounds' => 7]))['step'])->toBe('fix')
+        ->and(loopCaseStep(fn () => [loopCaseBehind(), loopCaseRow()->update(['review_fix_base_sha' => LOOP_CASE_SHA])])['step'])->toBe('fix');
+});
+
+it('works in the open thread of the owning family when the thread that started it is closed', function (): void {
+    $child = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app', 'parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]), 214);
+    $this->thread->update(['status' => ThreadStatus::Closed]);
+
+    expect(app(ReviewLoop::class)->rowOf(LOOP_CASE_URL)?->id)->toBe($child->id);
+});
+
+it('keeps a stop while a dismissed item leaves others open, lifts it with the last one and looks again', function (): void {
+    loopCaseRow()->update(['review_stopped_for' => 'person', 'review_notified_for' => 'stuck']);
+    app(ReviewLoop::class)->itemDismissed(LOOP_CASE_URL);
+
+    expect(loopCaseRow())->review_stopped_for->toBe('person')->review_notified_for->toBe('stuck');
+    Queue::assertPushed(AdvanceReviewLoopJob::class, fn (AdvanceReviewLoopJob $job): bool => $job->pullRequestUrl === LOOP_CASE_URL);
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    app(ReviewLoop::class)->itemDismissed(LOOP_CASE_URL);
+
+    expect(loopCaseRow())->review_stopped_for->toBeNull()->review_notified_for->toBeNull();
+});
+
+it('keeps what it told when an item is dismissed and nothing was stopped', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCaseRow()->update(['review_notified_for' => 'question']);
+    app(ReviewLoop::class)->itemDismissed(LOOP_CASE_URL);
+
+    expect(loopCaseRow()->review_notified_for)->toBe('question');
+});
+
+it('names a usage limit only for a stop that has that reason on a thread that hit it', function (): void {
+    $is = fn (string $step, string $reason): bool => app(ReviewLoop::class)->isStoppedByUsageLimit($this->thread->fresh(), ['step' => $step, 'reason' => $reason, 'at' => null]);
+
+    expect($is('stop', 'usage_limit'))->toBeFalse();
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit]);
+
+    expect($is('stop', 'usage_limit'))->toBeTrue()
+        ->and($is('stop', 'failed'))->toBeFalse()
+        ->and($is('wait', 'usage_limit'))->toBeFalse();
+});
+
+it('keeps a stop by a person, or after a failed review, while there is no review to show', function (): void {
+    $this->review->delete();
+    YakTask::query()->where('mode', 'review')->delete();
+    $step = fn (string $stop, ?Closure $change = null): array => loopCaseStep(fn () => [loopCaseRow()->update(['review_stopped_for' => $stop]), $change?->__invoke()]);
+
+    expect($step('person'))->toBe(['step' => 'stop', 'reason' => 'person'])
+        ->and($step('rounds', fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBe(['step' => 'stop', 'reason' => 'rounds']);
+});
+
+it('lifts a stop when a later review run succeeded without a new review of its own', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCaseRow()->update(['review_stopped_for' => 'failed']);
+    loopCaseReviewTask(TaskStatus::Success);
+
+    expect(loopCaseStep())->toBe(['step' => 'none', 'reason' => null]);
+});
+
+it('holds the walkthrough while a review of new commits is due', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCaseBehind();
+
+    expect(app(ReviewLoop::class)->isActive($this->thread))->toBeTrue();
+});
+
+it('takes a nit that came back beside another finding, and no returned one in what it takes itself', function (): void {
+    $loop = app(ReviewLoop::class);
+    loopCaseReturned($this->thread, addressFinding($this->review, 'consider'));
+    $keys = array_column($loop->itemsToFix(loopCaseRow()), 'key');
+
+    expect($keys)->toHaveCount(2)
+        ->and(array_column($loop->fixableItems(loopCaseRow(), $loop->itemsToFix(loopCaseRow())), 'key'))->toBe($keys);
+});
+
+it('leaves out of a stop what the running turn fixed, also when it was the first item', function (): void {
+    addressFinding($this->review, 'must_fix');
+    $loop = app(ReviewLoop::class);
+    $run = loopCaseTurn($this->thread, 'running');
+    loopCasePlan($this->thread, $this->key, 'fixed', ['task_run_id' => $run->id]);
+    $stopped = $loop->stoppedItems(loopCaseRow(), $loop->itemsToFix(loopCaseRow()));
+
+    expect($stopped)->toHaveCount(1)
+        ->and(array_is_list($stopped))->toBeTrue();
 });

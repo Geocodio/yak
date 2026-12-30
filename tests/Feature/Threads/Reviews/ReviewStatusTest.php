@@ -15,6 +15,7 @@ use App\Models\PrReviewSkip;
 use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -393,4 +394,170 @@ it('words the check without a failure, counts or times, and passes it only for a
 
     expect(ReviewWording::checkFor('reviewed', false)['conclusion'])->toBe('neutral')
         ->and(ReviewWording::checkFor('ready', true)['conclusion'])->toBe('success');
+});
+
+it('says exactly who is waited for, with nobody and no question where there is none', function (): void {
+    $nobody = ['approvedBy' => [], 'isAsked' => false, 'askedAt' => null, 'approvalsNeeded' => null, 'canAssign' => false, 'replyTo' => [], 'isDecline' => false];
+    loopCaseFacts([]);
+    $status = loopCaseStatus(fn () => [PrReview::query()->delete(), loopCaseRow()->update(['pull_request_state' => 'merged'])]);
+
+    expect($status['people'])->toBe($nobody)
+        ->and($status['hasOpenQuestion'])->toBeFalse()
+        ->and($status['counts'])->toMatchArray(['round' => 0, 'newCommits' => 0])
+        ->and(loopCaseStatus()['hasOpenQuestion'])->toBeFalse()
+        ->and(loopCaseStatus()['counts']['newCommits'])->toBe(0)
+        ->and(loopCaseStatus(fn () => PrReview::query()->delete()))->toMatchArray(['key' => 'not_reviewed', 'hasOpenQuestion' => false]);
+
+    // A reply that failed to post still waits for a person.
+    expect(loopCaseStatus(fn () => loopCasePlan($this->thread, 'thread:8', 'fixed', ['kind' => 'teammate_thread', 'source' => 'teammate', 'author_login' => 'sam', 'reply_status' => 'failed', 'reply_body' => 'Done.']))['counts']['replies'])->toBe(1);
+
+    $reply = fn (string $login) => loopCasePlan($this->thread, "thread:{$login}", 'wont_fix', ['kind' => 'teammate_thread', 'source' => 'teammate', 'author_login' => $login, 'reply_status' => 'ready', 'reply_body' => 'It stays.']);
+    User::factory()->create(['name' => 'Priya Shah', 'github_login' => 'priya-shah']);
+    User::factory()->create(['name' => ' Priya Rao', 'github_login' => 'Priya-Rao']);
+
+    expect(loopCaseStatus(fn () => [$reply('priya-shah'), $reply('PRIYA-RAO')])['people'])->toBe([...$nobody, 'replyTo' => ['Priya'], 'isDecline' => true])
+        ->and(ReviewStatusData::names(['PRIYA-RAO', 'sam']))->toBe(['PRIYA-RAO' => 'Priya', 'sam' => 'sam']);
+
+    $teammates = ['pull_request_reviews' => ['ana' => ['state' => 'commented'], 'zed' => ['state' => 'approved']]];
+    expect(loopCaseStatus(fn () => loopCaseFacts($teammates))['people'])->toBe([...$nobody, 'approvedBy' => ['zed']]);
+});
+
+it('asks a person for every blocker that is theirs to act on', function (string $kind, array $facts, string $tone): void {
+    $status = loopCaseStatus(fn () => loopCaseFacts($facts));
+
+    expect($status['blockers'])->toBe([['kind' => $kind, 'name' => null]])
+        ->and($status['tone'])->toBe($tone);
+})->with([
+    'checks' => ['checks', ['ci_status' => 'failing'], 'you'],
+    'conflict' => ['conflict', ['pull_request_mergeable_state' => 'dirty'], 'you'],
+    'draft' => ['draft', ['pull_request_is_draft' => true], 'you'],
+    'approval' => ['approval', ['pull_request_review_decision' => 'review_required'], 'you'],
+    'behind' => ['behind', ['pull_request_mergeable_state' => 'behind'], 'you'],
+    'a rule of GitHub' => ['github', ['pull_request_mergeable_state' => 'blocked'], 'you'],
+    'a required check that does not block yet' => ['github', ['pull_request_mergeable_state' => 'blocked', 'base_has_required_checks' => true], 'you'],
+    'running checks' => ['checks_running', ['ci_status' => 'running'], 'idle'],
+]);
+
+it('waits for required checks only while GitHub blocks the merge', function (): void {
+    expect(loopCaseStatus(fn () => loopCaseFacts(['ci_status' => null, 'base_has_required_checks' => true]))['blockers'])->toBe([]);
+});
+
+it('names a teammate blocker and open findings', function (): void {
+    addressFinding($this->review, 'should_fix', ['resolution_status' => 'still_outstanding']);
+    YakTask::query()->where('thread_id', $this->thread->id)->update(['targets_external_pr' => true]);
+
+    expect(loopCaseStatus(fn () => loopCaseFacts(['pull_request_requested_reviewers' => ['priya']]))['blockers'])
+        ->toBe([['kind' => 'teammate', 'name' => 'priya'], ['kind' => 'findings', 'name' => null]]);
+});
+
+it('counts every settled item of the last turn, and of the turn that runs', function (): void {
+    loopCaseRow()->update(['review_stopped_for' => 'person']);
+    $last = loopCaseTurn($this->thread);
+    foreach (['fixed', 'handled', 'skipped', 'wont_fix', 'held'] as $number => $status) {
+        loopCasePlan($this->thread, 'finding:' . (9100 + $number), $status, ['task_run_id' => $last->id]);
+    }
+
+    expect(loopCaseStatus()['counts'])->toMatchArray(['done' => 5, 'total' => 5]);
+
+    $current = loopCaseTurn($this->thread);
+    loopCasePlan($this->thread, 'finding:9200', 'queued', ['task_run_id' => $current->id]);
+    loopCaseRow()->update(['review_fix_run_id' => $last->id]);
+
+    expect(loopCaseStatus()['counts'])->toMatchArray(['done' => 5, 'total' => 5]);
+});
+
+it('counts the plan of the running turn, and what a person pressed once beside the rest', function (): void {
+    addressFinding($this->review, 'must_fix');
+    $key = 'finding:' . PrReviewFinding::query()->value('id');
+    $press = fn () => loopCasePlan($this->thread, $key, 'queued', ['request' => 'fix', 'task_run_id' => null]);
+
+    expect(loopCaseStatus($press)['counts']['total'])->toBe(1)
+        ->and(loopCaseStatus(fn () => [addressFinding($this->review, 'must_fix'), $press()])['counts']['total'])->toBe(2);
+
+    $running = loopCaseStatus(function () use ($key): void {
+        $run = loopCaseTurn($this->thread, 'running');
+        loopCasePlan($this->thread, $key, 'fixed', ['task_run_id' => $run->id]);
+        loopCasePlan($this->thread, 'finding:9300', 'fixing', ['task_run_id' => $run->id]);
+    });
+
+    expect($running['key'])->toBe('fixing')
+        ->and($running['counts'])->toMatchArray(['done' => 1, 'total' => 2, 'retries' => 0]);
+});
+
+it('counts the earlier fix of an item that the next turn takes', function (): void {
+    $finding = addressFinding($this->review, 'must_fix');
+    loopCaseReturned($this->thread, $finding, 1);
+
+    expect(loopCaseStatus()['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1]);
+});
+
+it('keeps the counts of the plan in a status that fixes nothing', function (): void {
+    addressFinding($this->review, 'must_fix');
+    loopCasePlan($this->thread, 'finding:9100', 'handled');
+    $this->thread->update(['queue_paused_reason' => 'stopped']);
+
+    expect(loopCaseStatus())->toMatchArray(['key' => 'blocked'])
+        ->and(loopCaseStatus()['counts'])->toMatchArray(['done' => 1, 'total' => 1]);
+});
+
+it('keeps a stop by a person or a usage limit while the running turn holds every item', function (string $reason, string $key): void {
+    $finding = addressFinding($this->review, 'must_fix');
+    addressFinding($this->review, 'consider');
+    loopCaseRow()->update(['review_stopped_for' => $reason]);
+
+    expect(loopCaseStatus()['counts']['toFix'])->toBe(2);
+
+    $run = loopCaseTurn($this->thread, 'running');
+    loopCasePlan($this->thread, "finding:{$finding->id}", 'fixing', ['task_run_id' => $run->id]);
+
+    expect(loopCaseStatus()['key'])->toBe($key);
+})->with([['person', 'blocked'], ['usage_limit', 'paused']]);
+
+it('counts in a stop for returned findings only those, and in a stop for rounds all of them', function (): void {
+    loopCaseReturned($this->thread, addressFinding($this->review, 'must_fix'));
+    addressFinding($this->review, 'should_fix');
+    $count = function (string $reason): int {
+        loopCaseRow()->update(['review_stopped_for' => $reason, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
+
+        return loopCaseStatus()['stop']['count'];
+    };
+
+    expect($count('returned'))->toBe(1)
+        ->and($count('rounds'))->toBe(2);
+});
+
+it('offers the start of a review on an older pull request instead of saying that Yak reviews', function (): void {
+    loopCaseRow()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null, 'pull_request_head_sha' => str_repeat('b', 40)])->save();
+    TaskRun::query()->delete();
+
+    expect(app(ReviewLoop::class)->nextStep(loopCaseRow())['step'])->toBe('review')
+        ->and(loopCaseStatus()['key'])->toBe('unreviewed_commits');
+});
+
+it('asks a person for one open question, and counts an asked finding once', function (): void {
+    $asked = addressFinding($this->review, 'should_fix', ['is_question' => true]);
+    loopCaseCard($this->thread, ["finding:{$asked->id}"]);
+    loopCasePlan($this->thread, "finding:{$asked->id}", 'asking');
+
+    expect(loopCaseStatus())->toMatchArray(['key' => 'needs_you', 'hasOpenQuestion' => true])
+        ->and(loopCaseStatus()['counts'])->toMatchArray(['questions' => 1, 'stuck' => 0]);
+});
+
+it('asks nobody to review when the owner of the thread is the only one left', function (): void {
+    loopCaseFacts(['pull_request_mergeable_state' => 'blocked', 'pull_request_review_decision' => 'review_required']);
+    $priya = User::factory()->create(['github_login' => 'priya-shah']);
+    $this->jane->update(['github_login' => 'Jane-Doe']);
+    $this->thread->update(['owner_user_id' => $priya->id]);
+    loopCaseRow()->update(['pull_request_author_login' => 'JANE-DOE']);
+
+    expect(loopCaseStatus()['people']['canAssign'])->toBeFalse()
+        // Written by somebody outside Yak, so Jane can be asked.
+        ->and(loopCaseStatus(fn () => loopCaseRow()->update(['pull_request_author_login' => 'octocat']))['people']['canAssign'])->toBeTrue();
+});
+
+it('asks a person for one item whose fix did not work', function (): void {
+    loopCasePlan($this->thread, 'thread:9', 'held', ['kind' => 'teammate_thread', 'source' => 'teammate']);
+
+    expect(loopCaseStatus())->toMatchArray(['key' => 'needs_you'])
+        ->and(loopCaseStatus()['counts'])->toMatchArray(['questions' => 0, 'stuck' => 1]);
 });

@@ -1,5 +1,6 @@
 <?php
 
+use App\Channels\GitHub\AllowedPeople;
 use App\Channels\GitHub\AppService;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
@@ -11,6 +12,7 @@ use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
+use App\Models\PrTeammateReview;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
@@ -19,6 +21,8 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Push\ThreadPush;
+use App\Services\ReviewCoverage;
+use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
@@ -453,4 +457,163 @@ it('waits for Continue after the usage limit of the thread, also when the thread
 
     app(ReviewLoopActions::class)->run($this->thread->refresh(), loopCaseRow(), 'continue');
     expect($this->loop->advance(LOOP_CASE_URL))->toBe('fix');
+});
+
+it('stores no stop for a failed review on a thread that also hit its usage limit', function (): void {
+    loopCaseReviewTask(TaskStatus::Failed);
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseRow()->review_stopped_for)->toBeNull();
+});
+
+it('forgets that it told of a stuck review when it goes on with a fix or a review', function (string $step, Closure $change): void {
+    loopCaseRow()->update(['review_notified_for' => 'question,stuck']);
+    $change($this);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBe($step)
+        ->and(loopCaseRow()->review_notified_for)->toBe('question');
+})->with([
+    'a fix' => ['fix', fn () => null],
+    'a review' => ['review', function ($test): void {
+        $test->finding->update(['resolution_status' => 'fixed']);
+        $test->head = str_repeat('b', 40);
+        loopCaseRow()->forceFill(['pull_request_head_sha' => $test->head, 'pull_request_head_moved_at' => now()->subHour()])->save();
+        Http::fake(['api.github.com/repos/acme/app/git/commits/*' => Http::response(['parents' => [['sha' => LOOP_CASE_SHA]]])]);
+    }],
+]);
+
+it('starts the recording and drops the kept sidebar answer when it stops for a person', function (): void {
+    loopCaseRow()->update(['review_stopped_for' => 'person']);
+    $this->thread->update(['walkthrough_requested_at' => now()]);
+    $kept = 'review-work:' . sha1(LOOP_CASE_URL);
+    Cache::put($kept, 'stale');
+    $this->mock(WalkthroughTurn::class)->shouldReceive('startAfterPullRequest')->once();
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(Cache::has($kept))->toBeFalse();
+});
+
+it('keeps the count after a stop, also when nothing is open, and without any review', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCaseRow()->update(['review_rounds' => 2]);
+    loopCaseReviewTask(TaskStatus::Failed);
+    $this->loop->advance(LOOP_CASE_URL);
+
+    expect(loopCaseRow()->review_rounds)->toBe(2);
+
+    YakTask::query()->where('mode', 'review')->delete();
+    $this->review->delete();
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseRow()->review_rounds)->toBe(2);
+});
+
+it('forgets what it told about a stop that is over', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCaseRow()->update(['review_stopped_for' => 'failed', 'review_notified_for' => 'question']);
+    $this->loop->advance(LOOP_CASE_URL);
+
+    expect(loopCaseRow())->review_stopped_for->toBeNull()->review_notified_for->not->toBe('question');
+});
+
+it('starts no turn when GitHub says the teammate may no longer start Yak', function (): void {
+    $this->finding->update(['resolution_status' => 'fixed']);
+    PrTeammateReview::factory()->create(['pr_url' => LOOP_CASE_URL, 'author_login' => 'sam', 'author_github_id' => 7001, 'state' => 'changes_requested', 'body' => 'Please stream it.', 'author_permitted' => true]);
+    $people = $this->mock(AllowedPeople::class);
+    $people->shouldReceive('knownToPermit')->andReturnNull();
+    $people->shouldReceive('permits')->andReturnFalse();
+
+    expect(loopCaseStep())->toBe(['step' => 'fix', 'reason' => null])
+        ->and(app(ReviewLoop::class)->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(TaskRun::query()->count())->toBe(0)
+        ->and(loopCaseRow()->review_rounds)->toBeNull();
+});
+
+it('leaves the count empty when the first fix turn cannot start', function (): void {
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+
+    expect(app(ReviewLoop::class)->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseRow()->review_rounds)->toBeNull();
+});
+
+/** The stored head is behind, so a review is due; GitHub is asked for the real one. */
+function loopCaseReviewDue(array $pullRequest = []): void
+{
+    PrReviewFinding::query()->update(['resolution_status' => 'fixed']);
+    loopCaseRow()->forceFill(['pull_request_head_sha' => str_repeat('b', 40), 'pull_request_head_moved_at' => now()->subHour()])->save();
+    Http::fake(['api.github.com/repos/acme/app/git/commits/*' => Http::response(['parents' => [['sha' => LOOP_CASE_SHA]]])]);
+
+    if ($pullRequest !== []) {
+        test()->partialMock(AppService::class)->shouldReceive('getPullRequestOrFail')->andReturn(array_replace([
+            'number' => 214, 'state' => 'open', 'html_url' => LOOP_CASE_URL, 'title' => 'Export', 'user' => ['login' => 'dependabot[bot]', 'type' => 'Bot', 'id' => 1],
+            'head' => ['sha' => str_repeat('b', 40), 'ref' => 'yak/export', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'base1', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']],
+        ], $pullRequest));
+    }
+}
+
+it('stores the head GitHub reports, and reads no commit again that a review with a failed deep part posted', function (): void {
+    loopCaseReviewDue();
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseReviews())->toBe(0)
+        ->and(loopCaseRow()->pull_request_head_sha)->toBe(LOOP_CASE_SHA);
+});
+
+it('reads a covered commit again when the review after it failed and a person asked', function (): void {
+    loopCaseReviewDue();
+    loopCaseReviewTask(TaskStatus::Failed);
+    loopCaseRow()->update(['review_acted_at' => now()->addMinute()]);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBe('review');
+});
+
+it('queues the review a person asked for when no review was ever posted', function (): void {
+    $this->review->delete();
+    YakTask::query()->where('mode', 'review')->delete();
+    loopCaseReviewTask(TaskStatus::Failed);
+    loopCaseRow()->update(['review_acted_at' => now()->addMinute()]);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBe('review');
+});
+
+it('reviews a draft only when a person let it', function (?string $bypass, ?string $started): void {
+    loopCaseReviewDue(['draft' => true]);
+    loopCaseRow()->update(['review_bypass' => $bypass]);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBe($started);
+})->with([
+    'nobody asked' => [null, null],
+    'a person asked' => ['draft', 'review'],
+]);
+
+it('starts no review when GitHub has closed the pull request', function (): void {
+    loopCaseReviewDue(['state' => 'closed']);
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseReviews())->toBe(0);
+});
+
+it('does not wait out the quiet time for a merge of the default branch', function (): void {
+    loopCaseReviewDue();
+    loopCaseRow()->forceFill(['pull_request_head_moved_at' => now(), 'review_rounds' => 2])->save();
+    $this->head = str_repeat('b', 40);
+    $this->mock(ReviewCoverage::class)->shouldReceive('coversHead')->once()->andReturnUsing(function (): bool {
+        $this->review->fresh()->update(['merged_head_sha' => str_repeat('b', 40)]);
+
+        return true;
+    });
+
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(loopCaseStep())->toBe(['step' => 'none', 'reason' => null])
+        // The loop goes on with the answer it has now, so the clean review ends the count.
+        ->and(loopCaseRow()->review_rounds)->toBeNull();
+});
+
+it('closes the round of a review that ended', function (): void {
+    $task = loopCaseReviewTask(TaskStatus::Success);
+    $this->mock(ReviewAddressRounds::class)->shouldReceive('reviewEnded')->once();
+
+    $this->loop->reviewEnded($task);
 });
