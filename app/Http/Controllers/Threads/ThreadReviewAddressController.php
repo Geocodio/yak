@@ -188,6 +188,8 @@ class ThreadReviewAddressController extends Controller
         // One press at a time: the check, the text that goes out and the run belong together.
         DB::transaction(function () use ($thread, $item, $person, $body, $asComment, $seen): void {
             Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->first();
+            // An edit of the text takes only the row of the item, so it waits here too.
+            ReviewAddressItem::query()->whereKey($item->id)->lockForUpdate()->first();
             $item->refresh();
             abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
 
