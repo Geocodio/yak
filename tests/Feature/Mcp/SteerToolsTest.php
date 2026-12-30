@@ -315,6 +315,16 @@ it('sends a message from a public repo thread to a private repo thread only in a
         ->and($send($hidden)->isError)->toBeTrue();
 })->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
 
+it('does not mark its own stack when it messages a sub-thread by its public id', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$child] = threadWithTask();
+    $child->update(['parent_thread_id' => $this->caller->id, 'root_thread_id' => $this->caller->id]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $child->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)->and($this->caller->fresh()->holds_text_of_another_thread)->toBeFalse();
+});
+
 it('passes the mark of an outside text on with a message, until a person writes in the target', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     $outsideText = app(OutsideText::class);

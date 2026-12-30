@@ -92,7 +92,8 @@ class SendMessage extends YakTool
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         ToolAttribution::record($caller, $target, 'message.sent');
 
-        if ($caller->thread !== null) {
+        // A public id also reaches a thread of the caller's own stack, whose text is not of another one.
+        if ($caller->thread !== null && ! $this->rules->inSameStack($caller->thread, $target)) {
             $target->rootThread()->forceFill(['holds_text_of_another_thread' => true])->save();
         }
 
