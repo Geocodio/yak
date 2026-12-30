@@ -336,6 +336,25 @@ test('the share of automations counts over all servers together and does not gro
         ->and(app(SandboxCapacity::class)->evictionCandidate($thread, EvictionReason::AutomationShare)?->id)->toBe($idle->id);
 });
 
+test('idle sandboxes on a server that does not answer leave the share of automations to others, and busy ones do not', function (): void {
+    config(['yak.threads.awake_cap_automation' => 2]);
+    threadRunner('runner-1');
+    $automation = ['source' => ThreadSource::Automation];
+    idleOn('runner-1', 2, $automation);
+    $second = idleOn('runner-1', 2, $automation);
+    $thread = newThread(['repo' => 'gone/away', ...$automation]);
+    $capacity = app(SandboxCapacity::class);
+    expect(takesPlace($thread))->toBe(EvictionReason::AutomationShare);
+
+    unset(app('test.reachable-servers')['broker:host@runner-1']);
+    $this->travel(60)->seconds();
+    expect($capacity->automationAwakeCount())->toBe(0);
+
+    TaskRun::factory()->create(['thread_id' => $second->id, 'turn_state' => TurnState::Running]);
+    expect($capacity->automationAwakeCount())->toBe(1)
+        ->and(takesPlace($thread))->toBeTrue();
+});
+
 test('run next keeps one place over all servers that its thread may use', function (): void {
     config(['yak.threads.awake_cap' => 1]);
     threadRunner('runner-1');

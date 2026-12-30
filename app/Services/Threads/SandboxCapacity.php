@@ -64,7 +64,7 @@ class SandboxCapacity
     /** Used places that automation work holds. */
     public function automationAwakeCount(): int
     {
-        return $this->countPlaces($this->withOwners()->where(self::isOfAutomation(...)));
+        return $this->countShare(fn (Builder $threads): Builder => $threads->where(self::isOfAutomation(...)));
     }
 
     /** The configured share, never all places of the servers that take threads now: one stays for people. */
@@ -77,7 +77,7 @@ class SandboxCapacity
 
     public function awakeCountFor(int $ownerUserId): int
     {
-        return $this->countPlaces($this->withOwners()->whereRaw('coalesce(roots.owner_user_id, threads.owner_user_id) = ?', [$ownerUserId]));
+        return $this->countShare(fn (Builder $threads): Builder => $threads->whereRaw('coalesce(roots.owner_user_id, threads.owner_user_id) = ?', [$ownerUserId]));
     }
 
     /**
@@ -576,6 +576,32 @@ class SandboxCapacity
             ->where(fn (Builder $query) => $query->where(self::isAwake(...))->orWhere(self::tookPlace()))
             ->get(['threads.id', 'threads.sandbox_container'])
             ->unique(fn (Thread $thread): string => $thread->sandbox_container ?? "place-{$thread->id}")
+            ->count();
+    }
+
+    /**
+     * The used places of a person or of automations. An idle sandbox on a server that does not answer is left out: nothing
+     * can stop it, so it would keep the share full until that server is back.
+     *
+     * @param  Closure(Builder<Thread>): Builder<Thread>  $isOfShare
+     */
+    private function countShare(Closure $isOfShare): int
+    {
+        $places = $this->countPlaces($this->withOwners()->where($isOfShare));
+        $silent = $this->awakeThreads()->distinct()->pluck('threads.sandbox_host')
+            ->filter(fn (?string $server): bool => filled($server) && ! $this->answers($server))
+            ->all();
+
+        if ($silent === []) {
+            return $places;
+        }
+
+        return $places - $this->awakeThreads()
+            ->where($isOfShare)
+            ->whereIn('threads.sandbox_host', $silent)
+            ->get(['threads.*'])
+            ->unique('sandbox_container')
+            ->reject(fn (Thread $thread): bool => $thread->isSandboxBusy())
             ->count();
     }
 
