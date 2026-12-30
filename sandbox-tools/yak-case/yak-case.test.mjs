@@ -39,6 +39,13 @@ test('a cut leaves nothing of a long token or of a password in an address', () =
     assert.equal(cut('https://sam:pa"ss{word@example.com/x done', 28, 'end'), ' done');
 });
 
+test('compact JSON with a web address and an @ far behind it keeps nearly everything', () => {
+    const json = `{"site":"https://example.com","rows":[${'{"id":1},'.repeat(3_000)}{"id":2}],"email":"sam@example.com"}`;
+
+    assert.ok(cut(json, 10_000).length > 9_900);
+    assert.ok(cut(json, 10_000, 'end').length > 9_900);
+});
+
 test('a secret is complete with its label or gone, wherever the cut falls', () => {
     for (const secret of [`Bearer ${'k'.repeat(30)}`, 'https://sam:pa"ss{word@example.com/x']) {
         const text = `{"a":"b ${secret}","id":1} done`;

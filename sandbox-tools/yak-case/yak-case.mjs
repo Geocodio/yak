@@ -30,8 +30,11 @@ export function namesIn(output) {
     return Object.fromEntries([...output.matchAll(/^YAK_SET ([\w.-]+)=(.*)$/gm)].map(([, name, value]) => [name, value.trim()]));
 }
 
-/** What a cut never splits: a bearer token with its label, an address with its password, or a word up to a quote or bracket. */
-const WHOLE = /[^\s"'`<>{}[\]]*Bearer\s+[^\s"'`<>{}[\]]+|[^\s"'`<>{}[\]]*:\/\/[^\s/@]+@[^\s"'`<>{}[\]]*|[^\s"'`<>{}[\]]+/g;
+/**
+ * What a cut never splits: a bearer token with its label, an address with its password, or a word up to a quote or bracket. A
+ * password can hold quotes, but no more than 200 characters go: in compact JSON an address and an @ can be far apart.
+ */
+const WHOLE = /[^\s"'`<>{}[\]]*Bearer\s+[^\s"'`<>{}[\]]+|[^\s"'`<>{}[\]]*:\/\/[^\s/@]{1,200}@[^\s"'`<>{}[\]]*|[^\s"'`<>{}[\]]+/g;
 
 /**
  * Cuts a long text to one end and drops what lies across the cut. Yak hides secrets after this, and it recognizes one only
