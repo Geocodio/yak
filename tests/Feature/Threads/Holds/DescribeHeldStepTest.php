@@ -21,6 +21,7 @@ function holdRewriteDescribe(Thread $thread, array $input): object
 
 it('fills the title, scope, result and source of an open hold', function () {
     $hold = StepHold::factory()->create(['tool_use_id' => 'toolu_1']);
+    $newer = StepHold::factory()->create(['thread_id' => $hold->thread_id, 'tool_use_id' => 'toolu_2']);
 
     $result = holdRewriteDescribe($hold->thread, ['tool_use_id' => 'toolu_1', 'title' => 'Push the fix', 'similar_steps' => 'push to yak/fix-ci', 'result_said' => 'Push to main', 'source' => 'README.md']);
 
@@ -29,7 +30,8 @@ it('fills the title, scope, result and source of an open hold', function () {
     expect($hold->title)->toBe('Push the fix')
         ->and($hold->similar_scope)->toBe('push to yak/fix-ci')
         ->and($hold->result_said)->toBe('Push to main')
-        ->and($hold->source)->toBe('README.md');
+        ->and($hold->source)->toBe('README.md')
+        ->and($newer->refresh()->similar_scope)->toBeNull();
 });
 
 it('falls back to the newest undescribed open hold for a missing or unknown id, and never to an answered one', function () {

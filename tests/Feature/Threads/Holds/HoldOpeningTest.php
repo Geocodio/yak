@@ -140,18 +140,30 @@ it('does not store a secret that was in the held input', function () {
     expect(json_encode(StepHold::query()->sole()->tool_input))->toContain('[redacted]')->not->toContain('sk-ant-abc12345');
 });
 
-it('notifies by direct message and push once for each turn, not once for each held step', function (bool $hasRun) {
+it('notifies by direct message and push for the first open step, not for another that opens beside it', function (bool $hasRun) {
     [$thread, $run] = runningTurnFor();
     YakTask::factory()->create(['thread_id' => $thread->id]);
     $this->mock(ThreadPush::class)->shouldReceive('send')->once()->withArgs(fn ($event, $sent) => $event === PushEvent::NeedsYou && $sent->is($thread));
     $holds = app(StepHolds::class);
 
     $holds->open($thread, $hasRun ? $run : null, holdRewriteHeldLine());
-    $holds->open($thread, $hasRun ? $run : null, holdRewriteHeldLine(['toolUseId' => 'toolu_2']));
+    $holds->open($thread, $hasRun ? $run : null, holdRewriteHeldLine(['toolUseId' => 'toolu_2', 'input' => ['description' => 'Delete the branch']]));
 
     Queue::assertPushed(SendNotificationJob::class, 1);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job) => $job->type === NotificationType::HeldStep && $job->directMessagesOnly && $job->message === 'Step held: Publish the package');
 })->with(['in a turn' => true, 'outside a turn' => false]);
+
+it('tells the open pages once when a stop ends an answer still on its way', function (bool $hasOpenHold) {
+    $thread = Thread::factory()->create();
+    $unsent = StepHold::factory()->create(['thread_id' => $thread->id, 'answer' => StepHoldAnswer::AllowOnce, 'answered_at' => now()]);
+    if ($hasOpenHold) {
+        StepHold::factory()->create(['thread_id' => $thread->id]);
+    }
+
+    expect(app(StepHolds::class)->endFor($thread, endsUnsent: true))->toBe($hasOpenHold ? 2 : 1)
+        ->and($unsent->refresh()->answer)->toBe(StepHoldAnswer::Ended)
+        ->and(holdRewriteEvent($thread, 'hold'))->toBe(['open' => false]);
+})->with(['no step is open' => false, 'another step is open' => true]);
 
 it('counts the steps of an answer as sent only once Claude starts its message', function (TurnMessageState $state, bool $isSent) {
     [$thread, $run] = runningTurnFor();
