@@ -205,12 +205,17 @@ class RunnerRecovery
         $this->recover($thread, $events);
     }
 
-    /** Whether Claude last worked in the thread on another account, so its session may belong to another organization. */
+    /**
+     * Whether Claude has not worked yet on this account since the thread left another one, so its session may belong to
+     * another organization. A turn that Claude only refused also counts messages, so only a turn that ended well shows
+     * that the account can open the session. An earlier turn without an account ran on one that was deleted.
+     */
     private function isFirstTurnOnAccount(TaskRun $run): bool
     {
-        $lastAccountId = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->where('assistant_turns', '>', 0)->latest('id')->value('claude_account_id');
+        $last = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->where('assistant_turns', '>', 0)->latest('id')->lazy(50)
+            ->first(fn (TaskRun $earlier): bool => $earlier->claude_account_id !== $run->claude_account_id || ($earlier->turn_state === TurnState::Completed && ! $earlier->endedInError()));
 
-        return $lastAccountId !== null && $lastAccountId !== $run->claude_account_id;
+        return $last !== null && $last->claude_account_id !== $run->claude_account_id;
     }
 
     /**

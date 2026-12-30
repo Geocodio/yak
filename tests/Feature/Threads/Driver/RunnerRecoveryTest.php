@@ -263,15 +263,33 @@ it('fails the turn in plain words when the fresh placeholder is refused too', fu
         ->and($run->runner_failure['summary'])->toBe('Claude refused the credentials Yak gave this thread, also after Yak restarted it with fresh ones.');
 });
 
-it('starts a new session with a copy of the messages when Claude refuses the old one on the account of a switch', function () {
-    [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1, 'runner_errors' => [['at' => now()->subMinutes(10)->toIso8601String(), 'error' => RunnerRecovery::REFUSED_CREDENTIALS]]]);
-    // The earlier turn must have the lower id: it moves to the thread's place before the running one.
-    $earlier = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $run->yak_task_id, 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'turn_state' => TurnState::Completed, 'finished_at' => now(), 'assistant_turns' => 3, 'prompt' => 'Add the header', 'last_result_event' => ['result' => 'The header is there.']]);
-    DB::table('thread_turn_messages')->where('task_run_id', $run->id)->delete();
-    $running = $run->replicate();
-    $run->delete();
-    $running->save();
-    ThreadTurnMessage::factory()->create(['task_run_id' => $running->id, 'uuid' => $running->prompt_uuid, 'state' => TurnMessageState::Queued]);
+/**
+ * A turn that Claude refused once already, after the given earlier turns of the thread.
+ *
+ * @param  list<array<string, mixed>>  $earlierTurns  oldest first
+ * @param  array<string, mixed>  $runAttributes
+ * @return array{0: Thread, 1: TaskRun, 2: MockInterface}
+ */
+function onceRefusedTurnAfter(array $earlierTurns, TurnMessageState $promptState = TurnMessageState::Queued, array $runAttributes = []): array
+{
+    [$thread, $lost, $commands] = lostRunnerTurn(['restart_count' => 1, 'runner_errors' => [['at' => now()->subMinutes(10)->toIso8601String(), 'error' => RunnerRecovery::REFUSED_CREDENTIALS]], ...$runAttributes]);
+    ThreadTurnMessage::query()->where('task_run_id', $lost->id)->delete();
+    $run = $lost->replicate();
+    $lost->delete();
+
+    // The earlier turns need the lower ids, so the running one is stored again after them.
+    foreach ($earlierTurns as $attributes) {
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $run->yak_task_id, 'claude_account_id' => $run->claude_account_id, 'turn_state' => TurnState::Completed, 'finished_at' => now(), 'assistant_turns' => 3, 'prompt' => 'Add the header', 'last_result_event' => ['result' => 'The header is there.'], ...$attributes]);
+    }
+
+    $run->save();
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $run->prompt_uuid, 'state' => $promptState]);
+
+    return [$thread, $run, $commands];
+}
+
+it('starts a new session with a copy of the messages when Claude refuses the old one on the account of a switch', function (Closure $earlierTurns) {
+    [$thread, $run, $commands] = onceRefusedTurnAfter($earlierTurns());
     $commands->shouldReceive('kill')->once();
     $commands->shouldReceive('startRunner')->once()->withArgs(fn (Thread $started, ClaudeAccount $account, ?string $session): bool => $session === null);
     $sent = null;
@@ -284,10 +302,13 @@ it('starts a new session with a copy of the messages when Claude refuses the old
     pushRunnerLine($thread, 1, proxyRefusedResultLine());
 
     expect($sent)->toContain('Add the header')->toContain('The header is there.')->toContain('Do the thing')
-        ->and($earlier->id)->toBeLessThan($running->id)
-        ->and($running->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Running)
         ->and($thread->refresh()->fresh_session_pending)->toBeFalse();
-});
+})->with([
+    'worked on another account' => [fn () => [['claude_account_id' => ClaudeAccount::factory()->create()->id]]],
+    'an account that was deleted' => [fn () => [['claude_account_id' => null]]],
+    'a first turn on the new account that was refused' => [fn () => [['claude_account_id' => ClaudeAccount::factory()->create()->id], ['turn_state' => TurnState::Failed, 'assistant_turns' => 1, 'last_result_event' => proxyRefusedResultLine()]]],
+]);
 
 it('leaves the restart to the backoff when the auth proxy refuses during it', function () {
     [$thread, $run, $commands] = lostRunnerTurn(['restart_count' => 1]);
