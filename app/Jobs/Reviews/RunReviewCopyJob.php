@@ -30,7 +30,7 @@ class RunReviewCopyJob implements ShouldQueue
     public int $maxExceptions = 1;
 
     /**
-     * @param  'case'|'remove'|'restart'|'shell'|'sleep'|'start'|'wake'  $action
+     * @param  'case'|'remove'|'restart'|'shell'|'sleep'|'start'|'variables'|'wake'  $action
      * @param  string|null  $caseRun  the setup that a `case` job was made for
      */
     public function __construct(public int $copyId, public string $action, public ?string $caseRun = null)
@@ -65,6 +65,7 @@ class RunReviewCopyJob implements ShouldQueue
             // The person can have come back since the sweep asked for the sleep.
             'sleep' => $copies->isIdle($copy) ? $copies->sleep($copy) : null,
             'shell' => $shells->startSandbox($copy),
+            'variables' => $shells->restartWithoutVariables($copy),
             'case' => $copy->status === DeploymentStatus::Running ? $cases->prepare($copy) : null,
             default => $this->bringUp($copy, $copies, $cases, $pullRequests, $containers, $manifests, $shells),
         };

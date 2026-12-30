@@ -241,6 +241,9 @@ test('a sandbox that ran with the variables of the operator restarts once withou
     $prepare = fn () => app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
     askForCopyShell($this->person)->assertStatus(202);
     $prepare();
+    $prepare();
+    Queue::assertPushed(RunReviewCopyJob::class, 1);
+    runReviewCopyJob($this->copy, 'variables');
 
     $at = fn (string $part): int => array_find_key($this->ran, fn (string $command): bool => str_contains($command, $part)) ?? -1;
     expect($at('environment.NPM_TOKEN'))->toBeGreaterThanOrEqual(0)->toBeLessThan($at("incus stop {$this->copy->container_name}"));
@@ -253,16 +256,20 @@ test('a sandbox that ran with the variables of the operator restarts once withou
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
 });
 
-test('a start is not interrupted to take the variables of the operator out', function (): void {
+test('a start or a case is not interrupted to take the variables of the operator out', function (DeploymentStatus $status, array $state): void {
     config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     $this->copy->delete();
-    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting, 'review_state' => ['step' => 'data']]);
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => $status, 'review_state' => $state]);
 
     app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
 
+    Queue::assertNotPushed(RunReviewCopyJob::class);
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
     askForCopyShell($this->person)->assertStatus(202);
-});
+})->with([
+    'a start' => [DeploymentStatus::Starting, ['step' => 'data']],
+    'a case' => [DeploymentStatus::Running, ['case' => ['set' => 1, 'key' => 'a', 'status' => 'setting', 'run' => 'run']]],
+]);
 
 test('a sandbox that keeps the credentials of the build lets nobody in', function (): void {
     $this->commandFailures = ['gh-token' => 'read-only file system'];

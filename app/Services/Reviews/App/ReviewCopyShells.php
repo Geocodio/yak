@@ -31,7 +31,7 @@ use RuntimeException;
  */
 class ReviewCopyShells
 {
-    /** Asks for the sandbox of a failed copy at most this often, because the page asks every two seconds. */
+    /** Asks for a start of the sandbox at most this often, because the page asks every two seconds. */
     private const int START_EVERY_SECONDS = 15;
 
     private const int KEYS_SECONDS = 86400;
@@ -175,10 +175,9 @@ class ReviewCopyShells
         $this->sandbox->removePrivateAccess($copy->container_name);
 
         if ($this->mustRestart($copy)) {
-            // Not in the middle of a start: the page asks again when that is over.
-            if ($copy->status !== DeploymentStatus::Starting && $this->copies->sleep($copy)) {
-                $copy->putState(['variables_out' => true]);
-                $this->copies->wake($copy);
+            // The job of the copy does it, so no start and no case loses its sandbox halfway. The page asks again meanwhile.
+            if ($copy->status !== DeploymentStatus::Starting && ($copy->review_state['case']['status'] ?? null) !== 'setting' && Cache::add("review-copy-shell-restart:{$copy->id}", true, self::START_EVERY_SECONDS)) {
+                RunReviewCopyJob::dispatch($copy->id, 'variables');
             }
 
             return;
@@ -197,6 +196,15 @@ class ReviewCopyShells
         }
 
         Cache::put($this->readyKey($copy), true, SandboxShellUser::READY_SECONDS);
+    }
+
+    /** Ends every process that still has the operator's variables, once for each sandbox. */
+    public function restartWithoutVariables(ReviewCopy $copy): void
+    {
+        if (($copy->status === DeploymentStatus::Running || $copy->runsForShell()) && $this->mustRestart($copy) && $this->copies->sleep($copy)) {
+            $copy->putState(['variables_out' => true]);
+            $this->copies->wake($copy);
+        }
     }
 
     /** A process that runs keeps the operator's variables it started with, and root can read them. A restart ends that. */
