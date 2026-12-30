@@ -70,6 +70,8 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         let holdUntil = 0;
         // Set by a click on a control that opens or folds something, until the content has grown past the bottom from it.
         let isOpening = false;
+        // When the fold has had its time to open, counted from its first growth. What grows after that is new content.
+        let openingUntil: number | null = null;
         // The scroll height the follow last pinned or measured. A scroll event that sees another height ran after the
         // content grew, so its distance from the bottom is the growth and not the reader leaving; the resize observer
         // follows that growth instead.
@@ -294,6 +296,11 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             const isHeld = Date.now() < holdUntil;
 
             if (isHeld && isOpening) {
+                openingUntil ??= Date.now() + FOLD_MS;
+                isOpening = Date.now() <= openingUntil;
+            }
+
+            if (isHeld && isOpening) {
                 isAtBottom.current = isAtBottom.current && distanceFromBottom() < DETACHED_BOTTOM_PIXELS;
                 isDetached = !isAtBottom.current;
                 // A fold grows a few pixels at a time: it has opened once it takes the reader off the bottom.
@@ -343,6 +350,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         const onInteract = (event: MouseEvent): void => {
             holdUntil = Date.now() + INTERACT_HOLD_MS;
             isOpening = event.target instanceof Element && event.target.closest('[aria-expanded], summary') !== null;
+            openingUntil = null;
 
             // The browser keeps an element it picks in place while content changes size, which can be the one after the
             // row that opens; the row would then grow upwards, out of view.

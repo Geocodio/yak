@@ -182,3 +182,25 @@ test('keeps the place of a reader who scrolled up before leaving the page', asyn
 
     expect(await gapToBottom(page)).toBe(before);
 });
+
+test('follows a reply that arrives just after the reader opened a fold that still fits', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await yak.open('thread/conversation/folded');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    const isScrollable = () => page.locator(scrollerSelector).evaluate((box) => box.scrollHeight > box.clientHeight);
+    const toggle = page.getByTestId('thread-steps-toggle').first();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => page.locator('.fold').evaluateAll((folds) => folds.length > 0 && folds.every((fold) => fold.getAnimations().length === 0))).toBe(true);
+    expect(await isScrollable()).toBe(false);
+
+    // The fold has had its time, and the click still holds the conversation in place.
+    await page.clock.fastForward(400);
+    const text = 'The import reads the file in chunks.';
+    yak.append('entry', { role: 'assistant', messageId: 'reply1', blocks: [{ type: 'text', text, html: `<p>${text}</p>`.repeat(100) }] });
+    await expect.poll(isScrollable).toBe(true);
+    await page.clock.fastForward(1000);
+
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    await expect(page.getByTestId('thread-jump-to-newest')).toHaveCount(0);
+});
