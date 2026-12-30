@@ -58,7 +58,7 @@ class ApprovalSettingsController extends Controller
         $repository->setApproval($level, $mode, $request->user());
 
         $label = match (true) {
-            $level === 1 => 'review only',
+            $level === 1 => 'check only',
             $mode === 'enforce' => 'armed',
             default => 'shadow',
         };

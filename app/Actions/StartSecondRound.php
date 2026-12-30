@@ -76,13 +76,13 @@ class StartSecondRound
     public function forComment(Repository $repository, array $pullRequest): ?string
     {
         if (($pullRequest['state'] ?? 'open') !== 'open') {
-            return 'No review started: this pull request is closed.';
+            return 'No check started: this pull request is closed.';
         }
 
         $skipReason = $this->enqueuePrReview->skipReason($repository, $pullRequest);
 
         if ($skipReason !== null) {
-            return "No review started: {$skipReason}.";
+            return "No check started: {$skipReason}.";
         }
 
         $prUrl = (string) $pullRequest['html_url'];
@@ -91,7 +91,7 @@ class StartSecondRound
         if ($this->lastReviewStopped($prUrl)) {
             return $this->enqueuePrReview->dispatchReReview($repository, $pullRequest) !== null
                 ? null
-                : 'A review of this commit is already running.';
+                : 'A check of this commit is already running.';
         }
 
         $reviewedHead = PrReview::query()
@@ -101,12 +101,12 @@ class StartSecondRound
             ->exists();
 
         if ($reviewedHead) {
-            return 'I already reviewed ' . substr($headSha, 0, 7) . ', and nothing was pushed since. Push a new commit and ask again.';
+            return 'I already checked ' . substr($headSha, 0, 7) . ', and nothing was pushed since. Push a new commit and ask again.';
         }
 
         return $this->enqueuePrReview->dispatchReReview($repository, $pullRequest) !== null
             ? null
-            : 'A review of this commit is already running.';
+            : 'A check of this commit is already running.';
     }
 
     /**

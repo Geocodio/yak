@@ -22,8 +22,8 @@ export function RepositoryStatusCard({ slug, isActive }: { slug: string; isActiv
                 </h3>
                 <p className="mt-0.5 text-[13px] leading-relaxed text-muted">
                     {isActive
-                        ? 'Yak takes tasks, alerts and reviews for it.'
-                        : 'Yak takes no tasks, alerts or reviews for it. Its settings are kept. Activate it to start again.'}
+                        ? 'Yak takes tasks, alerts and checks for it.'
+                        : 'Yak takes no tasks, alerts or checks for it. Its settings are kept. Activate it to start again.'}
                 </p>
             </div>
             <Button
@@ -38,7 +38,7 @@ export function RepositoryStatusCard({ slug, isActive }: { slug: string; isActiv
                 open={isConfirmingDeactivate}
                 onOpenChange={setIsConfirmingDeactivate}
                 title={`Deactivate ${slug}`}
-                body="Yak stops taking tasks, alerts and reviews for this repository. Its settings stay."
+                body="Yak stops taking tasks, alerts and checks for this repository. Its settings stay."
                 confirmLabel="Deactivate"
                 confirmTestId="deactivate-confirm"
                 onConfirm={() => {

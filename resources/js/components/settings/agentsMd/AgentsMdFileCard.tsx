@@ -10,7 +10,7 @@ import { update } from '@/routes/settings/agents-md';
 import type { AgentsMdFile, AgentsMdScope } from '@/types/agentsMd';
 
 const COPY: Record<AgentsMdScope, { title: string; scope: string }> = {
-    team: { title: 'Team AGENTS.md', scope: 'Used in every thread, for everyone. PR reviews follow only the repository.' },
+    team: { title: 'Team AGENTS.md', scope: 'Used in every thread, for everyone. Yak checks follow only the repository.' },
     personal: { title: 'Your AGENTS.md', scope: 'Used in every thread you start, also when a teammate writes in it. Teammates can ask Yak to show it, so leave out secrets.' },
 };
 

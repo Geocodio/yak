@@ -148,31 +148,31 @@ export function summary(pipeline: PrReviewPipeline): string {
     }
 
     if (first.state === 'running') {
-        return 'The first review is running.';
+        return 'The first check is running.';
     }
 
     if (first.state === 'failed') {
-        return 'The review did not finish.';
+        return 'The check did not finish.';
     }
 
     if (!hasDeepReview(pipeline)) {
-        return decision.result === 'off' ? 'First review only. This repository has the deep review off.' : decision.result === 'failed' ? 'First review only. Yak could not plan a deep review.' : 'First review only. No deep review was needed.';
+        return decision.result === 'off' ? 'First check only. This repository has the deep check off.' : decision.result === 'failed' ? 'First check only. Yak could not plan a deep check.' : 'First check only. No deep check was needed.';
     }
 
     if (lead.state === 'failed') {
-        return 'The deep review did not finish. The first review stands alone, and nothing from the deep review was posted.';
+        return 'The deep check did not finish. The first check stands alone, and nothing from the deep check was posted.';
     }
 
     if (postDeep.state === 'done') {
-        return 'The deep review ran and posted a second review.';
+        return 'The deep check ran and posted a second time.';
     }
 
     if (lead.state === 'waiting') {
-        return 'The first review is posted. The deep review is waiting to start.';
+        return 'The first check is posted. The deep check is waiting to start.';
     }
 
     if (postDeep.state === 'running') {
-        return 'The deep review is done. Yak is posting it.';
+        return 'The deep check is done. Yak is posting it.';
     }
 
     if (prove.state === 'running') {
@@ -183,5 +183,5 @@ export function summary(pipeline: PrReviewPipeline): string {
         return 'The specialists are done. The lead agent is merging their reports.';
     }
 
-    return `The first review is posted. The deep review is running: ${reported} of ${runs.length} specialist runs have reported.`;
+    return `The first check is posted. The deep check is running: ${reported} of ${runs.length} specialist runs have reported.`;
 }

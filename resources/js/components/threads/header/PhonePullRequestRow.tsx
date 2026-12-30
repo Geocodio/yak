@@ -109,7 +109,7 @@ export function PhonePullRequestRow({ thread, canRecord, isRecording, pullReques
                                     }}
                                     testId="see-review"
                                 >
-                                    See the review
+                                    See the feedback
                                 </MenuLine>
                             )}
                         </PullRequestDetails>

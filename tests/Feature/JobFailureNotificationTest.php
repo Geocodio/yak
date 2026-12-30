@@ -157,7 +157,7 @@ test('a review stopped by the Claude usage limit tells the source so, with the r
 
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error
         && $job->stop?->summary === "Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 12:30 UTC.");
-    expect(TaskLog::where('yak_task_id', $task->id)->where('message', 'Review failed')->value('level'))->toBe('info');
+    expect(TaskLog::where('yak_task_id', $task->id)->where('message', 'Yak could not finish its check')->value('level'))->toBe('info');
 });
 
 test('ResearchYakJob fails cleanly and tells the source when the repo is unresolved', function () {

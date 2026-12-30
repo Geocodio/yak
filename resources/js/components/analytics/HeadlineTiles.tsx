@@ -50,10 +50,10 @@ export function HeadlineTiles({ headline, days }: { headline: Headline; days: nu
                 hint="Merged PRs a human pushed commits to before merging."
             />
             <StatTile
-                label="Reviews"
+                label="Yak checks"
                 value={formatCount(headline.reviews)}
                 sub={`${formatPct(headline.reviewActedRate)} acted on`}
-                hint="PR reviews Yak submitted, and how often authors acted on the findings."
+                hint="Checks Yak posted on pull requests, and how often authors acted on the findings."
             />
         </div>
     );

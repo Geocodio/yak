@@ -185,7 +185,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/acme/site/settings/review"
                 },
                 {

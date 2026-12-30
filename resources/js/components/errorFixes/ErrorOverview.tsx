@@ -19,7 +19,7 @@ const SECTION_STATES: Record<Section, ViewerState> = { asks: 'needs_you', look: 
 
 const KIND_LINES: { key: ErrorKind; title: string; source: string }[] = [
     { key: 'alert', title: 'Sentry errors', source: 'sentry' },
-    { key: 'check', title: 'Failed checks', source: 'github' },
+    { key: 'check', title: 'CI failures', source: 'github' },
     { key: 'preview', title: 'Broken previews', source: 'preview_repair' },
 ];
 
@@ -55,7 +55,7 @@ export function ErrorOverview({ errors, filters, onFilter, repoName }: { errors:
         <>
             {errors === undefined ? <Loading /> : errors === null ? null : <Filters errors={errors} filters={filters} onFilter={onFilter} repoName={repoName} />}
             <p className="mt-6 text-[12.5px]/[18px] text-muted first:mt-0 @max-4xl:mt-2" data-testid="errors-about">
-                Sentry errors, failed checks and broken previews, for the whole team.{' '}
+                Sentry errors, CI failures and broken previews, for the whole team.{' '}
                 <a href={docs} target="_blank" rel="noreferrer" className="text-accent-text underline underline-offset-2">How observations work</a>
             </p>
         </>
