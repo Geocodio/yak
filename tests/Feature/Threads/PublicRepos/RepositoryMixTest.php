@@ -355,6 +355,14 @@ it('refuses a public primary for the new thread of a session whose closed thread
         ->assertStatus(422)->assertJsonPath('message', 'This session may hold private work and acme/open is public on GitHub. Start a separate thread for acme/open.');
 });
 
+it('answers a repeated begin call with the roles that the open teleport stored', function () {
+    [, $token] = makeDevice();
+    $begin = fn () => mixTeleportBegin($this, $token, [mixTeleportEntry('acme/inner', 'primary'), mixTeleportEntry('acme/open')], 'c2c2c2c2-0000-4000-8000-0000000000c1')->assertOk();
+
+    $begin()->assertJsonPath('repos.1.role', 'context');
+    $begin()->assertJsonPath('resumed', true)->assertJsonPath('repos.1.role', 'context');
+});
+
 it('adds no repo to a limited thread from an upload', function () {
     [$device, $token] = makeDevice();
     $session = 'c2c2c2c2-0000-4000-8000-0000000000b4';
