@@ -20,6 +20,7 @@ use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Projects\ProjectCreator;
+use App\Services\Projects\ProjectFiles;
 use App\Services\Projects\ProjectLifecycle;
 use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\ThreadSharing;
@@ -100,8 +101,9 @@ it('takes the files that a private thread gave out again when Undo makes it priv
     $thread = threadOf($this->owner, ['visibility' => ThreadVisibility::Private]);
     $move = $this->moves->move($thread, $this->project, $this->owner);
     ProjectFile::factory()->containing('secret')->create(['project_id' => $this->project->id, 'thread_id' => $thread->id]);
-    $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id, 'repositories' => ['acme/secret']]);
-    $kept->update(['current_version' => 2, 'repositories' => ['acme/secret']]);
+    $limits = ['repositories' => ['acme/secret'], 'connection_ids' => [Connection::factory()->sensitive()->create(['access' => ConnectionAccess::Chosen])->id]];
+    $kept->versions()->create(['version' => 2, 'path' => 'projects/second', 'hash' => 'b', 'bytes' => 1, 'thread_id' => $thread->id, ...$limits]);
+    $kept->update(['current_version' => 2, ...$limits]);
     ProjectFile::factory()->containing('given elsewhere')->create(['thread_id' => $thread->id]);
 
     $this->moves->undo($move, $this->owner);
@@ -110,6 +112,8 @@ it('takes the files that a private thread gave out again when Undo makes it priv
     expect(ProjectFile::query()->pluck('id')->all())->toBe([$kept->id])
         ->and($kept->refresh()->current_version)->toBe(3)
         ->and($kept->repositories)->toBe([])
+        ->and($kept->connection_ids)->toBe([])
+        ->and(app(ProjectFiles::class)->openableBy($this->teammate, $this->project->files()->get()))->toHaveCount(1)
         ->and($kept->versions()->pluck('version')->all())->toBe([3])
         ->and($kept->versions()->sole()->path)->not->toBe('projects/second');
 });
