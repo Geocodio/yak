@@ -39,7 +39,7 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable|null $seen_at When the person saw the answer, or that there is none.
  * @property string|null $send_key
  * @property list<int>|null $sensitive_connection_ids The sensitive connections whose data the answer can hold.
- * @property array{title: string, description: string, repo: string|null, kind: 'fix'|'research'}|null $thread_draft The thread Yak prepared with its answer. The person starts it.
+ * @property array{title: string, description: string, repo: string|null, kind: 'fix'|'research', files?: list<int>}|null $thread_draft The thread Yak prepared with its answer. The person starts it.
  * @property int|null $review_repository_id With `review_number`, the pull request this question is about.
  * @property int|null $review_number
  * @property string|null $review_place Such as `code:{path}:{side}:{line}` or `all`.
@@ -132,6 +132,12 @@ class AskMessage extends Model
     public function pictures(): HasMany
     {
         return $this->hasMany(AskPicture::class)->oldest('id');
+    }
+
+    /** @return HasMany<TaskAttachment, $this> The files the person sent with the question. */
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(TaskAttachment::class)->oldest('id');
     }
 
     /** @return BelongsTo<Thread, $this> */

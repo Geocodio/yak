@@ -26,6 +26,8 @@ function dataSetupPost(string $action, array $payload = []): TestResponse
 }
 
 it('lets an admin approve the logins and size they saw, and starts an update', function (): void {
+    allowOnlyStoredConfig();
+
     dataSetupPost('enable', ['secret_names' => ['STORE_PASSWORD'], 'size_gb' => '50'])
         ->assertRedirect()
         ->assertSessionHas('success', 'Data turned on. An update is queued.');
@@ -52,6 +54,15 @@ it('takes the logins in any order and data without a size', function (): void {
         ->and(Dataset::sole()->size_cap_gb)->toBeNull();
 });
 
+it('approves an S3 store with the longest prefix that the config allows', function (): void {
+    $prefix = str_repeat('a', 500);
+    fakeYakFiles(['config.yml' => "version: 1\ndata:\n  name: acme data\n  mount_path: /data/geo\n  prefix: {$prefix}\n  version_key: data/CURRENT\n"]);
+
+    dataSetupPost('enable', ['secret_names' => ["S3 store ({$prefix})"], 'size_gb' => null])->assertRedirect();
+
+    expect(Dataset::sole()->isEnabled())->toBeTrue();
+});
+
 it('refuses to approve anything but what the config asks for now', function (): void {
     foreach ([
         [['secret_names' => ['OTHER'], 'size_gb' => 50], 'settings'],
@@ -60,7 +71,7 @@ it('refuses to approve anything but what the config asks for now', function (): 
         [['size_gb' => 50], 'secret_names'],
         [['secret_names' => 'STORE_PASSWORD', 'size_gb' => 50], 'secret_names'],
         [['secret_names' => array_fill(0, 11, 'A'), 'size_gb' => 50], 'secret_names'],
-        [['secret_names' => [str_repeat('A', 65)], 'size_gb' => 50], 'secret_names.0'],
+        [['secret_names' => [str_repeat('A', 521)], 'size_gb' => 50], 'secret_names.0'],
         [['secret_names' => [['A']], 'size_gb' => 50], 'secret_names.0'],
         [['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 0], 'size_gb'],
         [['secret_names' => ['STORE_PASSWORD'], 'size_gb' => 'big'], 'size_gb'],
@@ -109,21 +120,27 @@ it('turns updates off and keeps the data', function (): void {
     expect($dataset->fresh()->isEnabled())->toBeFalse();
 });
 
-it('retries only after a failure, and two retries in a row start one update', function (?int $hoursUntilCheck): void {
-    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'next_check_at' => $hoursUntilCheck === null ? null : now()->addHours($hoursUntilCheck)]);
+it('starts an update now, with or without a failure, and two clicks start one update', function (?int $hoursUntilCheck, array $failure): void {
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'next_check_at' => $hoursUntilCheck === null ? null : now()->addHours($hoursUntilCheck), ...$failure]);
 
-    dataSetupPost('retry')->assertStatus(422)->assertJsonPath('errors.retry.0', 'There is no failed update to retry.');
-    Queue::assertNothingPushed();
-
-    $dataset->update(['last_error' => 'The command stopped with an error.', 'failed_attempts' => 1]);
+    dataSetupPost('retry')->assertRedirect();
     dataSetupPost('retry')->assertRedirect();
 
     Queue::assertPushed(AdvanceDatasetJob::class, 1);
     expect($dataset->fresh()->next_check_at->equalTo(now()))->toBeTrue();
+})->with([
+    'a check planned for tomorrow' => [24, []],
+    'no check planned' => [null, []],
+    'after a failure' => [1, ['last_error' => 'The command stopped with an error.', 'failed_attempts' => 1]],
+]);
 
-    dataSetupPost('retry')->assertRedirect();
-    Queue::assertPushed(AdvanceDatasetJob::class, 1);
-})->with(['a check planned for tomorrow' => 24, 'no check planned' => null]);
+it('starts no update of a dataset that is off', function (): void {
+    Dataset::factory()->command()->create(['repository_id' => $this->repository->id]);
+
+    dataSetupPost('retry')->assertStatus(422)->assertJsonPath('errors.retry.0', 'Updates are off for this dataset.');
+
+    Queue::assertNothingPushed();
+});
 
 it('queues no retry while an update runs', function (): void {
     Dataset::factory()->command()->enabled()->running()->create(['repository_id' => $this->repository->id, 'last_error' => 'x']);

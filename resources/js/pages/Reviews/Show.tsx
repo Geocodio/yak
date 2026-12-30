@@ -359,7 +359,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const commitAt = useCallback((at: ReviewSpot) => commitOfLine(at.place, standing(at), shownRange, headSha), [standing, shownRange, headSha]);
     const questions = useMemo<Questions>(() => ({ ...asked, ask: askAt, standing, commitOfLine: commitAt, shownPlaces }), [asked, askAt, standing, commitAt, shownPlaces]);
 
-    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
+    const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length, address, onTab: setAboutTab });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
     // Where Yak cannot run apps, it cannot film one, so the Video tab is there only for a walkthrough that exists.

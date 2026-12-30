@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Tests\Support\FakeSandboxManager;
@@ -93,6 +94,7 @@ it('hears the CI of a branch that a thread continues, and of no other branch of 
     YakTask::factory()->awaitingCi()->create(['repo' => 'acme/website', 'branch_name' => 'other']);
 
     confirmBranchHead('acme/website', 'pricing-table', 'abc123');
+    Http::fake(['api.github.com/repos/acme/website/commits/abc123/check-runs*' => Http::response(['total_count' => 0, 'check_runs' => []])]);
 
     checkSuiteOn('pricing-table')->assertWebhookJson(['dispatched' => true]);
     checkSuiteOn('other')->assertWebhookJson(['skipped' => 'not a yak branch']);
@@ -121,9 +123,8 @@ it('reads the branch of the person for a research question', function () {
 
     expect($context['shell']->commandsMatching("git checkout -B 'pricing-table' 'origin/pricing-table'"))->toHaveCount(1)
         ->and($context['shell']->commandsMatching('git reset --hard'))->toBe([]);
-});
 
-it('never gives a pull request to a research thread', function () {
+    // Research never gives a pull request to its thread, also when it names one.
     $url = 'https://github.com/acme/website/pull/482';
     $thread = Thread::factory()->create(['builds_on_existing_branch' => true, 'started_from_pull_request' => 482]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'pr_url' => $url, 'mode' => TaskMode::Research]);

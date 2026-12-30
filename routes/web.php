@@ -340,7 +340,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
         ->where('repository', '.+')
-        ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+        ->whereIn('section', ['review', 'previews', 'sandbox', 'dataset', 'accounts', 'danger']);
     Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
         ->name('repos.review-deep.update')
         ->middleware('can:manageRepository,repository')
@@ -483,6 +483,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
         Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
         Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::delete('issue', [ReviewActionController::class, 'unlinkIssue'])->name('unlink-issue');
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
         Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
