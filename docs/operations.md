@@ -70,11 +70,11 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR review runs and the start of a reviewer's running copy on `yak-one-shots`. A start of a copy can run for 58 minutes, so at most 4 run at once. |
 | `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
-| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
+| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Sleep and removal of running copies. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
 | `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
@@ -118,6 +118,7 @@ With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the le
 | `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
+| `review-copies:sweep` | every minute | Put idle running copies of reviewers to sleep, remove unused ones, start the ones that wait for a place, and fail starts whose job was lost. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). Look again at branches that wait for the default branch to pass, and end a wait after 24 hours. |
 | `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
@@ -220,6 +221,14 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
 | Days before an unused branch deployment is destroyed | 7 | `YAK_DEPLOYMENTS_DESTROY_DAYS` | `deployments.destroy_days` |
+| Running copies awake at once | 6 | `YAK_REVIEW_APP_RUNNING_CAP` | `review_app.running_cap` |
+| Pull requests one person has awake at once | 2 | `YAK_REVIEW_APP_PER_PERSON_CAP` | `review_app.per_person_cap` |
+| Minutes idle before a running copy sleeps | 15 | `YAK_REVIEW_APP_IDLE_MINUTES` | `review_app.idle_minutes` |
+| Minutes idle before a running copy can lose its place to another person | 3 | `YAK_REVIEW_APP_GRACE_MINUTES` | `review_app.grace_minutes` |
+| Hours before an unused running copy is removed | 24 | `YAK_REVIEW_APP_REMOVE_HOURS` | `review_app.remove_hours` |
+| Memory of one running copy in MB | 4096 | `YAK_REVIEW_APP_MEMORY_MB` | `review_app.memory_mb` |
+| Web workers of one running copy | 2 | `YAK_REVIEW_APP_WEB_WORKERS` | `review_app.web_workers` |
+| Seconds one step of a case may take | 180 | `YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS` | `review_app.case_timeout_seconds` |
 
 ## Datasets
 
@@ -306,7 +315,7 @@ A deploy replaces the web container and starts a new worker container, and the `
 4. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
 5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`, and waits up to five minutes until its queue workers run. If they do not, the deploy fails: the new container is told to stop and the workers of the earlier release keep working. The new workers take no job yet, because a job they queue could have a class that the earlier release does not know.
 6. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them. Then the new workers start to take jobs. If a deploy dies before this step, they start on their own 15 minutes after their container started.
-7. Replaces the web container `yak` (command `web`, 60 second stop timeout).
+7. Replaces the web container `yak` (command `web`, 60 second stop timeout). The file `/run/yak-updating` is there from just before the replacement until Yak answers `/up`, for at most about three minutes, or about eight when requests hang instead of failing. While it is there and Yak does not answer, Caddy answers 503 with the header `X-Yak-Updating`: open pages show the "Yak is updating" card, and a page load gets `/etc/caddy/yak/updating.html`, which opens Yak by itself when it is back. Without the file, a Yak that does not answer is a plain 502. The Caddy part comes from the `ssl` role, so run the playbook once with `--tags ssl` after an upgrade that changes it.
 8. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
 On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. For a worker container the deploy runs it, just before the new workers start to take jobs: after that move, or when no other worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.

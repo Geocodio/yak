@@ -55,6 +55,17 @@ A thread shows no progress after you send a message. Work through the chain in o
 
 Process names in the container (`docker exec yak cbox-init list`) are `php-fpm`, `nginx`, `scheduler`, `yak-thread-drivers`, `yak-credential-socket` and `reverb`, and the queue workers `yak-claude-worker`, `yak-thread-worker`, `default-worker`, `yak-render-worker`, `yak-deployments-worker`, `yak-scripts-worker`, `yak-interactive-worker`, `yak-ask-worker`, `yak-poll-worker` and `yak-api-requests-worker`.
 
+## A reviewer's running copy does not start
+
+The review page shows each step of the start and its output, during the start and after a failure. The card says why Yak gave up:
+
+- **Yak stopped waiting.** A command reached the limit that `.yak/preview.yml` sets for it, or the whole start reached its limit. The limit of a start is `cold_start_timeout_seconds`, `checkout_refresh_timeout_seconds` and `health_probe_timeout_seconds` together, plus 5 minutes for the copy and the case. Yak waits 48 minutes at most. Raise the limit in the recipe, or make the build faster.
+- **The copy ran out of memory.** A process in the sandbox was killed. Raise `YAK_REVIEW_APP_MEMORY_MB`, or make the build use less memory.
+- **The app did not answer.** The health probe starts after the refresh and has 60 seconds by default. A heavy app can need more after a rebuild: set `health_probe_timeout_seconds`.
+- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long builds leave workers for turns and reviews.
+
+A copy is a clone of the repository's sandbox template, with its Docker images and build cache. A build that starts from nothing means that setup did not build the same image. Run the setup of the repository again.
+
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
 **Waiting for the account.** The thread's Claude account is running its maximum number of turns (`max_concurrent_turns`, default 16). Yak starts the turn when a slot frees. If the wait never ends, a slot may be held by a dead worker. `yak:reap-account-slots` runs every minute and frees them. Run it by hand to check:
@@ -80,7 +91,7 @@ A review goes to a runner only when the runner answers, is not paused, did not a
 
 ## "Token problem"
 
-The pill means the thread's Claude account was rejected, has expired, or (rarely) a credential was exposed. The thread page says which. Only the account's owner can replace the secret; see [Invalid and expired tokens](claude-accounts.md#invalid-and-expired-tokens). Yak never switches the thread to another account.
+The pill means the thread's Claude account was rejected, has expired, or (rarely) a credential was exposed. The thread page says which. Only the account's owner can replace the secret; see [Invalid and expired tokens](claude-accounts.md#invalid-and-expired-tokens). Or [switch the thread to another account](claude-accounts.md#switch-the-account-of-a-thread). Yak never does that by itself.
 
 On the server, `AccountFailureClassifier` reads the runner's result lines and sets the block reason (`account_invalid`, `account_expired`, `usage_limit`). The thread continues on its own after the secret is replaced.
 
@@ -240,7 +251,7 @@ Symptoms: a PR opened on a repo with PR review enabled but no Yak review appears
 1. **Webhook reaching Yak?** Check delivery in the GitHub App settings. `pull_request.opened` and `pull_request.synchronize` must be subscribed.
 2. **Repo active and enabled?** Open `/repos/{id}/edit` and confirm **Active** and **PR Review** are on.
 3. **Draft or authored by yak-bot?** Both are skipped on purpose. Mark the draft ready for review.
-4. **Task failed?** Open the pull request's review page, `/pr-reviews/for/{repoSlug}/{prNumber}`, or the **PR reviews** list, and look for a failed run. A review is a one-shot run, so failures are a sandbox checkout failure (the PR head was force-pushed or the branch deleted), an account problem (see [Token problem](#token-problem)), or Claude output without a valid JSON block, which lands in the task's `result_summary`.
+4. **Task failed?** Open the pull request's review page, `/pr-reviews/for/{repoSlug}/{prNumber}`, or the **Yak's comments** list, and look for a failed run. A review is a one-shot run, so failures are a sandbox checkout failure (the PR head was force-pushed or the branch deleted), an account problem (see [Token problem](#token-problem)), or Claude output without a valid JSON block, which lands in the task's `result_summary`.
 5. **Path filters too aggressive?** A PR that touches only excluded paths is filtered. Check `pr_review_path_excludes` on the repo.
 
 Use **Re-run review** on the review page to retry. See [PR review](pr-review.md).

@@ -15,6 +15,10 @@ class EndLiveActivityOnTurnFailed
 
     public function handle(TurnFailed $event): void
     {
+        if ($event->isContinued) {
+            return;
+        }
+
         try {
             $this->liveActivities->turnFailed($event->run);
         } catch (Throwable $exception) {

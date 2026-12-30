@@ -4,16 +4,15 @@ import {
     Button,
     IconButton,
     Skeleton,
-    Tooltip,
     cn,
 } from "@geocodio/console-ui";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, PanelLeftClose, Plus, Search } from "lucide-react";
-import { shortcutLabel } from "@/commandPalette/shortcuts";
-import { isMacPlatform } from "@/commandPalette/platform";
+import { ShortcutTip } from "@/components/ShortcutTip";
 import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
+import { ErrorFixGroup } from "@/components/errorFixes/ErrorFixGroup";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
 import { calmCount, isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
@@ -59,8 +58,8 @@ export function ThreadListPanel({
     const activeThreadId = threadIdOfUrl(url);
     // The row lights up at once; the tab to follow and the seen mark wait for the thread itself.
     const openThreadId = component === OPENING_PAGE ? null : activeThreadId;
-    // Mine shows the threads that need an owner to everybody, so opening one does not leave Mine.
-    const isInNeedsOwner = props.threadList?.needsOwner?.some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId)) ?? false;
+    // Mine shows the errors and the threads that need an owner to everybody, so opening one does not leave Mine.
+    const isInNeedsOwner = [...(props.threadList?.needsOwner ?? []), ...(props.threadList?.errorFixes ?? [])].some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId));
     const {
         data: latest,
         filter,
@@ -172,25 +171,23 @@ export function ThreadListPanel({
                     {title}
                     {onCollapse ? (
                         // It keeps its place while it is hidden, so that nothing moves when a pointer comes here.
-                        <IconButton
-                            label="Hide threads"
-                            onClick={onCollapse}
-                            className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
-                            data-testid="collapse-thread-list"
-                        >
-                            <PanelLeftClose size={16} aria-hidden />
-                        </IconButton>
+                        <ShortcutTip label="Hide threads" shortcut="toggleSidebar" side="bottom">
+                            <IconButton
+                                label="Hide threads"
+                                onClick={onCollapse}
+                                className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
+                                data-testid="collapse-thread-list"
+                            >
+                                <PanelLeftClose size={16} aria-hidden />
+                            </IconButton>
+                        </ShortcutTip>
                     ) : null}
-                    <Tooltip
-                        label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
-                    >
+                    <ShortcutTip label="Search" shortcut="openPalette" side="bottom">
                         <IconButton label="Search" onClick={openPalette} className={iconButton} data-testid="thread-search-button">
                             <Search size={16} aria-hidden />
                         </IconButton>
-                    </Tooltip>
-                    <Tooltip
-                        label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
-                    >
+                    </ShortcutTip>
+                    <ShortcutTip label="New thread" shortcut="newThread" side="bottom">
                         <Button
                             variant="secondary"
                             icon={<Plus size={14} />}
@@ -201,7 +198,7 @@ export function ThreadListPanel({
                         >
                             New
                         </Button>
-                    </Tooltip>
+                    </ShortcutTip>
                 </div>
             )}
             {viewActions.dialogs}
@@ -279,18 +276,11 @@ export function ThreadListPanel({
                                 {busyWith > 0 ? <p>Yak is busy with {busyWith} {busyWith === 1 ? "thread" : "threads"}.</p> : null}
                             </ListNote>
                         )}
-                        {groups.map((group, index) => (
-                            <ThreadGroup
-                                key={group.key}
-                                group={group}
-                                isCollapsed={isFolded(group, collapsed)}
-                                onToggle={() => toggleGroup(group.key)}
-                                hasLine={index > 0 && index === firstAside}
-                                activeThreadId={activeThreadId}
-                                details={details}
-                                repoName={repoName}
-                            />
-                        ))}
+                        {groups.map((group, index) => {
+                            const shared = { group, isCollapsed: isFolded(group, collapsed), onToggle: () => toggleGroup(group.key), hasLine: index > 0 && index === firstAside, activeThreadId, details, repoName };
+
+                            return group.quietCount === undefined ? <ThreadGroup key={group.key} {...shared} /> : <ErrorFixGroup key={group.key} {...shared} surface={isPage ? "bg-app" : touch ? "bg-panel" : "bg-sidebar"} />;
+                        })}
                     </>
                 )}
             </div>

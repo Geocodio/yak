@@ -21,6 +21,8 @@ export type PaletteAction = {
     doc?: PaletteSearchDoc;
     /** Key into the shortcut table. */
     shortcut?: ShortcutId;
+    /** A second key for the same action, which the palette does not show. */
+    otherShortcut?: ShortcutId;
     /** Makes the row a link; Cmd-click opens a new tab. With `run`, a plain click runs that instead. */
     href?: string;
     destructive?: boolean;

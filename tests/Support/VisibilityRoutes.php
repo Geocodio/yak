@@ -152,6 +152,7 @@ class VisibilityRoutes
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
         'threads.usage-limit.check' => ['POST', '/threads/{thread}/usage-limit/check'],
+        'threads.account.update' => ['PUT', '/threads/{thread}/account', ['claude_account_id' => 1]],
         'threads.cancel' => ['POST', '/threads/{thread}/cancel'],
         'threads.move' => ['POST', '/threads/{thread}/move', ['repo' => 'nope']],
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
@@ -265,6 +266,8 @@ class VisibilityRoutes
         return [
             // Sign-in and OAuth hand-offs: no thread data.
             'auth.google', 'auth.google.callback', 'auth.linear.redirect', 'auth.linear.callback',
+            // Closes only threads that the list of the page shows the person, and answers with a number. ErrorFixesTest covers which ones.
+            'observations.close',
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
@@ -290,6 +293,9 @@ class VisibilityRoutes
             'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.apply-prompts', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
             'review-findings.rating',
+            // One pull request as GitHub shows it to this person, with their own draft. ReviewPageTest covers who sees which repository, and only a thread the person can open is linked.
+            'reviews.show', 'reviews.files', 'reviews.tree', 'reviews.content', 'reviews.images.show', 'reviews.linear-issues',
+            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.self-review', 'reviews.fixes',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.
@@ -557,7 +563,7 @@ class VisibilityRoutes
      */
     public static function lists(): array
     {
-        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas'];
+        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas', 'observations.open'];
     }
 
     /**

@@ -2,7 +2,8 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { PanelLeftClose, Search } from 'lucide-react';
 import { Button, IconButton, TextInput, cn, searchSettingsNav, settingsSearchHitHref, type SettingsNavItem, type SettingsNavRow } from '@geocodio/console-ui';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { RAIL_PAGE_ITEMS } from '@/components/shell/sections';
+import { ShortcutTip } from '@/components/ShortcutTip';
+import { RAIL_PAGE_ITEMS, railPageForUrl } from '@/components/shell/sections';
 import { settingsSectionsFor, type SettingsSlug } from '@/components/shell/settingsSections';
 import { isActive } from '@/components/Sidebar';
 import { formatCount } from '@/lib/format';
@@ -112,9 +113,11 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                 <div className="flex h-12 shrink-0 items-center justify-between px-3">
                     <span className="text-[13.5px] font-semibold tracking-tight">Settings</span>
                     {onCollapse ? (
-                        <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
-                            <PanelLeftClose size={14} />
-                        </IconButton>
+                        <ShortcutTip label="Hide settings" shortcut="toggleSidebar" side="bottom">
+                            <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
+                                <PanelLeftClose size={14} />
+                            </IconButton>
+                        </ShortcutTip>
                     ) : null}
                 </div>
             )}
@@ -170,7 +173,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                         {touch && (
                             <div className="mb-1 flex flex-col gap-px border-b border-hair pb-2">
                                 {RAIL_PAGE_ITEMS.map(({ page, label, icon: Icon, url: href }) => (
-                                    <Link key={page} href={href} onClick={onNavigate} aria-current={isActive(url, href) ? 'page' : undefined} className={rowClass(true, isActive(url, href))}>
+                                    <Link key={page} href={href} onClick={onNavigate} aria-current={railPageForUrl(url) === page ? 'page' : undefined} className={rowClass(true, railPageForUrl(url) === page)}>
                                         <Icon size={18} />
                                         <span className="flex-1">{label}</span>
                                         <Figure trailing={page === 'observations' ? trailing.observations : undefined} />

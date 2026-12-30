@@ -198,7 +198,7 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
             const shape = cn('inline-flex h-8 cursor-pointer items-center justify-center rounded-control border px-3 text-[13px] font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent', style, className);
 
             return menuId === null ? (
-                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId} aria-label={mergeLabel === undefined ? undefined : 'Merge on GitHub'}>{mergeLabel ?? 'Merge on GitHub'}</a>
+                <a href={view.review.pullRequest.url} target="_blank" rel="noreferrer" className={shape} data-testid={testId} title={mergeLabel === undefined ? undefined : 'Merge on GitHub'} aria-label={mergeLabel === undefined ? undefined : 'Merge on GitHub'}>{mergeLabel ?? 'Merge on GitHub'}</a>
             ) : (
                 <button type="button" onClick={() => flow.setOpenMenu(menuId)} className={shape} data-testid={testId}>Merge</button>
             );

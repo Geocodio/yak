@@ -18,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\CoOwner\EarlyWarningState;
 use App\Services\FollowUpTaskFactory;
 use App\Services\Threads\SlashCommands;
+use App\Services\Threads\ThreadEventWindow;
 use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadParticipants;
@@ -28,23 +29,20 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
+use Tests\Support\InMemoryThreadEventWindow;
 
-require_once __DIR__ . '/RealtimeRedis.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
     $this->withoutVite();
-    config(['yak.threads.realtime_key_prefix' => parallelToken() . ':']);
-    useThrowawayRedis();
+    app()->instance(ThreadEventWindow::class, new InMemoryThreadEventWindow);
     Event::fake([ThreadEventBroadcast::class]);
     Queue::fake();
     Process::fake(['*' => Process::result(exitCode: 0)]);
     Repository::factory()->create(['slug' => 'web', 'is_active' => true]);
     $this->user = User::factory()->create();
 });
-
-afterEach(fn () => stopThrowawayRedis());
 
 /**
  * The thread events published since the callback started, as their data.
@@ -235,4 +233,9 @@ it('changes the key and publishes the thread state when the page revision is bum
     expectShowChanged($thread, fn () => ThreadPageRevision::bump($thread->id));
 
     expect($thread->refresh()->page_revision)->toBe(1);
+
+    $child = Thread::factory()->create(['root_thread_id' => $thread->id]);
+
+    // The main thread shows its sub-threads, so a change of one reaches its page too.
+    expect(threadEventsDuring($thread, fn () => ThreadPageRevision::bump($child->id)))->toHaveCount(1);
 });

@@ -1,6 +1,6 @@
 import type { ThreadListData, ThreadListRow } from '@/types/shell';
 
-const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads', 'snoozed'] as const;
+const LISTS = ['starred', 'needsYou', 'needsOwner', 'threads', 'snoozed', 'errorFixes'] as const;
 
 function idsOf(rows: ThreadListRow[], into: Set<string>): Set<string> {
     for (const row of rows) {
@@ -49,7 +49,8 @@ export function keepHeldRows(previous: ThreadListData | null, next: ThreadListDa
     LISTS.forEach((list) => idsOf(next[list] ?? [], inNext));
     const result = { ...next };
     LISTS.forEach((list) => {
-        result[list] = keepInList(previous[list] ?? [], next[list] ?? [], held, inNext);
+        // Every list keeps its own kind of row: a held row goes back into the list it came from.
+        Object.assign(result, { [list]: keepInList(previous[list] ?? [], next[list] ?? [], held, inNext) });
     });
 
     return result;
@@ -70,7 +71,7 @@ export function withoutHiddenRows(data: ThreadListData, hidden: ReadonlySet<stri
 
     const result = { ...data };
     LISTS.forEach((list) => {
-        result[list] = withoutInList(data[list] ?? [], hidden);
+        Object.assign(result, { [list]: withoutInList(data[list] ?? [], hidden) });
     });
 
     return result;

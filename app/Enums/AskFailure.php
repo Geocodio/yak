@@ -13,6 +13,7 @@ enum AskFailure: string
     case DidNotStart = 'did_not_start';
     case TookTooLong = 'took_too_long';
     case Broke = 'broke';
+    case PullRequestUnreadable = 'pull_request_unreadable';
 
     /** Whether another account, or a new token, is the way out. */
     public function isAboutAccount(): bool
@@ -29,6 +30,7 @@ enum AskFailure: string
             self::DidNotStart => 'Yak could not start. Ask again in a moment.',
             self::TookTooLong => 'This took too long, so Yak stopped. Ask a smaller question, or start a thread.',
             self::Broke => 'Something went wrong before the answer was ready. Ask again.',
+            self::PullRequestUnreadable => 'Yak could not read the pull request from GitHub. Ask again in a moment.',
         };
     }
 }

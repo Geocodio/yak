@@ -389,7 +389,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -439,7 +439,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
@@ -810,7 +812,7 @@
                 {
                     "title": "Troubleshooting",
                     "heading": "Usage limit",
-                    "url": "https://geocodio.github.io/yak/troubleshooting/#usage-limit",
+                    "url": "https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit",
                     "snippet": [
                         {
                             "text": "The thread shows \"",
@@ -837,7 +839,7 @@
                 {
                     "title": "Claude accounts",
                     "heading": "Usage limits",
-                    "url": "https://geocodio.github.io/yak/claude-accounts/#usage-limits",
+                    "url": "https://geocodio.github.io/yak/docs/claude-accounts/#usage-limits",
                     "snippet": [
                         {
                             "text": "A ",

@@ -168,6 +168,7 @@ test.describe('merge when ready', () => {
             const rows = saved.answers![MENU].pullRequests;
             rows[0].armedMerge = armed({ keepsOpen: true });
             rows[0].merge.position = 2;
+            rows[0].mergeAll.mergesAfter = [2];
             rows.unshift({ ...structuredClone(rows[0]), rowId: 2, number: 417, armedMerge: null, merge: { ...rows[0].merge, position: 1 } });
         });
         const menu = yak.answers[MENU];
