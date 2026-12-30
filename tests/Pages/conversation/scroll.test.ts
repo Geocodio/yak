@@ -225,10 +225,12 @@ test('keeps a fold that the reader opened at the bottom in place when it grows p
         }
         const panel = (motions[0].effect as KeyframeEffect).target as HTMLElement;
         while (panel.offsetHeight < 2) {
-            motions[0].currentTime = Number(motions[0].currentTime) + 200;
+            motions[0].currentTime = Number(motions[0].currentTime) + 900;
             await nextFrame();
         }
         const low = panel.offsetHeight;
+        // A slow device can take longer over a frame than the whole fold should take.
+        await new Promise((resolve) => setTimeout(resolve, 320));
         motions[0].finish();
         await nextFrame();
 

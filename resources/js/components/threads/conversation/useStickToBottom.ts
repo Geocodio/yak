@@ -72,6 +72,10 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         let isOpening = false;
         // When the fold has had its time to open, counted from its first growth. What grows after that is new content.
         let openingUntil: number | null = null;
+        // A slow device can need longer than these times, so a click also holds for as long as its fold still moves.
+        let movingFold: EventTarget | null = null;
+        const isFoldMoving = (): boolean => isOpening && movingFold instanceof Element && movingFold.isConnected;
+        const isHolding = (): boolean => Date.now() < holdUntil || isFoldMoving();
         // The scroll height the follow last pinned or measured. A scroll event that sees another height ran after the
         // content grew, so its distance from the bottom is the growth and not the reader leaving; the resize observer
         // follows that growth instead.
@@ -97,7 +101,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         const followFrame = (now: number): void => {
             frame = 0;
 
-            if (Date.now() < holdUntil) {
+            if (isHolding()) {
                 resumeAfterHold();
                 return;
             }
@@ -150,7 +154,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 return;
             }
 
-            if (Date.now() < holdUntil) {
+            if (isHolding()) {
                 resumeAfterHold();
 
                 return;
@@ -168,12 +172,14 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             isReaderActive = false;
             isAtBottom.current = true;
             holdUntil = 0;
+            isOpening = false;
             catchUp();
         };
         detach.current = () => {
             stopFollow();
             clearTimeout(holdTimer);
             holdUntil = 0;
+            isOpening = false;
             isDetached = true;
             isAtBottom.current = false;
         };
@@ -293,11 +299,11 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 return;
             }
 
-            const isHeld = Date.now() < holdUntil;
+            const isHeld = isHolding();
 
             if (isHeld && isOpening) {
                 openingUntil ??= Date.now() + FOLD_MS;
-                isOpening = Date.now() <= openingUntil;
+                isOpening = isFoldMoving() || Date.now() <= openingUntil;
             }
 
             if (isHeld && isOpening) {
@@ -351,6 +357,7 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             holdUntil = Date.now() + INTERACT_HOLD_MS;
             isOpening = event.target instanceof Element && event.target.closest('[aria-expanded], summary') !== null;
             openingUntil = null;
+            movingFold = null;
 
             // The browser keeps an element it picks in place while content changes size, which can be the one after the
             // row that opens; the row would then grow upwards, out of view.
@@ -358,6 +365,19 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
                 box.style.overflowAnchor = 'none';
                 clearTimeout(anchorTimer);
                 anchorTimer = window.setTimeout(() => (box.style.overflowAnchor = ''), FOLD_MS);
+            }
+        };
+
+        const onFoldMotion = (event: TransitionEvent): void => {
+            if (event.propertyName !== 'height') {
+                return;
+            }
+
+            if (event.type === 'transitionrun') {
+                movingFold = event.target;
+            } else if (movingFold === event.target) {
+                // The end is told before the observer sees the last pixels of the fold.
+                setTimeout(() => (movingFold = null));
             }
         };
 
@@ -373,6 +393,9 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
         box.addEventListener('touchcancel', onTouchEnd, { passive: true });
         box.addEventListener('keydown', onKeyDown);
         inner.addEventListener('click', onInteract);
+        inner.addEventListener('transitionrun', onFoldMotion);
+        inner.addEventListener('transitionend', onFoldMotion);
+        inner.addEventListener('transitioncancel', onFoldMotion);
         document.addEventListener('visibilitychange', onVisibilityChange);
         window.addEventListener('pageshow', onVisibilityChange);
 
@@ -395,6 +418,9 @@ export function useStickToBottom(threadId: string, startAtBottom = true, latestK
             box.removeEventListener('keydown', onKeyDown);
             cancelAnimationFrame(settleFrame);
             inner.removeEventListener('click', onInteract);
+            inner.removeEventListener('transitionrun', onFoldMotion);
+            inner.removeEventListener('transitionend', onFoldMotion);
+            inner.removeEventListener('transitioncancel', onFoldMotion);
         };
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- where a thread opens is read once when it opens
     }, [threadId]);
