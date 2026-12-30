@@ -537,6 +537,22 @@ test('a file outside the change opens from Everything and takes a comment', asyn
     await expect(page.getByTestId('review-file')).toHaveCount(8);
 });
 
+test('Everything fades in once, and not again when the filter starts or clears', async ({ yak, page }) => {
+    await yak.open('review-page/change');
+    await page.getByRole('button', { name: 'Everything' }).click();
+    const tree = page.getByTestId('review-tree');
+    await expect(tree.locator('.content-enter')).toHaveCount(1);
+    await page.clock.fastForward(1000);
+
+    await page.getByLabel('Filter files').fill('Owner');
+    await expect(tree.getByRole('button', { name: 'Owner.php' })).toBeVisible();
+    await expect(tree.locator('.content-enter')).toHaveCount(0);
+
+    await page.getByLabel('Filter files').fill('');
+    await expect(tree.getByRole('button', { name: 'Owner.php' })).toHaveCount(0);
+    await expect(tree.locator('.content-enter')).toHaveCount(0);
+});
+
 test('a self-review saves the commit and asks who is next', async ({ yak, page }) => {
     await yak.open('review-page/own', (props: Props) => {
         pullOf(props).needsApproval = true;
