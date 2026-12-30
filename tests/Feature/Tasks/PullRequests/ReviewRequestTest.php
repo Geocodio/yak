@@ -77,7 +77,7 @@ it('queues one review for a pull request of a writer, with its head and base', f
 
     expect($task)->description->toBe('Check PR #5: Change')->branch_name->toBe('feature')->external_id->toBe('https://github.com/acme/web/pull/5')->repo->toBe('acme/web')
         ->and(json_decode($task->context, true))->toMatchArray(['pr_number' => 5, 'head_sha' => 'head-sha', 'head_ref' => 'feature', 'base_sha' => 'base-sha', 'base_ref' => 'main', 'author' => 'sam', 'review_scope' => 'full', 'incremental_base_sha' => null]);
-    Bus::assertDispatched(TaskJobResolver::jobFor($task)::class);
+    Bus::assertDispatched(TaskJobResolver::jobClass($task));
 
     expect($enqueue->dispatch($this->repository, tasksG1Pull(), 'full'))->toBeNull()
         ->and($enqueue->dispatch($this->repository, tasksG1Pull(['head' => ['sha' => 'next-sha']]), 'full'))->not->toBeNull()

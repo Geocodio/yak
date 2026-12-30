@@ -79,7 +79,7 @@ it('offers the linked people as reviewers, without the viewer and without a GitH
 it('offers a person who cannot open the repository neither as reviewer nor to drive or ask for a fix', function () {
     askGitHubWhoOpensRepositories();
     $repository = Repository::factory()->create(['slug' => 'acme/api']);
-    [$writer, $colleague, $outsider] = User::factory()->count(3)->withGitHub()->create()->all();
+    [$writer, $colleague, $outsider] = User::factory()->count(3)->create()->all();
     letOpen($repository, RepositoryPermission::Write, $writer, $colleague);
     $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $writer->id]);
     ThreadRepository::factory()->for($thread)->withPullRequest(1)->create(['repo' => 'acme/api', 'ci_status' => 'failing']);

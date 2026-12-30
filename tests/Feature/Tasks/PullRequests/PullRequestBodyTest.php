@@ -19,6 +19,9 @@ require_once __DIR__ . '/helpers.php';
 /** @param  array<string, mixed>  $attributes */
 function tasksG1Body(YakTask|array $task = [], ?string $coOwnerName = null): string
 {
+    // A repository Yak does not know counts as public.
+    Repository::query()->where('slug', 'org/my-repo')->exists() || Repository::factory()->create(['slug' => 'org/my-repo']);
+
     return app(PullRequestBodyBuilder::class)->build($task instanceof YakTask ? $task : tasksG1Task($task), coOwnerName: $coOwnerName);
 }
 
@@ -133,8 +136,8 @@ test('the walkthrough block shows the cut, a placeholder while it renders, or th
         ->not->toContain('.mp4')
         ->not->toContain('signature=');
 })->with([
-    'a rendered cut beats the raw video' => [[['video', 'footage', 'walkthrough.webm'], ['video', 'cut', 'reviewer-cut.mp4']], 'cut'],
-    'raw footage only' => [[['video', 'footage', 'walkthrough.webm']], 'pending'],
+    'a rendered cut beats the raw video' => [[['video', 'raw', 'walkthrough.webm'], ['video', 'cut', 'reviewer-cut.mp4']], 'cut'],
+    'raw footage only' => [[['video', 'raw', 'walkthrough.webm']], 'pending'],
     'script and manifest' => [[['script', 'script', 'script.json'], ['manifest', 'manifest', 'manifest.json']], 'pending'],
     'script alone' => [[['script', 'script', 'script.json']], 'none'],
     'nothing captured' => [[], 'none'],

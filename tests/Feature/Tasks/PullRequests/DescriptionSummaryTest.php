@@ -16,10 +16,10 @@ test('only a long description is summarized', function () {
     Queue::assertPushed(SummarizeTaskDescriptionJob::class, 1);
 });
 
-test('the job stores a trimmed summary of at most 500 characters, or nothing', function (bool $enabled, string|Closure $answer, ?string $stored) {
+test('the job stores a trimmed summary of at most 500 characters, or nothing', function (bool $enabled, string $answer, ?string $stored) {
     $task = YakTask::factory()->create(['description' => 'Fix the login bug']);
     config()->set('yak.description_summarizer.enabled', $enabled);
-    TaskDescriptionSummarizer::fake($answer instanceof Closure ? $answer : [$answer]);
+    TaskDescriptionSummarizer::fake($answer === 'down' ? fn () => throw new RuntimeException('down') : [$answer]);
 
     app()->call([new SummarizeTaskDescriptionJob($task), 'handle']);
 
@@ -28,6 +28,6 @@ test('the job stores a trimmed summary of at most 500 characters, or nothing', f
     'an answer' => [true, "  A short summary\n", 'A short summary'],
     'a long answer' => [true, str_repeat('é', 501), str_repeat('é', 500)],
     'an empty answer' => [true, '  ', null],
-    'the provider fails' => [true, fn () => throw new RuntimeException('down'), null],
+    'the provider fails' => [true, 'down', null],
     'switched off' => [false, 'A short summary', null],
 ]);

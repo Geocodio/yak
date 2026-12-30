@@ -23,7 +23,7 @@ test('a follow-up comments on the open pull request only when it has something t
 
     app()->call([new CreatePullRequestJob($task), 'handle']);
 
-    $comments = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn (array $pair) => $pair[0]['body'])->all();
+    $comments = Http::recorded(fn ($request) => str_ends_with($request->url(), '/issues/7/comments'))->map(fn (array $pair) => $pair[0]['body'])->values()->all();
 
     expect($comments)->toBe($comment === null ? [] : [$comment])
         ->and($task->fresh())->pr_number->toBe(7)->pr_url->toBe('https://github.com/org/my-repo/pull/7')->review_replies->toBeNull();

@@ -15,7 +15,6 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CiFailure\CiFailureNotificationGate;
 use App\Services\DirectMessageRecipients;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {

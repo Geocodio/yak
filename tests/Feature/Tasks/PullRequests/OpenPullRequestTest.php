@@ -32,7 +32,7 @@ test('opens the pull request on the default branch, saves it before labelling an
         return Http::response(['ok' => true]);
     }], ['default_branch' => 'develop']);
     $task = tasksG1Task();
-    $row = ThreadRepository::factory()->create(['thread_id' => $task->thread_id, 'repo' => 'org/my-repo', 'role' => 'primary']);
+    $row = ThreadRepository::query()->where('thread_id', $task->thread_id)->sole();
 
     $job = new CreatePullRequestJob($task);
     app()->call([$job, 'handle']);
@@ -118,9 +118,9 @@ test('a public repository never gets the request as its title', function () {
     expect(tasksG1SentPull()['title'])->toBe('Changes by Yak');
 });
 
-test('the title writer gives the title, and no usable answer falls back to the description', function (string|Closure $answer, string $title) {
+test('the title writer gives the title, and no usable answer falls back to the description', function (string $answer, string $title) {
     config()->set('yak.pr_title_writer.enabled', true);
-    PullRequestTitleWriter::fake($answer instanceof Closure ? $answer : [$answer]);
+    PullRequestTitleWriter::fake($answer === 'down' ? fn () => throw new RuntimeException('provider down') : [$answer]);
     tasksG1GitHub();
 
     app()->call([new CreatePullRequestJob(tasksG1Task(['result_summary' => 'Guarded the index.'])), 'handle']);
@@ -134,7 +134,7 @@ test('the title writer gives the title, and no usable answer falls back to the d
     'none' => ['none', 'Fix broken auth'],
     'two lines' => ["One\nTwo", 'Fix broken auth'],
     'blank' => ['  ', 'Fix broken auth'],
-    'the provider is down' => [fn () => throw new RuntimeException('provider down'), 'Fix broken auth'],
+    'the provider is down' => ['down', 'Fix broken auth'],
 ]);
 
 test('the title writer of a public repository sees only the report, and writes nothing without one', function () {
@@ -228,7 +228,7 @@ test("a person's linked pull request stays theirs when the job finds it by its b
         'api.github.com/repos/*' => Http::response([]),
     ]);
     $task = tasksG1Task();
-    $row = ThreadRepository::factory()->create(['thread_id' => $task->thread_id, 'repo' => 'org/my-repo', 'role' => 'primary']);
+    $row = ThreadRepository::query()->where('thread_id', $task->thread_id)->sole();
     app(ThreadPullRequestSync::class)->recordLinked($row, ['number' => 7, 'html_url' => 'https://github.com/org/my-repo/pull/7', 'title' => 'By hand']);
 
     app()->call([new CreatePullRequestJob($task), 'handle']);

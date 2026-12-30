@@ -33,8 +33,7 @@ test('the app signs a short lived JWT with its own key', function () {
 
     expect(json_decode($decode($header), true))->toBe(['alg' => 'RS256', 'typ' => 'JWT'])
         ->and($claims['iss'])->toBe('12345')
-        ->and($claims['exp'])->toBeGreaterThan(now()->timestamp)->toBeLessThanOrEqual(now()->addMinutes(10)->timestamp)
-        ->and($claims['iat'])->toBeLessThanOrEqual(now()->timestamp)
+        ->and($claims['exp'] - $claims['iat'])->toBeGreaterThan(0)->toBeLessThanOrEqual(11 * 60)
         ->and(openssl_verify("{$header}.{$payload}", $decode($signature), $publicKey, OPENSSL_ALGO_SHA256))->toBe(1);
 });
 

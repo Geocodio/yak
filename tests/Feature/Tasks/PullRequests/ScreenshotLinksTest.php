@@ -46,6 +46,7 @@ it('revokes the screenshot links of the whole chain when the pull request ends, 
         $shot->issuePublicToken();
     }
     $oldUrl = $shots[0]->publicUrl();
+    $oldNewestUrl = $shots[2]->publicUrl();
     $this->get($oldUrl)->assertOk()->assertHeader('Cache-Control', 'no-store, private');
 
     app(RecordPullRequestOutcome::class)->record($url, merged: $merged);
@@ -59,7 +60,7 @@ it('revokes the screenshot links of the whole chain when the pull request ends, 
     $this->get($other->publicUrl())->assertOk();
 
     app(PullRequestBodyBuilder::class)->mediaBlocks($root);
-    expect($shots[0]->refresh()->publicUrl())->not->toBeNull()->not->toBe($oldUrl);
+    expect($shots[2]->refresh()->publicUrl())->not->toBeNull()->not->toBe($oldNewestUrl);
 })->with(['merged' => true, 'closed' => false]);
 
 it('serves a screenshot only while the conversation has an open pull request', function (array $attributes, int $status) {
