@@ -124,8 +124,7 @@ test.describe('a thread on a phone that folds', () => {
         const card = page.getByTestId('review-bar');
         await expect(card).toBeInViewport({ ratio: 0.99 });
 
-        await scroller.hover();
-        await page.mouse.wheel(0, -600);
+        await scroller.evaluate((element) => element.scrollBy(0, -600));
         await expect(card).not.toBeInViewport();
         const [thread, composer] = [await boxOf(scroller), await boxOf(page.getByTestId('thread-composer'))];
         expect(composer.y - thread.y - thread.height).toBeLessThan(30);
@@ -165,8 +164,7 @@ test.describe('a thread on a phone that folds', () => {
         const scroller = page.getByTestId('thread-conversation-scroller');
         await expect(scroller.getByTestId('child-brief')).not.toBeInViewport();
 
-        await scroller.hover();
-        await page.mouse.wheel(0, -20_000);
+        await scroller.evaluate((element) => element.scrollTo(0, 0));
         await expect(scroller.getByTestId('child-brief')).toBeInViewport({ ratio: 0.99 });
         await expect(scroller.getByTestId('sibling-tab-thread02')).toBeInViewport({ ratio: 0.99 });
     });
