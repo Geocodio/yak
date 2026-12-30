@@ -33,6 +33,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Remote\RemoteRead;
 use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\Repos\ThreadGhIdentity;
@@ -313,6 +314,28 @@ it('sends a message from a public repo thread to a private repo thread only in a
         ->and($target->fresh()->holds_text_of_another_thread)->toBe($isSent)
         ->and($send($hidden)->isError)->toBeTrue();
 })->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
+
+it('passes the mark of an outside text on with a message, until a person writes in the target', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    $outsideText = app(OutsideText::class);
+    [$target] = threadWithTask();
+    [$plain] = threadWithTask();
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+
+    mcpSteerCall(SendMessage::class, ['to' => $plain->public_id, 'text' => 'Add a test.'], $this->ana, Thread::factory()->create());
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)
+        ->and($outsideText->started($plain))->toBeFalse()
+        ->and($outsideText->directs($target))->toBeTrue();
+
+    $this->travel(1)->minutes();
+    $run = TaskRun::factory()->create(['yak_task_id' => $target->tasks()->sole()->id, 'thread_id' => $target->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'thread', 'author_user_id' => $this->ana->id]);
+
+    expect($outsideText->directs($target))->toBeFalse()
+        ->and($outsideText->started($target))->toBeTrue();
+});
 
 it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');

@@ -12,6 +12,7 @@ use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Stacks\StackMessenger;
 use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\StackRules;
@@ -81,6 +82,11 @@ class SendMessage extends YakTool
         ])->validate();
 
         ThreadTarget::carryFromCaller($caller, $target);
+
+        // Before the message goes out, so no push of the target slips in between.
+        if ($caller->thread !== null && app(OutsideText::class)->started($caller->thread)) {
+            $target->forceFill(['outside_text_at' => now()])->save();
+        }
 
         $text = $caller->thread === null ? $text : StackResultBatcher::marked($caller->thread, $target, $text);
         $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
