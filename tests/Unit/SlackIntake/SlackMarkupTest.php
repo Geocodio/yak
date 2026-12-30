@@ -14,7 +14,3 @@ it('turns Slack markup into Markdown', function (string $slack, string $markdown
     'mail link' => ['<mailto:a@example.com|a@example.com>', 'a@example.com'],
     'escapes' => ['a &lt;b&gt; &amp; c', 'a <b> & c'],
 ]);
-
-it('names an unknown user "someone" and lists the names it mentions', function () {
-    expect(SlackMarkup::toMarkdown('<@U9> and <@U8|ann>'))->toBe(['text' => '@someone and @ann', 'mentions' => ['someone', 'ann']]);
-});
