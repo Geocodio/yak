@@ -95,7 +95,7 @@ it('answers a stranger on a hidden thread exactly like a missing id', function (
     );
     $wrong = [];
 
-    // These four tell a signed-in person that the private thread exists; ThreadAccessRequestTest and FileAccessRequestTest cover what they reveal.
+    // These four tell a signed-in person that the private thread exists; AccessRequestTest and UnavailableFileLinkTest cover what they reveal.
     foreach (array_diff($names, ['threads.show', 'tasks.show', 'artifacts.show', 'artifacts.viewer']) as $name) {
         $probe = $probes[$name];
 
