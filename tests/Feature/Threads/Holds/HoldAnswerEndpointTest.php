@@ -6,6 +6,7 @@ use App\Enums\StepHoldAnswer;
 use App\Enums\StepHoldKind;
 use App\Enums\ThreadVisibility;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadMessageSender;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
 require_once __DIR__ . '/../../../Support/HoldHelpers.php';
@@ -206,3 +208,14 @@ it('opens the step again and takes the allowance back when the reply cannot be s
 it('does not take the intent of a hold answer from the public message route', function (string $intent) {
     $this->actingAs($this->dana)->postJson(route('threads.messages.store', $this->thread), ['message' => 'Go on', 'intent' => $intent])->assertJsonValidationErrorFor('intent');
 })->with(['held_step', 'allowed_list']);
+
+it('asks for the write access of a viewer of a thread with an open hold without calling GitHub', function () {
+    $this->withoutVite();
+    Queue::fake();
+    $sam = User::factory()->create(['github_id' => 777]);
+    $this->thread->forceFill(['owner_user_id' => $sam->id, 'created_by_user_id' => $sam->id])->save();
+
+    $this->actingAs($sam)->get(route('threads.show', $this->thread))->assertOk();
+
+    Queue::assertPushed(RefreshRemoteReadJob::class);
+});
