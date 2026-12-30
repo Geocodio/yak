@@ -56,10 +56,11 @@ class SubmitReviewJob extends ThreadActionJob
             RemoteAudience::forUser($draft->user_id, ['pull', 'draft'])->notify();
         }
 
+        // First, because the read for the list can take this job past its time, and the review is on GitHub already.
+        $run->succeed(['event' => $this->event, ...$sent]);
+
         if ($draft->repository !== null) {
             PullRequestSync::syncNow($draft->repository, $draft->number);
         }
-
-        $run->succeed(['event' => $this->event, ...$sent]);
     }
 }

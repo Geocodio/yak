@@ -21,7 +21,7 @@ It opens on **For me**, which has two parts:
 - **Asked for your review**: you are a requested reviewer on GitHub. A pull request that Yak opened under its own account with you as the assignee shows here too. After your review it comes back when somebody asks you again, and, unless you approved it, after new commits.
 - **Self-review**: pull requests that you opened on GitHub, also when Yak wrote the code, grouped by the next step.
 
-Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's review, to group and order, and to save the result as a view of your own. A row opens the pull request on GitHub.
+Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's review, to group and order, and to save the result as a view of your own. A row opens the review page of the pull request.
 
 The list follows GitHub through its webhooks. Yak reads a repository it has not read yet when you open the page, and every repository once a day. Connect GitHub to see it.
 

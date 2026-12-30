@@ -191,7 +191,10 @@ final class ReviewDrafts
             }
 
             // A comment the person added or changed while GitHub took the review was not in it.
-            $kept->each(fn (ReviewDraftComment $comment): bool => self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->delete()));
+            foreach ($kept as $comment) {
+                self::ifUnchanged($comment, fn (ReviewDraftComment $stored) => $stored->delete());
+            }
+
             // GitHub has no pending comment of this person any more, also when the next read fails.
             self::countUnsent($draft, []);
             rescue(fn () => ReviewReads::refreshPull($user, $repository, $draft->number));

@@ -1,15 +1,23 @@
 <?php
 
+use App\Events\PullRequestsChanged;
+use App\Events\RemoteDataChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
+use App\Jobs\Reviews\SubmitReviewJob;
 use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\ActionRun;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewQueue;
 use App\Services\Threads\PullRequests\PullRequestMerger;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
 
@@ -68,6 +76,22 @@ it('takes a pull request off the list and the number as soon as its review is se
         ->and($later->refresh()->requested_reviewers)->toBe(['jane']);
 });
 
+it('has sent a review before it reads the list, and reads the list later when GitHub does not answer', function (): void {
+    Queue::fake([SyncPullRequestJob::class]);
+    $kind = SubmitReviewJob::kindFor($this->repository->id, 7);
+    $whileReading = null;
+    $this->mock(PullRequestSync::class)->shouldReceive('sync')->once()->andReturnUsing(function () use ($kind, &$whileReading): never {
+        $whileReading = ActionRun::query()->where('kind', $kind)->sole()->status;
+
+        throw new RuntimeException('GitHub did not answer.');
+    });
+
+    $this->postJson(route('reviews.submit', ['acme/api', 7]), ['event' => 'COMMENT', 'message' => 'Which day?', 'head_sha' => $this->head])->assertStatus(202);
+
+    expect([$whileReading, ActionRun::query()->where('kind', $kind)->sole()->status])->toBe(['done', 'done']);
+    Queue::assertPushed(SyncPullRequestJob::class, 1);
+});
+
 it('counts what waits for a reviewer by the rules of the list, in the repositories they can open', function (): void {
     askGitHubWhoOpensRepositories();
     PullRequest::factory()->reviewedBy('ida', 'commented', 'old')->create();
@@ -95,6 +119,30 @@ it('counts an answer a person turned into a comment as not sent, for that person
         ->and($this->github->mutations)->toBe([]);
 });
 
+it('reads how busy the reviewers are with the same queries for one person and for many', function (): void {
+    askGitHubWhoOpensRepositories();
+    $this->repository->update(['people_read_at' => now()]);
+    $queries = function (string $login, int $githubId): int {
+        User::factory()->withGitHub($githubId, $login)->create();
+        $this->repository->people()->create(['github_id' => $githubId, 'permission' => 'read']);
+        PullRequest::factory()->asking($login)->create();
+        app(RepositoryPeople::class)->forget();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $reviewers = ReviewQueue::reviewers($this->jane, $this->repository, ['Jane']);
+
+        expect(array_column($reviewers, 'waitingReviews', 'login')[$login])->toBe(1);
+
+        return count(DB::getQueryLog());
+    };
+
+    // The first call also reads what the process then remembers, such as the token of the app.
+    $queries('eve', 1);
+    $two = $queries('ben', 2);
+
+    expect($queries('ada', 3))->toBe($two);
+});
+
 it('shows each person only their own comments that are not sent', function (): void {
     draftCommentAs($this->jane, 'code:app/Exports/InvoiceExport.php:RIGHT:4', 'One');
     $kept = draftCommentAs($this->jane, 'pr:3', 'Two');
@@ -119,9 +167,13 @@ it('follows comments that a person writes and sends on GitHub', function (): voi
     $comment = fn (string $id): array => ['id' => $id, 'path' => 'a.php', 'side' => 'RIGHT', 'line' => 1, 'startLine' => null, 'body' => 'On GitHub'];
     $this->github->ask('jane')->pending = ['id' => 'PRR_theirs', 'comments' => [$comment('PRRC_a'), $comment('PRRC_b')]];
     $this->travel(2)->minutes();
+    Event::fake([PullRequestsChanged::class, RemoteDataChanged::class]);
     $this->get(route('reviews'))->assertOk();
 
     expect(listRow($this->jane)['unsentComments'])->toBe(3);
+    Event::assertDispatched(fn (PullRequestsChanged $event): bool => $event->userId === $this->jane->id && $event->props === ['reviewList']);
+    // Every other open page of the person listens to this one, and loads all it has when it names none of its props.
+    Event::assertNotDispatched(fn (RemoteDataChanged $event): bool => array_intersect($event->props, ['reviewList', 'reviewCount']) !== [] || $event->props === []);
 
     $this->github->sendOnGitHub('jane');
     $this->travel(10)->seconds();

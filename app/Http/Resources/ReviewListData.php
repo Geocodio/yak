@@ -111,7 +111,7 @@ class ReviewListData
             $review = $pullRequest->reviewOf($login);
             $isReviewed = ! $isMine && $review !== null;
             $isAssigned = ($pullRequest->requested_reviewers ?? []) !== []
-                || ($pullRequest->author_login === $bot && ($pullRequest->assignees ?? []) !== [])
+                || ($pullRequest->author_login === $bot && array_diff($pullRequest->assignees ?? [], [$login]) !== [])
                 || array_diff_key($others, [$login => true]) !== [];
             $isOthers = ! $isMine && ! $isAsked && $isAssigned;
             $isNobodys = ! $isMine && ! $isAsked && ! $isAssigned && $others === [];

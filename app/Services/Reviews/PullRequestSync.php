@@ -3,11 +3,11 @@
 namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
+use App\Events\PullRequestsChanged;
 use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Remote\RemoteAudience;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
@@ -39,6 +39,8 @@ class PullRequestSync
         $open = [];
         $cursor = null;
         $changed = false;
+        // Only one that was open before the read can have left it: a webhook may store a new one while the pages load.
+        $before = PullRequest::query()->open()->where('repo', $repository->slug)->pluck('number')->all();
 
         do {
             $page = $this->query($repository, 'pullRequests(states: OPEN, first: 50, after: $cursor) { pageInfo { hasNextPage endCursor } nodes { ' . self::FIELDS . ' } }', '$cursor: String', ['cursor' => $cursor])['pullRequests'];
@@ -52,7 +54,7 @@ class PullRequestSync
         } while ($page['pageInfo']['hasNextPage']);
 
         // One that is no longer listed was closed or merged while Yak did not hear of it.
-        $changed = PullRequest::query()->open()->where('repo', $repository->slug)->whereNotIn('number', $open)->update(['state' => 'closed']) > 0 || $changed;
+        $changed = PullRequest::query()->open()->where('repo', $repository->slug)->whereIn('number', array_diff($before, $open))->update(['state' => 'closed']) > 0 || $changed;
 
         $isFirst = $repository->pull_requests_synced_at === null;
         Repository::query()->withoutVisibilityScope()->whereKey($repository->id)->toBase()->update(['pull_requests_synced_at' => now()]);
@@ -107,9 +109,11 @@ class PullRequestSync
             'variables' => ['owner' => $owner, 'name' => $name, ...$variables],
         ])->throw();
         $data = $response->json('data.repository');
+        // GitHub names a reviewer that it does not show, such as a secret team, and answers the rest.
+        $errors = array_filter((array) $response->json('errors'), fn (array $error): bool => last($error['path'] ?? []) !== 'requestedReviewer');
 
-        if (! is_array($data) || $response->json('errors') !== null) {
-            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . $response->json('errors.0.message', 'no answer'));
+        if (! is_array($data) || $errors !== []) {
+            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . (reset($errors)['message'] ?? 'no answer'));
         }
 
         return $data;
@@ -127,6 +131,11 @@ class PullRequestSync
         }
 
         $pullRequest = PullRequest::query()->firstOrNew(['repo' => $repository->slug, 'number' => (int) $node['number']]);
+        // A slower read can answer after a newer one was stored, and must not reopen or rewind the pull request.
+        if ($pullRequest->github_updated_at?->greaterThan($node['updatedAt'])) {
+            return false;
+        }
+
         $commits = (int) data_get($node, 'commits.totalCount', 0);
 
         $pullRequest->fill([
@@ -193,7 +202,10 @@ class PullRequestSync
 
             if ($isDismissed) {
                 $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
-            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
+            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
+                // The approval stays as it was: a later dismissal is matched to it by its commit.
+                continue;
+            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'changes_requested') {
                 $state = $before['state'];
             }
 
@@ -241,7 +253,8 @@ class PullRequestSync
         app(RepositoryPeople::class)->scopePeople($people, $repository);
 
         foreach ($people->pluck('id') as $id) {
-            RemoteAudience::forUser((int) $id, ['reviewList', 'reviewCount'])->notify();
+            // A socket server that is down must not fail the sync: the page catches up on its next load.
+            rescue(fn () => PullRequestsChanged::dispatch((int) $id, ['reviewList', 'reviewCount']));
         }
     }
 }
