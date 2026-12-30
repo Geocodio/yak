@@ -126,7 +126,7 @@ export function CapacitySuggestionCard({ suggestion, memoryFloorGb }: { suggesti
     };
 
     return (
-        <div className={`flex flex-col gap-2.5 rounded-card border border-hair p-3.5 ${tone.surface}`} data-testid="capacity-suggestion" data-state={state}>
+        <div className={`content-enter flex flex-col gap-2.5 rounded-card border border-hair p-3.5 ${tone.surface}`} data-testid="capacity-suggestion" data-state={state}>
             <div className="flex items-baseline gap-2">
                 <span className={`size-2 flex-none -translate-y-px rounded-full ${tone.dot}`} aria-hidden="true" />
                 <span className="font-semibold">{title(suggestion)}</span>

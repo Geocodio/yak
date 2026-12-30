@@ -3,7 +3,7 @@ import { FetchedSection } from '@/components/async/FetchedSection';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import type { RequiredChecks } from '@/types/approvals';
-import { Badge, Button, Checkbox, ConfirmDialog, Skeleton } from '@geocodio/console-ui';
+import { Badge, Button, Checkbox, ConfirmDialog, Skeleton, cn } from '@geocodio/console-ui';
 import { useState, type ReactNode } from 'react';
 import { ConfigSourceBadge, LockedField } from '@/components/repositories/ConfigSourceBadge';
 import { CoOwnerGateStatus, CoOwnerGateStatusSkeleton } from '@/components/repositories/CoOwnerGateStatus';
@@ -23,6 +23,7 @@ import type { PageProps } from '@/types/shared';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerGateStatus as CoOwnerGateStatusData, RepositoryDocsLinks, RepositoryOptions, YakConfig } from '@/types/repositories';
 import type { RepositorySettingsHeader, ReviewRepository } from '@/types/repositorySettings';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = PageProps<{
     header: RepositorySettingsHeader;
@@ -57,6 +58,8 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
         path_excludes: repository.pathExcludes,
     });
     const { dialog } = useLeaveGuard(form.isDirty);
+
+    const entrance = useContentEntrance(isReadingConfig);
 
     const save = () => {
         form.transform((data) => (isPathExcludesLocked ? {} : { path_excludes: data.path_excludes }));
@@ -141,13 +144,13 @@ export default function Review({ header, repository, docsLinks, coOwnerGate, req
             {isReadingConfig && isPrReviewOn ? (
                 <Skeleton className="mb-4 h-24 w-full rounded-card" />
             ) : isPrReviewOn && yakConfig && isPathExcludesLocked ? (
-                <SettingsCard>
+                <div className={entrance}><SettingsCard>
                     <LockedField label="Check path filters" field="pathExcludes" config={yakConfig} fileName="config.yml" mono propose>
                         {fileValues?.pathExcludes?.join('\n') || 'None'}
                     </LockedField>
-                </SettingsCard>
+                </SettingsCard></div>
             ) : isPrReviewOn ? (
-                <div className="mb-4">
+                <div className={cn('mb-4', entrance)}>
                     <PathExcludes value={form.data.path_excludes} defaults={options.defaultPathExcludes} onChange={(value) => form.setData('path_excludes', value)} />
                 </div>
             ) : null}

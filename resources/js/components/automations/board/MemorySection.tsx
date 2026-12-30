@@ -14,6 +14,8 @@ import { addNote, editorState, followSaved, readMemoryAnswer, type MemoryCurrent
 import { lockCompartment, lockExtension, memoryExtensions } from './markdownEditor.ts';
 import { Alert, SectionHead } from './parts';
 import { Segmented } from '@/components/connections/Segmented';
+import { Fold } from '@/components/Fold';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = Pick<AutomationBoardProps, 'automation' | 'memory'> & { repository: string; onRepository: (slug: string) => void };
 
@@ -235,6 +237,7 @@ function MemoryHistory({ automationId, repository, canRestore, onClose }: { auto
     const [history, setHistory] = useState<History>({ status: 'loading' });
     const [attempt, setAttempt] = useState(0);
     const [openNumber, setOpenNumber] = useState<number | null>(null);
+    const entrance = useContentEntrance(history.status === 'loading');
 
     useEffect(() => {
         const controller = new AbortController();
@@ -259,7 +262,7 @@ function MemoryHistory({ automationId, repository, canRestore, onClose }: { auto
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()} title={`History of the memory of ${repository.split('/').pop()}`} width="w-[min(640px,100vw)]" footer={<Button onClick={onClose}>Close</Button>}>
-            <div className="min-h-32" aria-live="polite" data-testid="memory-history-list">
+            <div className={cn('min-h-32', entrance)} aria-live="polite" data-testid="memory-history-list">
                 {history.status === 'loading' && <div className="grid gap-2" role="status" aria-label="Loading the history">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-10 w-full" />)}</div>}
                 {history.status === 'failed' && <Alert tone="fail" role="alert" title="Could not read the history" actions={<Button onClick={() => setAttempt((n) => n + 1)}>Try again</Button>}>Nothing was changed.</Alert>}
                 {history.status === 'ready' && history.versions.length === 0 && <p className="py-6 text-center text-[13px] text-muted">No version yet.</p>}
@@ -275,7 +278,7 @@ function MemoryHistory({ automationId, repository, canRestore, onClose }: { auto
                                     <Button className="ml-auto" variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => restore(version.id as number)}>Restore</Button>
                                 )}
                             </div>
-                            {openNumber === version.number && <DiffView before={before} after={version.content} className="mb-2" label={`Version ${version.number} against the one before`} />}
+                            <Fold isOpen={openNumber === version.number}>{openNumber === version.number && <DiffView before={before} after={version.content} className="mb-2" label={`Version ${version.number} against the one before`} />}</Fold>
                         </div>
                     );
                 })}

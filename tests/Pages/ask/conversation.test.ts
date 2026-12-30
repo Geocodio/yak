@@ -1,3 +1,4 @@
+import type { Locator } from 'playwright/test';
 import type { AskMessage } from '@/types/ask';
 import { expect, test, type SavedPage, type Yak } from '../support/yak.ts';
 
@@ -76,6 +77,28 @@ test('Cmd+Enter asks and opens the conversation, where the answer grows as Claud
     yak.live.send('private-user.1', 'ask.grew', { id: 90, offset: 0, text: 'Three 🐃 ' });
     yak.live.send('private-user.1', 'ask.grew', { id: 90, offset: 8, text: 'pull requests' });
     await expect(page.locator('#ask-90')).toContainText('Three 🐃 pull requests');
+});
+
+test('a question stands on the right and its answer on the left, beside a yak that moves only while it works', async ({ yak, page }) => {
+    await open(yak, (messages) => messages.push(question('What is new?', { state: 'running' })));
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+    await page.getByTestId('ask-yak').click();
+    const exchange = page.locator('#ask-90');
+    const log = (await exchange.boundingBox())!;
+    const bubble = (await exchange.getByRole('heading').boundingBox())!;
+    expect(bubble.x).toBeGreaterThan(log.x + log.width / 2);
+    expect(bubble.x + bubble.width).toBeCloseTo(log.x + log.width, 0);
+
+    // The dots between the horns: they have a size only while Yak works.
+    const dotSize = (within: Locator) => within.getByTestId('yak-head').evaluate((head) => Math.max(...[...head.querySelectorAll('circle')].slice(-3).map((dot) => Number(dot.getAttribute('r')))));
+    await expect.poll(() => dotSize(page.getByTestId('ask-yak'))).toBeGreaterThan(2);
+    await expect.poll(() => dotSize(exchange)).toBeGreaterThan(2);
+
+    answers(yak, 90, { answer: 'Nothing.', answerHtml: '<p>Nothing.</p>' });
+    await expect(exchange).toContainText('Nothing.');
+    expect((await exchange.getByTestId('yak-head').boundingBox())!.x).toBeCloseTo(log.x, 0);
+    await expect.poll(() => dotSize(exchange)).toBeLessThan(0.1);
+    await expect.poll(() => dotSize(page.getByTestId('ask-yak'))).toBeLessThan(0.1);
 });
 
 test('a diagram in an answer stays text while Yak writes, and is drawn when the answer is complete', async ({ yak, page }) => {
