@@ -18,6 +18,7 @@ use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Ssh\TerminalTokens;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -459,6 +460,20 @@ test('the key of a shell leaves the sandbox when its time is over', function ():
     $this->travel(16)->minutes();
     $this->artisan('yak:ssh-sweep')->assertSuccessful();
     expect($this->ran)->toHaveCount(1);
+});
+
+test('the sweep forgets the keys of a sandbox that is gone, without an error', function (): void {
+    Exceptions::fake();
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    $this->travel(16)->minutes();
+    $this->commandAnswers = ['keys.d' => fn () => Process::result('', '', SandboxShellUser::NOT_READY)];
+
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
+    $this->ran = [];
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
+
+    Exceptions::assertNothingReported();
+    expect($this->ran)->toBe([]);
 });
 
 test('the side is one of the two copies', function (): void {

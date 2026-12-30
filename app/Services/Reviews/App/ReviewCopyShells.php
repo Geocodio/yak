@@ -255,7 +255,13 @@ class ReviewCopyShells
                 $live = $this->liveKeys($copy);
 
                 if ($copy->isSandboxUp() && count($live) !== count(Cache::get($this->keysKey($copy), []))) {
-                    $this->writeKeys($copy, $copy->review_user_id, $live);
+                    try {
+                        $this->writeKeys($copy, $copy->review_user_id, $live);
+                    } catch (ShellNotReady) {
+                        // The copy started over, so the keys went away with the earlier sandbox.
+                        $live = [];
+                    }
+
                     Cache::put($this->keysKey($copy), $live, self::KEYS_SECONDS);
                 }
             });
