@@ -188,7 +188,6 @@ it('names the lines of one server and says how many threads it has', function ()
 
     $panel = chartPanel('server-cpu', ['server' => 'runner-1'])->json();
 
-    dump($panel['series'], now()->toIso8601String());
     expect(array_column($panel['series'], 'name'))->toBe(['1m', '5m', '15m'])
         ->and(array_column($panel['series'], 'color'))->toBe(['var(--chart-1)', 'var(--chart-2)', 'var(--chart-3)'])
         ->and($panel['subtitle'])->toBe('Processes that run or wait. This server has 8 threads.')
