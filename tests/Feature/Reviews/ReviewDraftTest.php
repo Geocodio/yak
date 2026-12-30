@@ -352,12 +352,16 @@ it('keeps the marks and says why when GitHub does not take them', function (): v
         ->and(reviewDraft()['draft']['viewed'])->toHaveKey(REVIEWED_FILE);
 });
 
-it('keeps only the mark that GitHub refused among others', function (): void {
+it('names the mark that GitHub refused among others, and does not send it again', function (): void {
     $this->github->refusedFiles = [REVIEWED_FILE];
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => [REVIEWED_FILE, 'docs/exports.md'], 'is_viewed' => true])->assertOk();
 
     expect($this->github->files)->toMatchArray([REVIEWED_FILE => 'UNVIEWED', 'docs/exports.md' => 'VIEWED'])
-        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => [REVIEWED_FILE => true], 'viewed_error' => 'GitHub refused the mark of ' . REVIEWED_FILE . '.']);
+        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => null, 'viewed_error' => 'GitHub refused the mark of ' . REVIEWED_FILE . '.']);
+
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['docs/exports.md'], 'is_viewed' => false])->assertOk();
+
+    expect(reviewDraft()['draft'])->toMatchArray(['viewedError' => null]);
 });
 
 it('asks nothing of GitHub in the request itself', function (): void {

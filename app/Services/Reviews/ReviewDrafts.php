@@ -340,7 +340,9 @@ final class ReviewDrafts
                 return $failure->getMessage();
             }
 
-            self::forgetViewed($draft, array_diff_key($chunk, array_flip($refusedNow)));
+            // Also the refused ones, such as a file that left the pull request: they would be refused at every sync. The
+            // person reads which ones these are.
+            self::forgetViewed($draft, $chunk);
             $refused = [...$refused, ...$refusedNow];
         }
 
@@ -348,14 +350,14 @@ final class ReviewDrafts
     }
 
     /**
-     * @param  array<string, bool>  $taken  the marks GitHub has now
+     * @param  array<string, bool>  $answered  the marks GitHub took or refused
      */
-    private static function forgetViewed(ReviewDraft $draft, array $taken): void
+    private static function forgetViewed(ReviewDraft $draft, array $answered): void
     {
-        DB::transaction(function () use ($draft, $taken): void {
+        DB::transaction(function () use ($draft, $answered): void {
             $stored = ReviewDraft::query()->lockForUpdate()->findOrFail($draft->id);
             // A mark the person changed again meanwhile stays for the next job.
-            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($taken[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
+            $left = array_filter($stored->viewed_changes ?? [], fn (bool $isViewed, string|int $path): bool => ($answered[$path] ?? null) !== $isViewed, ARRAY_FILTER_USE_BOTH);
             $stored->forceFill(['viewed_changes' => $left === [] ? null : $left, 'viewed_error' => null])->save();
         });
     }
