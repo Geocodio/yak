@@ -156,7 +156,12 @@ export function rowSummary(row: RowFacts & Pick<PullRequestRow, 'state'>): { tex
         return { text: `${approval.label}${optional}`, tone: 'ok' };
     }
 
-    const found = yakFound(row.reviewStatus);
+    if (row.approval.changesRequestedBy.length > 0) {
+        return { text: `${approval.label}${optional}`, tone: 'fail' };
+    }
+
+    // CI that still runs is news that what Yak found must not replace.
+    const found = checks.tone === 'running' ? null : yakFound(row.reviewStatus);
 
     return found === null ? { text: `${checks.label}${optional}`, tone: checks.tone === 'ok' ? 'ok' : 'muted' } : { text: `${found} · you did not review it${optional}`, tone: 'muted' };
 }

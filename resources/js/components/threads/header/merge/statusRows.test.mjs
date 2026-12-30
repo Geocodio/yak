@@ -74,3 +74,10 @@ test('open findings on a checked pull request never read as nothing found', () =
     assert.equal(statusLines(row({ reviewStatus })).find(({ key }) => key === 'yak-review').label, 'Yak checked it: findings open');
     assert.equal(rowSummary(row({ reviewStatus })).text, 'Yak found problems · you did not review it');
 });
+
+test('a row of a list keeps running CI and a request for changes over what Yak found', () => {
+    const reviewStatus = { key: 'ready', tone: 'good', counts: { toFix: 0 }, blockers: [] };
+
+    assert.equal(rowSummary(row({ reviewStatus, requiredChecks: null, ci: { status: 'pending', passedChecks: 1, totalChecks: 2 } })).text, 'CI is running');
+    assert.deepEqual(rowSummary(row({ reviewStatus, approval: { ...row().approval, changesRequestedBy: ['noor'] } })), { text: 'noor asked for changes', tone: 'fail' });
+});
