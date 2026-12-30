@@ -91,8 +91,9 @@ class ReviewListData
         $numbers = $pullRequests->pluck('number')->unique()->values()->all();
         $key = fn (string $repo, int $number): string => "{$repo}#{$number}";
 
-        $verdicts = PrReview::query()->withoutGlobalScopes()->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->orderBy('id')->get(['repo', 'pr_number', 'verdict'])
-            ->mapWithKeys(fn (PrReview $review): array => [$key($review->repo, (int) $review->pr_number) => (string) $review->verdict])->all();
+        $verdicts = PrReview::query()->withoutGlobalScopes()->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->orderBy('id')->get(['repo', 'pr_number', 'verdict', 'dismissed_at'])
+            // A withdrawn review says nothing about the code any more.
+            ->mapWithKeys(fn (PrReview $review): array => [$key($review->repo, (int) $review->pr_number) => $review->dismissed_at === null ? (string) $review->verdict : null])->all();
         $withFindings = PrReviewFinding::query()->withoutGlobalScopes()->open()->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED)->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->get(['repo', 'pr_number'])
             ->mapWithKeys(fn (PrReviewFinding $finding): array => [$key($finding->repo, $finding->pr_number) => true])->all();
 

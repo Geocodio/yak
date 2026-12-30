@@ -78,6 +78,13 @@ it('says what the list says about a pull request', function (): void {
     expect(listedReviewRow($pullRequest)['yakReview'])->toBe('notes');
 });
 
+it('shows no verdict of a review that Yak withdrew', function (): void {
+    $pullRequest = PullRequest::factory()->asking('robin')->create();
+    PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => $pullRequest->number, 'dismissed_at' => now()]);
+
+    expect(listedReviewRow($pullRequest)['yakReview'])->toBe('none');
+});
+
 it('leaves out a closed pull request and a repository that the person cannot open', function (): void {
     askGitHubWhoOpensRepositories();
     PullRequest::factory()->asking('robin')->create(['state' => 'merged']);
