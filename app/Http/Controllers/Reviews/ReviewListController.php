@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
 use App\Jobs\Reviews\SyncRepositoryPullRequestsJob;
-use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
