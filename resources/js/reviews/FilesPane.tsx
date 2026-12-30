@@ -55,6 +55,7 @@ function byPath<Item>(items: Item[], pathOf: (item: Item) => string | null): Map
 const NO_THREADS: ReviewThread[] = [];
 const NO_FINDINGS: YakFinding[] = [];
 const NO_COMMENTS: ShownComment[] = [];
+const NO_ACTIONS: PaletteAction[] = [];
 
 const commitsLabel = (count: number | null): string => (count === null ? '' : `, ${count} ${count === 1 ? 'commit' : 'commits'}`);
 
@@ -81,6 +82,8 @@ function CommitMenu({ commits, range, since, onRange, buttonRef }: { commits: Re
 }
 
 type Props = {
+    /** False while another tab covers the files: their keys do nothing then. */
+    isShown: boolean;
     shown: ShownFiles;
     range: Range;
     since: Extract<Range, { kind: 'since' }> | null;
@@ -118,7 +121,7 @@ function reveal(scroller: HTMLElement, path: string, line: number | null): () =>
     return stop;
 }
 
-export function FilesPane({ shown, range, since, onRange, findings, isFull, onFull, target, isOnline, onToggleComments, nextRef }: Props) {
+export function FilesPane({ isShown, shown, range, since, onRange, findings, isFull, onFull, target, isOnline, onToggleComments, nextRef }: Props) {
     const { address, pull, draft, headSha, isPhone, areCommentsShown, closeSpot } = useReview();
     const { files } = shown;
     const [paneRef, width] = useElementWidth<HTMLDivElement>();
@@ -174,8 +177,14 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
     useEffect(() => () => stopReveal.current?.(), []);
 
     useEffect(() => {
-        if (target !== null && files !== null) {
+        if (target === null || files === null) {
+            return;
+        }
+
+        if (files.some(({ path }) => path === target.path)) {
             goTo(target.path, target.line);
+        } else {
+            showOther(target.path, target.line);
         }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- a new target, or the first files, not every change of the files
     }, [target?.key, files === null]);
@@ -229,13 +238,22 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
         };
     }, [nextRef, goNext, left]);
 
-    const showOther = useCallback((path: string) => {
+    const showOther = useCallback((path: string, line: number | null = null) => {
         setIsTreeOpen(false);
         closeSpot();
         setCurrent(path);
         setOther({ path, patch: null, error: null });
         loadFile(address, headSha, path)
-            .then((content) => setOther((now) => (now?.path === path ? { path, patch: wholeFilePatch(content), error: null } : now)))
+            .then((content) => {
+                setOther((now) => (now?.path === path ? { path, patch: wholeFilePatch(content), error: null } : now));
+                // The card is there one frame after its text. When the person went on meanwhile, no such card shows.
+                requestAnimationFrame(() => {
+                    if (line !== null && scroller.current !== null) {
+                        stopReveal.current?.();
+                        stopReveal.current = reveal(scroller.current, path, line);
+                    }
+                });
+            })
             .catch((error: Error) => setOther((now) => (now?.path === path ? { path, patch: null, error: error.message } : now)));
     }, [address, headSha, closeSpot]);
 
@@ -267,7 +285,7 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
         { id: 'review-comments', label: areCommentsShown ? 'Hide comments' : 'Show comments', keywords: ['findings'], shortcut: 'toggleComments', run: onToggleComments },
         { id: 'review-pick-commits', label: 'Pick commits', keywords: ['since', 'range'], shortcut: 'pickCommits', run: () => commitButton.current?.click() },
     ], [findFile, lookedAt, other, setViewed, isViewed, goNext, mode, setMode, isAllShown, areCommentsShown, onToggleComments]);
-    useCommandPaletteActions('Review files', actions);
+    useCommandPaletteActions('Review files', isShown ? actions : NO_ACTIONS);
 
     const tree = <FileTree sections={sections} marked={marked} current={other?.path ?? current} onPick={goTo} onPickAny={showOther} groupBy={groupBy} onGroupBy={setGroupBy} filterRef={filter} />;
     const isOnGitHub = isOnline && draft.waiting === 0 && draft.refused === 0;

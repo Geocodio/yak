@@ -111,6 +111,17 @@ test('the app keeps its place behind the other tabs', async ({ yak, page }) => {
     await expect(frame(page).getByRole('checkbox')).toBeChecked();
 });
 
+test('the keys of the files do nothing while the app covers them', async ({ yak, page }) => {
+    await openReview(yak);
+    await expect(frame(page).getByRole('heading', { name: 'Monstera' })).toBeVisible();
+    await page.keyboard.press('/');
+
+    // An open list of files would cover the tabs.
+    await tab(page, 'files').click();
+    await expect(page.locator('[data-review-file]').first()).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
 test('a place in the app takes a question and a comment, which show below the app and under Questions', async ({ yak, page }) => {
     await openReview(yak);
     await expect(page.getByTestId('review-app-ask')).toBeEnabled();

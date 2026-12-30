@@ -1,9 +1,10 @@
 import type { Page } from 'playwright/test';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 type Props = Record<string, any>;
 
 const address = '/reviews/acme/plants-web/41';
+const middle = 'b2e0a1b2c3d4e5f60718293a4b5c6d7e8f901234';
 const service = 'app/Services/WateringSchedule.php';
 const file = (page: Page, path: string) => page.locator(`[data-review-file="${path}"]`);
 const line = (page: Page, path: string, number: number) => file(page, path).getByTestId(`diff-line-new-${number}`);
@@ -127,6 +128,47 @@ test('a list entry and a source link open their place, and a line that is gone s
     await expect(page.getByTestId('review-about-tab-pr')).toHaveAttribute('aria-selected', 'true');
     await expect(page.locator('[data-line="8"][data-picked]')).toBeVisible();
     await expect(page.getByTestId('annotated-text').getByTestId('review-question')).toBeVisible();
+});
+
+test('a source outside of the change opens beside the chosen commits, and a question there stays at its line', async ({ yak, page }) => {
+    keepQuestions(yak, [question(1, 'pr:8', { quote: 'Text messages.', answerHtml: '<p><a href="#code:app/Models/Owner.php:RIGHT:50">line 50</a></p>' })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change', (props: Props) => {
+        props.pull.data.pull.lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    });
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+    await page.getByTestId('review-about-tab-questions').click();
+    const source = page.getByTestId('review-questions').getByRole('link', { name: 'line 50' });
+
+    await source.click();
+    await expect(line(page, 'app/Models/Owner.php', 50)).toBeInViewport();
+    await expect(page.getByTestId('review-commits')).toContainText('Since your review');
+
+    // With every change on screen the page knows that the file is outside of them.
+    await page.getByRole('button', { name: 'Show everything' }).click();
+    await page.getByRole('button', { name: 'Back to the changes' }).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await source.click();
+    await line(page, 'app/Models/Owner.php', 50).click();
+    await page.getByTestId('review-spot').getByRole('button', { name: 'Why is this needed?' }).click();
+    expect((await posted(yak)).body.place).toBe('code:app/Models/Owner.php:RIGHT:50');
+    await expect(file(page, 'app/Models/Owner.php').getByTestId('review-question')).toContainText('the day of the owner');
+});
+
+test('an answer read at one commit becomes a comment on that commit', async ({ yak, page }) => {
+    const [range] = savedPage('review-page/change').answers![`${address}/range`].data.files;
+    keepQuestions(yak, [question(1, `code:${range.path}:RIGHT:17`, { quote: "        return $this->nextWatering($plant)->isSameDay(now()->addDay());" })]);
+    yak.answer('GET', `${address}/files`, ({ query }) => ({ json: yak.answers[query.from === undefined ? `${address}/files` : `${address}/range`] }));
+    await yak.open('review-page/change');
+    await page.getByTestId('review-commits').click();
+    await page.getByRole('menuitemcheckbox').nth(2).click();
+    await expect(page.getByTestId('review-file')).toHaveCount(1);
+    await page.getByTestId('review-about-tab-questions').click();
+
+    const card = page.getByTestId('review-questions').getByTestId('review-question');
+    await card.getByRole('button', { name: 'Add to review' }).click();
+    await card.getByRole('button', { name: 'Add to review' }).click();
+    expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ head_sha: middle, is_kept: false });
 });
 
 test('a question that Yak looks into says so, and one that failed stays with its reason and asks again', async ({ yak, page }) => {

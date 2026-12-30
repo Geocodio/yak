@@ -1,5 +1,5 @@
 import type { Page } from 'playwright/test';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { connect, expect, test, type Yak } from '../support/yak.ts';
 
 type Props = Record<string, any>;
 
@@ -148,6 +148,47 @@ test('without a connection a comment waits in the browser, also through a reload
     const comment = file(page, service).getByTestId('review-draft-comment');
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ body: 'Which time zone?' });
     await expect(comment).toHaveAttribute('data-state', 'saved');
+});
+
+test('two tabs of one review keep the comments of both', async ({ yak, page, context, live }) => {
+    const beside = await connect(context, live);
+    await yak.open('review-page/change');
+    await beside.open('review-page/change');
+    [yak, beside].forEach((one) => keepDraft(one));
+    await context.setOffline(true);
+    const write = async (at: Page, number: number, text: string) => {
+        await expect(at.getByTestId('review-offline')).toBeVisible();
+        await line(at, service, number).click();
+        await at.getByLabel('Comment', { exact: true }).fill(text);
+        await at.keyboard.press('Control+Enter');
+    };
+
+    await write(page, 17, 'From the first tab');
+    await expect(file(beside.page, service).getByTestId('review-draft-comment')).toContainText('From the first tab');
+    await write(beside.page, 18, 'From the second tab');
+    await expect(file(page, service).getByTestId('review-draft-comment')).toHaveCount(2);
+
+    await context.setOffline(false);
+    await expect(page.locator('[data-testid="review-draft-comment"][data-state="saving"]')).toHaveCount(0);
+    const bodies = [yak, beside].flatMap((one) => one.sentTo('PUT', new RegExp('/comments/')).map(({ body }) => body.body));
+    expect([...new Set(bodies)].sort()).toEqual(['From the first tab', 'From the second tab']);
+});
+
+test('a change says whose page it is, and one that is refused for that stays', async ({ yak, page }) => {
+    let person: string | undefined;
+    await yak.open('review-page/change');
+    yak.answer('PUT', new RegExp('/comments/'), (_sent, headers) => {
+        person = headers['x-ask-person'];
+
+        return { status: 409, json: { message: 'Conflict' } };
+    });
+    await line(page, service, 17).click();
+    await page.keyboard.type('Which time zone?');
+    await page.keyboard.press('Control+Enter');
+
+    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Somebody else is signed in here now.');
+    await expect(file(page, service).getByTestId('review-draft-comment')).toContainText('Which time zone?');
+    expect(person).toBe(String(yak.props.auth.user.id));
 });
 
 test('a comment goes out again after a server error and after a lost connection', async ({ yak, page }) => {

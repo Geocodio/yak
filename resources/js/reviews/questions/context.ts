@@ -29,5 +29,8 @@ export function useQuestions(): Questions {
     return questions;
 }
 
-/** A question shows under its line while the words there are the ones it asked about, as far as the page can tell. */
-export const isAtItsLine = (standing: Standing): boolean => standing === 'there' || standing === 'unknown';
+/**
+ * A question shows under its line while the words there are the ones it asked about, as far as the page can tell. The
+ * page can open a file outside of the changes too.
+ */
+export const isAtItsLine = (standing: Standing): boolean => standing === 'there' || standing === 'unknown' || standing === 'outside';

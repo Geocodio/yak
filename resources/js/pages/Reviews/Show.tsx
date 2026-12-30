@@ -55,25 +55,32 @@ function Banner({ icon, tone, children, action, testId }: { icon: ReactNode; ton
 
 const REVIEWED = { approved: 'You approved this', changes_requested: 'You asked for changes', commented: 'You commented', dismissed: 'You reviewed this' } as const;
 
+function readTexts(key: string): Map<string, string> {
+    try {
+        return new Map(Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string>));
+    } catch {
+        return new Map();
+    }
+}
+
 /** What the person wrote at a line and did not add yet. It outlives a closed editor and a reload. */
 function useTexts(key: string): Review['texts'] {
-    const [texts] = useState(() => {
-        try {
-            return new Map(Object.entries(JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, string>));
-        } catch {
-            return new Map<string, string>();
-        }
-    });
+    const [texts] = useState(() => readTexts(key));
 
     return useMemo(() => ({
         get: (place) => texts.get(place),
         set: (place, text) => {
-            if (text.trim() === '') {
-                texts.delete(place);
-            } else {
-                texts.set(place, text);
+            // Another tab of this review keeps its texts here too.
+            const all = readTexts(key);
+
+            for (const known of [texts, all]) {
+                if (text.trim() === '') {
+                    known.delete(place);
+                } else {
+                    known.set(place, text);
+                }
             }
-            keep(key, texts.size === 0 ? null : JSON.stringify(Object.fromEntries(texts)));
+            keep(key, all.size === 0 ? null : JSON.stringify(Object.fromEntries(all)));
         },
     }), [key, texts]);
 }
@@ -150,16 +157,18 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     }, []);
 
     const shownFiles = shown.files;
+    const pullFiles = shown.all;
     // After a force push every change shows, whatever range the person picked.
     const shownRange = shown.isRewritten ? ALL : range;
     const showCode = useCallback((path: string, line: number | null) => {
-        if (shownFiles !== null && !shownFiles.some((file) => file.path === path)) {
-            changeRange({ kind: 'all' });
+        // A file outside of the pull request opens on its own, and the range stays.
+        if (shownFiles?.some((file) => file.path === path) === false && pullFiles?.some((file) => file.path === path) !== false) {
+            changeRange(ALL);
         }
         setFull((now) => (now === 'about' ? null : now));
         setTab('files');
         setTarget((now) => ({ path, line, key: (now?.key ?? 0) + 1 }));
-    }, [shownFiles, changeRange]);
+    }, [shownFiles, pullFiles, changeRange]);
     const showPlace = useCallback((place: string) => {
         const parsed = parsePlace(place);
 
@@ -430,7 +439,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                             {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={hasRunningCopy && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
                             {/* The files stay open behind the other tabs, so the place in them is kept. */}
                             <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'files' ? 'flex' : 'hidden')}>
-                                <FilesPane shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
+                                <FilesPane isShown={shownTab === 'files' && full !== 'about'} shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />
                             </div>
                         </div>
                         {isPhone && (
