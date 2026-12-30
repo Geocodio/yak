@@ -145,7 +145,7 @@ export function SpotEditor({ spot }: { spot: Spot }) {
         });
 
         return () => cancelAnimationFrame(frame);
-    }, [isPhone, spot.textKey]);
+    }, [isPhone, spot.textKey, spot.place]);
 
     const editor = (
         <>

@@ -80,6 +80,18 @@ test('the ready questions of a line at the bottom of the screen come into view',
     await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
 });
 
+test('the editor stays in view when a Shift-click moves it to a lower line', async ({ yak, page }) => {
+    keepQuestions(yak);
+    await yak.open('review-page/change');
+    await line(page, service, 10).click();
+    await line(page, service, 17).evaluate((row) => row.scrollIntoView({ block: 'end' }));
+
+    await line(page, service, 17).click({ modifiers: ['Shift'] });
+
+    await expect(page.getByTestId('review-spot')).toContainText('Lines 10 to 17');
+    await expect(page.getByTestId('review-spot').getByRole('button', { name: 'Cancel' })).toBeInViewport({ ratio: 1 });
+});
+
 test('the whole pull request and a failing check are asked from their own button, and answered under Questions', async ({ yak, page }) => {
     keepQuestions(yak);
     await yak.open('review-page/change', (props: Props) => {
