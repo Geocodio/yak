@@ -29,7 +29,7 @@ class AskPictures
     /** Larger files are never read into memory. */
     public const int MAX_BYTES = 12_000_000;
 
-    private const int MAX_PIXELS = 24_000_000;
+    private const int MAX_PIXELS = 25_000_000;
 
     private const int MAX_PER_QUESTION = 8;
 
@@ -47,6 +47,9 @@ class AskPictures
     private const int WIDTH_FOR_CLAUDE = 1000;
 
     private const int HEIGHT_FOR_CLAUDE = 8_000;
+
+    /** For a file of the person, which can hold small text. */
+    private const int FILE_SIZE_FOR_CLAUDE = 1568;
 
     public function __construct(private readonly SvgLogoValidator $svg, private readonly ConnectionSensitivity $sensitivity) {}
 
@@ -85,6 +88,27 @@ class AskPictures
      */
     public function keepImage(AskMessage $message, string $title, string $bytes): array
     {
+        $kept = $this->atMost($this->unpack($bytes), self::WIDTH, self::HEIGHT);
+        $picture = $this->keep($message, $title, false, imagesx($kept), imagesy($kept), base64_encode($this->webp($kept, 86)));
+
+        return [$picture, $this->webp($this->atMost($kept, self::WIDTH_FOR_CLAUDE, self::HEIGHT_FOR_CLAUDE), 70)];
+    }
+
+    /**
+     * A copy of an image that Claude can look at. Nothing is kept.
+     *
+     * @throws PictureRefused
+     */
+    public function forClaude(string $bytes): string
+    {
+        return $this->webp($this->atMost($this->unpack($bytes), self::FILE_SIZE_FOR_CLAUDE, self::FILE_SIZE_FOR_CLAUDE), 80);
+    }
+
+    /**
+     * @throws PictureRefused
+     */
+    private function unpack(string $bytes): GdImage
+    {
         $size = strlen($bytes) > self::MAX_BYTES ? false : @getimagesizefromstring($bytes);
 
         // Checked before the pixels are unpacked, because a small file can hold a huge image.
@@ -98,10 +122,36 @@ class AskPictures
             throw new PictureRefused('This image is broken.');
         }
 
-        $kept = $this->atMost($image, self::WIDTH, self::HEIGHT);
-        $picture = $this->keep($message, $title, false, imagesx($kept), imagesy($kept), base64_encode($this->webp($kept, 86)));
+        return $size[2] === IMAGETYPE_JPEG ? $this->upright($image, $bytes) : $image;
+    }
 
-        return [$picture, $this->webp($this->atMost($kept, self::WIDTH_FOR_CLAUDE, self::HEIGHT_FOR_CLAUDE), 70)];
+    /** A phone stores a photo as its sensor saw it, with a note how to turn it. GD ignores that note, and the copy does not have it. */
+    private function upright(GdImage $image, string $bytes): GdImage
+    {
+        $stream = fopen('php://memory', 'r+b') ?: throw new RuntimeException('The image could not be read');
+        fwrite($stream, $bytes);
+        rewind($stream);
+        $orientation = (@exif_read_data($stream) ?: [])['Orientation'] ?? 1;
+        fclose($stream);
+
+        // Counterclockwise, as GD turns.
+        $degrees = match ($orientation) {
+            3, 4 => 180,
+            5, 6 => 270,
+            7, 8 => 90,
+            default => 0,
+        };
+        $turned = $degrees === 0 ? $image : imagerotate($image, $degrees, 0);
+
+        if ($turned === false) {
+            throw new RuntimeException('The image could not be turned');
+        }
+
+        if (in_array($orientation, [2, 4, 5, 7], true)) {
+            imageflip($turned, IMG_FLIP_HORIZONTAL);
+        }
+
+        return $turned;
     }
 
     /**
