@@ -240,8 +240,9 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                     {noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}
                 </span>
                 <span className="inline-flex items-center gap-1" aria-hidden>
-                    {pullRequests.slice(0, 8).map((pullRequest) => (
-                        <StateDot key={pullRequest.url} pullRequest={pullRequest} />
+                    {/* In a narrow header the first dots stand for all, so the button stays on the row of the views. */}
+                    {pullRequests.slice(0, 8).map((pullRequest, index) => (
+                        <span key={pullRequest.url} className={cn('inline-flex', index >= 4 && 'lg:@max-[38rem]:hidden')}><StateDot pullRequest={pullRequest} /></span>
                     ))}
                 </span>
                 {review !== null && <ReviewStatusChip status={review} testId={`${testId}-review`} className={cn(['not_reviewed', 'off', 'skipped'].includes(review.key) && 'lg:@max-[62rem]:hidden')} />}

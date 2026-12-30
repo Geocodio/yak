@@ -346,9 +346,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 20rem where the pill and who can see the thread stand beside it. */}
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 20rem where the pill and who can see the thread stand beside it. A header below 38rem has no room for all buttons on one row, so the menu, Overview and close stand beside the title there. */}
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
-                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40 lg:@min-[50rem]:basis-80">
+                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40 lg:@max-[38rem]:-order-2 lg:@max-[38rem]:basis-[calc(100%-8rem)] lg:@min-[50rem]:basis-80">
                     <div className="flex min-w-0 items-center gap-2">
                         {isIdea && (
                             <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
@@ -414,7 +414,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2 lg:shrink lg:grow lg:flex-wrap">
+                <div className="flex shrink-0 items-center gap-2 lg:shrink lg:grow lg:flex-wrap lg:@max-[38rem]:contents">
                     <span className="shrink-0 empty:hidden max-sm:hidden">
                         <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
                     </span>
@@ -441,7 +441,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         )
                     )}
 
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <div className="ml-auto flex shrink-0 items-center gap-1 lg:@max-[38rem]:-order-1">
                         {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
                         {isIdea && isDesktop && <VisibilityBadge thread={thread} onShare={() => setIsSharing(true)} />}
                         {isIdea && isDesktop && canDrive && <button type="button" onClick={() => setIsPickingRest(true)} className={IDEA_BUTTON} data-testid="idea-rest"><Moon size={13} className="text-muted" aria-hidden />Let it rest</button>}
