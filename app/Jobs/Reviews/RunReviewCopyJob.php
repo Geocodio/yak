@@ -16,7 +16,6 @@ use App\Services\Reviews\App\ReviewCopyCases;
 use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewPullRequest;
 use App\Services\Reviews\App\ReviewStartLimit;
-use App\Support\SecretRedactor;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
@@ -176,11 +175,11 @@ class RunReviewCopyJob implements ShouldQueue
             $copies->fail($copy, $refused->getMessage());
         } catch (Throwable $exception) {
             // A command of the branch that fails is a fact about the pull request, and the person reads it on the page.
-            Log::channel('yak')->log($exception instanceof PreviewCommandFailed ? 'info' : 'warning', 'A review copy did not start', ['copy' => $copy->id, 'error' => $exception->getMessage()]);
+            Log::channel('yak')->log($exception instanceof PreviewCommandFailed ? 'info' : 'warning', 'A review copy did not start', ['copy' => $copy->id, 'error' => ReviewCopyOutput::redact($exception->getMessage())]);
             // Read before the stop, which forgets what was killed.
             [$code, $note] = $this->explain($copy, $exception, $deadline);
             $copy->putState(['code' => $code, 'note' => $note]);
-            $copies->fail($copy, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : SecretRedactor::redact($exception->getMessage()))));
+            $copies->fail($copy, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))));
             $this->stopFailed($copy);
         }
     }

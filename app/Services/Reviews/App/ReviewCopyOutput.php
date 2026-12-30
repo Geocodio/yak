@@ -166,6 +166,12 @@ class ReviewCopyOutput
         return ['lines' => array_slice($lines, -self::LINES), 'cursor' => Crypt::encryptString(json_encode([$copy->id, $logSeen, $chunkAt, $offset, $skipIn], JSON_THROW_ON_ERROR)), 'isCut' => $isCut || count($lines) > self::LINES];
     }
 
+    /** Text without secrets. The sandbox holds the values of the passthrough variables, so a command can print one. */
+    public static function redact(string $text): string
+    {
+        return SecretRedactor::redactExact($text, array_map(fn (string $name): string => (string) getenv($name), IncusSandboxManager::passthroughNames()));
+    }
+
     /** The id of the newest log row. A new start shows only the rows after it. */
     public static function mark(ReviewCopy $copy): int
     {
@@ -185,9 +191,7 @@ class ReviewCopyOutput
      */
     private static function lines(string $text): array
     {
-        // The sandbox holds the values of the passthrough variables, so a build can print one.
-        $secrets = array_map(fn (string $name): string => (string) getenv($name), IncusSandboxManager::passthroughNames());
-        $text = rtrim(SecretRedactor::redactExact(TerminalText::plain(mb_scrub($text)), $secrets), "\r\n");
+        $text = rtrim(self::redact(TerminalText::plain(mb_scrub($text))), "\r\n");
 
         return $text === '' ? [] : array_map(fn (string $line): string => mb_substr($line, 0, self::LINE_CHARACTERS), preg_split('/\r\n|\r|\n/', $text) ?: []);
     }

@@ -212,3 +212,17 @@ test('two timeouts of one slow recipe are one cause, whatever they printed', fun
 
     expect($hashes)->toHaveCount(2)->and($hashes[0])->toBe($hashes[1]);
 });
+
+test('a passthrough secret is in neither the output nor the failure reason', function (): void {
+    config(['yak.agent_passthrough_env' => 'REVIEW_TEST_SECRET']);
+    putenv('REVIEW_TEST_SECRET=plain-passthrough-value');
+    $this->commandFailures += ['make build' => 'cannot log in with plain-passthrough-value'];
+
+    $copy = runReviewCopyJob($this->copy, 'start');
+    putenv('REVIEW_TEST_SECRET=plain-passthrough-value');
+    $output = implode("\n", array_column(ReviewCopyOutput::read($copy)['lines'], 'text'));
+    putenv('REVIEW_TEST_SECRET');
+
+    expect($copy->failure_reason)->toContain('cannot log in with [redacted]')->not->toContain('plain-passthrough-value')
+        ->and($output)->toContain('cannot log in with [redacted]')->not->toContain('plain-passthrough-value');
+});
