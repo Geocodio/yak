@@ -53,7 +53,7 @@ function fakeLinearTickets(array $tickets, ?array $issue = null, array $people =
             str_contains($query, 'mine:') => ['mine' => $page('mine'), 'done' => $page('done'), 'free' => $page('free'), 'rest' => $page('rest')],
             str_contains($query, 'users(first: 250') => ['users' => ['nodes' => $people]],
             str_contains($query, '$filter: IssueFilter!') => ['issues' => ['nodes' => $linked]],
-            default => ['issue' => $issue],
+            default => ['issue' => $issue === null ? null : ['state' => ['name' => 'Todo', 'type' => 'unstarted'], ...$issue]],
         }]);
     }]);
 }
@@ -257,7 +257,7 @@ it('shows the text of a ticket on the list only', function (): void {
     $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'loading');
     $ticket = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->json('data');
 
-    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '<img data-linear-image="/threads/new/linear-tickets/ENG-1/images/')->not->toContain('<script>', 'uploads.linear.app', '[Image #1]')
+    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '<img data-linear-image="/threads/new/linear-tickets/ENG-1/images/')->not->toContain('<script>')->not->toContain('uploads.linear.app')->not->toContain('[Image #1]')
         ->and($ticket['takenBy'])->toBe('Priya Shah')
         ->and(array_column($ticket['comments'], 'author'))->toBe(['Robot', 'Sam Reyes']);
 

@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\StepHoldAnswerController::__invoke
-* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:24
+* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:29
 * @route '/threads/{thread}/holds/{hold}/answer'
 */
 const StepHoldAnswerController = (args: { thread: string | { public_id: string }, hold: string | { public_id: string } } | [thread: string | { public_id: string }, hold: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ StepHoldAnswerController.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StepHoldAnswerController::__invoke
-* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:24
+* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:29
 * @route '/threads/{thread}/holds/{hold}/answer'
 */
 StepHoldAnswerController.url = (args: { thread: string | { public_id: string }, hold: string | { public_id: string } } | [thread: string | { public_id: string }, hold: string | { public_id: string } ], options?: RouteQueryOptions) => {
@@ -46,7 +46,7 @@ StepHoldAnswerController.url = (args: { thread: string | { public_id: string }, 
 
 /**
 * @see \App\Http\Controllers\Threads\StepHoldAnswerController::__invoke
-* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:24
+* @see app/Http/Controllers/Threads/StepHoldAnswerController.php:29
 * @route '/threads/{thread}/holds/{hold}/answer'
 */
 StepHoldAnswerController.post = (args: { thread: string | { public_id: string }, hold: string | { public_id: string } } | [thread: string | { public_id: string }, hold: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

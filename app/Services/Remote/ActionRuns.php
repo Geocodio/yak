@@ -71,6 +71,34 @@ final class ActionRuns
         return $run;
     }
 
+    /**
+     * Starts a run on each of many subjects with a fixed number of queries. It tells no open page: the job does that
+     * for each run it works on. The caller leaves out the subjects that have a live run.
+     *
+     * @param  class-string<Model>  $subjectClass
+     * @param  list<int>  $subjectIds
+     * @return list<int> the ids of the runs
+     */
+    public static function startMany(string $subjectClass, array $subjectIds, string $kind, User $by): array
+    {
+        $subjectType = (new $subjectClass)->getMorphClass();
+        $pending = fn (): Builder => ActionRun::query()->where('subject_type', $subjectType)->whereIn('subject_id', $subjectIds)->where('kind', $kind)->where('status', 'pending');
+
+        $pending()->update(['status' => 'failed', 'message' => 'Yak stopped hearing from this job. Try again.', 'finished_at' => now()]);
+        ActionRun::query()->insert(array_map(fn (int $subjectId): array => [
+            'subject_type' => $subjectType,
+            'subject_id' => $subjectId,
+            'kind' => $kind,
+            'status' => 'pending',
+            'started_by_user_id' => $by->id,
+            'heartbeat_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ], $subjectIds));
+
+        return array_values(array_map(intval(...), $pending()->orderBy('id')->pluck('id')->all()));
+    }
+
     public static function latest(Model $subject, string $kind): ?ActionRun
     {
         return self::query($subject, $kind)->latest('id')->first();

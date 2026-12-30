@@ -29,7 +29,7 @@ A **thread** is one conversation about one body of work. It owns:
 
 - one sandbox (`yak-thread-{id}`), woken, paused, stopped and destroyed over its life;
 - one runner process and one Claude **session** (the SDK conversation), stored in the session store;
-- one fixed Claude account, chosen when the thread starts and never switched.
+- one Claude account, chosen when the thread starts. Only a person switches it (`ThreadAccountSwitch`). A turn that already runs ends on the earlier account.
 
 Work happens in **turns**. A turn is one `task_runs` row: a prompt goes in, the runner works until it has nothing left to do, and the turn ends. Each turn has a kind (`initial`, `retry`, `follow_up`, `clarification`, `research`, `repository_event`, plus `review` and `setup`, which do not run in a thread).
 
@@ -66,7 +66,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 | Queue | Processes | Timeout | Used for |
 |---|---|---|---|
-| `yak-claude`, `yak-one-shots` | 8 | 3600 s | entry jobs, after-turn jobs, setup, review |
+| `yak-claude`, `yak-one-shots` | 8 | 3600 s | entry jobs, after-turn jobs, setup, review, starts of running copies |
 | `default` | 3 | 30 s | CI results, PR creation, notifications, webhooks |
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |

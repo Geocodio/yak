@@ -3,6 +3,7 @@ import { cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPullRequestDraft, ListChecks, MoreHorizontal, TriangleAlert, Video, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
+import { show } from '@/routes/reviews';
 import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
@@ -41,17 +42,17 @@ const TONE_ICON: Record<StatusLine['tone'], ReactNode> = {
     running: <Spinner size={14} className="text-info" />,
 };
 
-function Stat({ line, flow, row }: { line: StatusLine; flow: PullRequestFlow; row: PullRequestRow }) {
+function Stat({ line, row }: { line: StatusLine; row: PullRequestRow }) {
     return (
         <div className={cn('flex items-start gap-[9px] text-[12.5px] leading-[18px] max-lg:gap-2.5 max-lg:text-[14.5px] max-lg:leading-6', line.tone === 'muted' && 'text-muted')} data-testid={`status-${line.key}`} data-tone={line.tone}>
             <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{TONE_ICON[line.tone]}</span>
             <span className="min-w-0 flex-1">{line.label}</span>
             {line.note !== undefined && <span className="tnum text-[11.5px] text-muted max-lg:text-[13px] max-lg:leading-6">{line.note}</span>}
             {line.chip !== undefined && <span className="flex h-[18px] items-center max-lg:h-6"><Chip tone="muted">{line.chip}</Chip></span>}
-            {line.action === 'mark_reviewed' && (
-                <ActionButton size="sm" className="-my-[3px] max-lg:-my-2" onClick={() => flow.markReviewed(row)} data-testid="mark-reviewed">
-                    Mark reviewed
-                </ActionButton>
+            {line.action === 'self_review' && row.number !== null && (
+                <ActionLink size="sm" className="-my-[3px] max-lg:-my-2" href={show.url({ repoSlug: row.repo, number: row.number })} data-testid="self-review">
+                    Self-review
+                </ActionLink>
             )}
         </div>
     );
@@ -339,7 +340,7 @@ export function SinglePullRequestMenu({ row, canDrive, onRecordWalkthrough, isRe
                 <>
                     <div className="flex flex-col gap-2 px-3.5 max-lg:px-5 py-3" data-testid="pull-request-status">
                         {lines.map((line) => (
-                            <Stat key={line.key} line={line} flow={flow} row={row} />
+                            <Stat key={line.key} line={line} row={row} />
                         ))}
                     </div>
                     {!canDrive && <p className="m-0 px-3.5 max-lg:px-5 pb-3 text-[12.5px] text-muted max-lg:text-[13.5px]" data-testid="merge-viewer-note">Only people who can work in this thread can merge it from here.</p>}

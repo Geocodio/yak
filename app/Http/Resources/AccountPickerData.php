@@ -2,12 +2,14 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\ClaudeAccountKind;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\ClaudeAccounts\UsageHistory;
 
 /**
  * What an account picker needs: the accounts a person may start a thread on
@@ -20,18 +22,22 @@ final class AccountPickerData
 {
     /**
      * @return array{
-     *     accounts: list<array{id: int, name: string, kind: string, icon: string, color: string, isSystem: bool, isDefault: bool, defaultModel: ?string, defaultEffort: ?string, usable: bool, status: string}>,
+     *     accounts: list<array{id: int, name: string, kind: string, icon: string, color: string, isSystem: bool, isDefault: bool, defaultModel: ?string, defaultEffort: ?string, usable: bool, status: string, fiveHour: ?array{percent: int, resetsAt: string}, weekly: ?array{percent: int, resetsAt: string}}>,
      *     defaultsByRepo: array<string, array{accountId: int|null, brokenDefaultAccountId: int|null, model: string|null, effort: string|null}>,
      *     models: list<array{family: string, latest: array{value: string, label: string, description: string, efforts: list<string>}, older: list<array{value: string, label: string, efforts: list<string>}>}>,
      * }
      */
     public static function forUser(?User $user): array
     {
-        $accounts = array_values(ClaudeAccount::query()
+        $rows = ClaudeAccount::query()
             ->checked()
             ->where(fn ($query) => $query->whereNull('owner_user_id')->when($user !== null, fn ($inner) => $inner->orWhere('owner_user_id', $user?->id)))
             ->orderBy('name')
-            ->get()
+            ->get();
+        $metered = $rows->filter(fn (ClaudeAccount $account): bool => $account->kind !== ClaudeAccountKind::ApiKey);
+        $meters = app(UsageHistory::class)->currentMeters(array_values($metered->map(fn (ClaudeAccount $account): int => $account->id)->all()));
+
+        $accounts = array_values($rows
             ->map(fn (ClaudeAccount $account): array => [
                 'id' => $account->id,
                 'name' => $account->name,
@@ -43,6 +49,8 @@ final class AccountPickerData
                 'defaultModel' => $account->default_model, 'defaultEffort' => $account->default_effort,
                 'usable' => $account->isUsable(),
                 'status' => $account->status->value,
+                'fiveHour' => self::meter($meters[$account->id]['fiveHour'] ?? null),
+                'weekly' => self::meter($meters[$account->id]['weekly'] ?? null),
             ])
             ->all());
 
@@ -63,5 +71,14 @@ final class AccountPickerData
             ->all();
 
         return ['accounts' => $accounts, 'defaultsByRepo' => $defaultsByRepo, 'models' => app(ClaudeModelCatalog::class)->families()];
+    }
+
+    /**
+     * @param  array{percent: int, resetsAt: string, status: string, recordedAt: string, isReset: bool}|null  $meter
+     * @return array{percent: int, resetsAt: string}|null
+     */
+    private static function meter(?array $meter): ?array
+    {
+        return $meter === null ? null : ['percent' => $meter['percent'], 'resetsAt' => $meter['resetsAt']];
     }
 }

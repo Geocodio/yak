@@ -1,12 +1,19 @@
 <?php
 
 use App\Channels\Linear\IssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Enums\NotificationType;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
+use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -100,6 +107,16 @@ it('posts the findings in the body as a comment when GitHub rejects the line com
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
 });
 
+it('picks the cases for the reviewers once the review is there', function (string $suffix, int $times) {
+    config(['yak.deployments.hostname_suffix' => $suffix]);
+    $world = new ReviewJobWorld;
+    Queue::fake([StartReviewCasesJob::class, SendNotificationJob::class]);
+
+    $world->run();
+
+    Queue::assertPushed(StartReviewCasesJob::class, $times);
+})->with(['previews are set up' => ['yak.test', 1], 'there is no hostname for previews' => ['yak.example.com', 0]]);
+
 it('fails the task and tells the source when reviews are off for the repository', function () {
     $world = new ReviewJobWorld(['pr_review_enabled' => false]);
 
@@ -121,6 +138,8 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     $fetcher->shouldReceive('fetch')->times($isFetched ? 1 : 0)->with('GEO-99')
         ->andReturn(['identifier' => 'GEO-99', 'title' => 'Charges run twice', 'description' => 'Retry safely.', 'url' => 'https://linear.app/acme/issue/GEO-99']);
     app()->instance(IssueFetcher::class, $fetcher);
+    // The ticket reaches the reviewer also when its comments cannot be read.
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->andReturn(LinearIssueLookup::failed());
 
     $world->run();
 
@@ -131,6 +150,23 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     'named, not connected' => ['Fixes GEO-99', false, false],
     'connected, nothing named' => ['no ticket here', true, false],
 ]);
+
+it('gives the reviewer the comments of the ticket only when everybody may read them in Linear', function (bool $isTeamPrivate, ConnectionAccess $access) {
+    $world = new ReviewJobWorld(context: ['body' => 'Fixes ACME-7']);
+    LinearOauthConnection::factory()->create();
+    Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => $access]);
+    $this->mock(IssueFetcher::class, function ($fetcher) {
+        $fetcher->shouldReceive('fetch')->andReturn(['identifier' => 'ACME-7', 'title' => 'Docs', 'description' => 'Write the guide.', 'url' => 'https://linear.app/acme/issue/ACME-7']);
+        $fetcher->shouldReceive('fetchWithComments')->andReturn(['title' => 'Docs', 'description' => '', 'comments' => [['author' => 'Noor Sand', 'createdAt' => '2026-07-01T10:00:00Z', 'body' => 'Leave out the old guide.']]]);
+    });
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->with('ACME-7')
+        ->andReturn(LinearIssueLookup::found(new LinearIssueSnapshot(id: '1', identifier: 'ACME-7', title: 'Docs', url: 'https://linear.app/acme/issue/ACME-7', isTeamPrivate: $isTeamPrivate)));
+
+    $world->run();
+
+    expect($world->agent->calls[0]->prompt)->toContain('Write the guide.')
+        ->and(str_contains($world->agent->calls[0]->prompt, 'Leave out the old guide.'))->toBe(! $isTeamPrivate && $access === ConnectionAccess::Everyone);
+})->with(['private team' => [true, ConnectionAccess::Everyone], 'public team' => [false, ConnectionAccess::Everyone], 'chosen people' => [false, ConnectionAccess::Chosen]]);
 
 it('does not review again when no commit arrived since the last review', function () {
     $world = new ReviewJobWorld(context: ['review_scope' => 'incremental', 'incremental_base_sha' => 'abc123']);

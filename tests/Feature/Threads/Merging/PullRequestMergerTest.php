@@ -119,6 +119,19 @@ it('names every blocker and never sends a merge that GitHub or Yak blocks', func
     Http::assertNotSent(fn (Request $request): bool => $request->method() === 'PUT');
 });
 
+it('saves on the row what GitHub said about a blocked merge, and queues one new read of it', function () {
+    [$owner, $thread, $row] = prMergeWorld();
+    $reads = [prMergeAnswer(['mergeStateStatus' => 'BEHIND'])];
+    $merges = [['merged' => true]];
+    prMergeGitHub($reads, $merges);
+
+    prMergeJob($thread, $owner, $row);
+
+    // The page compares later facts with these, so they agree with the blocker.
+    expect($row->refresh()->pull_request_mergeable_state)->toBe('behind');
+    Queue::assertPushed(RefreshPullRequestMergeabilityJob::class, 1);
+});
+
 it('words the blockers with the approvals and the checks', function () {
     $reads = [
         prMergeAnswer(['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED', 'baseRef' => ['branchProtectionRule' => ['requiredApprovingReviewCount' => 2]], 'latestOpinionatedReviews' => ['nodes' => [['state' => 'APPROVED', 'author' => ['login' => 'ana']]]]], [prMergeCheck(conclusion: 'FAILURE')]),
