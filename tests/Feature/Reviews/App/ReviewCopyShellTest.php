@@ -377,6 +377,25 @@ test('a shell in a failed copy needs a free place like every running copy', func
     expect(implode("\n", $this->ran))->not->toContain('incus start');
 });
 
+test('a failed copy that runs for a shell takes a place until nobody uses it', function (): void {
+    config(['yak.review_app.running_cap' => 1]);
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed, 'last_accessed_at' => now()])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+    runReviewCopyJob($this->copy, 'shell');
+    $other = ReviewCopy::factory()->create(['repository_id' => $this->repository->id]);
+    expect(app(ReviewCopies::class)->takePlace($other))->toBeFalse();
+
+    $this->travel((int) config('yak.review_app.idle_minutes') + 1)->minutes();
+    app(ReviewCopies::class)->sweep();
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $this->copy->id && $job->action === 'sleep');
+    runReviewCopyJob($this->copy, 'sleep');
+
+    expect($this->copy->status)->toBe(DeploymentStatus::Failed)
+        ->and($this->copy->runsForShell())->toBeFalse()
+        ->and(implode("\n", $this->ran))->toContain("incus stop {$this->copy->container_name}")
+        ->and(app(ReviewCopies::class)->takePlace($other))->toBeTrue();
+});
+
 test('a copy without a sandbox says so', function (): void {
     $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
     $this->copy->putState(['code' => 'start_failed']);
