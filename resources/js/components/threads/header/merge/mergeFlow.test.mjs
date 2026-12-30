@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, isStillStopped, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason } from './mergeFlow.ts';
+import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, isStillStopped, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason, withLook } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
 const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), mergeAll: { isIncluded: true, waitsFor: null, mergesAfter: [] }, reviewStatus: { key: 'ready', blockers: [] }, ...overrides });
@@ -31,10 +31,10 @@ test('the method starts as the usual one, or the first the repository allows', (
 test('the meter counts the blockers that cleared since the dialog opened', () => {
     const blockers = [{ kind: 'failing_check' }, { kind: 'behind' }, { kind: 'missing_approval' }, { kind: 'conflicts' }];
     const open = row(1, { merge: merge({ isMergeable: false }), requiredChecks: { passed: 1, total: 2 }, mergeableState: 'behind', hasConflicts: true });
-    assert.deepEqual(blockerProgress(blockers, open, open).cleared, [false, false, false, false]);
+    assert.deepEqual(blockerProgress(blockers, open, [open]).cleared, [false, false, false, false]);
 
     const later = { ...open, requiredChecks: { passed: 2, total: 2 }, hasConflicts: false, approval: { approvedBy: ['ana'] } };
-    const progress = blockerProgress(blockers, later, open);
+    const progress = blockerProgress(blockers, later, [open]);
     assert.deepEqual(progress.cleared, [true, false, true, true]);
     assert.equal(progress.clearedCount, 3);
     assert.equal(progress.isAllCleared, false);
@@ -42,28 +42,46 @@ test('the meter counts the blockers that cleared since the dialog opened', () =>
 
 test('a fact that looked fine when the dialog opened does not clear a blocker, a mergeable pull request does', () => {
     const stale = row(1, { merge: merge({ isMergeable: false }), mergeableState: 'blocked' });
-    assert.equal(blockerProgress([{ kind: 'behind' }], stale, stale).isAllCleared, false);
-    assert.equal(blockerProgress([{ kind: 'behind' }, { kind: 'other' }], row(1), stale).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'behind' }], stale, [stale]).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'behind' }, { kind: 'other' }], row(1), [stale]).isAllCleared, true);
 });
 
 test('a blocker GitHub named is not cleared by a pull request that already read as mergeable', () => {
     const mergeableAtOpen = row(1, { mergeableState: 'behind' });
-    assert.equal(blockerProgress([{ kind: 'other' }], mergeableAtOpen, mergeableAtOpen).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'other' }], mergeableAtOpen, [mergeableAtOpen]).isAllCleared, false);
     const notMergeableAtOpen = row(1, { merge: merge({ isMergeable: false }) });
-    assert.equal(blockerProgress([{ kind: 'other' }], row(1), notMergeableAtOpen).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'other' }], row(1), [notMergeableAtOpen]).isAllCleared, true);
 });
 
 test('a merge of several stays stopped until its pull request merged, closed or can merge again', () => {
-    const conflicts = [{ kind: 'conflicts' }];
-    const stopped = row(1, { headSha: 'a', hasConflicts: true, merge: merge({ isMergeable: false }) });
-    assert.equal(isStillStopped(conflicts, stopped, stopped), true);
-    assert.equal(isStillStopped(conflicts, { ...stopped, headSha: 'b' }, stopped), true);
-    assert.equal(isStillStopped(conflicts, { ...stopped, hasConflicts: false }, stopped), false);
-    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'merged' }, stopped), false);
-    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'closed' }, stopped), false);
-    assert.equal(isStillStopped(conflicts, undefined, stopped), false);
-    assert.equal(isStillStopped([], stopped, stopped), true);
-    assert.equal(isStillStopped([], { ...stopped, headSha: 'b' }, stopped), false);
+    const conflicts = { outcome: 'blocked', headSha: 'a', blockers: [{ kind: 'conflicts' }] };
+    const stopped = row(1, { headSha: 'a', hasConflicts: true, mergeableState: 'dirty', merge: merge({ isMergeable: false }) });
+    assert.equal(isStillStopped(conflicts, stopped, [stopped]), true);
+    assert.equal(isStillStopped(conflicts, { ...stopped, headSha: 'b', hasConflicts: false, mergeableState: 'unknown' }, [stopped]), true);
+    assert.equal(isStillStopped(conflicts, { ...stopped, hasConflicts: false, mergeableState: 'blocked' }, [stopped]), false);
+    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'merged' }, [stopped]), false);
+    assert.equal(isStillStopped(conflicts, { ...stopped, state: 'closed' }, [stopped]), false);
+    assert.equal(isStillStopped(conflicts, undefined, [stopped]), false);
+
+    const refused = { outcome: 'refused', headSha: null, blockers: [] };
+    assert.equal(isStillStopped(refused, stopped, [stopped]), true);
+    assert.equal(isStillStopped(refused, { ...stopped, headSha: 'b' }, [stopped]), false);
+
+    const moved = { outcome: 'head_moved', headSha: 'b', blockers: [] };
+    assert.equal(isStillStopped(moved, stopped, [stopped]), true);
+    assert.equal(isStillStopped(moved, { ...stopped, headSha: 'b' }, []), false);
+});
+
+test('a blocker that shows up after the merge stopped still clears', () => {
+    const failing = { outcome: 'blocked', headSha: 'a', blockers: [{ kind: 'failing_check' }] };
+    const lagging = row(1);
+    const red = row(1, { ci: { status: 'failing' }, requiredChecks: { passed: 1, total: 2 }, merge: merge({ isMergeable: false }) });
+    assert.equal(isStillStopped(failing, lagging, withLook([], lagging)), true);
+
+    const seen = withLook([lagging], red);
+    assert.equal(isStillStopped(failing, red, seen), true);
+    assert.equal(withLook(seen, { ...red }), seen);
+    assert.equal(isStillStopped(failing, row(1), seen), false);
 });
 
 test('merge all without a common method says each repo uses its own', () => {
@@ -125,9 +143,9 @@ test('merging several pull requests offers only the methods every repository all
 
 test('an other blocker on a row stored as mergeable clears when the head or the merge state changes since the dialog opened', () => {
     const atOpen = row(1, { headSha: 'a', mergeableState: 'unknown' });
-    assert.equal(blockerProgress([{ kind: 'other' }], atOpen, atOpen).isAllCleared, false);
-    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, mergeableState: 'clean' }, atOpen).isAllCleared, true);
-    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, headSha: 'b' }, atOpen).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'other' }], atOpen, [atOpen]).isAllCleared, false);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, mergeableState: 'clean' }, [atOpen]).isAllCleared, true);
+    assert.equal(blockerProgress([{ kind: 'other' }], { ...atOpen, headSha: 'b' }, [atOpen]).isAllCleared, true);
 });
 
 test('newlyMerged names the pull requests that turned merged while the page was open', () => {

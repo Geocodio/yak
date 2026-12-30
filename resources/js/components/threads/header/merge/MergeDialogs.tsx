@@ -239,7 +239,7 @@ function GitHubLink({ href, label = 'GitHub' }: { href: string; label?: string }
 function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: PullRequestRow; isBypass: boolean }) {
     const dialog = flow.dialog!;
     const blockers = dialog.result?.blockers ?? [];
-    const progress = blockerProgress(blockers, row, dialog.baseline ?? row);
+    const progress = blockerProgress(blockers, row, dialog.seen);
     const method = dialog.method ?? defaultMethod(row);
     const keepsOpen = dialog.keepsOpen;
     const staysOpen = flow.data !== null && (holdReason(flow.data, [row.rowId]) !== null || (keepsOpen ?? flow.data.afterMerge.remainingWork !== null));

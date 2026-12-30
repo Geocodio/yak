@@ -100,6 +100,28 @@ test('the bar counts the merges, and says where they stopped and why', async ({ 
     await expect(page.getByTestId('merge-all-bar-title')).toHaveText('3 ready to merge');
 });
 
+test('the bar goes back to the review once the conflicts that stopped the merge are fixed', async ({ yak, page }) => {
+    await yak.open(idea);
+    await mergeAll(yak, page);
+    const stoppedRow = yak.answers[MENU].pullRequests[0];
+    const { rowId, number, headSha, url } = stoppedRow;
+    const result = { outcome: 'blocked', rowId, number, method: null, branchDeleted: false, headSha, reason: null, canBypass: false, canMergeAnyway: false, bypassRole: null, url, blockers: [{ kind: 'conflicts', label: 'Merge conflicts', detail: 'With main.', fix: 'ask_yak' }] };
+    // The stored facts still say that it can merge when the merge stops.
+    yak.answers[MENU].mergeAllRun = run({ status: 'done', message: null, result: { outcome: 'stopped', merged: [], stoppedAt: { rowId, number, repo: 'acme/app', result } } });
+    await expect(page.getByTestId('merge-dialog-blocked')).toBeVisible();
+    await page.keyboard.press('Escape');
+    const mergeable = { hasConflicts: stoppedRow.hasConflicts, mergeableState: stoppedRow.mergeableState, merge: stoppedRow.merge };
+    Object.assign(stoppedRow, { hasConflicts: true, mergeableState: 'dirty', merge: { ...stoppedRow.merge, isMergeable: false } });
+    const looked = page.waitForResponse((response) => response.url().endsWith(MENU));
+    await page.clock.runFor(10_000);
+    await looked;
+    await expect(page.getByTestId('merge-all-bar-title')).toHaveText(`Stopped at #${number}`);
+
+    Object.assign(stoppedRow, mergeable);
+    await page.clock.runFor(10_000);
+    await expect(page.getByTestId('merge-all-bar-title')).toHaveText('3 ready to merge');
+});
+
 test('a list that does not load says so and loads after another try', async ({ yak, page }) => {
     yak.answer('GET', MENU, { status: 500, json: { message: 'Down' } });
     yak.expectedErrors = /500/;

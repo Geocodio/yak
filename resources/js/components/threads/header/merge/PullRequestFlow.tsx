@@ -11,7 +11,7 @@ import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, P
 import type { ThreadData } from '@/types/threads';
 import { armMerge } from './armedMergeRequests';
 import { MergeDialogs } from './MergeDialogs';
-import { dialogFor, earlierOpen, intentKey, isResumable, isStillStopped, newlyMerged, parseIntent, stoppedDialog, stoppedReason, type MergeDialog } from './mergeFlow';
+import { dialogFor, earlierOpen, intentKey, isResumable, isStillStopped, newlyMerged, parseIntent, stoppedDialog, stoppedReason, withLook, type MergeDialog } from './mergeFlow';
 
 const IDLE_POLL_MILLISECONDS = 10_000;
 const BUSY_POLL_MILLISECONDS = 2_000;
@@ -21,7 +21,7 @@ const STARTED_POLL_MILLISECONDS = 750;
 const CONNECT_WAIT_MILLISECONDS = 30_000;
 
 /** What is on screen over the page: one dialog about one pull request. */
-export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; keepsOpen?: boolean | null; baseline: PullRequestRow | null; action?: PullRequestActionKind | 'merge-all' };
+export type OpenDialog = { kind: MergeDialog | 'out_of_order'; rowId: number; result: MergeResult | null; method: MergeMethod | null; keepsOpen?: boolean | null; /** Every look at the pull request since the dialog's result, oldest first. */ seen: PullRequestRow[]; action?: PullRequestActionKind | 'merge-all' };
 
 type Started =
     | { runId: number; type: 'merge'; rowId: number; origin: ConfettiOrigin | null; chain: number[]; method: MergeMethod | null; keepsOpen: boolean | null; isHandled: boolean }
@@ -202,14 +202,14 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
 
         if (!data.hasGitHubToken) {
             setOpenMenu(null);
-            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method: options.method, keepsOpen: options.keepsOpen, baseline: null, action: 'merge' });
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method: options.method, keepsOpen: options.keepsOpen, seen: [], action: 'merge' });
 
             return;
         }
 
         if (earlier.length > 0 && !options.isResumed) {
             setOpenMenu(null);
-            setDialog({ kind: 'out_of_order', rowId: row.rowId, result: null, method: options.method, keepsOpen: options.keepsOpen, baseline: null });
+            setDialog({ kind: 'out_of_order', rowId: row.rowId, result: null, method: options.method, keepsOpen: options.keepsOpen, seen: [] });
 
             return;
         }
@@ -225,7 +225,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         if (!data.hasGitHubToken) {
             const first = data.pullRequests.find((row) => row.state === 'open');
             setOpenMenu(null);
-            setDialog({ kind: 'no_token', rowId: first?.rowId ?? 0, result: null, method, baseline: null, action: 'merge-all' });
+            setDialog({ kind: 'no_token', rowId: first?.rowId ?? 0, result: null, method, seen: [], action: 'merge-all' });
 
             return;
         }
@@ -271,7 +271,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
 
         if (!data.hasGitHubToken) {
             setOpenMenu(null);
-            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method, keepsOpen, baseline: null, action: 'merge' });
+            setDialog({ kind: 'no_token', rowId: row.rowId, result: null, method, keepsOpen, seen: [], action: 'merge' });
 
             return;
         }
@@ -403,7 +403,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
                     setAssigning(problem === null ? null : { ...assigning, isSending: false, problem });
 
                     if (result?.outcome === 'needs_token') {
-                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null, action: entry.action });
+                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, seen: [], action: entry.action });
                     }
                 } else if (run.status === 'failed') {
                     toast.error(entry.type === 'change' ? 'Could not do that' : 'Could not merge', { description: failedMessage });
@@ -421,7 +421,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
 
                         if (kind !== null) {
                             setOpenMenu(null);
-                            setDialog({ kind, rowId: entry.rowId, result, method: result.method ?? entry.method, keepsOpen: entry.keepsOpen, baseline: row ?? null });
+                            setDialog({ kind, rowId: entry.rowId, result, method: result.method ?? entry.method, keepsOpen: entry.keepsOpen, seen: row === null || row === undefined ? [] : [row] });
                         }
                     }
                 } else if (entry.type === 'merge-all') {
@@ -431,7 +431,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
                     if (result.outcome === 'merged') {
                         celebrate(entry.origin, result.closesThread === true, result.merged.map((merged) => data.pullRequests.find((candidate) => candidate.rowId === merged.rowId)?.url));
                     } else if (stopped !== null && stopped.dialog !== null) {
-                        const why: OpenDialog = { kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, keepsOpen: entry.keepsOpen, baseline: data.pullRequests.find((candidate) => candidate.rowId === stopped.rowId) ?? null };
+                        const why: OpenDialog = { kind: stopped.dialog, rowId: stopped.rowId, result: stopped.result, method: stopped.result.method, keepsOpen: entry.keepsOpen, seen: data.pullRequests.filter((candidate) => candidate.rowId === stopped.rowId) };
                         setOpenMenu(null);
                         setDialog(why);
 
@@ -444,7 +444,7 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
 
                     if (result?.outcome === 'needs_token') {
                         setOpenMenu(null);
-                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, baseline: null, action: entry.action });
+                        setDialog({ kind: 'no_token', rowId: entry.rowId, result: null, method: null, seen: [], action: entry.action });
                     } else if (result?.outcome === 'refused') {
                         toast.error('GitHub refused it', { description: result.reason ?? undefined });
                     }
@@ -457,18 +457,33 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
         }
     }, [data, started, assigning, startMerge, celebrate]);
 
-    // "Stopped at #42" goes away once #42 merged, closed or can merge again, so the bar offers the next step.
+    // The stored facts can lag behind GitHub's answer, so a blocker can show up after the dialog opened and clear later.
     useEffect(() => {
-        if (data === null || stoppedMerge === null) {
-            return;
-        }
+        const look = (open: OpenDialog): OpenDialog => {
+            const row = data?.pullRequests.find((candidate) => candidate.rowId === open.rowId);
+            const seen = row === undefined ? open.seen : withLook(open.seen, row);
 
-        const { rowId, result, baseline } = stoppedMerge.dialog;
+            return seen === open.seen ? open : { ...open, seen };
+        };
 
-        if (!isStillStopped(result?.blockers ?? [], data.pullRequests.find((row) => row.rowId === rowId), baseline)) {
-            setStoppedMerge(null);
-        }
-    }, [data, stoppedMerge]);
+        setDialog((open) => open && look(open));
+        setStoppedMerge((stopped) => {
+            if (stopped === null || data === null) {
+                return stopped;
+            }
+
+            const { rowId, result, seen } = stopped.dialog;
+
+            // "Stopped at #42" goes away once #42 merged, closed or can merge again, so the bar offers the next step.
+            if (result !== null && !isStillStopped(result, data.pullRequests.find((row) => row.rowId === rowId), seen)) {
+                return null;
+            }
+
+            const next = look(stopped.dialog);
+
+            return next === stopped.dialog ? stopped : { ...stopped, dialog: next };
+        });
+    }, [data]);
 
     const runningAll = started.find((entry) => entry.type === 'merge-all' && !entry.isHandled);
     const mergeAllProgress = useMemo(() => {
