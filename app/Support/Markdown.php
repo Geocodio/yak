@@ -14,19 +14,24 @@ class Markdown
 {
     /**
      * Render Markdown to HTML with embedded HTML and unsafe links stripped.
+     *
+     * @param  bool  $hasLines  whether each block says in `data-line` where it starts in the source
      */
-    public static function toHtml(?string $markdown): string
+    public static function toHtml(?string $markdown, bool $hasLines = false): string
     {
-        $markdown = trim((string) $markdown);
+        $markdown = (string) $markdown;
 
-        if ($markdown === '') {
+        if (trim($markdown) === '') {
             return '';
         }
+
+        // A comment names a line by its number, so blank lines at the start count.
+        $markdown = $hasLines ? $markdown : trim($markdown);
 
         return Str::markdown($markdown, [
             'html_input' => 'strip',
             'allow_unsafe_links' => false,
-        ]);
+        ], $hasLines ? [new SourceLines] : []);
     }
 
     /**

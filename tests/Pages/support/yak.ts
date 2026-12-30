@@ -185,6 +185,12 @@ export class Yak {
         }
 
         const isInertia = headers['x-inertia'] === 'true';
+        // What the page asks for with another method when it opens, saved as `POST /address`.
+        const changed = this.answers[`${method} ${url.pathname}`];
+
+        if (changed !== undefined) {
+            return route.fulfill({ json: changed });
+        }
 
         // A saved form: the server redirects back, and the browser gets the page as it is now.
         if (method !== 'GET' && isInertia) {

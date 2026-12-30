@@ -32,7 +32,7 @@ class AskMessageChanged implements ShouldBroadcastNow, ShouldRescue
 
     public function broadcastAs(): string
     {
-        return 'ask.changed';
+        return $this->message->isAboutReview() ? 'review-question.changed' : 'ask.changed';
     }
 
     /**

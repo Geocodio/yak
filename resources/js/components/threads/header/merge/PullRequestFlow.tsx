@@ -1,11 +1,10 @@
 import { toast } from '@geocodio/console-ui';
-import { router } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { PHONE_PULL_REQUEST_MENU } from '@/components/threads/header/pullRequestFamily';
 import { csrfToken } from '@/lib/csrfToken';
 import { fireMergeConfetti, originOf, type ConfettiOrigin } from '@/lib/mergeConfetti';
 import { leaveEndedThread } from '@/lib/threadLifecycle';
-import { draft, fix, markReviewed, merge, mergeAll, ready, requestReview, show, updateBranch } from '@/routes/threads/pull-requests';
+import { draft, fix, merge, mergeAll, ready, requestReview, show, updateBranch } from '@/routes/threads/pull-requests';
 import { useJson } from '@/threads/panels/useJson';
 import type { ActionRun } from '@/types/async';
 import type { MergeAllResult, MergeMethod, MergeResult, PullRequestActionKind, PullRequestRow, ThreadPullRequestsData } from '@/types/thread-pull-requests';
@@ -72,7 +71,6 @@ export type PullRequestFlow = {
     assign: (row: PullRequestTarget, reviewers: string[], removed: string[]) => void;
     change: (row: PullRequestTarget, action: Exclude<PullRequestActionKind, 'merge'>, body?: Record<string, unknown>) => void;
     askToFix: (row: PullRequestTarget) => void;
-    markReviewed: (row: PullRequestRow) => void;
     isAsked: (row: PullRequestTarget) => boolean;
     continueWithGitHub: (row: PullRequestRow | null, method: MergeMethod | null) => void;
     /** "Merge when ready": arms a merge of the commit the menu shows, or asks for a token first. */
@@ -283,14 +281,6 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             .catch(fail('Could not arm the merge'))
             .finally(() => setArming((previous) => previous.filter((id) => id !== row.rowId)));
     }, [data, thread.id, reload]);
-
-    const markRowReviewed = useCallback((row: PullRequestRow) => {
-        if (row.number === null) {
-            return;
-        }
-
-        router.post(markReviewed.url({ thread: thread.id, number: row.number }), {}, { preserveScroll: true, onFinish: () => reload() });
-    }, [thread.id, reload]);
 
     const continueWithGitHub = useCallback((row: PullRequestRow | null, method: MergeMethod | null) => {
         const action = dialog?.action ?? 'merge';
@@ -507,13 +497,12 @@ export function PullRequestFlowProvider({ thread, links, children }: { thread: T
             assign,
             change,
             askToFix,
-            markReviewed: markRowReviewed,
             isAsked: (row) => asked.includes(askedKey(row)),
             continueWithGitHub,
             armMerge: arm,
             isArming: (row) => arming.includes(row.rowId),
         }),
-        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, mergeAllProgress, stoppedMerge, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, markRowReviewed, continueWithGitHub, arm],
+        [thread, data, isEnabled, isLoading, error, reload, openMenu, dialog, started, mergeAllProgress, stoppedMerge, asked, arming, assigning, assign, requestMerge, startMerge, requestMergeAll, change, askToFix, continueWithGitHub, arm],
     );
 
     return (
