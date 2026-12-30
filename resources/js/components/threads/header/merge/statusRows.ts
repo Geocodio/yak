@@ -70,6 +70,9 @@ function approvalLine(row: RowFacts): StatusLine {
 
 const clock = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
+/** A checked pull request can still have findings that no thread works on. */
+const hasOpenFindings = (status: PullRequestRow['reviewStatus']): boolean => status?.key === 'reviewed' && status.blockers.some(({ kind }) => kind === 'findings');
+
 /** What Yak's check found or still does, in the words of every other surface. */
 function reviewLine(status: PullRequestRow['reviewStatus'] | undefined): StatusLine | null {
     if (status === null || status === undefined) {
@@ -82,6 +85,10 @@ function reviewLine(status: PullRequestRow['reviewStatus'] | undefined): StatusL
     // A rule of GitHub's has no other row, and is not Yak's work.
     if (status.key === 'reviewed' && status.blockers[0]?.kind === 'github') {
         return { key: 'yak-review', tone: 'fail', label: title, note: detail ?? undefined };
+    }
+
+    if (hasOpenFindings(status)) {
+        return line('fail', 'Yak checked it: findings open', detail ?? undefined);
     }
 
     if (status.key === 'ready' || status.key === 'reviewed') {
@@ -156,6 +163,10 @@ export function rowSummary(row: RowFacts & Pick<PullRequestRow, 'state'>): { tex
 
 /** What Yak's check says in the few words of a row in a list; null when there is no check to speak of. */
 function yakFound(status: PullRequestRow['reviewStatus'] | undefined): string | null {
+    if (hasOpenFindings(status ?? null)) {
+        return 'Yak found problems';
+    }
+
     switch (status?.key) {
         case 'reviewing': return 'Yak is checking it';
         case 'blocked': return status.counts.toFix > 0 ? `Yak found ${status.counts.toFix}` : null;

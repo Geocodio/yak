@@ -67,3 +67,10 @@ test('the review names what it still needs from Yak or from a person', () => {
     assert.equal(review(status('ready', 'good')).label, 'Yak checked it');
     assert.equal(review(status('blocked', 'you', { toFix: 2 })).label, 'Yak checked it: 2 to fix');
 });
+
+test('open findings on a checked pull request never read as nothing found', () => {
+    const reviewStatus = { key: 'reviewed', tone: 'idle', counts: { done: 0, total: 0, toFix: 0, replies: 0, questions: 0, stuck: 0, round: 1 }, blockers: [{ kind: 'findings', name: null }], people: { approvedBy: [], replyTo: [] } };
+
+    assert.equal(statusLines(row({ reviewStatus })).find(({ key }) => key === 'yak-review').label, 'Yak checked it: findings open');
+    assert.equal(rowSummary(row({ reviewStatus })).text, 'Yak found problems · you did not review it');
+});
