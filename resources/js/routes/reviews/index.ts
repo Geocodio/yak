@@ -2,6 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 import views from './views'
 import images from './images'
 import comments from './comments'
+import questions from './questions'
 /**
 * @see \App\Http\Controllers\Reviews\ReviewListController::sync
 * @see app/Http/Controllers/Reviews/ReviewListController.php:36
@@ -715,6 +716,7 @@ const reviews = {
     linkIssue: Object.assign(linkIssue, linkIssue),
     selfReview: Object.assign(selfReview, selfReview),
     fixes: Object.assign(fixes, fixes),
+    questions: Object.assign(questions, questions),
 }
 
 export default reviews

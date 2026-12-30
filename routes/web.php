@@ -450,11 +450,6 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
 
-    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
-        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
-        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
-    });
-
     Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
@@ -483,6 +478,8 @@ Route::middleware(['auth'])->group(function () {
         Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
+        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
     });
 
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
