@@ -86,11 +86,13 @@ class SendMessage extends YakTool
         ThreadTarget::carryFromCaller($caller, $target);
 
         // Before the message goes out, so no push of the target slips in between.
-        $markedBefore = $target->outside_text_at;
-        $markedNow = $caller->thread !== null && app(OutsideText::class)->started($caller->thread) ? now()->startOfSecond() : null;
+        $marks = $caller->thread !== null && app(OutsideText::class)->started($caller->thread);
+        $markedBefore = null;
 
-        if ($markedNow !== null) {
-            $target->forceFill(['outside_text_at' => $markedNow])->save();
+        if ($marks) {
+            // The call of a thread runs in one transaction, so the lock keeps the mark of another send out until this one is settled.
+            $markedBefore = Thread::query()->withoutGlobalScopes()->whereKey($target->id)->lockForUpdate()->value('outside_text_at');
+            $target->forceFill(['outside_text_at' => now()])->save();
         }
 
         $text = $caller->thread === null ? $text : StackResultBatcher::marked($caller->thread, $target, $text);
@@ -99,8 +101,8 @@ class SendMessage extends YakTool
             $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
         } catch (ThreadActionRefused $refusal) {
             // The target never got the text. After any other failure it may have, so the mark stays.
-            if ($markedNow !== null) {
-                Thread::query()->withoutGlobalScopes()->whereKey($target->id)->where('outside_text_at', $markedNow)->update(['outside_text_at' => $markedBefore]);
+            if ($marks) {
+                Thread::query()->withoutGlobalScopes()->whereKey($target->id)->update(['outside_text_at' => $markedBefore]);
             }
 
             throw $refusal;

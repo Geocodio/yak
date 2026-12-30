@@ -382,6 +382,21 @@ it('leaves the mark of an outside text as it was when the target refuses the mes
         ->and($this->target->fresh()->outside_text_at?->toDateTimeString())->toBe($markedBefore);
 })->with(['no mark' => [null], 'an earlier mark' => ['2026-12-01 10:00:00']]);
 
+it('keeps the mark that another send set while this one was on its way, when the target refuses the message', function () {
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::Failed, 'pr_url' => null, 'session_id' => null]);
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+    // The other send commits after this call loaded the target and before it marks it.
+    $this->partialMock(OutsideText::class)->shouldReceive('started')->andReturnUsing(function (): bool {
+        Thread::query()->whereKey($this->target->id)->update(['outside_text_at' => '2026-12-01 10:00:00']);
+
+        return true;
+    });
+
+    [$error] = mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($this->target->fresh()->outside_text_at?->toDateTimeString())->toBe('2026-12-01 10:00:00');
+});
+
 it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     [$held] = threadWithTask();
