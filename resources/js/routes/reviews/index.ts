@@ -41,7 +41,7 @@ sync.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:27
+* @see app/Http/Controllers/Reviews/ReviewController.php:26
 * @route '/reviews/{repoSlug}/{number}'
 */
 export const show = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -56,7 +56,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:27
+* @see app/Http/Controllers/Reviews/ReviewController.php:26
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -82,7 +82,7 @@ show.url = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:27
+* @see app/Http/Controllers/Reviews/ReviewController.php:26
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -92,7 +92,7 @@ show.get = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\Reviews\ReviewController::show
-* @see app/Http/Controllers/Reviews/ReviewController.php:27
+* @see app/Http/Controllers/Reviews/ReviewController.php:26
 * @route '/reviews/{repoSlug}/{number}'
 */
 show.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({

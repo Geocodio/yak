@@ -9,7 +9,6 @@ use App\Http\Resources\ReviewPageData;
 use App\Http\Resources\ReviewVideoData;
 use App\Models\Repository;
 use App\Models\User;
-use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\ReviewDrafts;
 use App\Services\Reviews\ReviewIssues;
 use App\Services\Reviews\ReviewQueue;
@@ -39,8 +38,8 @@ class ReviewController extends Controller
             'issues' => fn (): array => $issues->for($user, $repository, $number, ReviewReads::knownPull($user, $repository, $number), $isRetry),
             'yakReview' => fn (): ?array => ReviewPageData::yakReview($user, $repository, $number),
             'video' => fn (): ?array => ReviewVideoData::for($user, $repository, $url),
-            // The page asks for a running copy as soon as it opens, so it must know first that copies are on.
-            'hasRunningCopy' => ReviewCopies::isEnabled() && $repository->is_active,
+            // The page asks for a running copy as soon as it opens, so it must know first whether there can be one.
+            'hasRunningCopy' => $repository->is_active,
             'reviewers' => fn (): array => ReviewQueue::reviewers($user, $repository, array_values(array_filter([ReviewReads::knownPull($user, $repository, $number)['author']['login'] ?? null, $user->github_login]))),
             'next' => fn (): ?array => ReviewQueue::next($user, $repository, $number),
             'threadUrl' => fn (): ?string => PullRequestThreadHoldData::for($repository->slug, $number, $user)['threadUrl'],

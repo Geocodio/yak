@@ -221,7 +221,6 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
 | Days before an unused branch deployment is destroyed | 7 | `YAK_DEPLOYMENTS_DESTROY_DAYS` | `deployments.destroy_days` |
-| Running copies for reviewers | off | `YAK_REVIEW_APP_ENABLED` | `review_app.enabled` |
 | Running copies awake at once | 6 | `YAK_REVIEW_APP_RUNNING_CAP` | `review_app.running_cap` |
 | Pull requests one person has awake at once | 2 | `YAK_REVIEW_APP_PER_PERSON_CAP` | `review_app.per_person_cap` |
 | Minutes idle before a running copy sleeps | 15 | `YAK_REVIEW_APP_IDLE_MINUTES` | `review_app.idle_minutes` |

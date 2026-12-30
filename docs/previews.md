@@ -134,7 +134,7 @@ Each deployment's page has a timestamped activity log. Every command Yak runs in
 
 A running copy is a sandbox with the code of a pull request for one reviewer. It opens at a case that shows the change, with made-up data that Yak prepared. The [review page](dashboard.md#review-a-pull-request) opens on it, under **App**, or on **Files** when Yak cannot run the app. On a phone the page opens on **About**.
 
-This is off by default. Turn it on with `YAK_REVIEW_APP_ENABLED=true`. While it is off, the review page has no **App** tab, records no video and starts nothing. Turn on the Ansible variable `yak_thread_app_notes` too, which is off by default, and run the playbook. It puts the script in the app that takes the steps of a case and lets a reviewer ask about a place. Without it, a case opens at its page, but Yak cannot take its steps there.
+Running copies need the hostname of your previews (`YAK_DEPLOYMENTS_HOSTNAME_SUFFIX`, which the playbook sets). Without it, Yak starts nothing, picks no cases, and the **App** tab says that it cannot run the app. Turn on the Ansible variable `yak_thread_app_notes`, which is off by default, and run the playbook. It puts the script in the app that takes the steps of a case and lets a reviewer ask about a place. Without it, a case opens at its page, but Yak cannot take its steps there.
 
 - **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
 - **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.

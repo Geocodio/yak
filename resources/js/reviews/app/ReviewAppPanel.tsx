@@ -15,7 +15,7 @@ import { AppNotes } from './AppNotes';
 import { placeOf, shownCase } from './appRules';
 import { CaseBar } from './CaseBar';
 import { CaseAnswers } from './CaseOutput';
-import { CopiesOff, CopyState } from './CopyState';
+import { CannotRun, CopyState } from './CopyState';
 import type { ReviewCase, ReviewCopy, Side } from './types';
 import { useCaseWalk } from './useCaseWalk';
 import type { ReviewApp } from './useReviewApp';
@@ -50,8 +50,8 @@ export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode, onWatchV
         return <SandboxWait testId="review-app-loading" title="Opening your copy" subtitle="You can read the issue and the code now." />;
     }
 
-    if (!state.isEnabled) {
-        return <CopiesOff />;
+    if (!state.canRun) {
+        return <CannotRun />;
     }
 
     const head = state.copies.head;

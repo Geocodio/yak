@@ -357,7 +357,9 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
     const aboutTabs = useAboutTabs({ issues, yakReview, actionRuns, questionCount: asked.questions.length });
     const toggleComments = useCallback(() => setAreCommentsShown((now) => !now), []);
 
-    const rightTabs: RightTab[] = hasRunningCopy ? ['app', 'video', 'files'] : video === null ? ['files'] : ['video', 'files'];
+    // Where Yak cannot run apps, it cannot film one, so the Video tab is there only for a walkthrough that exists.
+    const canRecord = hasRunningCopy && app.state?.canRun !== false;
+    const rightTabs: RightTab[] = [...(hasRunningCopy ? ['app' as const] : []), ...(canRecord || video !== null ? ['video' as const] : []), 'files'];
     const phoneTabs: Tab[] = ['about', ...rightTabs];
     const rightTab: RightTab = rightTabs.find((key) => key === tab) ?? openingTab;
     const shownTab = isPhone ? tab : rightTab;
@@ -440,7 +442,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                                     <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
                                 </div>
                             )}
-                            {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={hasRunningCopy && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
+                            {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={canRecord && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
                             {/* The files stay open behind the other tabs, so the place in them is kept. */}
                             <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'files' ? 'flex' : 'hidden')}>
                                 <FilesPane isShown={shownTab === 'files' && full !== 'about'} shown={shown} range={range} since={since} onRange={changeRange} findings={yakReview?.findings ?? NO_FINDINGS} isFull={full === 'files'} onFull={(isFull) => setFull(isFull ? 'files' : null)} target={target} isOnline={isOnline} onToggleComments={toggleComments} nextRef={goToNextFile} />

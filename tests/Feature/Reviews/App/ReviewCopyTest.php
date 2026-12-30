@@ -278,19 +278,20 @@ test('the page offers no app for a repository that Yak does not work on', functi
     $this->actingAs($this->person)->get('/reviews/acme/widgets/7')->assertInertia(fn (AssertableInertia $page) => $page->where('hasRunningCopy', $isActive));
 })->with([true, false]);
 
-test('while running copies are off, nothing starts and Claude does no work', function (): void {
-    config(['yak.review_app.enabled' => false]);
+test('without a hostname for previews, nothing starts and Claude does no work', function (string $suffix): void {
+    config(['yak.deployments.hostname_suffix' => $suffix]);
     ReviewCaseSet::factory()->ready()->create(['repository_id' => $this->repository->id]);
 
-    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app')->assertOk()->assertJsonPath('isEnabled', false)->assertJsonPath('copies.head', null);
-    $this->postJson('/reviews/acme/widgets/7/app/restart')->assertConflict();
+    $this->actingAs($this->person)->postJson('/reviews/acme/widgets/7/app')->assertOk()->assertJsonPath('canRun', false)->assertJsonPath('copies.head', null);
+    $this->postJson('/reviews/acme/widgets/7/app/restart')->assertOk();
     $this->postJson('/reviews/acme/widgets/7/app/cases', ['request' => 'An empty order'])->assertConflict();
     $this->postJson('/reviews/acme/widgets/7/video')->assertConflict();
     app(ReviewCasePicking::class)->request($this->repository, 7);
     app(ReviewCasePicking::class)->request($this->repository, 7, pushedSha: REVIEW_HEAD);
 
     Queue::assertNothingPushed();
-});
+    expect(ReviewCopy::query()->withoutGlobalScopes()->count())->toBe(0);
+})->with(['none' => '', 'the placeholder' => 'yak.example.com']);
 
 test('the copies of a repository that becomes public go away', function (): void {
     $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);

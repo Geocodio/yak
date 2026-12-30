@@ -20,7 +20,7 @@ class ReviewCopyFactory extends BranchDeploymentFactory
         return [
             ...Arr::except(parent::definition(), 'branch_name'),
             'last_accessed_at' => now(),
-            'hostname' => 't-' . Str::lower(Str::random(10)) . '.yak.example.com',
+            'hostname' => 't-' . Str::lower(Str::random(10)) . '.yak.test',
             'pr_number' => 7,
             'review_user_id' => User::factory(),
             'review_side' => 'head',
