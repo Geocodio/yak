@@ -226,3 +226,13 @@ test('a passthrough secret is in neither the output nor the failure reason', fun
     expect($copy->failure_reason)->toContain('cannot log in with [redacted]')->not->toContain('plain-passthrough-value')
         ->and($output)->toContain('cannot log in with [redacted]')->not->toContain('plain-passthrough-value');
 });
+
+test('a start that an earlier release queued holds its lock only as long as it can run', function (): void {
+    $job = new RunReviewCopyJob($this->copy->id, 'start');
+    // The queued payload carries the limit of the release that made it.
+    $job->timeout = 900;
+    /** @var WithoutOverlapping $lock */
+    $lock = $job->middleware()[0];
+
+    expect($lock->expiresAfter)->toBe(960);
+});

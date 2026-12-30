@@ -60,7 +60,7 @@ class RunReviewCopyJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter($this->isStart() ? ReviewStartLimit::LOCK_SECONDS : self::SHORT_SECONDS + 60)];
+        return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter($this->timeout + 60)];
     }
 
     public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests): void
