@@ -26,6 +26,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ErrorFixes;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadList;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -58,6 +59,21 @@ function withFix(Thread $thread, array $pullRequest = []): Thread
     ]);
 
     return $thread;
+}
+
+/** Writes copies of an error that has a fix, one insert for each table: a factory for each of a hundred takes a second. */
+function copyOfError(Thread $thread, int $copies): void
+{
+    $rows = fn (string $table, string $column): array => (array) DB::table($table)->where($column, $thread->id)->sole();
+    [$threadRow, $task, $run, $repository] = [$rows('threads', 'id'), $rows('tasks', 'thread_id'), $rows('task_runs', 'thread_id'), $rows('thread_repositories', 'thread_id')];
+    $numbers = collect(range(1, $copies));
+    $id = fn (int $number): int => $thread->id + 1000 + $number;
+    $copy = fn (array $row, array $values): array => [...Arr::except($row, 'id'), ...$values];
+
+    DB::table('threads')->insert($numbers->map(fn (int $number): array => [...$threadRow, 'id' => $id($number), 'public_id' => "copy{$number}"])->all());
+    DB::table('tasks')->insert($numbers->map(fn (int $number): array => $copy($task, ['thread_id' => $id($number), 'public_id' => "copy{$number}", 'external_id' => "copy-{$number}"]))->all());
+    DB::table('task_runs')->insert($numbers->map(fn (int $number): array => $copy($run, ['thread_id' => $id($number)]))->all());
+    DB::table('thread_repositories')->insert($numbers->map(fn (int $number): array => $copy($repository, ['thread_id' => $id($number), 'pull_request_number' => $id($number)]))->all());
 }
 
 /** @return array<string, string> the section of each thread on the page, by thread id */
@@ -224,7 +240,7 @@ test('the list and the page cost the same number of queries for 1 error and for 
 ]);
 
 test('with more errors than the sidebar reads, the rest is not counted as nothing to merge', function () {
-    collect(range(1, ErrorFixes::LIMIT + 2))->each(fn () => withFix(errorThread()));
+    copyOfError(withFix(errorThread()), ErrorFixes::LIMIT + 1);
     errorThread();
     // Those in the person's own list come on top of the limit.
     withFix(errorThread(['owner_user_id' => $this->jane->id]));
