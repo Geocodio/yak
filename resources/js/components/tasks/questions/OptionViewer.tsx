@@ -180,6 +180,9 @@ export function OptionViewer({ question, options, startAt, choices, multiSelect,
 /** The track is at rest once it has not moved for this long. */
 const REST_MS = 100;
 
+/** The exact width of the track and so of each slide. `clientWidth` rounds it, and a few rounded widths are pixels away from the slide; a bounding box shrinks with the dialog while that opens. */
+const slideWidth = (track: HTMLElement): number => parseFloat(getComputedStyle(track).width);
+
 /** The slides in a row, which a swipe or a trackpad moves. Its own component, because the dialog mounts its content after the viewer itself. */
 function Track({ index, onIndexChange, children }: { index: number; onIndexChange: (index: number) => void; children: ReactNode }) {
     const track = useRef<HTMLDivElement>(null);
@@ -189,7 +192,7 @@ function Track({ index, onIndexChange, children }: { index: number; onIndexChang
 
     const jump = () => {
         if (track.current !== null && wanted.current !== null) {
-            track.current.scrollLeft = wanted.current * track.current.clientWidth;
+            track.current.scrollLeft = wanted.current * slideWidth(track.current);
         }
     };
 
@@ -198,7 +201,7 @@ function Track({ index, onIndexChange, children }: { index: number; onIndexChang
     useLayoutEffect(() => {
         const element = track.current;
 
-        if (element === null || Math.round(element.scrollLeft / element.clientWidth) === index) {
+        if (element === null || Math.round(element.scrollLeft / slideWidth(element)) === index) {
             wanted.current = null;
 
             return;
@@ -223,7 +226,7 @@ function Track({ index, onIndexChange, children }: { index: number; onIndexChang
         window.clearTimeout(restTimer.current);
         restTimer.current = undefined;
 
-        if (wanted.current !== null && Math.abs(element.scrollLeft - wanted.current * element.clientWidth) < 1) {
+        if (wanted.current !== null && Math.abs(element.scrollLeft - wanted.current * slideWidth(element)) < 1) {
             wanted.current = null;
 
             return;
@@ -235,7 +238,7 @@ function Track({ index, onIndexChange, children }: { index: number; onIndexChang
         }, REST_MS);
 
         if (wanted.current === null) {
-            onIndexChange(Math.round(element.scrollLeft / element.clientWidth));
+            onIndexChange(Math.round(element.scrollLeft / slideWidth(element)));
         }
     };
 

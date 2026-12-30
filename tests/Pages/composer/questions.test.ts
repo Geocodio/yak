@@ -747,6 +747,20 @@ test.describe('the options at full size', () => {
         await expect(shown(page)).toHaveText('Two columnsRecommended');
     });
 
+    test('lets a swipe leave the last option when the width of the screen is not a whole pixel', async ({ yak, page }) => {
+        await openQuestion(yak);
+        // Display scaling gives such widths. The offset of the fourth option is then more than a pixel away from three rounded widths.
+        await page.addStyleTag({ content: '[data-testid="option-viewer"] { width: 1000.6px !important; }' });
+        await openFrom(page, 0);
+        await page.getByTestId('option-viewer-tab').filter({ hasText: 'Keep it' }).click();
+        await expect(viewer(page).getByText('No picture for this option')).toBeInViewport();
+
+        await page.getByTestId('option-viewer-track').evaluate((track) => track.scrollTo({ left: 2 * 1000.6 }));
+
+        await expect(shown(page)).toHaveText('Second line');
+        await expect(frameOf(page, 'Mockup 3').getByRole('heading')).toBeInViewport({ ratio: 0.99 });
+    });
+
     test('lines the note up with the left edge of the picture', async ({ yak, page }) => {
         await openQuestion(yak);
         await page.getByRole('radio', { name: /Two columns/ }).click();
