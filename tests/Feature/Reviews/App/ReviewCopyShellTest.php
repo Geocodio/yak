@@ -262,6 +262,9 @@ test('a sandbox that ran with the variables of the operator restarts once withou
 
     runReviewCopyJob($this->copy->refresh(), 'wake');
     $this->ran = [];
+    // A second job can have been queued while the first one waited for its turn.
+    runReviewCopyJob($this->copy, 'variables');
+    expect($this->copy->status)->toBe(DeploymentStatus::Running);
     redeemCopyShell(copyShellToken($this->copy))->assertOk();
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
 });
