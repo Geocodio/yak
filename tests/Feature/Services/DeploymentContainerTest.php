@@ -45,7 +45,6 @@ function fakeContainer(array $first = []): void
     ]);
 }
 
-
 it('clones the template version the deployment was made for and takes the shared claude login off the copy', function () {
     Process::fake();
     $deployment = containerDeployment(repository: ['slug' => 'example-repo', 'current_template_version' => 9]);
