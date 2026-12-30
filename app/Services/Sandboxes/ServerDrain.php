@@ -16,6 +16,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Preview\ThreadPreviewActivity;
 use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
@@ -189,7 +190,8 @@ class ServerDrain
                 $held[] = [
                     'id' => $thread->id,
                     'title' => $canSee ? ($thread->title !== '' ? $thread->title : $thread->name) : $this->hiddenTitle($thread),
-                    'url' => $canSee ? route('threads.show', $thread) : null,
+                    // The admin sees that a private thread is there, and only its people can open it.
+                    'url' => app(ThreadAccess::class)->canSee($viewer, $thread) ? route('threads.show', $thread) : null,
                     'reason' => $reason,
                 ];
             }

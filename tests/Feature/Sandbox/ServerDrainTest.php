@@ -450,7 +450,7 @@ it('names a private thread to an admin, but no thread in a repository that they 
         runDrainJob($thread);
 
         $held = drainStatus()['held'][0];
-        expect($held)->toMatchArray(['title' => 'Buy the competitor', 'url' => route('threads.show', $thread)])
+        expect($held)->toMatchArray(['title' => 'Buy the competitor', 'url' => null])
             ->and($held['reason'])->toStartWith('Yak could not push its work: ');
 
         Repository::factory()->create(['slug' => $thread->repo, 'github_visibility' => 'private']);
