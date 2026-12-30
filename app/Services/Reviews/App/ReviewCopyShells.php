@@ -222,7 +222,7 @@ class ReviewCopyShells
 
         if ($this->copies->sleep($copy)) {
             $copy->putState(['variables_out' => true]);
-            $this->copies->wake($copy);
+            $this->copies->wake($copy, keepsPlace: true);
         }
     }
 

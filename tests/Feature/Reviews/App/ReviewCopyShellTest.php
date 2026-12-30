@@ -270,6 +270,27 @@ test('a sandbox that ran with the variables of the operator restarts once withou
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
 });
 
+test('a running copy keeps its place while it restarts for its first shell', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN', 'yak.review_app.running_cap' => ReviewStartLimit::STARTS_AT_ONCE + 1]);
+    ReviewCopy::factory()->count(ReviewStartLimit::STARTS_AT_ONCE)->create(['repository_id' => $this->repository->id, 'status' => DeploymentStatus::Starting]);
+    $newcomer = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'status' => DeploymentStatus::Pending]);
+
+    runReviewCopyJob($this->copy, 'variables');
+    ReviewCopy::query()->withoutGlobalScopes()->where('status', DeploymentStatus::Starting->value)->update(['status' => DeploymentStatus::Running->value]);
+    expect($this->copy->refresh()->status)->toBe(DeploymentStatus::Pending)
+        ->and(app(ReviewCopies::class)->takePlace($newcomer))->toBeFalse();
+
+    ReviewCopy::query()->withoutGlobalScopes()->where('status', DeploymentStatus::Running->value)->update(['status' => DeploymentStatus::Starting->value]);
+    runReviewCopyJob($this->copy, 'wake');
+    expect($this->copy->refresh()->status)->toBe(DeploymentStatus::Running);
+
+    // Only that one restart keeps the place: a later wake waits its turn.
+    app(ReviewCopies::class)->sleep($this->copy);
+    app(ReviewCopies::class)->wake($this->copy);
+    runReviewCopyJob($this->copy, 'wake');
+    expect($this->copy->refresh()->review_state['code'])->toBe('waiting');
+});
+
 test('a copy that failed while a case was chosen also gets its shell without the variables of the operator', function (): void {
     config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();

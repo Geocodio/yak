@@ -104,14 +104,15 @@ class ReviewCopies
         RunReviewCopyJob::dispatch($copy->id, 'restart');
     }
 
-    public function wake(ReviewCopy $copy): void
+    /** With `$keepsPlace` a copy that ran until now starts again in its own place, without a wait for the starts of others. */
+    public function wake(ReviewCopy $copy, bool $keepsPlace = false): void
     {
         $isMine = ReviewCopy::query()->withoutGlobalScopes()->whereKey($copy->id)->where('status', DeploymentStatus::Hibernated->value)
             ->update(['status' => DeploymentStatus::Pending->value, 'last_accessed_at' => now(), 'updated_at' => now()]) === 1;
         $copy->refresh();
 
         if ($isMine) {
-            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp(), 'is_wake' => true, 'code' => null, 'note' => null, 'log_from' => ReviewCopyOutput::mark($copy)]);
+            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp(), 'is_wake' => true, 'keeps_place' => $keepsPlace ? true : null, 'code' => null, 'note' => null, 'log_from' => ReviewCopyOutput::mark($copy)]);
             RunReviewCopyJob::dispatch($copy->id, 'wake');
         }
     }
@@ -133,8 +134,16 @@ class ReviewCopies
     public function takePlace(ReviewCopy $copy, bool $forShell = false): bool
     {
         return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy, $forShell): bool {
+            if (isset($copy->review_state['keeps_place'])) {
+                $this->move($copy, DeploymentStatus::Starting);
+                $copy->putState(['keeps_place' => null]);
+
+                return true;
+            }
+
             $awake = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')
                 ->where(fn (Builder $query) => $query->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
+                    ->orWhere(fn (Builder $restarting) => $restarting->where('status', DeploymentStatus::Pending->value)->whereNotNull('review_state->keeps_place'))
                     ->orWhere(fn (Builder $failed) => $failed->where('status', DeploymentStatus::Failed->value)->whereNotNull('review_state->awake')))
                 ->whereKeyNot($copy->id)->oldest('last_accessed_at')->get();
 
