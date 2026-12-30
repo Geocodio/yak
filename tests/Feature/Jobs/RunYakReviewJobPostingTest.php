@@ -107,15 +107,15 @@ it('posts the findings in the body as a comment when GitHub rejects the line com
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
 });
 
-it('picks the cases for the reviewers once the review is there', function (bool $isEnabled) {
-    config(['yak.review_app.enabled' => $isEnabled]);
+it('picks the cases for the reviewers once the review is there', function (string $suffix, int $times) {
+    config(['yak.deployments.hostname_suffix' => $suffix]);
     $world = new ReviewJobWorld;
     Queue::fake([StartReviewCasesJob::class, SendNotificationJob::class]);
 
     $world->run();
 
-    Queue::assertPushed(StartReviewCasesJob::class, $isEnabled ? 1 : 0);
-})->with(['running copies are on' => true, 'running copies are off' => false]);
+    Queue::assertPushed(StartReviewCasesJob::class, $times);
+})->with(['previews are set up' => ['yak.test', 1], 'there is no hostname for previews' => ['yak.example.com', 0]]);
 
 it('fails the task and tells the source when reviews are off for the repository', function () {
     $world = new ReviewJobWorld(['pr_review_enabled' => false]);

@@ -17,7 +17,7 @@ use RuntimeException;
 
 /**
  * What Yak is told about a pull request before it answers a question about it. It reads GitHub and Linear, so only a
- * queued job calls it. Only the linked issues of shared threads are read, so nothing of a private thread reaches an answer.
+ * queued job calls it. A private thread adds its linked issues only to the questions of its owner.
  */
 class ReviewQuestionContext
 {
@@ -87,7 +87,7 @@ class ReviewQuestionContext
         $named = ReviewIssues::named(['title' => (string) ($pullRequest['title'] ?? ''), 'headBranch' => (string) data_get($pullRequest, 'head.ref'), 'body' => (string) ($pullRequest['body'] ?? '')]);
         $found = rescue(fn (): array => $this->linear->ticketsOfPullRequestOrFail((string) ($pullRequest['html_url'] ?? ''), $named), []);
         $asked = $place === null ? null : ReviewPlace::parse($place);
-        $linked = $person === null ? [] : $this->shown->ofThreads($person, $repository, $number, isSharedOnly: true);
+        $linked = $person === null ? [] : $this->shown->ofThreads($person, $repository, $number, isForQuestion: true);
         $read = array_slice(array_values(array_unique([...$linked, ...$found])), 0, self::ISSUES);
 
         // The order stays when the asked issue is there already: other text would end the Claude session that waits.

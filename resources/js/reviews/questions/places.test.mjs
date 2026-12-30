@@ -122,6 +122,7 @@ test('long runs of backticks do not hold up the page', () => {
 
 test('no tag comes back together after another one is taken out', () => {
     assert.doesNotMatch(commentFrom('<<a>img src="x">'), /<[a-z]/i);
+    assert.doesNotMatch(commentFrom('<[img src="//evil.example/a"](x)>'), /<[a-z]/i);
 });
 
 test('what only looks like code is read as text', () => {
@@ -160,4 +161,15 @@ test('a line ends in a comment from an answer where Markdown ends it', () => {
             assert.ok(!comment.includes(image) || /^(```|~~~|`)/m.test(comment.slice(0, comment.indexOf(image))), JSON.stringify(answer));
         }
     }
+});
+
+test('code that cannot be told apart from text still looks as it was written', () => {
+    for (const answer of ['- a\n\n  ```\n  array<string>\n  ```', 'See [the docs](https://x.test) for `array<string>`.']) {
+        assert.doesNotMatch(commentFrom(answer), /&lt;/);
+        assert.match(commentFrom(answer).replaceAll('\u200B', ''), /array<string>/);
+    }
+});
+
+test('a selection that starts above what the diff shows is not called gone', () => {
+    assert.equal(codeStanding('@@ -5,1 +5,1 @@\n five', 'new', 5, 'four\nfive', true), 'unknown');
 });

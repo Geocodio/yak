@@ -39,9 +39,10 @@ class ReviewCopies
         private readonly RepositoryPeople $people,
     ) {}
 
-    public static function isEnabled(): bool
+    /** A copy needs an address of its own. An install that never set one keeps the placeholder of the config. */
+    public static function hasHostname(): bool
     {
-        return (bool) config('yak.review_app.enabled');
+        return ! in_array(strtolower((string) config('yak.deployments.hostname_suffix')), ['', 'yak.example.com'], true);
     }
 
     /** The branch name of a copy. Git allows no colon in a branch, so it never meets a real one. */
@@ -222,7 +223,7 @@ class ReviewCopies
         $isLostAfter = now()->subMinutes(45);
 
         foreach ($all as $copy) {
-            $isOver = $copy->lastUsedAt()->lt($goesAfter) || ! self::isEnabled() || $copy->status === DeploymentStatus::Destroyed
+            $isOver = $copy->lastUsedAt()->lt($goesAfter) || $copy->status === DeploymentStatus::Destroyed
                 || ! $this->people->canSee($copy->person, $copy->repository)
                 || ($copy->status === DeploymentStatus::Destroying && $copy->updated_at?->lt($isLostAfter) === true);
 

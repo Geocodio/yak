@@ -32,7 +32,7 @@ class ReviewCasePicking
      */
     public function request(Repository $repository, int $number, ?string $pushedSha = null, bool $isRetry = false): void
     {
-        if (! ReviewCopies::isEnabled() || ($pushedSha !== null && ! ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->exists())) {
+        if (! ReviewCopies::hasHostname() || ($pushedSha !== null && ! ReviewCaseSet::query()->where('repository_id', $repository->id)->where('pr_number', $number)->exists())) {
             return;
         }
 

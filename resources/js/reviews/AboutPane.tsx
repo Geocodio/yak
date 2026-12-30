@@ -209,7 +209,7 @@ export function TextSkeleton({ label }: { label: string }) {
 
 /** The tabs of the left side in their order. */
 export function useAboutTabs({ issues, yakReview, actionRuns, questionCount }: Pick<ReviewPageProps, 'issues' | 'yakReview' | 'actionRuns'> & { questionCount: number }): AboutTab[] {
-    const retry = () => router.reload({ data: { retry: 1 }, only: ['issues'], replace: true });
+    const retry = () => router.reload({ data: { retry: 1 }, only: ['issues'], preserveUrl: true });
 
     return [
         { key: 'pr', icon: <GitPullRequest size={15} aria-hidden />, label: 'PR description', content: <Description /> },

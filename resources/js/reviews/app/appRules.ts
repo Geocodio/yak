@@ -29,7 +29,7 @@ export function videoSteps(video: ReviewVideo): TerrainStep[] {
 
 /** Yak cannot give this pull request a running app, so the review opens on its files. An app that did not start can still be fixed. */
 export function isWithoutApp(state: ReviewAppState | null): boolean {
-    return ['closed', 'no_recipe', 'refused'].includes(state?.copies.head?.code ?? '');
+    return state?.canRun === false || ['closed', 'no_recipe', 'refused'].includes(state?.copies.head?.code ?? '');
 }
 
 /** The case that a copy shows, as long as the case still exists. */
