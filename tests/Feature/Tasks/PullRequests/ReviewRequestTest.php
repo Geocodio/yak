@@ -175,12 +175,13 @@ it('reviews the open pull requests that need it and counts the others', function
             $pull(3, ['draft' => true]),
             $pull(4, ['user' => ['login' => 'yak-bot[bot]', 'type' => 'Bot']]),
             $pull(5, ['head' => ['repo' => ['full_name' => 'someone/web']]]),
+            $pull(6, ['user' => ['login' => 'outside', 'id' => 9]]),
         ]);
     });
 
     $outcome = app(ApplyPrReviewToOpenPulls::class)($this->repository);
 
-    expect($outcome)->toBe(['queued' => $selfReview ? 2 : 1, 'alreadyReviewing' => 1, 'skipped' => $selfReview ? 2 : 3, 'totalOpen' => 5]);
+    expect($outcome)->toBe(['queued' => $selfReview ? 2 : 1, 'alreadyReviewing' => 1, 'skipped' => $selfReview ? 3 : 4, 'totalOpen' => 6]);
 })->with(['self review off' => false, 'self review on' => true]);
 
 it('asks for an incremental check after an earlier one and for a full one otherwise', function (?string $reviewed) {

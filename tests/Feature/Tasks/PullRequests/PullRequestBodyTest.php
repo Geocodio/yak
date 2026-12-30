@@ -48,10 +48,13 @@ test('the body never holds the title of the thread or of its parent', function (
     $root = Thread::factory()->private()->create(['title' => 'Quarterly layoff plan of @octocat #12', 'publish_acknowledged_at' => now()]);
     $child = Thread::factory()->create(['title' => 'Secret child', 'parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
 
-    $body = tasksG1Body(['thread_id' => $child->id]) . tasksG1Body(['thread_id' => $root->id]);
+    $team = Thread::factory()->create(['title' => 'Payroll rework']);
+
+    $body = tasksG1Body(['thread_id' => $child->id]) . tasksG1Body(['thread_id' => $root->id]) . tasksG1Body(['thread_id' => $team->id]);
 
     expect($body)->not->toContain('Quarterly layoff plan')
         ->not->toContain('Secret child')
+        ->not->toContain('Payroll rework')
         ->not->toContain('octocat')
         ->not->toContain('#12');
 });

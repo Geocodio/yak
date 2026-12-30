@@ -34,7 +34,7 @@ it('falls back to the repositories when the blocked pair is not two', function (
 it('lists what to expect from each repository and counts the scratch files of a context one', function () {
     $thread = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG]);
     ThreadRepository::factory()->for($thread)->create(['repo' => Repository::WORKSPACE_SLUG]);
-    ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/api']);
+    ThreadRepository::factory()->for($thread)->create(['repo' => 'acme/api', 'role' => 'primary']);
     ThreadRepository::factory()->for($thread)->changes()->create(['repo' => 'acme/web']);
     ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/docs']);
     ThreadRepository::factory()->for($thread)->context()->create(['repo' => 'acme/more']);
