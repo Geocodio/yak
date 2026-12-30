@@ -34,6 +34,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -87,7 +88,7 @@ class CreateThread extends YakTool
 
         if ($from !== null) {
             $this->assertPersonAsked($from, $person);
-            $this->assertStaysInPublicRepository($from, $request);
+            $this->assertPersonNamedRepositories($from, $person, $request);
         }
 
         $repository = Repository::findBySlugOrAlias((string) $request->get('repo'));
@@ -221,13 +222,81 @@ class CreateThread extends YakTool
     }
 
     /**
+     * A thread in a public repository reads what strangers write, and a thread in another repository can have private
+     * access. So the person has to name that repository in this turn: Claude cannot pick it from an issue.
+     *
      * @throws ToolRefused
      */
-    private function assertStaysInPublicRepository(Thread $from, Request $request): void
+    private function assertPersonNamedRepositories(Thread $from, User $person, Request $request): void
     {
-        if ($from->hasPublicRepoLimits() && (strcasecmp((string) $request->get('repo'), $from->repo) !== 0 || (array) $request->get('repositories') !== [])) {
-            throw new ToolRefused("This thread works in a public repo, so it can start a separate thread only in {$from->repo}, without other repositories. The person can start any other thread with New thread.");
+        if (! $from->hasPublicRepoLimits()) {
+            return;
         }
+
+        $others = array_filter(
+            [$request->get('repo'), ...array_column((array) $request->get('repositories'), 'repo')],
+            fn (mixed $slug): bool => is_string($slug) && strcasecmp($slug, $from->repo) !== 0,
+        );
+
+        if ($others === []) {
+            return;
+        }
+
+        $words = self::comparable($this->wordsOfPerson($from, $person));
+
+        foreach ($others as $slug) {
+            $name = Str::afterLast($slug, '/');
+            // A private copy with the same name as the public repository needs its full name.
+            $needed = strcasecmp($name, Str::afterLast($from->repo, '/')) === 0 ? $slug : $name;
+
+            if (! str_contains($words, self::comparable($needed))) {
+                throw new ToolRefused("This thread works in a public repo, so a separate thread in another repository starts only when {$person->name} names that repository in this turn, in Yak or Slack. They did not write \"{$needed}\". Ask them which repository they want.");
+            }
+        }
+    }
+
+    /**
+     * What the person typed or picked in this turn. The text of an issue, an email or a review can hold the words of
+     * others, and the question of an answer is Claude's, so neither counts.
+     */
+    private function wordsOfPerson(Thread $from, User $person): string
+    {
+        $turn = ThreadTurns::activeTurn($from);
+
+        $messages = ThreadTurnMessage::query()
+            ->where('task_run_id', $turn?->id)
+            ->where('author_user_id', $person->id)
+            ->whereIn('source', ['thread', 'slack'])
+            ->get();
+        $words = [];
+
+        foreach ($messages as $message) {
+            $answered = $message->answered_questions;
+
+            if ($answered === null) {
+                // The first turn of a task stores no text of its own: the request is the description.
+                $words[] = $message->text ?? $turn?->task?->description;
+
+                continue;
+            }
+
+            $words[] = $answered['note'] ?? null;
+
+            foreach ($answered['questions'] ?? [] as $question) {
+                $words[] = $question['other'] ?? null;
+                array_push($words, ...array_column(array_filter($question['options'] ?? [], fn (array $option): bool => $option['chosen'] ?? false), 'label'));
+            }
+        }
+
+        return implode("\n", $words);
+    }
+
+    /**
+     * Lower case words between single dashes, so "Acme Docs" matches acme-docs, and "documents" does not match docs.
+     */
+    private static function comparable(string $text): string
+    {
+        return '-' . trim((string) preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($text)), '-') . '-';
     }
 
     /**

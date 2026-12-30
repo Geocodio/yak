@@ -28,7 +28,7 @@ Ask for one in your own words: "start a separate thread for the slow CSV export"
 - Yak writes the first message of the new thread for you, and that message says so and links back. It cannot approve anything in your name, so a push or merge still needs your own message there.
 - Shared files go along when Yak names them. The card says which file could not come along and why.
 - A separate thread that starts from a private thread is private too. You can share it from its own page.
-- From a thread with [public repo limits](public-repos.md), a separate thread can start only in the same repository.
+- From a thread with [public repo limits](public-repos.md), a separate thread can start in another repository, also a private one, when you name that repository in your request.
 - A teammate who may not open the new thread sees only that Yak started one, without its title or a link.
 - A sub-thread, an idea and an automation run cannot start one.
 
