@@ -105,8 +105,9 @@ class TurnFinisher
             $events[] = function () use ($thread, $run, $to): void {
                 // One process drives all threads, and a server that hangs would hold it up for minutes.
                 if ($thread->sandboxServer() !== SandboxReference::LOCAL) {
-                    $this->isolated(fn () => app(ProjectSandbox::class)->recordReads($thread, $run));
                     CollectTurnArtifactsJob::queueFor($thread, $run);
+                    // It reads only the database, so it does not wait for the server.
+                    $this->isolated(fn () => app(ProjectSandbox::class)->recordReads($thread, $run));
 
                     return;
                 }

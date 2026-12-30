@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "gx0drqyb",
+                    "id": "6q6xkaeg",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -416,7 +416,7 @@
                     {
                         "id": 7,
                         "title": "Fix the invoice export",
-                        "url": "/threads/najr47ts",
+                        "url": "/threads/hh4rcn9t",
                         "reason": "Yak could not push its work: the branch is protected. Yak tries again every hour."
                     }
                 ]
@@ -424,7 +424,7 @@
         }
     },
     "url": "/system/servers/runner-1",
-    "version": "9f49668e2c2bf2114639d458a3f67a6c",
+    "version": "41714a10ccd766d316ee03937f9f9f21",
     "sharedProps": [
         "errors",
         "userActionRuns",

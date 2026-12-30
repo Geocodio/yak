@@ -18,6 +18,7 @@ use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\Repository;
+use App\Models\SandboxServer;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -476,21 +477,29 @@ it('remembers which files Claude read in a turn', function (): void {
     expect(ProjectFileUse::query()->where('thread_id', $this->reader->id)->sole()->read_version)->toBe(1);
 });
 
-it('follows a file and remembers what Claude read also when the turn ran on another server', function (): void {
+it('follows the files of a turn that ended on another server, and remembers what Claude read there', function (): void {
+    SandboxServer::factory()->create(['name' => 'runner-1']);
     reachableServer('runner-1');
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');
-    $this->giver->forceFill(['sandbox_host' => 'runner-1'])->save();
-    $run = TaskRun::factory()->create(['thread_id' => $this->giver->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinute()]);
+    app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    Thread::query()->whereKey([$this->giver->id, $this->reader->id])->update(['sandbox_host' => 'runner-1']);
+    ThreadEvent::query()->insert(['thread_id' => $this->reader->id, 'sequence' => 900, 'type' => 'tool', 'payload' => json_encode(['input' => ['file_path' => '/home/yak/project/plan.md']]), 'created_at' => now()]);
     sharedByThread($this->giver, 'plan.md', 'two');
-    $this->mock(ProjectSandbox::class)->shouldReceive('recordReads')->once();
-    $events = [];
 
-    app(TurnFinisher::class)->finish($this->giver, $run, TurnState::Completed, $events);
-    app(TurnFinisher::class)->dispatch($events);
-    app()->call([Queue::pushed(CollectTurnArtifactsJob::class)->sole()->withFakeQueueInteractions(), 'handle']);
+    foreach ([$this->reader, $this->giver] as $thread) {
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'agent_started_at' => now(), 'finished_at' => null]);
+        $events = [];
+        app(TurnFinisher::class)->finish($thread->refresh(), $run, TurnState::Completed, $events);
+        app(TurnFinisher::class)->dispatch($events);
+    }
 
-    expect(textOf($this->project->files()->sole(), 2))->toBe('two');
+    expect(ProjectFileUse::query()->where('thread_id', $this->reader->id)->sole()->read_version)->toBe(1)
+        ->and($this->project->files()->sole()->current_version)->toBe(1);
+
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    expect($this->project->files()->sole()->current_version)->toBe(2);
 });
 
 it('lets the turn wait when the server goes silent while the files are copied', function (string $part): void {

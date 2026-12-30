@@ -48,7 +48,7 @@ class CollectTurnArtifactsJob implements ShouldQueue
         return now()->addDay();
     }
 
-    public function handle(SandboxServers $servers, ThreadSandbox $sandbox, SessionFileSync $sessions, ThreadArtifacts $artifacts, ProjectFiles $projectFiles, WalkthroughTurn $walkthrough): void
+    public function handle(SandboxServers $servers, ThreadSandbox $sandbox, SessionFileSync $sessions, ThreadArtifacts $artifacts, WalkthroughTurn $walkthrough): void
     {
         $run = TaskRun::query()->with('thread')->find($this->taskRunId);
         $thread = $run?->thread;
@@ -85,7 +85,7 @@ class CollectTurnArtifactsJob implements ShouldQueue
             if ($newer === null || ($walkthrough->isRecordingTurn($run) && ! $walkthrough->isRecordingTurn($newer))) {
                 rescue(fn () => $sessions->syncFromSandbox($thread));
                 $artifacts->collect($thread, $run);
-                rescue(fn () => $projectFiles->followThread($thread));
+                rescue(fn () => app(ProjectFiles::class)->followThread($thread));
             }
         } finally {
             $sandbox->releaseHold($thread, self::HOLDER);
