@@ -123,7 +123,16 @@ class ProjectFiles
             $given = $use->file?->versions->firstWhere('version', $use->given_version);
             $path = Storage::disk('artifacts')->path((string) $use->artifact?->disk_path);
 
-            if ($use->artifact !== null && is_file($path) && hash_file('sha256', $path) !== $given?->hash) {
+            if ($use->artifact === null || ! is_file($path)) {
+                continue;
+            }
+
+            $hash = hash_file('sha256', $path);
+
+            // `withdraw` can have brought the given version back under a new number. The thread did not change it, and must still hear of that number.
+            $isUnchanged = $given === null ? $use->file?->versions->contains('hash', $hash) : $given->hash === $hash;
+
+            if (! $isUnchanged) {
                 $this->give($thread, $use->artifact, knowsLatest: false);
             }
         }

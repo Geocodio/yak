@@ -351,7 +351,7 @@ it('tells a main thread of a new version that a sub-thread with its own sandbox 
     expect($sandbox->bringUpToDate($this->reader))->toContain('have a new version');
 });
 
-it('tells the thread that made a version that it is back after a later one was withdrawn', function (): void {
+it('tells the thread that made a version that it is back after a later one was withdrawn', function (bool $isInTurn): void {
     $owner = User::factory()->create();
     $private = projectThread($this->project, 'acme/app');
     $private->update(['project_id' => null, 'visibility' => ThreadVisibility::Private, 'created_by_user_id' => $owner->id, 'owner_user_id' => $owner->id]);
@@ -366,10 +366,22 @@ it('tells the thread that made a version that it is back after a later one was w
 
     app(ProjectMoves::class)->undo($move, $owner);
 
+    if ($isInTurn) {
+        $this->files->followThread($this->giver);
+    }
+
     expect($sandbox->bringUpToDate($this->giver))->toContain('have a new version')
         ->and($this->sandboxes->disks[$this->giver->id]['/home/yak/project/plan.md'])->toBe('one')
         ->and($sandbox->bringUpToDate($this->giver))->toBeNull();
-});
+
+    // A later version of another thread does not make the text it never changed a second file.
+    $sandbox->bringUpToDate($this->reader);
+    sharedByThread($this->reader, 'plan.md', 'three');
+    givesFile($this->reader, 'plan.md');
+    $this->files->followThread($this->giver);
+
+    expect($this->project->files()->sole()->current_version)->toBe(4);
+})->with(['between two turns' => false, 'during its turn' => true]);
 
 it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
     sharedByThread($this->giver, 'plan.md', 'one');
