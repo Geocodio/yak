@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
@@ -66,6 +67,23 @@ it('holds a private family back until its owner agreed, and a teleport of the ow
 
     expect(ThreadPublishGuard::holdsBack($child->fresh()))->toBeFalse();
 });
+
+it('publishes nothing for a repository that is public, unless the thread works within the limits of one', function (string $repository, ?string $pushed, bool $goesOut) {
+    // The thread started while the repository was not public yet, so it works without the limits.
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    Repository::factory()->create(['slug' => $repository, 'github_visibility' => GitHubVisibility::Public]);
+    $wasPublished = false;
+
+    $isAllowed = ThreadPublishGuard::publish($thread, function () use (&$wasPublished): void {
+        $wasPublished = true;
+    }, $pushed);
+
+    expect([$isAllowed, $wasPublished])->toBe([$goesOut, $goesOut]);
+})->with([
+    'the repository of the thread became public' => ['acme/app', null, false],
+    'an extra repository is public' => ['acme/site', 'acme/site', false],
+    'a public repository that is not pushed' => ['acme/site', null, true],
+]);
 
 it('lets nothing go out for a teleport of somebody else, or one that went nowhere', function (bool $isOwner, TeleportState $state) {
     ['root' => $root] = tasksG7HeldFamily();

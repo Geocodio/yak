@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\ThreadMessageInput;
+use App\Enums\GitHubVisibility;
 use App\Enums\MessageDelivery;
 use App\Enums\RepositoryRole;
 use App\Enums\RunnerState;
@@ -12,6 +13,7 @@ use App\Http\Resources\ThreadMessagesData;
 use App\Http\Resources\ThreadWalkthroughData;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -27,9 +29,8 @@ use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Testing\TestResponse;
 
-require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 beforeEach(function () {
     Queue::fake();
@@ -47,12 +48,8 @@ beforeEach(function () {
     $this->thread->refresh()->update(['runner_state' => RunnerState::Busy, 'steps' => [['title' => 'The note shows on hover', 'state' => 'active'], ['title' => 'Film the walkthrough', 'state' => 'pending']]]);
     $this->updater = Mockery::mock(PullRequestBodyUpdater::class);
     app()->instance(PullRequestBodyUpdater::class, $this->updater);
+    $this->skipFilming = fn () => $this->actingAs($this->person)->post(route('threads.walkthrough.skip-filming', $this->thread));
 });
-
-function skipFilming(): TestResponse
-{
-    return test()->actingAs(test()->person)->post(route('threads.walkthrough.skip-filming', test()->thread));
-}
 
 it('does not start a recording again that a person stopped', function () {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread))->assertRedirect();
@@ -64,14 +61,6 @@ it('does not start a recording again that a person stopped', function () {
     $this->walkthrough->startAfterPullRequest($this->thread);
 
     expect(TaskRun::query()->where('thread_id', $this->thread->id)->count())->toBe(1);
-});
-
-it('keeps a recording due that only gives way to a message', function () {
-    app(ThreadMessageSender::class)->send($this->thread->refresh(), $this->person, new ThreadMessageInput('Rename the button', null, null, null, MessageDelivery::Steer, null));
-
-    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted)
-        ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
-    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
 });
 
 it('takes the promised video back and pushes the committed fixes after a stop', function () {
@@ -98,6 +87,30 @@ it('queues the push after the artifacts were copied out of the sandbox, whoever 
     'the whole stack' => [fn () => app(StopStack::class)->stop($this->thread)],
 ]);
 
+it('keeps a recording due, and queues no push, when it only gives way or is lost with its worker', function (Closure $interrupt) {
+    $interrupt->call($this);
+
+    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted)
+        ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
+    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
+})->with([
+    'a message' => [fn () => app(ThreadMessageSender::class)->send($this->thread->refresh(), $this->person, new ThreadMessageInput('Rename the button', null, null, null, MessageDelivery::Steer, null))],
+    'a lost worker' => [function (): void {
+        $this->task->update(['status' => TaskStatus::Running]);
+        YakTask::query()->whereKey($this->task->id)->toBase()->update(['updated_at' => now()->subMinutes(30)]);
+        $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 15])->assertSuccessful();
+    }],
+]);
+
+it('queues no push for a thread that goes away', function () {
+    $this->fakes['commands']->shouldReceive('kill');
+
+    app(ThreadTurns::class)->endForRemoval($this->thread);
+
+    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted);
+    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
+});
+
 it('leaves a recording alone that a newer turn asked for before the job ran', function () {
     app(ThreadTurns::class)->stop($this->thread, $this->person);
     $this->walkthrough->request($this->thread);
@@ -107,15 +120,6 @@ it('leaves a recording alone that a newer turn asked for before the job ran', fu
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 
     expect($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
-});
-
-it('leaves the push to a newer turn that works in the thread', function () {
-    app(ThreadTurns::class)->stop($this->thread, $this->person);
-    TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running]);
-    $this->updater->shouldReceive('setWalkthroughUnavailable');
-    $this->mock(UnpushedCommits::class)->shouldNotReceive('pushAfterTurn');
-
-    app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 });
 
 it('tries the push again later while the sandbox is not awake', function () {
@@ -130,26 +134,6 @@ it('tries the push again later while the sandbox is not awake', function () {
     $job->assertReleased(30);
 });
 
-it('queues no push for a thread that goes away', function () {
-    $this->fakes['commands']->shouldReceive('kill');
-
-    app(ThreadTurns::class)->endForRemoval($this->thread);
-
-    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted);
-    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
-});
-
-it('keeps a recording due that was lost with its worker', function () {
-    $this->task->update(['status' => TaskStatus::Running]);
-    YakTask::query()->whereKey($this->task->id)->toBase()->update(['updated_at' => now()->subMinutes(30)]);
-
-    $this->artisan('yak:reap-orphaned-tasks', ['--minutes' => 15])->assertSuccessful();
-
-    expect($this->recording->refresh()->turn_state)->toBe(TurnState::Interrupted)
-        ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
-    Queue::assertNotPushed(FinishStoppedRecordingJob::class);
-});
-
 it('pushes nothing that the end of the turn would not push', function (Closure $change) {
     $this->actingAs($this->person)->post(route('threads.stop', $this->thread));
     $change->call($this);
@@ -158,9 +142,11 @@ it('pushes nothing that the end of the turn would not push', function (Closure $
 
     app()->call([new FinishStoppedRecordingJob($this->recording->id), 'handle']);
 })->with([
+    'a newer turn works in the thread' => [fn () => TaskRun::factory()->create(['yak_task_id' => $this->task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running])],
     'Claude never started' => [fn () => $this->recording->refresh()->update(['agent_started_at' => null])],
     'work that only answers' => [fn () => $this->task->update(['answer_only' => true])],
     'a pull request of somebody else' => [fn () => $this->task->update(['targets_external_pr' => true])],
+    'a repository that became public' => [fn () => Repository::factory()->create(['slug' => $this->thread->repo, 'github_visibility' => GitHubVisibility::Public])],
     'a task that moved away' => [fn () => $this->task->update(['thread_id' => Thread::factory()->create()->id])],
 ]);
 
@@ -169,9 +155,9 @@ it('tells the running recording to skip the filming and shows it on the page', f
 
     expect(ThreadWalkthroughData::for($this->thread))->toMatchArray(['canSkipFilming' => true, 'isFilmingSkipped' => false]);
 
-    skipFilming()->assertSessionHas('success');
+    ($this->skipFilming)()->assertSessionHas('success');
     // A second click changes nothing.
-    skipFilming()->assertSessionHas('success');
+    ($this->skipFilming)()->assertSessionHas('success');
 
     expect(ThreadWalkthroughData::for($this->thread->refresh()))->toMatchArray(['isRecording' => true, 'canSkipFilming' => false, 'isFilmingSkipped' => true, 'recordingSteps' => [['title' => 'The note shows on hover', 'state' => 'active'], ['title' => 'Take the screenshots', 'state' => 'pending']]])
         ->and(collect(ThreadMessagesData::for($this->thread))->pluck('text')->implode(' '))->not->toContain('SKIP THE FILMING');
@@ -179,7 +165,7 @@ it('tells the running recording to skip the filming and shows it on the page', f
 
 it('does not carry an unread skip into the next turn', function (Closure $end) {
     $this->fakes['commands']->shouldReceive('steer')->once();
-    skipFilming()->assertSessionHas('success');
+    ($this->skipFilming)()->assertSessionHas('success');
 
     $end->call($this);
 
@@ -194,7 +180,7 @@ it('hands the skip to a recording that still waits for its sandbox, also when it
     $this->recording->update(['turn_state' => TurnState::WaitingForSandbox]);
     $this->thread->update(['runner_state' => RunnerState::None]);
 
-    skipFilming()->assertSessionHas('success');
+    ($this->skipFilming)()->assertSessionHas('success');
 
     expect($this->thread->refresh()->walkthrough_filming_skipped_at)->not->toBeNull()
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
@@ -208,7 +194,7 @@ it('hands the skip to a recording that still waits for its sandbox, also when it
 it('refuses to skip once filming has started or the recording has ended', function (Closure $change, string $sentence) {
     $change->call($this);
 
-    skipFilming()->assertSessionHas('error', $sentence);
+    ($this->skipFilming)()->assertSessionHas('error', $sentence);
 
     expect($this->thread->refresh()->walkthrough_filming_skipped_at)->toBeNull();
 })->with([
@@ -220,7 +206,7 @@ it('refuses to skip once filming has started or the recording has ended', functi
 it('takes the choice back when the running recording could not be told', function () {
     $this->thread->update(['runner_state' => RunnerState::None]);
 
-    skipFilming()->assertSessionHas('error', 'Yak could not take that in right now. Try again, or use Stop.');
+    ($this->skipFilming)()->assertSessionHas('error', 'Yak could not take that in right now. Try again, or use Stop.');
 
     expect($this->thread->refresh()->walkthrough_filming_skipped_at)->toBeNull()
         ->and(PendingSteeringMessage::query()->count())->toBe(0);
@@ -243,21 +229,17 @@ it('remembers the skip when the recording starts again after a message, and not 
         ->and($this->thread->refresh()->walkthrough_filming_skipped_at)->toBeNull();
 });
 
-it('promises no video in the pull request after a person\'s recording without one', function () {
+it('keeps a recording that a person started their own after they skip the filming, and promises no video', function () {
     ThreadTurnMessage::query()->where('task_run_id', $this->recording->id)->update(['source' => 'thread', 'author_user_id' => $this->person->id]);
-    $this->thread->update(['walkthrough_filming_skipped_at' => now()]);
+    $this->fakes['commands']->shouldReceive('steer')->once();
+
+    ($this->skipFilming)()->assertSessionHas('success');
+
+    expect(ThreadTurnMessage::query()->where('intent', WalkthroughTurn::SKIP_INTENT)->count())->toBe(1)
+        ->and(TurnOrigin::for($this->thread)->isPerson())->toBeTrue();
+
     $this->recording->update(['turn_state' => TurnState::Completed]);
     $this->updater->shouldReceive('setWalkthroughUnavailable')->once();
 
     $this->walkthrough->afterTurn($this->thread->refresh(), $this->recording);
-});
-
-it('keeps a recording that a person started their own after they skip the filming', function () {
-    ThreadTurnMessage::query()->where('task_run_id', $this->recording->id)->update(['source' => 'thread', 'author_user_id' => $this->person->id]);
-    $this->fakes['commands']->shouldReceive('steer')->once();
-
-    skipFilming()->assertSessionHas('success');
-
-    expect(ThreadTurnMessage::query()->where('intent', WalkthroughTurn::SKIP_INTENT)->count())->toBe(1)
-        ->and(TurnOrigin::for($this->thread)->isPerson())->toBeTrue();
 });
