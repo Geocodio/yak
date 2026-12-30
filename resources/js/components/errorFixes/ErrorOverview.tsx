@@ -32,13 +32,14 @@ function Lines({ title, testId, children }: { title: string; testId: string; chi
     );
 }
 
-/** What waits for an owner, in words: "2 ask a question. 1 has a fix to review." */
+/** What waits for an owner, in words: "2 ask a question. 1 needs a look. 1 has a fix to review." */
 function waitingWords(rows: ReturnType<typeof unclaimed>): string {
     const count = (section: Section) => rows.filter((row) => row.section === section).length;
-    const [asks, ready] = [count('asks'), count('ready')];
+    const [asks, look, ready] = [count('asks'), count('look'), count('ready')];
 
     return [
         ...(asks > 0 ? [`${asks} ${asks === 1 ? 'asks' : 'ask'} a question.`] : []),
+        ...(look > 0 ? [`${look} ${look === 1 ? 'needs' : 'need'} a look.`] : []),
         ...(ready > 0 ? [`${ready} ${ready === 1 ? 'has' : 'have'} a fix to review.`] : []),
     ].join(' ');
 }
@@ -95,7 +96,7 @@ function Filters({ errors, filters, onFilter, repoName }: { errors: ErrorFixesDa
     return (
         <>
             <h2 className="text-[15px] font-semibold tracking-tight" data-testid="errors-waiting">{waiting.length === 0 ? 'Nothing waits for an owner' : `${waiting.length} without an owner`}</h2>
-            {words === '' ? null : <p className="mt-0.5 text-[13px] text-muted">{words}</p>}
+            {words === '' ? null : <p className="mt-0.5 text-[13px] text-muted" data-testid="errors-waiting-words">{words}</p>}
             <div className="mt-2 -ml-2 @4xl:hidden">
                 <ViewMenu title="Everything" sections={menu} filters={names} onClearFilters={() => onFilter(NO_ERROR_FILTERS)} testId="errors-view" />
             </div>

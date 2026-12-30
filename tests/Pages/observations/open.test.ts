@@ -132,6 +132,13 @@ test('a picked section lets go once the last open error is gone, so the fixes of
     await expect(page.getByTestId('errors-done').locator('li')).toHaveCount(1);
 });
 
+test('the column says what each error without an owner waits for', async ({ yak, page }) => {
+    await yak.open(everySection, ({ errorFixes }: Json) => (errorFixes.rows.find(({ id }: Json) => id === 'error002').errorOwner = null));
+
+    await expect(page.getByTestId('errors-waiting')).toHaveText('3 without an owner');
+    await expect(page.getByTestId('errors-waiting-words')).toHaveText('1 asks a question. 1 needs a look. 1 has a fix to review.');
+});
+
 test('a phone has the filters in one menu above the list', async ({ yak, page }) => {
     await page.setViewportSize({ width: 390, height: 800 });
     await yak.open(everySection);
