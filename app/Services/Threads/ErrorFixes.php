@@ -20,6 +20,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadDecision;
 use App\Models\ThreadPlan;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecretRequest;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
@@ -87,6 +88,7 @@ final class ErrorFixes
             ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->whereNotNull('clarification_rounds')->orWhereIn('early_warning->state', ['shown', 'tagged']))
             ->orWhereIn('threads.id', StepHold::query()->whereNull('answer')->select('thread_id'))
             ->orWhereIn('threads.id', ThreadConnectionRequest::query()->where('state', 'open')->select('thread_id'))
+            ->orWhereIn('threads.id', ThreadSecretRequest::query()->where('state', 'open')->select('thread_id'))
             ->orWhereIn('threads.id', ThreadDecision::query()->where('kind', 'choice')->where('state', DecisionState::Variants)->select('thread_id'))
             ->orWhereIn('threads.id', ThreadPlan::query()->whereNull('started_at')->select('thread_id'))
             ->orWhereHas('repositories', fn (Builder $repositories) => $repositories->where(fn (Builder $open) => $open
