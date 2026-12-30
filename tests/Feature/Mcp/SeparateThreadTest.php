@@ -530,5 +530,5 @@ it('gives the tool and its rule only to a main thread that works for people', fu
         ->not->toContain('message a thread outside your stack');
 
     Repository::factory()->public()->create(['slug' => 'acme/open']);
-    expect(PlanningRules::text(Thread::factory()->create(['repo' => 'acme/open'])->fresh()))->toContain("\n- You can message a thread outside your stack");
+    expect(PlanningRules::text(Thread::factory()->create(['repo' => 'acme/open'])->fresh()))->toContain("\n- You can message a thread outside your stack", 'ask the person for its link');
 });
