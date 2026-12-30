@@ -258,7 +258,8 @@ class DatasetUpdates
             $dataset->update(['pause_reason' => $reason]);
         }
 
-        if ($reason !== null && $dataset->current_version_id === null && ! $this->isReadFailure($reason)) {
+        // The admin sees a missing value while they approve. A notice about it would use up the one that the first failure needs.
+        if ($reason !== null && $secrets->missing() === [] && $dataset->current_version_id === null && ! $this->isReadFailure($reason)) {
             $this->notifier->problem($dataset->fresh() ?? $dataset, $reason);
         }
 
