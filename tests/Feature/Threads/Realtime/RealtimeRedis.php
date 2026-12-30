@@ -25,7 +25,7 @@ function useThrowawayRedis(): void
 
     $process = proc_open(
         [$binary, '--port', (string) $port, '--bind', '127.0.0.1', '--dir', $directory, '--save', '', '--appendonly', 'no'],
-        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']],
+        [0 => ['null'], 1 => ['pipe', 'w'], 2 => ['null']],
         $pipes,
     );
 
