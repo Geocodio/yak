@@ -16,6 +16,8 @@ use App\Models\User;
 use App\Services\Threads\ThreadEventPublisher;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Queue;
@@ -60,7 +62,8 @@ it('takes a code fingerprint for a thread with API requests, and never fails the
 
     Queue::assertPushed(FingerprintThreadCodeJob::class, fn (FingerprintThreadCodeJob $job): bool => $job->threadId === $this->thread->id);
 
-    Schema::drop('thread_api_requests');
+    // The lookup of the API requests fails.
+    DB::listen(fn (QueryExecuted $query) => str_contains($query->sql, 'thread_api_requests') ? throw new RuntimeException('Gone.') : null);
     app(CaptureThreadDiff::class)->handleCompleted(new TurnCompleted($this->run));
 
     expect(ThreadDiff::query()->count())->toBe(1);
