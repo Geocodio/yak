@@ -2,15 +2,19 @@
 
 namespace App\Services\Datasets;
 
+use App\Models\DatasetLogin;
+use App\Services\RepositoryConfigParser;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Support\Facades\Crypt;
 use LogicException;
 use RuntimeException;
 use SensitiveParameter;
 
 /**
- * The login values one dataset's config asks for, taken from this server's
- * environment (`YAK_DATASET_SECRET_<NAME>`, read from getenv() and $_ENV, never
- * from config, so a cached config file cannot hold them). A name the config does
- * not list is never reachable, whatever else the server holds.
+ * The login values one dataset's config asks for: the login an admin saved, else
+ * this server's environment (`YAK_DATASET_SECRET_<NAME>`, read from getenv() and
+ * $_ENV, never from config, so a cached config file cannot hold them). A name the
+ * config does not list is never reachable, whatever else the server holds.
  *
  * The values leave this object only through `environment()` and
  * `environmentFile()`; neither the debug output nor serialization shows them.
@@ -23,11 +27,13 @@ final class DatasetSecrets
     /**
      * @param  list<string>  $names  the logins the config asks for
      * @param  array<string, string>  $values  non-empty values by name
+     * @param  list<string>  $earlierValues  values that `redact()` also replaces
      */
     private function __construct(
         private readonly array $names,
         #[SensitiveParameter] private readonly array $values,
         private readonly ?DatasetSource $source,
+        #[SensitiveParameter] private readonly array $earlierValues = [],
     ) {}
 
     public static function for(DatasetConfig $config): self
@@ -38,18 +44,70 @@ final class DatasetSecrets
             return new self([], $source->awsEnvironment(), $source);
         }
 
+        $saved = $config->secrets === [] ? [] : DatasetLogin::query()->whereIn('name', $config->secrets)->get()->keyBy('name');
         $values = [];
 
         foreach ($config->secrets as $name) {
-            $value = getenv(self::VARIABLE_PREFIX . $name);
-            $value = is_string($value) ? $value : ($_ENV[self::VARIABLE_PREFIX . $name] ?? '');
+            $value = isset($saved[$name]) ? self::savedValue($saved[$name]) : self::serverValue($name);
 
-            if (is_string($value) && $value !== '') {
+            if ($value !== null) {
                 $values[$name] = $value;
             }
         }
 
         return new self($config->secrets, $values, null);
+    }
+
+    /**
+     * The same logins, which also redact the values a running update started with. Somebody may have replaced or
+     * removed a login since, and the command still prints the old one.
+     *
+     * @param  array<string, string>|null  $values
+     */
+    public function alsoRedacting(#[SensitiveParameter] ?array $values): self
+    {
+        return new self($this->names, $this->values, $this->source, array_values($values ?? []));
+    }
+
+    /** The value in this server's environment, or null. */
+    public static function serverValue(string $name): ?string
+    {
+        $value = getenv(self::VARIABLE_PREFIX . $name);
+        $value = is_string($value) ? $value : ($_ENV[self::VARIABLE_PREFIX . $name] ?? '');
+
+        return is_string($value) && $value !== '' ? $value : null;
+    }
+
+    /**
+     * The names that this server's environment has a value for.
+     *
+     * @return list<string>
+     */
+    public static function serverNames(): array
+    {
+        $names = [];
+
+        foreach (array_keys(getenv() + $_ENV) as $variable) {
+            $name = str_starts_with((string) $variable, self::VARIABLE_PREFIX) ? substr((string) $variable, strlen(self::VARIABLE_PREFIX)) : '';
+
+            if (preg_match(RepositoryConfigParser::SECRET_NAME, $name) === 1 && self::serverValue($name) !== null) {
+                $names[] = $name;
+            }
+        }
+
+        return $names;
+    }
+
+    /** A value that the app key no longer opens counts as missing, so the update waits until an admin saves it again. */
+    public static function savedValue(DatasetLogin $login): ?string
+    {
+        try {
+            return Crypt::decryptString((string) $login->getRawOriginal('value'));
+        } catch (DecryptException $exception) {
+            report($exception);
+
+            return null;
+        }
     }
 
     /**
@@ -112,7 +170,7 @@ final class DatasetSecrets
     {
         $forms = [];
 
-        foreach ($this->values as $value) {
+        foreach ([...array_values($this->values), ...$this->earlierValues] as $value) {
             $forms[] = [$value, strlen($value) < 4];
 
             if (strlen($value) >= 4) {

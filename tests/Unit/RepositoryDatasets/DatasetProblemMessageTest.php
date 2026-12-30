@@ -4,14 +4,14 @@ use App\Exceptions\DatasetCommandFailed;
 use App\Mail\DatasetProblemMail;
 
 it('builds the warning mail with the pause first and the last output line only when there is one', function (string $lastLine, string $pause, string $start, array $sections) {
-    $mail = new DatasetProblemMail('acme/app', $lastLine, 'acme-app', $pause);
+    $mail = new DatasetProblemMail('acme/app', $lastLine, 'https://yak.test/dataset', $pause);
 
     expect((fn (): array => $this->notice())->call($mail))->toBe([
         'tone' => 'warn',
         'badge' => 'Data problem',
         'title' => 'The data of acme/app does not download',
-        'sentence' => $start . 'Sandboxes keep the data they have. Retry on the server with: php artisan yak:dataset-fetch acme-app',
-        'buttons' => [],
+        'sentence' => $start . 'Sandboxes keep the data they have.',
+        'buttons' => ['Open the dataset' => 'https://yak.test/dataset'],
         'sections' => $sections,
         'footer' => 'You get this because you are an admin of this Yak.',
     ])->and($mail->envelope()->subject)->toBe('The data of acme/app does not download');

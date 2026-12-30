@@ -8,6 +8,7 @@ use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
+use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -96,6 +97,26 @@ it('shows and finds no issue for a person whom the Linear connection leaves out'
 
     expect(reviewProp('issues'))->toMatchArray(['canLink' => true])->and(reviewProp('issues.items.0.identifier'))->toBe('ENG-3');
 });
+
+it('says what links an issue, because only a link in Linear alone can be taken off', function (string $title, bool $isInThread, string $origin): void {
+    linearIssueOfTeam('ENG-3', isPrivate: false, teamsOfPerson: ['ENG']);
+    $this->github->pull['title'] = $title;
+
+    if ($isInThread) {
+        $thread = Thread::factory()->create(['repo' => 'acme/api']);
+        ThreadRepository::factory()->for($thread)->changes()->withPullRequest(7)->create(['repo' => 'acme/api']);
+        ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ENG-3']);
+    }
+
+    reviewProp('issues');
+    reviewProp('issues');
+
+    expect(reviewProp('issues.items.0'))->toMatchArray(['identifier' => 'ENG-3', 'origin' => $origin]);
+})->with([
+    'only Linear' => ['Export invoices', false, 'linear'],
+    'the text' => ['ENG-3: Export invoices', false, 'text'],
+    'the thread' => ['Export invoices', true, 'thread'],
+]);
 
 it('takes no change of a page that belongs to somebody else', function (): void {
     $beside = ['X-Ask-Person' => (string) User::factory()->create()->id];

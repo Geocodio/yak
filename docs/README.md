@@ -29,6 +29,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Channels](channels.md)**: Slack, Linear, Sentry, email, GitHub and Drone
 - **[Repositories](repositories.md)**: add and manage repositories, setup, routing, per-repository settings
 - **[Repository config](repo-config.md)**: the `.yak/` directory in a repository
+- **[Datasets](datasets.md)**: give threads and previews a test database or other large data, approve it, manage its logins
 - **[Connections](connections.md)**: remote tools and data for threads, sign-in, sensitive data
 - **[Prompting](prompting.md)**: prompt layers, templates, tools and MCP servers
 

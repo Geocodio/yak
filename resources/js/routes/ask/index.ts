@@ -3,7 +3,7 @@ import pictures from './pictures'
 import threads from './threads'
 /**
 * @see \App\Http\Controllers\AskController::index
-* @see app/Http/Controllers/AskController.php:23
+* @see app/Http/Controllers/AskController.php:24
 * @route '/ask/messages'
 */
 export const index = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -18,7 +18,7 @@ index.definition = {
 
 /**
 * @see \App\Http\Controllers\AskController::index
-* @see app/Http/Controllers/AskController.php:23
+* @see app/Http/Controllers/AskController.php:24
 * @route '/ask/messages'
 */
 index.url = (options?: RouteQueryOptions) => {
@@ -27,7 +27,7 @@ index.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\AskController::index
-* @see app/Http/Controllers/AskController.php:23
+* @see app/Http/Controllers/AskController.php:24
 * @route '/ask/messages'
 */
 index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -37,7 +37,7 @@ index.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\AskController::index
-* @see app/Http/Controllers/AskController.php:23
+* @see app/Http/Controllers/AskController.php:24
 * @route '/ask/messages'
 */
 index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -47,7 +47,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\AskController::store
-* @see app/Http/Controllers/AskController.php:32
+* @see app/Http/Controllers/AskController.php:33
 * @route '/ask/messages'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -62,7 +62,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\AskController::store
-* @see app/Http/Controllers/AskController.php:32
+* @see app/Http/Controllers/AskController.php:33
 * @route '/ask/messages'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -71,7 +71,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\AskController::store
-* @see app/Http/Controllers/AskController.php:32
+* @see app/Http/Controllers/AskController.php:33
 * @route '/ask/messages'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -81,7 +81,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\AskController::seen
-* @see app/Http/Controllers/AskController.php:39
+* @see app/Http/Controllers/AskController.php:40
 * @route '/ask/seen'
 */
 export const seen = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -96,7 +96,7 @@ seen.definition = {
 
 /**
 * @see \App\Http\Controllers\AskController::seen
-* @see app/Http/Controllers/AskController.php:39
+* @see app/Http/Controllers/AskController.php:40
 * @route '/ask/seen'
 */
 seen.url = (options?: RouteQueryOptions) => {
@@ -105,7 +105,7 @@ seen.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\AskController::seen
-* @see app/Http/Controllers/AskController.php:39
+* @see app/Http/Controllers/AskController.php:40
 * @route '/ask/seen'
 */
 seen.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -115,7 +115,7 @@ seen.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\AskController::stop
-* @see app/Http/Controllers/AskController.php:46
+* @see app/Http/Controllers/AskController.php:47
 * @route '/ask/messages/{message}/stop'
 */
 export const stop = (args: { message: string | number } | [message: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -130,7 +130,7 @@ stop.definition = {
 
 /**
 * @see \App\Http\Controllers\AskController::stop
-* @see app/Http/Controllers/AskController.php:46
+* @see app/Http/Controllers/AskController.php:47
 * @route '/ask/messages/{message}/stop'
 */
 stop.url = (args: { message: string | number } | [message: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -157,7 +157,7 @@ stop.url = (args: { message: string | number } | [message: string | number ] | s
 
 /**
 * @see \App\Http\Controllers\AskController::stop
-* @see app/Http/Controllers/AskController.php:46
+* @see app/Http/Controllers/AskController.php:47
 * @route '/ask/messages/{message}/stop'
 */
 stop.post = (args: { message: string | number } | [message: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

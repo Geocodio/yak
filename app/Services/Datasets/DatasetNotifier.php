@@ -3,6 +3,7 @@
 namespace App\Services\Datasets;
 
 use App\Channels\Slack\SlackText;
+use App\Http\Resources\RepositorySettingsData;
 use App\Mail\DatasetProblemMail;
 use App\Models\Dataset;
 use App\Models\Repository;
@@ -37,7 +38,7 @@ class DatasetNotifier
         $detail = $line !== '' ? ' Last output: `' . SlackText::escape(str_replace('`', '', $line)) . '`.' : ($pause === null ? '' : ' ' . SlackText::escape($pause));
         $text = 'The data of ' . SlackText::escape($name) . ' does not download.'
             . $detail
-            . ' Sandboxes keep the data they have. Retry on the server with `php artisan yak:dataset-fetch ' . SlackText::escape($repository->slug) . '`.';
+            . ' Sandboxes keep the data they have. <' . RepositorySettingsData::sectionUrl($repository, 'dataset') . '|Open the dataset in Yak>';
 
         $people = $this->people($repository);
 
@@ -51,7 +52,7 @@ class DatasetNotifier
         // The text is built first; the mark is set before sending, so a delivery that fails halfway never repeats the notice.
         $dataset->update(['admins_notified_at' => now()]);
 
-        $this->messages->send($people, $text, new DatasetProblemMail($name, $line, $repository->slug, $line === '' ? (string) $pause : ''), 'Dataset');
+        $this->messages->send($people, $text, new DatasetProblemMail($name, $line, RepositorySettingsData::sectionUrl($repository, 'dataset'), $line === '' ? (string) $pause : ''), 'Dataset');
     }
 
     /**

@@ -298,6 +298,7 @@ it('reads a reset time earlier in the day than the stop as the next day', functi
 });
 
 it('hands a teleport over with the setup notice instead of failing when the repository has no template', function () {
+    $this->travelTo(CarbonImmutable::parse('2026-12-17 12:49:00', 'UTC'));
     config(['yak.sandbox.base_version' => 14]);
     $this->repository->update(['sandbox_snapshot' => null, 'sandbox_base_version' => null]);
     failSetupOnUsageLimit($this->repository);
