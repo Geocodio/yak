@@ -12,6 +12,7 @@ use App\Jobs\Reviews\LinkReviewIssueJob;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
 use App\Jobs\Reviews\SubmitReviewJob;
 use App\Models\ActionRun;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Remote\ActionRuns;
 use App\Services\Reviews\ReviewDrafts;
 use App\Services\Reviews\ReviewReads;
@@ -60,9 +61,10 @@ class ReviewActionController extends Controller
         return response()->json(ActionRunData::for($run), 202);
     }
 
-    public function linkIssue(Request $request, string $repoSlug, int $number): JsonResponse
+    public function linkIssue(Request $request, string $repoSlug, int $number, ConnectionAccess $access): JsonResponse
     {
         [$user, $repository] = ReviewController::resolve($request, $repoSlug);
+        abort_unless($access->mayUseLinear($user), 404);
         $identifier = (string) $request->validate(['identifier' => ['required', 'string', 'regex:/^[A-Z][A-Z0-9]*-\d+$/']])['identifier'];
 
         $run = ActionRuns::startAndDispatch($user, LinkReviewIssueJob::kindFor($repository->id, $number), $user, fn (ActionRun $run) => LinkReviewIssueJob::dispatch($run->id, $user->id, $repository->id, $number, $identifier));

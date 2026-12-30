@@ -9,6 +9,7 @@ use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Linear\LinearTickets;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
@@ -24,7 +25,7 @@ final class ReviewIssues
     /** A description can name many tickets; more tabs than this help nobody. */
     private const MAX_ISSUES = 5;
 
-    public function __construct(private readonly LinearTickets $tickets) {}
+    public function __construct(private readonly LinearTickets $tickets, private readonly ConnectionAccess $access) {}
 
     /**
      * @param  array{title: string, headBranch: string, body: string, url: string}|null  $pull  null while GitHub has not answered
@@ -34,7 +35,7 @@ final class ReviewIssues
     {
         $connection = LinearOauthConnection::active();
 
-        if ($connection === null) {
+        if ($connection === null || ! $this->access->mayUseLinear($viewer)) {
             return ['canLink' => false, 'state' => 'ready', 'items' => []];
         }
 

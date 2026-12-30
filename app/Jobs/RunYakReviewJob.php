@@ -46,6 +46,7 @@ use App\Models\ReviewAddressItem;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\DeepReview\DeepReviewPlanner;
 use App\Services\DeepReview\DeepReviewRunner;
 use App\Services\DeepReview\DeepReviewSettings;
@@ -917,7 +918,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
-     * The comments of a ticket in a public team. A review can quote a comment, and everybody who can
+     * The comments of a ticket in a public team that everybody may read. A review can quote a comment, and everybody who can
      * open the repository reads the review. Without its comments the ticket is still worth reading.
      *
      * @return list<string>
@@ -925,7 +926,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     private function ticketComments(string $identifier): array
     {
         try {
-            if (app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+            if (! app(ConnectionAccess::class)->mayUseLinear(null) || app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
                 return [];
             }
 
