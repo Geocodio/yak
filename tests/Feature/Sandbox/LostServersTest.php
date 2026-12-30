@@ -1472,6 +1472,18 @@ describe('a restore whose server goes away', function (): void {
         Sleep::assertNeverSlept();
     });
 
+    test('a setup script that is too slow on a server that answers does not run again', function (): void {
+        $thread = halfRestoredThread();
+        $this->failsWith = ['bash .yak/setup.sh' => 'timeout'];
+        Sleep::whenFakingSleep(fn () => serverAnswers('runner-1'));
+
+        app(ThreadSandbox::class)->ensureAwake($thread);
+
+        expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+            ->and(ranFor('bash .yak/setup.sh'))->toHaveCount(1)
+            ->and($thread->restoreSteps()->where('step', RestoreStepName::RunSetupScript)->sole()->error)->toBe('A command of this step did not finish in time.');
+    });
+
     test('a setup script that could not reach its own database runs once and keeps its output', function (): void {
         $thread = halfRestoredThread();
         $error = 'psql: error: connection to server at "localhost", port 5432 failed: Connection refused';

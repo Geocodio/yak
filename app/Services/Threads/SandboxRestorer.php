@@ -98,6 +98,11 @@ class SandboxRestorer
                         return false;
                     }
 
+                    // The server answers, so the command itself was too slow, and a second run would be too.
+                    if ($exception instanceof ProcessTimedOutException) {
+                        throw $step->step === RestoreStepName::CreateSandbox ? $exception : new RuntimeException('A command of this step did not finish in time.', previous: $exception);
+                    }
+
                     // The server is there again, so the cut was a short one.
                     $this->attempt($step, $thread);
                 }
