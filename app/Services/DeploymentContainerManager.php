@@ -153,6 +153,42 @@ class DeploymentContainerManager
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
 
+        $isSettled = $this->startContainer($deployment);
+
+        if ($manifest->coldStart !== '') {
+            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
+        }
+
+        if ($commitSha !== null) {
+            $this->applyCheckoutRefresh($deployment, $commitSha);
+        }
+
+        if ($onCheckedOut !== null) {
+            $onCheckedOut();
+        }
+
+        $ip = $this->resolveContainerIp($deployment->container_name);
+
+        $this->waitForHealthProbe(
+            $ip,
+            $manifest->defaultPort(),
+            $manifest->healthProbePath,
+            $manifest->healthProbeTimeoutSeconds,
+        );
+
+        if (! $isSettled) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        }
+
+        return $ip;
+    }
+
+    /**
+     * Starts the container and not the app in it: without the private access and the data that it may not hold any more, and
+     * with the current data. It answers whether the data is ready for use.
+     */
+    public function startContainer(BranchDeployment $deployment): bool
+    {
         $this->removePrivateAccessOfPublicRepo($deployment);
 
         // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
@@ -197,34 +233,7 @@ class DeploymentContainerManager
         }
 
         // Right after the start; a container that is not ready for commands yet is tried again after the probe.
-        $isSettled = $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-
-        if ($manifest->coldStart !== '') {
-            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds);
-        }
-
-        if ($commitSha !== null) {
-            $this->applyCheckoutRefresh($deployment, $commitSha);
-        }
-
-        if ($onCheckedOut !== null) {
-            $onCheckedOut();
-        }
-
-        $ip = $this->resolveContainerIp($deployment->container_name);
-
-        $this->waitForHealthProbe(
-            $ip,
-            $manifest->defaultPort(),
-            $manifest->healthProbePath,
-            $manifest->healthProbeTimeoutSeconds,
-        );
-
-        if (! $isSettled) {
-            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-        }
-
-        return $ip;
+        return $this->datasetClones->settleStarted($deployment, $deployment->container_name);
     }
 
     private function holds(Lock $lock): bool

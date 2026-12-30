@@ -10,6 +10,7 @@ use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Models\Repository;
 use App\Models\ReviewCopy;
 use App\Models\User;
+use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Ssh\SandboxShellUser;
@@ -20,8 +21,9 @@ use App\Services\Ssh\TerminalTokens;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
+use Throwable;
 
 /**
  * A person's terminal in their own running copy. It uses the shell user, the one-time tokens and the host programs of the
@@ -42,6 +44,7 @@ class ReviewCopyShells
     public function __construct(
         private readonly ReviewCopies $copies,
         private readonly RepositoryPeople $people,
+        private readonly DeploymentContainerManager $containers,
         private readonly IncusSandboxManager $sandbox,
         private readonly TerminalSessions $sessions,
         private readonly TerminalTokens $tokens,
@@ -157,10 +160,14 @@ class ReviewCopyShells
             return;
         }
 
-        $result = Process::timeout(300)->run(['incus', 'start', $copy->container_name]);
-        $isUp = $result->successful() || str_contains(strtolower($result->errorOutput()), 'already running');
-        // A copy can fail before it has a sandbox. Then only a new copy helps.
-        $copy->putState($isUp ? ['shell' => null] : ['shell' => 'gone', 'awake' => null]);
+        try {
+            $this->containers->startContainer($copy);
+            $copy->putState(['shell' => null]);
+        } catch (Throwable $exception) {
+            // A copy can fail before it has a sandbox. Then only a new copy helps.
+            Log::channel('yak')->info('The sandbox of a failed review copy did not start', ['copy' => $copy->id, 'error' => $exception->getMessage()]);
+            $copy->putState(['shell' => 'gone', 'awake' => null]);
+        }
     }
 
     /** Makes the sandbox ready for the shell. It does nothing while the sandbox still boots: the page asks again. */

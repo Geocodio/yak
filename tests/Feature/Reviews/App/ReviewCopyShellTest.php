@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\DeploymentStatus;
+use App\Enums\GitHubVisibility;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Jobs\PlaceShellGitHubTokenJob;
@@ -9,6 +10,7 @@ use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Models\ReviewCopy;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Datasets\DatasetClones;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Ssh\SandboxShellUser;
@@ -21,6 +23,7 @@ use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 
 require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
+require_once __DIR__ . '/../../../Support/DatasetCloneHelpers.php';
 
 const COPY_ORIGIN = 'https://yak.example.test';
 
@@ -336,6 +339,29 @@ test('a shell of the deleted sandbox does not count for a restart that fails', f
 
     expect($this->copy->status)->toBe(DeploymentStatus::Failed)
         ->and($this->copy->runsForShell())->toBeFalse();
+});
+
+test('a failed copy of a repository that became public starts for a shell without its private data', function (): void {
+    $this->repository->update(['github_visibility' => GitHubVisibility::Private]);
+    dataCloneDataset($this->repository);
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+    $incus = simulateIncus();
+    app(DatasetClones::class)->attach($this->copy, $this->repository, $this->copy->container_name);
+    expect($incus->disk)->not->toBeNull();
+
+    $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $incus->failOn = ['device remove'];
+    runReviewCopyJob($this->copy, 'shell');
+    expect(implode("\n", $incus->commands))->not->toContain('incus start')
+        ->and($this->copy->runsForShell())->toBeFalse();
+
+    $incus->failOn = [];
+    $this->copy->putState(['shell' => null]);
+    runReviewCopyJob($this->copy, 'shell');
+    expect($incus->commands)->toContain("incus start {$this->copy->container_name}")
+        ->and($incus->disk)->toBeNull()
+        ->and($this->copy->runsForShell())->toBeTrue();
 });
 
 test('a shell in a failed copy needs a free place like every running copy', function (): void {
