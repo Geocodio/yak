@@ -90,11 +90,15 @@ it('writes the turn for the person the task speaks for and keeps the sandbox awa
         $events[] = ['release', $held->id, $holder, TaskRun::query()->count()];
     });
 
+    $this->fakes['commands']->shouldReceive('turn')->once()->andReturnUsing(function () use (&$events): void {
+        $events[] = ['send'];
+    });
+
     expect($job->handle())->toBeTrue();
 
     $run = TaskRun::query()->sole();
     $message = ThreadTurnMessage::query()->sole();
-    expect($events)->toBe([['hold', $thread->id, 900, "setup:{$job->task->id}", 0], ['release', $thread->id, "setup:{$job->task->id}", 1]])
+    expect($events)->toBe([['hold', $thread->id, 900, "setup:{$job->task->id}", 0], ['send'], ['release', $thread->id, "setup:{$job->task->id}", 1]])
         ->and($run->kind)->toBe(TaskRunKind::Retry)
         ->and($run->prompt)->toStartWith("[Yak: request from Jonas Lund, a name from Slack that Yak has not verified]\n\nDo the work")
         ->and($run->prompt)->not->toContain('Priya Nair')
