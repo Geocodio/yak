@@ -33,9 +33,10 @@ class ProjectSandbox
     /**
      * Brings the folder up to date before a turn.
      *
+     * @param  bool  $isForMessage  the result goes out with a message; else the next message says which files have a new version
      * @return string|null what Claude must know: which files have a new version, and which did not open
      */
-    public function bringUpToDate(Thread $thread): ?string
+    public function bringUpToDate(Thread $thread, bool $isForMessage = true): ?string
     {
         $root = $thread->rootThread();
 
@@ -45,7 +46,7 @@ class ProjectSandbox
         }
 
         try {
-            return $this->sync($thread, $root);
+            return $this->sync($thread, $root, $isForMessage);
         } catch (Throwable $exception) {
             // The turn goes on without the files; the thread page says which did not open.
             report($exception);
@@ -94,7 +95,7 @@ class ProjectSandbox
         }
     }
 
-    private function sync(Thread $thread, Thread $root): ?string
+    private function sync(Thread $thread, Thread $root, bool $isForMessage): ?string
     {
         $shell = ThreadShell::for($thread);
         $container = (string) $thread->sandbox_container;
@@ -102,7 +103,6 @@ class ProjectSandbox
         $uses = ProjectFileUse::query()->with('artifact.task')->where('thread_id', $root->id)->get()->keyBy('project_file_id');
         $wanted = $this->files->readableIn($thread)->keyBy('public_id');
         $outdated = [];
-        $new = [];
         $failed = [];
         $isChanged = false;
 
@@ -153,12 +153,16 @@ class ProjectSandbox
                 continue;
             }
 
-            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version];
+            $isUntold = isset($present[$publicId]['isUntold']) || ($knownVersion > 0 && $knownVersion < $file->current_version);
+            $present[$publicId] = ['name' => $file->name, 'version' => $file->current_version, ...$isUntold ? ['isUntold' => true] : []];
             $isChanged = true;
+        }
 
-            if ($knownVersion > 0 && $knownVersion < $file->current_version) {
-                $new[] = $file->name;
-            }
+        $new = $isForMessage ? array_column(array_filter($present, fn (array $entry): bool => isset($entry['isUntold'])), 'name') : [];
+
+        if ($new !== []) {
+            $present = array_map(fn (array $entry): array => ['name' => $entry['name'], 'version' => $entry['version']], $present);
+            $isChanged = true;
         }
 
         if ($isChanged) {
@@ -174,7 +178,7 @@ class ProjectSandbox
     }
 
     /**
-     * @return array<string, array{name: string, version: int}> by public id
+     * @return array<string, array{name: string, version: int, isUntold?: bool}> by public id; `isUntold` when no message told Claude of this new version yet
      */
     private function present(SandboxShell $shell, string $container): array
     {

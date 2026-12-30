@@ -35,7 +35,7 @@ class DeliverProjectFilesJob extends ThreadActionJob
             throw ThreadActionRefused::because(ThreadActionRefused::NO_SANDBOX, 'The sandbox of this thread sleeps now. Yak opens the file with your next message.');
         }
 
-        app(ProjectSandbox::class)->bringUpToDate($thread);
+        app(ProjectSandbox::class)->bringUpToDate($thread, isForMessage: false);
 
         if (ProjectFileUse::query()->where('thread_id', $thread->rootThread()->id)->whereNotNull('failed_at')->exists()) {
             throw ThreadActionRefused::because('file_not_opened', $this->failureMessage());

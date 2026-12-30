@@ -5,6 +5,8 @@ use App\Enums\ConnectionAccess;
 use App\Enums\GitHubVisibility;
 use App\Enums\RepositoryPermission;
 use App\Enums\ThreadSandboxState;
+use App\Jobs\Projects\DeliverProjectFilesJob;
+use App\Models\ActionRun;
 use App\Models\Artifact;
 use App\Models\Connection;
 use App\Models\Project;
@@ -253,6 +255,25 @@ it('goes on without a file that does not open, and says so', function (): void {
 
     expect(app(ProjectSandbox::class)->bringUpToDate($this->reader))->toContain('did not open this time')
         ->and(ProjectFileUse::query()->where('thread_id', $this->reader->id)->sole()->failed_at)->not->toBeNull();
+});
+
+it('tells Claude with the next message, once, of a new version that "Try again" put in the sandbox', function (): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox = app(ProjectSandbox::class);
+    $sandbox->bringUpToDate($this->reader);
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+    $this->sandboxes->failures = ['tar --no-same-owner' => 'No space left on device'];
+    expect($sandbox->bringUpToDate($this->reader))->toContain('did not open this time');
+    $this->sandboxes->failures = [];
+
+    $run = ActionRun::factory()->create(['kind' => DeliverProjectFilesJob::KIND, 'subject_type' => $this->reader->getMorphClass(), 'subject_id' => $this->reader->id]);
+    (new DeliverProjectFilesJob($run->id, $this->reader->id))->handle();
+
+    expect($this->sandboxes->disks[$this->reader->id]['/home/yak/project/plan.md'])->toBe('two')
+        ->and($sandbox->bringUpToDate($this->reader))->toContain('have a new version')->toContain('plan.md')
+        ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
 });
 
 it('remembers which files Claude read in a turn', function (): void {
