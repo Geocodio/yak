@@ -18,7 +18,7 @@ use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressRound;
 use App\Models\TaskRun;
-use App\Models\ThreadRepository;
+use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\QueuedMessageRunner;
@@ -181,24 +181,24 @@ it('reviews new commits after ten quiet minutes, counted from the head, the last
 
 it('starts no fix on a thread that cannot take one, and says why', function (): void {
     $cases = [
-    'nothing' => [null, fn () => null],
-    'closed' => ['closed', fn ($test) => $test->thread->update(['status' => ThreadStatus::Closed])],
-    'on a computer' => ['on_computer', fn ($test) => $test->thread->update(['owner_side' => ThreadOwnerSide::Device])],
-    'a turn runs' => ['busy', fn ($test) => loopCaseTurn($test->thread, 'running')],
-    'the runner is not free' => ['busy', fn ($test) => app()->instance(QueuedMessageRunner::class, Mockery::mock(QueuedMessageRunner::class, ['isFree' => false]))],
-    'paused' => ['paused', fn ($test) => $test->thread->update(['queue_paused_reason' => QueuePauseReason::Stopped])],
-    'paused for a decision' => [null, fn ($test) => $test->thread->update(['queue_paused_reason' => QueuePauseReason::Decision])],
-    'a request waits' => ['request_waits', fn ($test) => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])],
-    'open questions' => ['question', fn ($test) => $test->thread->update(['open_questions' => [['id' => 'q1', 'userId' => $test->jane->id, 'runId' => null, 'questions' => [['text' => 'Which?', 'options' => []]]]]])],
-    'a question of the task' => ['question', fn ($test) => YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $test->thread->id, 'repo' => 'acme/app'])],
-    'usage limit' => ['usage_limit', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit])],
-    'account invalid' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountInvalid])],
-    'account expired' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountExpired])],
-    'waiting for an account' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::WaitingForAccount])],
-    'another block' => ['no_push_access', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::CredentialExposure])],
-    // A repository of unknown visibility counts as public, and this thread has no limits for one.
-    'private access lost' => ['no_push_access', fn () => Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => GitHubVisibility::Public])],
-];
+        'nothing' => [null, fn () => null],
+        'closed' => ['closed', fn ($test) => $test->thread->update(['status' => ThreadStatus::Closed])],
+        'on a computer' => ['on_computer', fn ($test) => $test->thread->update(['owner_side' => ThreadOwnerSide::Device])],
+        'a turn runs' => ['busy', fn ($test) => loopCaseTurn($test->thread, 'running')],
+        'the runner is not free' => ['busy', fn ($test) => app()->instance(QueuedMessageRunner::class, Mockery::mock(QueuedMessageRunner::class, ['isFree' => false]))],
+        'paused' => ['paused', fn ($test) => $test->thread->update(['queue_paused_reason' => QueuePauseReason::Stopped])],
+        'paused for a decision' => [null, fn ($test) => $test->thread->update(['queue_paused_reason' => QueuePauseReason::Decision])],
+        'a request waits' => ['request_waits', fn ($test) => PendingSteeringMessage::create(['root_task_id' => $test->thread->headTask()->rootTask()->id, 'mode' => 'queue', 'text' => 'Rename it', 'source' => 'thread', 'uuid' => (string) Str::uuid()])],
+        'open questions' => ['question', fn ($test) => $test->thread->update(['open_questions' => [['id' => 'q1', 'userId' => $test->jane->id, 'runId' => null, 'questions' => [['text' => 'Which?', 'options' => []]]]]])],
+        'a question of the task' => ['question', fn ($test) => YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $test->thread->id, 'repo' => 'acme/app'])],
+        'usage limit' => ['usage_limit', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit])],
+        'account invalid' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountInvalid])],
+        'account expired' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountExpired])],
+        'waiting for an account' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::WaitingForAccount])],
+        'another block' => ['no_push_access', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::CredentialExposure])],
+        // A repository of unknown visibility counts as public, and this thread has no limits for one.
+        'private access lost' => ['no_push_access', fn () => Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => GitHubVisibility::Public])],
+    ];
 
     foreach ($cases as $name => [$reason, $block]) {
         loopCaseProbe(function () use ($name, $reason, $block): void {
@@ -225,7 +225,7 @@ it('starts no fix on a thread that cannot take one, and says why', function (): 
 it('works in the thread that owns the pull request, else in the first open one', function (): void {
     $loop = app(ReviewLoop::class);
     $first = loopCaseRow();
-    $second = addressPullRequest(App\Models\Thread::factory()->create(['repo' => 'acme/app']), 214);
+    $second = addressPullRequest(Thread::factory()->create(['repo' => 'acme/app']), 214);
     $owner = fn (): ?int => $loop->rowOf(LOOP_CASE_URL)?->id;
 
     expect($owner())->toBe($first->id)
@@ -318,10 +318,11 @@ it('takes nits only beside a must-fix or a should-fix, and a teammate thread unt
     }
 
     $teammate->delete();
-    $thread = 'thread:' . PrTeammateReviewThread::factory()->create(['pr_url' => LOOP_CASE_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'author_permitted' => true, 'author_github_id' => 7001, 'comments' => []])->id;
+    $thread = 'thread:' . PrTeammateReviewThread::factory()->create(['pr_url' => LOOP_CASE_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'author_permitted' => true, 'author_github_id' => 7001, 'comments' => [['id' => 1, 'author' => 'sam', 'authorId' => 7001, 'authorPermitted' => true, 'body' => 'And this.', 'url' => null, 'createdAt' => now()->toIso8601String()]]])->id;
     $plan = fn (string $status): array => loopCaseProbe(fn () => [loopCasePlan($this->thread, $thread, $status, ['kind' => 'teammate_thread', 'source' => 'teammate', 'created_at' => now()->subDay()]), $keys()][1]);
 
     expect($keys())->toBe([$thread])
         ->and($plan('skipped'))->toBe([])
-        ->and($plan('held'))->toBe([]);
+        ->and($plan('held'))->toBe([])
+        ->and($plan('handled'))->toBe([$thread]);
 });

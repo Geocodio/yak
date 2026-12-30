@@ -172,7 +172,7 @@ it('stores a press in the main thread on the sub-thread that holds the pull requ
 
 it('reviews a draft when a person asks, and leaves it alone until then', function (): void {
     useGitHubAppKey();
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['number' => 214, 'html_url' => 'https://github.com/acme/app/pull/214', 'state' => 'open', 'draft' => true, 'title' => 'Export', 'body' => '', 'user' => ['login' => 'yak[bot]', 'type' => 'Bot'], 'head' => ['sha' => 'c93e5a2000000000000000000000000000000000', 'ref' => 'yak/fix-214', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'b0', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']]])]);
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/git/commits/*' => Http::response(['parents' => [['sha' => 'b0']]]), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['number' => 214, 'html_url' => 'https://github.com/acme/app/pull/214', 'state' => 'open', 'draft' => true, 'title' => 'Export', 'body' => '', 'user' => ['login' => 'yak[bot]', 'type' => 'Bot'], 'head' => ['sha' => 'c93e5a2000000000000000000000000000000000', 'ref' => 'yak/fix-214', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'b0', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']]])]);
     $this->finding->update(['resolution_status' => 'fixed']);
     ($this->row)()->update(['pull_request_head_sha' => 'c93e5a2000000000000000000000000000000000']);
     $this->travel(1)->hours();

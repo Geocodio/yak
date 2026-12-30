@@ -32,6 +32,7 @@ beforeEach(function (): void {
     ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = addressScenario();
     useGitHubAppKey();
     Queue::fake();
+    Http::fake(['api.github.com/repos/acme/app/git/commits/*' => Http::response(['parents' => [['sha' => 'a1']]])]);
     $this->run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'running', 'started_at' => now()]);
     PrTeammateReview::factory()->create(['pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'state' => 'changes_requested']);
 });

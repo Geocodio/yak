@@ -3,11 +3,14 @@
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Models\ClaudeAccount;
+use App\Models\PrReview;
+use App\Models\PrReviewFinding;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\Reviews\ReviewLoop;
 use Illuminate\Support\Facades\DB;
@@ -23,7 +26,7 @@ const LOOP_CASE_SHA = 'a41c9e2000000000000000000000000000000000';
 /**
  * The thread of addressScenario() with an account, so that a fix turn can start on it.
  *
- * @return array{thread: Thread, jane: \App\Models\User, review: \App\Models\PrReview}
+ * @return array{thread: Thread, jane: User, review: PrReview}
  */
 function loopCaseScenario(): array
 {
@@ -101,7 +104,7 @@ function loopCaseCard(Thread $thread, array $keys): ReviewQuestionCard
 }
 
 /** Two earlier fixes of a finding that the given one raises again. */
-function loopCaseReturned(Thread $thread, \App\Models\PrReviewFinding $finding, int $fixes = ReviewLoop::FIX_TRIES): void
+function loopCaseReturned(Thread $thread, PrReviewFinding $finding, int $fixes = ReviewLoop::FIX_TRIES): void
 {
     foreach (range(1, $fixes) as $try) {
         loopCasePlan($thread, 'finding:9001', 'fixed', ['sha' => "c0ffee{$try}", 'why' => "Fix number {$try}.", 'review_answer' => "Answer number {$try}."]);

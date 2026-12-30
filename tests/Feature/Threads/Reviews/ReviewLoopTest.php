@@ -1,14 +1,17 @@
 <?php
 
+use App\Channels\GitHub\AppService;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnMessageKind;
+use App\Http\Resources\ReviewStatusData;
 use App\Jobs\RecordThreadStatesJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\PrReviewFinding;
 use App\Models\PrReviewSkip;
+use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -17,13 +20,16 @@ use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\Reviews\ReviewLoop;
+use App\Services\Threads\Reviews\ReviewLoopActions;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 
 require_once __DIR__ . '/../../../Support/ReviewLoopCaseHelpers.php';
@@ -95,15 +101,17 @@ it('starts nothing and keeps the count when the turn cannot start, the pull requ
 
     expect(loopCaseProbe(function () use ($nothing): array {
         loopCaseRow()->update(['pull_request_head_sha' => null]);
-        app()->instance(App\Channels\GitHub\AppService::class, Mockery::mock(App\Channels\GitHub\AppService::class, ['getPullRequestOrFail' => null]));
+        app()->instance(AppService::class, Mockery::mock(AppService::class, ['getPullRequestOrFail' => null]));
 
         return $nothing();
     }))->toBe([null, 3, null, 0]);
-    app()->forgetInstance(App\Channels\GitHub\AppService::class);
+    app()->forgetInstance(AppService::class);
 
+    // Waiting for the lock has to move the test clock, or it never gives up.
+    Sleep::fake(syncWithCarbon: true);
     $lock = Cache::lock('review-loop:' . LOOP_CASE_URL, 600);
     $lock->get();
-    $repository = App\Models\Repository::query()->where('slug', 'acme/app')->firstOrFail();
+    $repository = Repository::query()->where('slug', 'acme/app')->firstOrFail();
 
     expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
         ->and($this->loop->startReview($repository, ['html_url' => LOOP_CASE_URL], isAskedByPerson: true))->toBeNull()
@@ -166,11 +174,11 @@ it('ends the round count after a clean review only, and tells everyone who waits
 
     $other = Thread::factory()->create(['repo' => 'acme/app']);
     addressPullRequest($other, 214);
-    $question = loopCaseCard($this->thread, [$this->key]);
     $this->thread->update(['walkthrough_requested_at' => now()]);
     app(WalkthroughTurn::class)->startAfterPullRequest($this->thread->refresh());
     expect(TaskRun::query()->where('prompt', 'like', '%PHASE B%')->count())->toBe(0);
 
+    $question = loopCaseCard($this->thread, [$this->key]);
     $fixed();
     foreach ([$this->thread, $other] as $holder) {
         Cache::lock('laravel_unique_job:' . RecordThreadStatesJob::class . ':' . $holder->id)->forceRelease();
@@ -178,7 +186,7 @@ it('ends the round count after a clean review only, and tells everyone who waits
     Bus::fake([RecordThreadStatesJob::class]);
 
     expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
-        ->and($question->fresh()->currentSteps()[0]['removedReason'])->toBe('The finding is settled.')
+        ->and($question->fresh()->steps[0]['removedReason'])->toBe('The finding is settled.')
         ->and(TaskRun::query()->where('prompt', 'like', '%PHASE B%')->sole()->thread_id)->toBe($this->thread->id)
         ->and($this->thread->refresh()->walkthrough_requested_at)->not->toBeNull();
 
@@ -207,7 +215,7 @@ it('lifts a stop that has nothing left to stop for, and one for items when there
             $this->finding->fresh()->update(['resolution_status' => 'fixed']);
             YakTask::query()->whereKey($this->review->yak_task_id)->update(['status' => TaskStatus::Failed]);
             $this->review->fresh()->update(['deep_review' => ['status' => 'failed']]);
-            expect(App\Http\Resources\ReviewStatusData::for(loopCaseRow())['key'])->not->toBe('needs_you');
+            expect(ReviewStatusData::for(loopCaseRow())['key'])->not->toBe('needs_you');
         }))->toBe([null, null])
         ->and($lifted('returned', $newFinding))->toBe(['fix', null])
         ->and($lifted('rounds', $newFinding))->toBe(['fix', null]);
@@ -224,17 +232,17 @@ it('tells the fix turn what an earlier fix did not solve', function (): void {
 
     expect($this->loop->advance(LOOP_CASE_URL))->toBe('fix')
         ->and(TaskRun::query()->latest('id')->firstOrFail()->prompt)->toContain('commit c0ffee1')->toContain('Fix number 1.')->toContain('Answer number 1.')->toContain('Solve it in another way.')
-        ->and(App\Http\Resources\ReviewStatusData::for(loopCaseRow())['counts'])->toMatchArray(['total' => 1, 'retries' => 1]);
+        ->and(ReviewStatusData::for(loopCaseRow())['counts'])->toMatchArray(['total' => 1, 'retries' => 1]);
 });
 
 it('works in the thread that owns the pull request, and only when a person starts an older one Yak did not open', function (): void {
     loopCaseRow()->forceFill(['pull_request_opened_by_yak' => false, 'pull_request_head_moved_at' => null])->save();
-    Illuminate\Support\Facades\Http::fake();
+    Http::fake();
 
     expect(loopCaseStep())->toBe(['step' => 'fix', 'reason' => null])
         ->and($this->loop->advance(LOOP_CASE_URL))->toBeNull()
         ->and(TaskRun::query()->count())->toBe(0);
-    Illuminate\Support\Facades\Http::assertNothingSent();
+    Http::assertNothingSent();
 
     loopCaseRow()->forceFill(['pull_request_opened_by_yak' => true])->save();
     $owner = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'repo' => 'acme/app', 'started_from_pull_request' => 214, 'claude_account_id' => $this->thread->claude_account_id, 'model' => 'sonnet', 'branch' => 'yak/export']);
@@ -256,10 +264,13 @@ it('queues a review of new commits, unless the real head was read already, and r
         return [$started, loopCaseReviews(), PrReviewSkip::query()->value('code')];
     });
 
+    // The head that moved is one ordinary commit, not a merge.
+    Http::fake(['api.github.com/repos/acme/app/git/commits/*' => Http::response(['parents' => [['sha' => LOOP_CASE_SHA]]])]);
+
     // GitHub still has the reviewed commit: the stored head was wrong.
     expect($advance(fn () => null))->toBe([null, 0, null])
         ->and($advance(fn () => $this->head = str_repeat('b', 40)))->toBe(['review', 1, null])
-        ->and($advance(fn () => [$this->head = str_repeat('b', 40), App\Models\Repository::query()->update(['pr_review_enabled' => false])]))->toBe([null, 0, 'review_disabled']);
+        ->and($advance(fn () => [$this->head = str_repeat('b', 40), Repository::query()->update(['pr_review_enabled' => false])]))->toBe([null, 0, 'review_disabled']);
 });
 
 it('lifts a stop when a person acts, gives the rounds again only for Keep fixing, and leaves repositories it only reads', function (): void {
@@ -346,6 +357,84 @@ it('settles the earlier copies of a finding with it when a person presses Don\'t
     expect($this->loop->itemsToFix(loopCaseRow()))->toBe([])
         ->and($this->loop->advance(LOOP_CASE_URL))->toBeNull()
         ->and(loopCaseRow()->review_stopped_for)->toBeNull()
-        ->and(App\Http\Resources\ReviewStatusData::hasUnsettledFindings(loopCaseRow(), app(ThreadReviews::class)->rowFor($this->thread, 214, 'acme/app')))->toBeFalse()
+        ->and(ReviewStatusData::hasUnsettledFindings(loopCaseRow(), app(ThreadReviews::class)->rowFor($this->thread, 214, 'acme/app')))->toBeFalse()
         ->and(PrReviewFinding::query()->count())->toBe(2);
+});
+
+it('takes a finding that came back when a person presses Try again or Fix everything', function (): void {
+    loopCaseReturned($this->thread, $this->finding);
+    $this->loop->advance(LOOP_CASE_URL);
+    expect(loopCaseRow()->review_stopped_for)->toBe('returned')
+        ->and(ReviewStatusData::for(loopCaseRow())['key'])->toBe('needs_you');
+
+    foreach ([['threads.review-items', ['key' => $this->key, 'action' => 'retry']], ['threads.review-loop', ['action' => 'fix_all']]] as [$route, $press]) {
+        loopCaseProbe(function () use ($route, $press): void {
+            $this->actingAs($this->jane)->post(route($route, $this->thread), ['repo' => 'acme/app', 'number' => 214, ...$press])->assertSessionHasNoErrors();
+            $status = ReviewStatusData::for(loopCaseRow());
+
+            expect($status['key'])->toBe('fixing')
+                ->and($status['counts'])->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1])
+                ->and(app(ReviewLoop::class)->advance(LOOP_CASE_URL))->toBe('fix');
+        });
+    }
+});
+
+it('counts what the next turn takes during the turn of a person, not the plan of the last fix turn', function (): void {
+    $last = loopCaseTurn($this->thread);
+    foreach (range(1, 3) as $number) {
+        loopCasePlan($this->thread, 'finding:' . (9100 + $number), 'fixed', ['task_run_id' => $last->id]);
+    }
+    loopCaseTurn($this->thread, 'running');
+    $counts = fn (): array => ReviewStatusData::for(loopCaseRow())['counts'];
+
+    expect($counts())->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 0]);
+    loopCaseReturned($this->thread, $this->finding);
+    expect($counts())->toMatchArray(['done' => 0, 'total' => 1, 'retries' => 1]);
+});
+
+it('does not call a fix that a person wants changed one that did not work', function (): void {
+    $fixes = fn (array $rows): int => loopCaseProbe(function () use ($rows): int {
+        foreach ($rows as $row) {
+            loopCasePlan($this->thread, $this->key, ...$row);
+        }
+
+        return ReviewAddressItem::fixesOf(LOOP_CASE_URL, [$this->key])[$this->key]->count();
+    });
+    $again = ['fixed', ['request' => 'fix']];
+
+    expect($fixes([['fixed'], ['fixed', ['request' => 'option:Stream it']], $again]))->toBe(2)
+        ->and($fixes([['fixed'], ['wont_fix', ['request' => 'revert']], $again]))->toBe(1)
+        ->and($fixes([['fixed', ['review_answer' => 'Still loads every row.']], ['fixed', ['request' => 'option:Stream it']], $again]))->toBe(3)
+        ->and($fixes([['fixed'], ['skipped', ['request' => 'option:Stream it']], $again]))->toBe(2)
+        ->and(loopCaseStep(fn () => [loopCasePlan($this->thread, $this->key, 'fixed', ['created_at' => now()->subHour()]), loopCasePlan($this->thread, $this->key, 'fixed', ['created_at' => now()->subHour()])]))->toBe(['step' => 'stop', 'reason' => 'returned']);
+
+    $this->finding->update(['resolution_status' => 'fixed']);
+    loopCasePlan($this->thread, $this->key, 'fixed', ['sha' => 'c0ffee1']);
+
+    foreach (['revert', 'option:Stream it'] as $request) {
+        loopCaseProbe(function () use ($request): void {
+            $press = loopCasePlan($this->thread, $this->key, 'queued', ['request' => $request, 'task_run_id' => null]);
+            $asked = ['total' => 1, 'retries' => 0, 'asked' => 1];
+            $status = ReviewStatusData::for(loopCaseRow());
+
+            expect($status['key'])->toBe('fixing')->and($status['counts'])->toMatchArray($asked);
+
+            $press->update(['task_run_id' => loopCaseTurn($this->thread, 'running')->id]);
+
+            expect(ReviewStatusData::for(loopCaseRow())['counts'])->toMatchArray($asked);
+        });
+    }
+});
+
+it('waits for Continue after the usage limit of the thread, also when the thread goes on', function (): void {
+    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit, 'blocked_at' => now()]);
+    $this->loop->advance(LOOP_CASE_URL);
+    expect(ReviewStatusData::for(loopCaseRow())['key'])->toBe('paused');
+
+    $this->thread->update(['blocked_reason' => null, 'blocked_at' => null]);
+    expect($this->loop->advance(LOOP_CASE_URL))->toBeNull()
+        ->and(TaskRun::query()->count())->toBe(0);
+
+    app(ReviewLoopActions::class)->run($this->thread->refresh(), loopCaseRow(), 'continue');
+    expect($this->loop->advance(LOOP_CASE_URL))->toBe('fix');
 });

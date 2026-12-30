@@ -84,6 +84,7 @@ function fakePersonsPullRequest(object $test, array $head = [], bool $isProtecte
             'number' => 51, 'html_url' => $url, 'title' => 'Fix sign-up', 'draft' => false, 'created_at' => '2026-03-01T10:00:00Z',
             'base' => ['ref' => 'main'], 'head' => ['sha' => $test->personsHead, 'ref' => PERSONS_BRANCH, 'repo' => ['full_name' => $name], ...$head],
         ]]),
+        "api.github.com/repos/{$name}/commits/*/check-suites*" => Http::response(['check_suites' => []]),
         "api.github.com/repos/{$name}/actions/*" => Http::response(['workflow_runs' => []]),
     ]);
 
