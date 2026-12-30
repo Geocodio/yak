@@ -53,37 +53,40 @@ test('folding a group slides the rows below it, without the tint of a row that i
     expect(opening).not.toContain('list-tint');
 });
 
-test('the pull request popover grows when its details arrive', async ({ yak, page }) => {
-    let arrive = () => {};
-    const held = new Promise<void>((resolve) => (arrive = resolve));
-    yak.answer('GET', /^\/threads\/[^/]+\/pull-requests$/, async () => {
-        await held;
-    });
-    await yak.open('thread/pull-request-menu/one-clean');
-    await page.getByTestId('view-pull-request-menu').click();
-    const popup = page.getByTestId('pull-request-popup');
-    await expect(page.getByTestId('pull-request-menu-loading')).toBeVisible();
-    await expect(popup).toHaveCSS('opacity', '1');
-    const low = (await popup.boundingBox())!.height;
-    const heights = popup.evaluate((element) => new Promise<number[]>((resolve) => {
-        const seen: number[] = [];
-        const look = () => {
-            seen.push(element.getBoundingClientRect().height);
-            const isDone = element.querySelector('[data-testid="pull-request-status"]') !== null && element.getAnimations({ subtree: true }).length === 0;
-            if (isDone) {
-                resolve(seen);
-            } else {
-                requestAnimationFrame(look);
-            }
-        };
-        look();
-    }));
-    arrive();
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the pull request popover ${reducedMotion === 'reduce' ? 'takes its new height at once with reduced motion' : 'grows'} when its details arrive`, async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion });
+        let arrive = () => {};
+        const held = new Promise<void>((resolve) => (arrive = resolve));
+        yak.answer('GET', /^\/threads\/[^/]+\/pull-requests$/, async () => {
+            await held;
+        });
+        await yak.open('thread/pull-request-menu/one-clean');
+        await page.getByTestId('view-pull-request-menu').click();
+        const popup = page.getByTestId('pull-request-popup');
+        await expect(page.getByTestId('pull-request-menu-loading')).toBeVisible();
+        await expect(popup).toHaveCSS('opacity', '1');
+        const low = (await popup.boundingBox())!.height;
+        const heights = popup.evaluate((element) => new Promise<number[]>((resolve) => {
+            const seen: number[] = [];
+            const look = () => {
+                seen.push(element.getBoundingClientRect().height);
+                const isDone = element.querySelector('[data-testid="pull-request-status"]') !== null && element.getAnimations({ subtree: true }).length === 0;
+                if (isDone) {
+                    resolve(seen);
+                } else {
+                    requestAnimationFrame(look);
+                }
+            };
+            look();
+        }));
+        arrive();
 
-    const high = Math.max(...(await heights));
-    expect(high).toBeGreaterThan(low + 100);
-    expect((await heights).some((height) => height > low + 5 && height < high - 5)).toBe(true);
-});
+        const high = Math.max(...(await heights));
+        expect(high).toBeGreaterThan(low + 100);
+        expect((await heights).some((height) => height > low + 5 && height < high - 5)).toBe(reducedMotion === 'no-preference');
+    });
+}
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const) {
     test(`the browser's own fold ${reducedMotion === 'reduce' ? 'opens and shuts at once with reduced motion' : 'opens smoothly'}`, async ({ yak, page }) => {
