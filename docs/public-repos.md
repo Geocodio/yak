@@ -18,7 +18,7 @@ A thread in a public repo:
 
 - reaches only that repo with its git and `gh` tokens
 - has no shared MCP config, no forwarded environment variables and no private registry login. Connections stay on for a turn only when a person started the thread or turned connections on in it, only people with write access to the repo take part, and the turn comes from a person's message. The thread of a Sentry alert can also use the Sentry tools that only read without a click, from its first turn. Otherwise the thread shows that connections are off, with the reason (see [Connections](connections.md)). That turn makes no new connection calls, but the thread keeps one Claude session, so what an earlier person turn read through a connection is still in it
-- cannot add a repo, start a sub-thread in another repo or propose automations. It can start a separate thread in another repo when you name that repo
+- cannot add a repo, start a sub-thread in another repo or propose automations. It can start a separate thread in another repo when you ask for one
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 - gets commits with the name and GitHub noreply address of the person Yak works for, as when they commit on their own computer
 - answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes feedback by itself there too, but what the agent writes about a fix stays in the thread
@@ -46,7 +46,7 @@ A thread that works in a private repo can read a public repo, but it cannot writ
 
 - Two public repos never share a thread. Start one thread for each.
 - If you pick a public repo first and a private one second, Yak makes the private one the primary.
-- A limited thread works in no other repo, and neither do its sub-threads. It can start a [separate thread](sub-threads.md#a-sub-thread-or-a-separate-thread) in another repo, also a private one, when you ask for it and name the repo in your message or your answer to a question, in Yak or Slack. You must be able to open that repo on GitHub. The new thread gets the access of its own repo, and nothing comes back to the limited thread.
+- A limited thread works in no other repo, and neither do its sub-threads. It can start a [separate thread](sub-threads.md#a-sub-thread-or-a-separate-thread) in another repo, also a private one, when you ask for it. Yak can suggest the repo. You must be able to open that repo on GitHub. The new thread gets the access of its own repo, and nothing comes back to the limited thread.
 
 See [Multi-repo threads](multi-repo.md) and [Sub-threads](sub-threads.md).
 
@@ -73,6 +73,6 @@ Other threads that list the repo as an extra with the role Changes keep it as Co
 - **Text a person sends can end up in public.** The request itself can hold private text, for example an issue tracker ticket or a Slack thread about the public repo. It goes into the limited thread as written. Teleport brings the whole local conversation too. A later turn in the same repo that no person asked for can read such a thread, because Yak cannot tell which text a person brought is private.
 - **Text of another thread can end up in public.** A thread in a public repo can read threads of private repos. Yak tells Claude to keep private text from them out of commits, branches and pull requests, but nothing checks that. The same goes for the brief and the messages that a private main thread writes for its public sub-thread. Read the diff and the pull request text before they go out.
 - **A private thread can read public content.** A result from a public sub-thread can carry a trick written by an outsider. The trick could make the main thread write something private into its next message to that sub-thread, and nobody reads that message first. Review what comes back.
-- **A separate thread in a private repo starts from text that Claude wrote.** You name the repo, but Claude writes the request, and it may have read a trick in a public issue. The new thread has private access and starts at once, so read its first message.
+- **A separate thread in a private repo starts from text that Claude wrote.** Yak checks that a person wrote the message of the turn and can open the repo, but only instructions tell Claude to start the thread you asked for. A trick in a public issue could make it pick another repo or write something else in the request. The new thread has private access and starts at once, so read its first message.
 - **The branch is public from the first push.** The branch and its commits are visible to everyone before anybody opens the pull request. Read the diff before Yak pushes, and again before you open the pull request.
 - **The sandbox holds your Claude account credentials**, as every sandbox does.

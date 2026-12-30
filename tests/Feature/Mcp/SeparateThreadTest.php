@@ -32,6 +32,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\OutsideText;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\ThreadStarter;
@@ -201,55 +202,38 @@ it('carries the limits of a sensitive connection along', function () {
         ->and(ThreadConnectionUse::query()->where('root_thread_id', separateStartedBy($from)->id)->exists())->toBeTrue();
 });
 
-it('starts a thread in another repository from a public one only when the person named it in this turn', function () {
+it('starts a thread in another repository from a public one, with the access of that repository', function () {
     Repository::factory()->create(['slug' => 'acme/docs']);
-    Repository::factory()->create(['slug' => 'inner/open']);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $answered = fn (string $label, ?string $other = null): array => ['text' => 'Work in acme/docs?', 'answered_questions' => ['questions' => [['question' => 'Work in acme/docs?', 'options' => [['label' => 'acme/docs', 'chosen' => $label === 'acme/docs'], ['label' => 'No', 'chosen' => $label === 'No']], 'other' => $other]], 'note' => null]];
-    $inDocs = ['repo' => 'acme/docs'];
-    $withDocs = ['repositories' => [['repo' => 'acme/docs', 'role' => 'changes']]];
 
     foreach ([
-        'named in full' => [['text' => 'Start a thread in acme/docs'], $inDocs, true],
-        'short name, other case' => [['text' => 'New thread for the Docs repo.'], $inDocs, true],
-        'from Slack' => [['text' => 'New thread in docs', 'source' => 'slack'], $inDocs, true],
-        'first turn, in the description' => [['text' => null], $inDocs, true, 'New thread in docs'],
-        'picked in an answer' => [$answered('acme/docs'), $inDocs, true],
-        'typed in an answer' => [$answered('', 'docs please'), $inDocs, true],
-        'as an extra repository' => [['text' => 'New thread in docs'], $withDocs, true],
-        'not named' => [['text' => 'Start a separate thread'], $inDocs, false],
-        'part of another word' => [['text' => 'Look at docsearch'], $inDocs, false],
-        'only in the question of Claude' => [$answered('No'), $inDocs, false],
-        'only in an issue' => [['text' => 'New thread in docs', 'source' => 'linear'], $inDocs, false],
-        'extra repository not named' => [['text' => 'Start a separate thread'], $withDocs, false],
-        'same name as the public one' => [['text' => 'New thread in open'], ['repo' => 'inner/open'], false],
-        'same name, in full' => [['text' => 'New thread in inner/open'], ['repo' => 'inner/open'], true],
-    ] as $case => $row) {
-        [$message, $arguments, $isStarted] = $row;
+        'private repository' => [['repo' => 'acme/docs'], 'acme/docs', false],
+        'private repository as an extra' => [['repositories' => [['repo' => 'acme/docs', 'role' => 'changes']]], 'acme/docs', false],
+        'same repository' => [[], 'acme/open', true],
+    ] as $case => [$arguments, $repo, $isLimited]) {
         $from = separateAsking($this->person, repo: 'acme/open');
-        $from->tasks()->sole()->update(['description' => $row[3] ?? 'Fix the login bug']);
-        ThreadTurnMessage::query()->latest('id')->first()->update($message);
 
         $result = separateStart($from, $arguments);
 
-        expect($result->isError)->toBe(! $isStarted, "{$case}: {$result->content}")
-            ->and(separateStartedBy($from)?->hasPublicRepoLimits())->toBe($isStarted ? false : null, $case);
+        expect($result->isError)->toBeFalse("{$case}: {$result->content}")
+            ->and(separateStartedBy($from)->repo)->toBe($repo, $case)
+            ->and(separateStartedBy($from)->hasPublicRepoLimits())->toBe($isLimited, $case)
+            ->and($from->fresh()->hasPublicRepoLimits())->toBeTrue($case);
     }
-
-    $from = separateAsking($this->person, repo: 'acme/open');
-    $result = separateStart($from);
-
-    expect($result->isError)->toBeFalse($result->content)->and(separateStartedBy($from)->hasPublicRepoLimits())->toBeTrue();
 });
 
-it('does not start a thread from a public one in a repository that the person cannot open', function () {
-    Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false]);
+it('starts no private thread from a public one without a person, or in a repository that the person cannot open', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $from = separateAsking($this->person, repo: 'acme/open');
-    ThreadTurnMessage::query()->update(['text' => 'New thread in acme/docs']);
+    $unasked = separateAsking($this->person, source: 'ci', repo: 'acme/open');
+    $asked = separateAsking($this->person, repo: 'acme/open');
 
-    expect(separateStart($from, ['repo' => 'acme/docs'])->content)->toContain('no active repository by that name')
-        ->and(Thread::query()->count())->toBe(1);
+    expect(separateStart($unasked, ['repo' => 'acme/docs'])->content)->toContain('Only a person can ask');
+
+    $this->mock(RepositoryPeople::class)->shouldReceive('canSee')->andReturnFalse();
+
+    expect(separateStart($asked, ['repo' => 'acme/docs'])->content)->toContain('no active repository by that name')
+        ->and(Thread::query()->withoutGlobalScopes()->count())->toBe(2);
 });
 
 it('leaves nothing behind when it refuses, and lists nothing of the person in a thread that others read', function () {
