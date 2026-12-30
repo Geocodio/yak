@@ -58,8 +58,8 @@ it('keeps going and logs when the fallback comment fails too', function (Closure
     expect(app(ReviewReplyPoster::class)->post($task, 'acme/web', 9))->toBe(0)
         ->and(followupsReplyLogs($task))->toBe(['Review reply could not be posted', 'Review reply could not be posted']);
 })->with([
-    'GitHub refuses it' => [fn () => fn ($expectation) => $expectation->andReturn(false)],
-    'it throws' => [fn () => fn ($expectation) => $expectation->andThrow(new RuntimeException('also nope'))],
+    'GitHub refuses it' => [fn ($expectation) => $expectation->andReturn(false)],
+    'it throws' => [fn ($expectation) => $expectation->andThrow(new RuntimeException('also nope'))],
 ]);
 
 it('sends nothing when a reply may not or cannot be posted', function (array $attributes, int $installationId, array $logs) {

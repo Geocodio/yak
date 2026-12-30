@@ -302,6 +302,10 @@ it('takes no repository pick from a person who cannot open it', function () {
     linearchannelPrompt(['body' => 'acme/site']);
 
     expect($task->fresh()->repo)->toBe('unknown')->and($task->fresh()->status)->toBe(TaskStatus::AwaitingClarification);
+
+    linearchannelPrompt(['body' => 'acme/api']);
+
+    expect($task->fresh()->repo)->toBe('acme/api');
 });
 
 it('follows up on finished research with a research run', function () {

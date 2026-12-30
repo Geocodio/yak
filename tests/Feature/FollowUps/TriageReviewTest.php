@@ -195,10 +195,10 @@ it('starts at once when no run holds the branch', function (Closure $arrange) {
         ->and(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunFollowUpJob::class);
 })->with([
-    'the head awaits CI' => [fn () => fn (YakTask $root) => $root->update(['status' => TaskStatus::AwaitingCi])],
-    'only an answer only run is running' => [fn () => fn (YakTask $root) => YakTask::factory()->running()->create(['parent_task_id' => $root->id, 'answer_only' => true, 'repo' => 'acme/web'])],
-    'the agent fails' => [fn () => fn () => ReviewFeedbackTriage::fake(fn () => throw new RuntimeException('down'))],
-    'the agent says an unknown word' => [fn () => fn () => ReviewFeedbackTriage::fake(['maybe'])],
+    'the head awaits CI' => [fn (YakTask $root) => YakTask::query()->whereKey($root->id)->update(['status' => TaskStatus::AwaitingCi])],
+    'only an answer only run is running' => [fn (YakTask $root) => YakTask::factory()->running()->create(['parent_task_id' => $root->id, 'answer_only' => true, 'repo' => 'acme/web'])],
+    'the agent fails' => [fn () => ReviewFeedbackTriage::fake(fn () => throw new RuntimeException('down'))],
+    'the agent says an unknown word' => [fn () => ReviewFeedbackTriage::fake(['maybe'])],
 ]);
 
 it('does nothing for a pull request that is no longer open', function () {

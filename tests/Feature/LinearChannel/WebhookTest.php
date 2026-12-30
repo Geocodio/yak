@@ -1,5 +1,6 @@
 <?php
 
+use App\Ai\Agents\TaskIntentClassifier;
 use App\Channels\Linear\InputDriver;
 use App\Enums\NotificationType;
 use App\Enums\RepositoryPermission;
@@ -173,6 +174,23 @@ it('stays in fix mode with other labels or when Linear cannot be read', function
 
     expect(YakTask::sole()->mode)->toBe(TaskMode::Fix);
 })->with([200, 500]);
+
+it('asks the classifier about research only when title and labels do not say so', function (string $title, bool $isAsked) {
+    config()->set('yak.intent_classifier.enabled', true);
+    TaskIntentClassifier::fake(['research']);
+    linearchannelFakeLinear();
+    Repository::factory()->default()->create();
+
+    linearchannelCreate(['title' => $title]);
+
+    expect(YakTask::sole()->mode)->toBe(TaskMode::Research);
+    $isAsked
+        ? TaskIntentClassifier::assertPrompted(fn (): bool => true)
+        : TaskIntentClassifier::assertNeverPrompted();
+})->with([
+    'a question' => ['Why does the export job retry twice?', true],
+    'a title that says research' => ['Research: the export job', false],
+]);
 
 it('takes the repository from a repo line', function (string $repository, string $description) {
     linearchannelFakeLinear();

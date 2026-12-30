@@ -79,6 +79,7 @@ it('backfills the tickets of open and closed Linear threads once, through the mi
 
 it('queues the Linear sync when the last pull request merges and makes no Linear call itself', function (): void {
     Queue::fake();
+    Http::fake();
     LinearOauthConnection::factory()->create();
     $thread = Thread::factory()->create();
     ThreadRepository::factory()->withPullRequest(1, 'merged')->create(['thread_id' => $thread->id]);
@@ -87,6 +88,7 @@ it('queues the Linear sync when the last pull request merges and makes no Linear
     app(ThreadPullRequestSync::class)->closeThreadIfAllEnded($thread);
 
     Queue::assertPushed(SyncLinearIssuesJob::class, fn (SyncLinearIssuesJob $job): bool => $job->event === 'merged' && $job->subjectId === $thread->id);
+    Http::assertNothingSent();
 });
 
 it('moves the tickets of a merged family to done when the queued job runs', function (): void {
