@@ -36,6 +36,7 @@ it('starts the held request once with the decision in front of it', function (st
         ->and(TurnRequester::userIdOf($started[0]))->toBe($world->jonas->id)
         ->and($started[0]->prompt)->toContain("[Yak: decision by Sam Example]\n\n{$sentence}")
         ->and($started[0]->prompt)->toContain("[Yak: request from Jonas Lund]\n\nGroup the board by owner")
+        ->and(strpos($started[0]->prompt, '[Yak: decision by'))->toBeLessThan(strpos($started[0]->prompt, '[Yak: request from Jonas Lund]'))
         ->and([$payload['state'], $payload['choice'], $payload['decidedBy']['firstName']])->toBe(['settled', $choice, 'Sam'])
         ->and($decision->refresh()->decided_at->diffInSeconds(now(), true))->toBeLessThan(5.0)
         ->and(decisionThreadOf($world)->queue_paused_reason)->toBeNull()
