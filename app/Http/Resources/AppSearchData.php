@@ -14,7 +14,7 @@ use App\Services\Threads\ThreadList;
 final class AppSearchData
 {
     /**
-     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}  $results
+     * @param  array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string, hasFindings: bool}>}  $results
      * @return array{results: list<array{type: string, id: string, title: string, subtitle: string, threadId: ?string, path: ?string, url: ?string, status?: string, isPrivate?: bool}>}
      */
     public static function from(array $results): array
@@ -55,8 +55,9 @@ final class AppSearchData
                 'title' => $pullRequest['title'],
                 'subtitle' => $pullRequest['repo'] . ' #' . $pullRequest['number'],
                 'threadId' => $pullRequest['threadId'],
-                // The app has no screen for the review page, so it gets the page of Yak's findings.
-                'path' => $pullRequest['reviewUrl'] === null ? null : route('pr-reviews.for-pr', [$pullRequest['repo'], $pullRequest['number']], false),
+                // The app has no screen for the review page, so it gets the page of Yak's findings, which
+                // also opens where there is no review page.
+                'path' => ! $pullRequest['hasFindings'] ? null : route('pr-reviews.for-pr', [$pullRequest['repo'], $pullRequest['number']], false),
                 'url' => $pullRequest['url'],
             ];
         }

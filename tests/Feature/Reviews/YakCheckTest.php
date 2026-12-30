@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\ReviewPagesData;
 use App\Http\Resources\ReviewStatusData;
 use App\Models\Repository;
@@ -42,7 +43,7 @@ it('gives the review page of each pull request in a repository that the person c
     $viewer = User::factory()->create();
     $this->actingAs($viewer);
 
-    expect(ReviewPagesData::for($thread->refresh(), $viewer))
+    expect(ReviewPagesData::for($thread->refresh(), PullRequestLinkData::forFamily($thread, $viewer)))
         ->toBe(['https://github.com/acme/website/pull/7' => '/reviews/acme/website/7']);
 });
 

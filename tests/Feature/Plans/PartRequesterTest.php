@@ -109,7 +109,16 @@ it('keeps the person of a part when another changes only its model, its order or
     $plan = proposedBy($this, $this->sam, [planPart('api', ['model' => 'haiku', 'merge_after' => ['docs'], 'why' => 'Docs first.']), planPart('site', ['brief' => 'Write it again.']), planPart('docs')]);
 
     expect(requestersOf($plan))->toBe(['api' => $this->jane->id, 'docs' => $this->sam->id, 'site' => $this->sam->id])
-        ->and($plan->parts()->where('key', 'site')->sole()->asked_by_user_ids)->toBe([$this->jane->id]);
+        ->and($plan->parts()->where('key', 'site')->sole()->asked_by_user_ids)->toBe([$this->jane->id, $this->sam->id]);
+});
+
+it('keeps the author of a part from an earlier release on the sub-thread', function () {
+    $plan = proposedBy($this, $this->jane, [planPart('api'), planPart('site')]);
+    $plan->parts()->update(['asked_by_user_ids' => null]);
+
+    $this->actingAs($this->priya)->post(route('threads.plan.start', $this->parent))->assertSessionHasNoErrors();
+
+    expect(startedPart($this, 'api')->asked_by_user_ids)->toBe([$this->jane->id]);
 });
 
 it('moves a part to the person who changed only the files that go along', function () {

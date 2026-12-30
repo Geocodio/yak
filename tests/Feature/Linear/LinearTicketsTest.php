@@ -581,3 +581,27 @@ it('tells a page to link to the tickets only for a person who has a list', funct
 
     $this->get(route('home'))->assertInertia(fn ($page) => $page->where('nav.hasLinearTickets', true));
 });
+
+it('shows a callout with its icon, with and without line numbers', function (bool $hasLines, string $markdown, array $contains, array $lacks = []): void {
+    $html = (new ReflectionMethod(LinearTickets::class, 'html'))->invoke(null, 'ENG-1', $markdown, [], $hasLines);
+
+    foreach ($contains as $pattern) {
+        expect($html)->toMatch($pattern);
+    }
+
+    foreach (['[!', 'linear:callout', ...$lacks] as $text) {
+        expect($html)->not->toContain($text);
+    }
+})->with([false, true])->with([
+    'a known icon' => ["<!-- linear:callout icon=:scales: -->\n> [!NOTE]\n> Read this.", ['#<blockquote[^>]* data-callout="note" data-icon="⚖️">\s*<p[^>]*>Read this\.#u']],
+    'no icon' => ["> [!WARNING]\n> One.\n>\n> Two.", ['#<blockquote[^>]* data-callout="warning">\s*<p[^>]*>One\.</p>\s*<p[^>]*>Two\.#'], ['data-icon']],
+    'an unknown icon' => ["<!-- linear:callout icon=:my_secret_icon: -->\n\n> [!NOTE]\n> Read this.", ['#data-callout="note">#'], ['data-icon', 'secret']],
+    'a list' => ["> [!NOTE]\n>\n> - one\n> - two", ['#<blockquote[^>]* data-callout="note">\s*<ul#'], ['<p></p>']],
+    'a plain quote' => ["<!-- linear:callout icon=:scales: -->\n> Just a quote.", ['#<blockquote[^>]*>\s*<p[^>]*>Just a quote\.#'], ['data-callout', 'data-icon']],
+]);
+
+it('keeps the line of every block of a callout', function (): void {
+    $html = (new ReflectionMethod(LinearTickets::class, 'html'))->invoke(null, 'ENG-1', "<!-- linear:callout icon=:bulb: -->\n> [!NOTE]\n>\n> Read this.", [], true);
+
+    expect($html)->toContain('<p data-line="4">Read this.');
+});

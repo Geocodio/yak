@@ -32,7 +32,7 @@ class PaletteSearch
     ) {}
 
     /**
-     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>}
+     * @return array{threads: list<Thread>, previewUrls: array<int, ?string>, repositories: list<Repository>, pullRequests: list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string, hasFindings: bool}>}
      */
     public function search(User $user, string $query): array
     {
@@ -167,7 +167,7 @@ class PaletteSearch
      * Pull requests of visible threads, then reviewed pull requests, one row per pull request. Neither table
      * stores a pull request title, so a row matches on its number, repository or thread title.
      *
-     * @return list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string}>
+     * @return list<array{number: int, title: string, repo: string, url: string, threadId: ?string, reviewUrl: ?string, hasFindings: bool}>
      */
     private function pullRequests(User $user, string $pattern, ?int $number): array
     {
@@ -198,6 +198,7 @@ class PaletteSearch
                 'url' => $url,
                 'threadId' => $row->public_id,
                 'reviewUrl' => null,
+                'hasFindings' => false,
             ];
         }
 
@@ -225,6 +226,7 @@ class PaletteSearch
 
             if (isset($rows[$url])) {
                 $rows[$url]['reviewUrl'] = $reviewUrl;
+                $rows[$url]['hasFindings'] = true;
 
                 continue;
             }
@@ -236,6 +238,7 @@ class PaletteSearch
                 'url' => $url,
                 'threadId' => null,
                 'reviewUrl' => $reviewUrl,
+                'hasFindings' => true,
             ];
         }
 

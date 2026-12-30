@@ -1,6 +1,11 @@
 <?php
 
+use App\Enums\DeviceKind;
+use App\Enums\RepositoryPermission;
+use App\Models\Device;
+use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Threads\ThreadParticipants;
 use Illuminate\Support\Facades\Broadcast;
@@ -18,98 +23,150 @@ beforeEach(function () {
     require base_path('routes/channels.php');
 });
 
-function authorizeChannel(User $user, string $channel): TestResponse
+function subscribeToChannel(string $channel): TestResponse
 {
-    return test()->actingAs($user)->postJson('/broadcasting/auth', [
-        'socket_id' => '1234.5678',
-        'channel_name' => $channel,
-    ]);
+    return test()->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel]);
 }
 
-it('lets only the owner onto the channels of a private thread', function (string $channelPrefix) {
-    $owner = User::factory()->create();
+dataset('thread channels', ['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
+
+it('keeps a private thread and its sub-threads to the owner and the people it is shared with', function (string $prefix) {
+    [$owner, $recipient, $stranger] = User::factory()->count(3)->create();
     $thread = Thread::factory()->private($owner)->create();
+    $child = Thread::factory()->create(['root_thread_id' => $thread->id]);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
 
-    authorizeChannel($owner, $channelPrefix . $thread->public_id)->assertOk();
-    authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
+    $this->actingAs($stranger);
+    subscribeToChannel($prefix . $thread->public_id)->assertForbidden();
 
-it('answers a missing thread like a hidden one', function (string $channelPrefix) {
-    authorizeChannel(User::factory()->create(), $channelPrefix . 'zzzzzzzz')->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
+    foreach ([$thread, $child] as $seen) {
+        $this->actingAs($owner);
+        subscribeToChannel($prefix . $seen->public_id)->assertOk();
+        $this->actingAs($recipient);
+        subscribeToChannel($prefix . $seen->public_id)->assertOk();
+        $this->actingAs($stranger);
+        subscribeToChannel($prefix . $seen->public_id)->assertForbidden();
+    }
 
-it('opens a team thread to any signed-in user', function (string $channelPrefix) {
+    subscribeToChannel($prefix . 'zzzzzzzz')->assertForbidden();
+})->with('thread channels');
+
+it('opens a team thread to a teammate only while they can open its repository', function (string $prefix) {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create(['slug' => 'acme/app']);
+    [$reader, $outsider] = User::factory()->count(2)->create();
+    letOpen($repository, RepositoryPermission::Read, $reader);
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+
+    $this->actingAs($reader);
+    subscribeToChannel($prefix . $thread->public_id)->assertOk();
+    $this->actingAs($outsider);
+    subscribeToChannel($prefix . $thread->public_id)->assertForbidden();
+})->with('thread channels');
+
+it('shares the person reference and colour on the presence channel and only the id on the viewing channel', function () {
+    [$starter, $user] = User::factory()->count(2)->create();
     $thread = Thread::factory()->create();
-
-    authorizeChannel(User::factory()->create(), $channelPrefix . $thread->public_id)->assertOk();
-})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
-
-it('shares the person reference and no email in the presence payload', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create();
-
-    $response = authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
-    $channelData = json_decode($response->json('channel_data'), true);
-
-    expect($channelData['user_info'])->toBe([
-        'id' => $user->id,
-        'name' => $user->name,
-        'firstName' => explode(' ', trim($user->name))[0],
-        'initials' => $user->initials(),
-        'avatarUrl' => $user->avatar_url,
-        'colour' => null,
-    ])->and($response->getContent())->not->toContain($user->email);
-});
-
-it('gives a participant their colour in the presence payload', function () {
-    $starter = User::factory()->create();
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create();
-    app(ThreadParticipants::class)->record($thread, $starter);
-    app(ThreadParticipants::class)->record($thread, $user);
-
-    $response = authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
-
-    expect(json_decode($response->json('channel_data'), true)['user_info']['colour'])->toBe(2);
-});
-
-it('reads no participant row for a thread without shared work', function () {
-    $thread = Thread::factory()->create();
-    $user = User::factory()->create();
+    $this->actingAs($user);
 
     DB::enableQueryLog();
-    authorizeChannel($user, 'presence-thread-presence.' . $thread->public_id)->assertOk();
-    $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query) => str_contains($query, 'thread_participants'));
+    $alone = subscribeToChannel('presence-thread-presence.' . $thread->public_id)->assertOk();
+    $participantQueries = collect(DB::getQueryLog())->filter(fn (array $query): bool => str_contains($query['query'], 'thread_participants'));
+    DB::disableQueryLog();
 
-    expect($queries)->toBeEmpty();
+    expect($participantQueries)->toBeEmpty()
+        ->and(json_decode($alone->json('channel_data'), true)['user_info'])->toBe([
+            'id' => $user->id,
+            'name' => $user->name,
+            'firstName' => explode(' ', trim($user->name))[0],
+            'initials' => $user->initials(),
+            'avatarUrl' => $user->avatar_url,
+            'colour' => null,
+        ])
+        ->and($alone->getContent())->not->toContain($user->email);
+
+    app(ThreadParticipants::class)->record($thread, $starter);
+    app(ThreadParticipants::class)->record($thread, $user);
+    $shared = subscribeToChannel('presence-thread-presence.' . $thread->public_id)->assertOk();
+    $viewing = subscribeToChannel('presence-thread-viewing.' . $thread->public_id)->assertOk();
+
+    expect(json_decode($shared->json('channel_data'), true)['user_info']['colour'])->toBe(2)
+        ->and(json_decode($viewing->json('channel_data'), true)['user_info'])->toBe(['id' => $user->id])
+        ->and($viewing->getContent())->not->toContain($user->email)
+        ->and($viewing->getContent())->not->toContain($user->name);
 });
 
-it('authorises in a fixed number of queries however many people took part', function () {
-    $countFor = function (int $people): int {
+it('authorises presence in the same number of queries however many people took part', function () {
+    $people = User::factory()->count(5)->create();
+    $this->actingAs(User::factory()->create());
+
+    $queriesFor = function (int $count) use ($people): int {
         $thread = Thread::factory()->create();
-        foreach (User::factory()->count($people)->create() as $person) {
-            app(ThreadParticipants::class)->record($thread, $person);
-        }
-        $ninth = User::factory()->create();
+        $people->take($count)->each(fn (User $person) => app(ThreadParticipants::class)->record($thread, $person));
 
         DB::flushQueryLog();
         DB::enableQueryLog();
-        authorizeChannel($ninth, 'presence-thread-presence.' . $thread->public_id)->assertOk();
+        subscribeToChannel('presence-thread-presence.' . $thread->public_id)->assertOk();
 
         return count(DB::getQueryLog());
     };
 
-    expect($countFor(8))->toBe($countFor(2));
+    expect($queriesFor(5))->toBe($queriesFor(2));
 });
 
-it('shares only the person id on the viewing channel', function () {
-    $user = User::factory()->create();
+it('gives a person only their own channel', function () {
+    [$user, $other] = User::factory()->count(2)->create();
+    $this->actingAs($user);
+
+    subscribeToChannel('private-user.' . $user->id)->assertOk();
+    subscribeToChannel('private-user.' . $other->id)->assertForbidden();
+});
+
+it('gives a repository channel to whoever can open the repository', function () {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create();
+    [$reader, $outsider] = User::factory()->count(2)->create();
+    letOpen($repository, RepositoryPermission::Read, $reader);
+
+    $this->actingAs($reader);
+    subscribeToChannel('private-repository.' . $repository->id)->assertOk();
+    subscribeToChannel('private-repository.' . ($repository->id + 1000))->assertForbidden();
+    subscribeToChannel('private-repository.' . $repository->id . 'x')->assertForbidden();
+    $this->actingAs($outsider);
+    subscribeToChannel('private-repository.' . $repository->id)->assertForbidden();
+});
+
+it('refuses a guest every channel', function () {
     $thread = Thread::factory()->create();
 
-    $response = authorizeChannel($user, 'presence-thread-viewing.' . $thread->public_id)->assertOk();
-    $channelData = json_decode($response->json('channel_data'), true);
+    foreach (['private-thread.' . $thread->public_id, 'presence-thread-presence.' . $thread->public_id, 'private-user.1', 'private-repository.1'] as $channel) {
+        subscribeToChannel($channel)->assertUnauthorized();
+    }
+});
 
-    expect($channelData['user_info'])->toBe(['id' => $user->id])
-        ->and($response->getContent())->not->toContain($user->email)
-        ->and($response->getContent())->not->toContain($user->name);
+/*
+ * The middleware and the controller of the app API stop most of these before the channel is asked, so the rule of the
+ * channel is asked directly.
+ */
+it('opens a desktop channel only to that Mac of that person while it is not revoked', function (array $device, bool $isOwnUser, bool $isOwnId, bool $isOpen) {
+    [$user, $other] = User::factory()->count(2)->create();
+    $signedIn = Device::factory()->create(['user_id' => $user->id, ...$device]);
+    request()->attributes->set('device', $signedIn);
+    $rule = Broadcast::driver()->getChannels()['desktop.{deviceId}'];
+
+    expect($rule($isOwnUser ? $user : $other, (string) ($isOwnId ? $signedIn->id : $signedIn->id + 1)))->toBe($isOpen);
+})->with([
+    'its own Mac' => [['kind' => DeviceKind::Mac], true, true, true],
+    'a phone' => [['kind' => DeviceKind::Phone], true, true, false],
+    'a revoked Mac' => [['kind' => DeviceKind::Mac, 'revoked_at' => '2026-01-01 00:00:00'], true, true, false],
+    'another person' => [['kind' => DeviceKind::Mac], false, true, false],
+    'another device id' => [['kind' => DeviceKind::Mac], true, false, false],
+]);
+
+it('refuses the desktop channel to a browser session', function () {
+    $user = User::factory()->create();
+    $mac = Device::factory()->mac()->create(['user_id' => $user->id]);
+    $this->actingAs($user);
+
+    subscribeToChannel('private-desktop.' . $mac->id)->assertForbidden();
 });
