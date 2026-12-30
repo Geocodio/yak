@@ -348,7 +348,7 @@ it('delivers an answer given while a fix turn runs in the next fix turn, exactly
     $second = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
 
     expect($second)->not->toBeNull()
-        ->and($prompts[0])->toContain('Answers to your review questions')->toContain('Stream the rows?')->toContain('Stream it (answered by Jane Cooper)')
+        ->and($prompts[0])->toContain('Answers to your questions about the findings')->toContain('Stream the rows?')->toContain('Stream it (answered by Jane Cooper)')
         ->and(ThreadTurnMessage::query()->where('task_run_id', $second->id)->where('kind', TurnMessageKind::Prompt)->first()->answered_questions['questions'][0]['question'])->toBe('Stream the rows?')
         ->and(ReviewQuestionCard::query()->sole()->steps[0]['deliveredAt'])->not->toBeNull();
 
@@ -356,7 +356,7 @@ it('delivers an answer given while a fix turn runs in the next fix turn, exactly
     $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
     $third = app(ReviewFixTurn::class)->start(($this->row)(), [], FIX_BEFORE);
 
-    expect($third)->not->toBeNull()->and($prompts[1])->not->toContain('Answers to your review questions');
+    expect($third)->not->toBeNull()->and($prompts[1])->not->toContain('Answers to your questions about the findings');
 });
 
 it('keeps an answer for the next try when the fix turn could not start', function (): void {

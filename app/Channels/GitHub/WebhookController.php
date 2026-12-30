@@ -1533,7 +1533,7 @@ class WebhookController extends Controller
     }
 
     /**
-     * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
+     * A `/yak check` or `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
      */
     private function answerReviewRequest(Request $request, int $prNumber): JsonResponse
     {
@@ -1577,7 +1577,7 @@ class WebhookController extends Controller
 
         $prUrl = (string) data_get($request->all(), 'issue.pull_request.html_url', '');
 
-        if (strcasecmp(trim((string) $request->input('comment.body', '')), '/yak review') === 0) {
+        if (in_array(strtolower(trim((string) $request->input('comment.body', ''))), ['/yak check', '/yak review'], true)) {
             if (! $this->mayRequestReview($request, $github)) {
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }

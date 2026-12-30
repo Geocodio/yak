@@ -64,7 +64,7 @@ const KIND_LOOK: Record<MergeBlocker['kind'], { icon: typeof CircleX; tone: stri
 };
 
 const CLEARED_LABEL: Partial<Record<MergeBlocker['kind'], string>> = {
-    failing_check: 'Required checks passed',
+    failing_check: 'Required CI passed',
     conflicts: 'Conflicts resolved',
     behind: 'Branch is up to date',
     missing_approval: 'Approved',

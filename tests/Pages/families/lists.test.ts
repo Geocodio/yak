@@ -104,7 +104,7 @@ test('Back returns to the saved view that a closed thread took the list away fro
     await page.getByTestId('thread-list-back-button').click();
 
     await expect(page.getByTestId('thread-view-menu')).toHaveText('Failing');
-    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('Checks failing');
+    await expect(page.getByTestId('thread-view-menu-filters')).toContainText('CI failing');
 });
 
 test('the shortcuts dialog lists the keys for pull requests, questions and the board', async ({ yak, page }) => {

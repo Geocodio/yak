@@ -53,10 +53,12 @@ function rewrittenTestFolders(string $level): array
     }
     sort($files);
 
-    return chooseRewritten($files, [
-        ...require "{$tests}/Harness/old-areas.php",
-        ...array_merge(...array_values(require "{$tests}/Harness/old-files.php")),
-    ]);
+    $old = [];
+    foreach (glob("{$tests}/Harness/old/*.txt") ?: [] as $area) {
+        array_push($old, ...file($area, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+    }
+
+    return chooseRewritten($files, $old);
 }
 
 /**

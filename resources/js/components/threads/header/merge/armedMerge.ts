@@ -57,7 +57,7 @@ export function armedTitle(armed: ArmedMerge): { tone: ArmedTone; title: string 
         case 'paused':
             return { tone: 'warn', title: `Merge of ${number} paused` };
         case 'held': {
-            const why: Record<string, string> = { check_failed: 'a check failed', changes_requested: 'changes requested', conflicts: 'merge conflicts', behind: 'branch is behind', draft: 'it is a draft', approval_needed: 'approval needed', blocked: 'GitHub blocks it' };
+            const why: Record<string, string> = { check_failed: 'CI failed', changes_requested: 'changes requested', conflicts: 'merge conflicts', behind: 'branch is behind', draft: 'it is a draft', approval_needed: 'approval needed', blocked: 'GitHub blocks it' };
 
             return { tone: 'fail', title: `Holding the merge of ${number}: ${why[armed.reason ?? ''] ?? 'blocked'}` };
         }
@@ -81,7 +81,7 @@ export function armedBody(armed: ArmedMerge): string {
                 return `Asked by ${who}. Yak does not merge it.`;
             }
 
-            return (armed.waitsForPush ? `Waits for the next push, then for its checks. Merges as ${who}.` : `Armed by ${who}${armed.headSha === null ? '' : ` · commit ${short(armed.headSha)}`}. Merges as ${who} once the checks pass.`) + (armed.keepsOpen == null ? '' : armed.keepsOpen ? ' The thread stays open.' : ' The thread closes after it.');
+            return (armed.waitsForPush ? `Waits for the next push, then for CI. Merges as ${who}.` : `Armed by ${who}${armed.headSha === null ? '' : ` · commit ${short(armed.headSha)}`}. Merges as ${who} once CI passes.`) + (armed.keepsOpen == null ? '' : armed.keepsOpen ? ' The thread stays open.' : ' The thread closes after it.');
         case 'paused':
             if (armed.reason === 'commit') {
                 return `New commits came in after ${who} asked to merge (${short(detail.fromSha)} → ${short(detail.toSha)}), so Yak has not merged.`;
@@ -91,7 +91,7 @@ export function armedBody(armed: ArmedMerge): string {
         case 'held':
             switch (armed.reason) {
                 case 'check_failed':
-                    return `${(detail.checks ?? []).join(', ') || 'A check'} failed on ${short(armed.headSha)}.${armed.isOutside === true ? '' : ' Address it before Yak merges?'}`;
+                    return `${(detail.checks ?? []).join(', ') || 'CI'} failed on ${short(armed.headSha)}.${armed.isOutside === true ? '' : ' Address it before Yak merges?'}`;
                 case 'changes_requested':
                     return `${(detail.by ?? []).join(', ') || 'A reviewer'} requested changes.${armed.isOutside === true ? '' : ' Address them before Yak merges?'}`;
                 case 'conflicts':
@@ -99,14 +99,14 @@ export function armedBody(armed: ArmedMerge): string {
                 case 'behind':
                     return `The branch is behind its base.${armed.isOutside === true ? '' : ' Bring it up to date before Yak merges?'}`;
                 case 'approval_needed':
-                    return 'Checks passed, but the repository needs an approval first. Request a review, then merge or arm it again.';
+                    return 'CI passed, but the repository needs an approval first. Request a review, then merge or arm it again.';
                 case 'blocked':
                     return `GitHub will not merge it yet: ${(detail.blockers ?? []).join(', ') || 'a repository rule'}. Cancel, or merge from the menu once it clears.`;
                 default:
                     return 'Mark it ready for review, then arm the merge again.';
             }
         case 'merged':
-            return [`Checks passed on ${short(detail.sha ?? armed.headSha)}`, armed.methodLabel.toLowerCase(), detail.branchDeleted === true ? 'branch deleted' : null].filter(Boolean).join(' · ');
+            return [`CI passed on ${short(detail.sha ?? armed.headSha)}`, armed.methodLabel.toLowerCase(), detail.branchDeleted === true ? 'branch deleted' : null].filter(Boolean).join(' · ');
         case 'failed':
             return detail.message ?? 'GitHub refused the merge.';
         default: {
@@ -116,7 +116,7 @@ export function armedBody(armed: ArmedMerge): string {
                 closed: 'The pull request was closed.',
                 merged_elsewhere: 'Someone merged the pull request.',
                 expired: 'Nothing passed within a day, so Yak stopped waiting.',
-                ready: armed.tellsOnly ? `Yak told ${who}.` : `Yak pushed review fixes after ${who} asked to merge, so it has not merged. Look at them, then merge.`,
+                ready: armed.tellsOnly ? `Yak told ${who}.` : `Yak pushed fixes after ${who} asked to merge, so it has not merged. Look at them, then merge.`,
             };
 
             return why[armed.reason ?? ''] ?? 'Cancelled.';

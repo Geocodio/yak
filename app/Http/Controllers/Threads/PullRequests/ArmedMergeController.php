@@ -100,7 +100,7 @@ class ArmedMergeController extends Controller
             'comment' => "Address the comment {$author} left on {$pullRequest} after I asked to merge it{$quote}{$link}.",
             'review' => "Address the review {$author} left on {$pullRequest} after I asked to merge it{$quote}{$link}.",
             'commit' => "New commits came in on {$pullRequest} after I asked to merge it. Look at them and address anything that needs it.",
-            'check_failed' => "Fix the failing checks on {$pullRequest}: " . implode(', ', (array) ($detail['checks'] ?? [])) . '.',
+            'check_failed' => "Fix the failing CI on {$pullRequest}: " . implode(', ', (array) ($detail['checks'] ?? [])) . '.',
             'changes_requested' => "Address the changes requested on {$pullRequest}.",
             'conflicts' => "Resolve the conflicts of {$pullRequest} with its base branch.",
             'behind' => "Bring {$pullRequest} up to date with its base branch.",
@@ -111,7 +111,7 @@ class ArmedMergeController extends Controller
             return "{$ask} Do not merge it: I asked to be told when it is ready.";
         }
 
-        return "{$ask} Yak merges the commit you push next as me once its checks pass. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
+        return "{$ask} Yak merges the commit you push next as me once its CI passes. If nothing needs to change, say so and push nothing: the merge then goes ahead on the current commit.";
     }
 
     private function outside(Thread $thread, int $id): ArmedMerge

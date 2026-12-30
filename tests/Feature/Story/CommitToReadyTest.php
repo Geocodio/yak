@@ -199,8 +199,8 @@ it('tells the main thread once when CI of a part stays red until Yak gives up', 
     $failures = storyReportsOf('site')->filter(fn (string $report): bool => str_starts_with($report, 'failure'))->values();
 
     expect($failures)->toHaveCount(1)
-        ->and($failures[0])->toContain('still fails the automated checks')->toContain('(failing: tests)')
-        ->and(textsSentTo($this->world, 'main')->filter(fn (string $text): bool => str_contains($text, 'still fails the automated checks')))->toHaveCount(1)
+        ->and($failures[0])->toContain('still fails CI')->toContain('(failing: tests)')
+        ->and(textsSentTo($this->world, 'main')->filter(fn (string $text): bool => str_contains($text, 'still fails CI')))->toHaveCount(1)
         ->and(StackListing::state(part('site')))->toBe('failed');
     $push->shouldHaveReceived('send')->withArgs(fn (PushEvent $event, Thread $thread, array $people, string $body): bool => $event === PushEvent::NeedsYou && $people[0]->is($this->jane) && $body === 'Sub-thread site failed and needs you.')->once();
 });

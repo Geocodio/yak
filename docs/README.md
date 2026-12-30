@@ -21,7 +21,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
 - **[Automations](automations.md)**: work that starts by itself at a time, on an event, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
-- **[PR Review](pr-review.md)**: let Yak review pull requests
+- **[Pull Request Checks](pr-review.md)**: let Yak check pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI, API, CLI and logic changes and the video theme
 - **[Dashboard pages](dashboard.md)**: what each dashboard page shows
 

@@ -40,10 +40,8 @@ use App\Services\Threads\ThreadCommands;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Sleep;
 
 beforeEach(function () {
-    Sleep::fake();
     putenv('YAK_TEST_SHARED_TOKEN=secret-value');
     config()->set('yak.agent_passthrough_env', 'YAK_TEST_SHARED_TOKEN');
     $this->mcpFile = tempnam(sys_get_temp_dir(), 'mcp');
@@ -87,7 +85,7 @@ function fakeTaskSandbox(string $container, array $overrides = []): void
     ]);
 }
 
-it('takes the variables, MCP config and registry login out of a limited sandbox', function (string $kind) {
+it('takes the variables, MCP config and registry login out of a limited sandbox before it starts', function (string $kind) {
     $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
 
     if ($kind === 'task') {
@@ -105,63 +103,37 @@ it('takes the variables, MCP config and registry login out of a limited sandbox'
         $manager->create($thread);
         $manager->start($thread);
     } else {
-        $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'container_name' => 'deploy-9']);
-        $container = 'deploy-9';
-        Process::fake(['incus list*' => Process::result('deploy-9,10.0.0.5 (eth0)'), '*' => Process::result(exitCode: 0)]);
-        Http::fake(['*' => Http::response('ok')]);
-        $resolver = Mockery::mock(PreviewManifestResolver::class);
-        $resolver->shouldReceive('manifestFor')->andReturn([]);
-        app()->instance(PreviewManifestResolver::class, $resolver);
-        $manager = app(DeploymentContainerManager::class);
-
-        $manager->createFromTemplate($deployment);
-        $manager->start($deployment);
-    }
-
-    $commands = ranProcessCommands();
-    $copy = indexOfCommand($commands, 'incus copy');
-    $unset = indexOfCommand($commands, "incus config unset {$container} environment.YAK_TEST_SHARED_TOKEN");
-    $remove = indexOfCommand($commands, "incus file delete {$container}/home/yak/mcp-config.json");
-    $removeDocker = indexOfCommand($commands, "incus file delete {$container}/home/yak/.docker/config.json");
-
-    expect($unset)->toBeGreaterThan($copy)
-        ->and($remove)->not->toBeFalse()
-        ->and($removeDocker)->not->toBeFalse()
-        ->and(indexOfCommand($commands, 'rm -f /home/yak'))->toBeFalse()
-        ->and(indexOfCommand($commands, 'secret-value'))->toBeFalse()
-        ->and(indexOfCommand($commands, 'mcp-config.json ' . $container))->toBeFalse();
-    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus file push') && (str_contains(commandText($process), 'mcp-config.json') || str_contains(commandText($process), '.docker/config.json')));
-})->with(['task', 'thread', 'preview']);
-
-it('removes the variables and files before the container starts', function (string $kind) {
-    $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
-
-    if ($kind === 'task') {
-        $task = YakTask::factory()->create(['repo' => $repository->slug]);
-        fakeTaskSandbox("task-{$task->id}");
-        app(IncusSandboxManager::class)->create($task, $repository);
-        $container = "task-{$task->id}";
-    } elseif ($kind === 'thread') {
-        $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
-        Process::fake(['*' => Process::result()]);
-        (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread);
-        $container = 'thread-7';
-    } else {
         $deployment = fakePreview($repository);
         $container = $deployment->container_name;
-        $kind === 'preview-wake' ? app(DeploymentContainerManager::class)->start($deployment) : (function () use ($deployment): void {
+
+        if ($kind === 'preview-deploy') {
             app(DeploymentContainerManager::class)->createFromTemplate($deployment);
-            app(DeploymentContainerManager::class)->start($deployment);
-        })();
+        }
+
+        app(DeploymentContainerManager::class)->start($deployment);
     }
 
     $commands = ranProcessCommands();
     $start = indexOfCommand($commands, 'incus start');
+    $unset = indexOfCommand($commands, "incus config unset {$container} environment.YAK_TEST_SHARED_TOKEN");
+    $remove = indexOfCommand($commands, "incus file delete {$container}/home/yak/mcp-config.json");
+    $removeDocker = indexOfCommand($commands, "incus file delete {$container}/home/yak/.docker/config.json");
 
-    expect($start)->not->toBeFalse()
-        ->and(indexOfCommand($commands, "incus config unset {$container} environment.YAK_TEST_SHARED_TOKEN"))->toBeLessThan($start)
-        ->and(indexOfCommand($commands, "incus file delete {$container}/home/yak/mcp-config.json"))->toBeLessThan($start)
-        ->and(indexOfCommand($commands, "incus file delete {$container}/home/yak/.docker/config.json"))->toBeLessThan($start);
+    expect($start)->toBeInt()
+        ->and($unset)->toBeInt()->toBeLessThan($start)
+        ->and($remove)->toBeInt()->toBeLessThan($start)
+        ->and($removeDocker)->toBeInt()->toBeLessThan($start)
+        ->and(indexOfCommand($commands, 'rm -f /home/yak'))->toBeFalse()
+        ->and(indexOfCommand($commands, 'secret-value'))->toBeFalse()
+        ->and(indexOfCommand($commands, 'mcp-config.json ' . $container))->toBeFalse();
+
+    // A variable that the copy carried over goes only after the copy exists.
+    if ($kind !== 'preview-wake') {
+        expect($unset)->toBeGreaterThan(indexOfCommand($commands, 'incus copy'));
+    }
+
+    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus file push') && str_contains(commandText($process), 'mcp-config.json'));
+    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus file push') && str_contains(commandText($process), '.docker/config.json'));
 })->with(['task', 'thread', 'preview-deploy', 'preview-wake']);
 
 it('does not run a command in a running preview of a public repo before its access is removed', function () {
@@ -180,7 +152,7 @@ function fakePreview(Repository $repository, array $faked = []): BranchDeploymen
 {
     $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'container_name' => 'deploy-9']);
     Process::fake([...$faked, 'incus list*' => Process::result('deploy-9,10.0.0.5 (eth0)'), '*' => Process::result(exitCode: 0)]);
-    Http::fake(['*' => Http::response('ok')]);
+    Http::fake(['10.0.0.5*' => Http::response('ok')]);
     $resolver = Mockery::mock(PreviewManifestResolver::class);
     $resolver->shouldReceive('manifestFor')->andReturn([]);
     app()->instance(PreviewManifestResolver::class, $resolver);
@@ -197,31 +169,26 @@ it('does not start a limited sandbox when the removal fails', function (string $
         fakeTaskSandbox("task-{$task->id}", $denied);
 
         expect(fn () => app(IncusSandboxManager::class)->create($task, $repository))->toThrow(SandboxCommandFailed::class, 'public repo');
+        // The container this call just copied is destroyed.
+        Process::assertRan(fn ($process) => commandText($process) === "incus delete task-{$task->id} --force 2>/dev/null");
     } elseif ($kind === 'thread') {
         $thread = Thread::factory()->create(['repo' => $repository->slug]);
         Process::fake([...$denied, '*' => Process::result()]);
 
         expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread))->toThrow(SandboxCommandFailed::class, 'public repo');
         Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'yak-thread.env'));
+        // An existing sandbox is kept.
+        Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
     } else {
         $deployment = fakePreview($repository, $denied);
 
         expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(SandboxCommandFailed::class, 'public repo');
         Http::assertNothingSent();
+        Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
     }
 
     Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus start'));
 })->with(['task', 'thread', 'preview']);
-
-it('destroys the container it just created when the removal fails', function () {
-    $repository = Repository::factory()->public()->create(['slug' => 'acme/web', 'sandbox_snapshot' => 'yak-tpl-acme-web/ready']);
-    $task = YakTask::factory()->create(['repo' => $repository->slug]);
-    fakeTaskSandbox("task-{$task->id}", ['*file*delete*' => Process::result('', 'denied', 1)]);
-
-    expect(fn () => app(IncusSandboxManager::class)->create($task, $repository))->toThrow(SandboxCommandFailed::class);
-
-    Process::assertRan(fn ($process) => commandText($process) === "incus delete task-{$task->id} --force 2>/dev/null");
-});
 
 it('destroys the new preview copy when the removal fails', function () {
     $deployment = fakePreview(Repository::factory()->public()->create(['slug' => 'acme/web']), ['*file*delete*' => Process::result('', 'denied', 1)]);
@@ -229,24 +196,6 @@ it('destroys the new preview copy when the removal fails', function () {
     expect(fn () => app(DeploymentContainerManager::class)->createFromTemplate($deployment))->toThrow(SandboxCommandFailed::class);
 
     Process::assertRan(fn ($process) => commandText($process) === 'incus delete --force deploy-9');
-});
-
-it('does not destroy an existing preview whose start fails', function () {
-    $deployment = fakePreview(Repository::factory()->public()->create(['slug' => 'acme/web']), ['*file*delete*' => Process::result('', 'denied', 1)]);
-
-    expect(fn () => app(DeploymentContainerManager::class)->start($deployment))->toThrow(SandboxCommandFailed::class);
-
-    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
-});
-
-it('does not destroy an existing thread sandbox whose start fails', function () {
-    $repository = Repository::factory()->public()->create(['slug' => 'acme/web']);
-    $thread = Thread::factory()->create(['repo' => $repository->slug, 'sandbox_container' => 'thread-7']);
-    Process::fake(['*file*delete*' => Process::result('', 'denied', 1), '*' => Process::result()]);
-
-    expect(fn () => (new IncusThreadSandboxManager(app(IncusSandboxManager::class), app(SandboxServers::class)))->start($thread))->toThrow(SandboxCommandFailed::class);
-
-    Process::assertNotRan(fn ($process) => str_contains(commandText($process), 'incus delete'));
 });
 
 it('destroys the sandbox of a restore that failed to start and shows the reason', function () {

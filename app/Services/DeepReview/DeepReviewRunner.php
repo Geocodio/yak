@@ -130,17 +130,17 @@ class DeepReviewRunner
             app(SandboxServers::class)->waitForAnswer($server);
 
             if ($task->isTakenOver() || $task->fresh()?->status === TaskStatus::Cancelled) {
-                throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The review was cancelled.');
+                throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The check was cancelled.');
             }
 
             if ($result->isError) {
                 if (TaskStop::isAccountStop($result->stop())) {
-                    TaskLogger::info($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
+                    TaskLogger::info($task, 'Deep check agent run failed', ['error' => $result->failureMessage()]);
 
                     throw DeepReviewFailed::accountStopped($result->stop());
                 }
 
-                TaskLogger::error($task, 'Deep review agent run failed', ['error' => $result->failureMessage()]);
+                TaskLogger::error($task, 'Deep check agent run failed', ['error' => $result->failureMessage()]);
 
                 throw str_contains($result->resultSummary, 'timed out')
                     ? DeepReviewFailed::of(ReviewFailureKind::Timeout, 'The agent run timed out.')
@@ -201,7 +201,7 @@ class DeepReviewRunner
         // A person resumed the held review: the cap is skipped this once, and only the cap.
         if (($review->deep_review['usage_override'] ?? null) === true) {
             $this->setPlanState($review, ['usage_override' => null]);
-            TaskLogger::info($task, 'Deep review resumed by a person, past the usage cap');
+            TaskLogger::info($task, 'Deep check resumed by a person, past the usage cap');
 
             return;
         }
@@ -225,7 +225,7 @@ class DeepReviewRunner
         $usage = $percent === null ? 'near' : "at {$percent}% of";
 
         $this->setPlanState($review, ['status' => 'pending', 'held' => ['account' => $account->teamName(), 'percent' => $percent, 'until' => $until->toIso8601String()]]);
-        TaskLogger::warning($task, "Deep review waits: Claude account {$account->teamName()} is {$usage} its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
+        TaskLogger::warning($task, "Deep check waits: Claude account {$account->teamName()} is {$usage} its 5-hour limit. It starts after the reset at {$reading->resets_at->format('H:i')} UTC.", [
             'claude_account_id' => $account->id,
             ...($percent === null ? [] : ['utilisation' => $reading->utilisation]),
             'until' => $until->toIso8601String(),
@@ -293,9 +293,9 @@ class DeepReviewRunner
         try {
             return DeepReviewResult::fromAgentReply($reply);
         } catch (InvalidDeepReviewResult $exception) {
-            TaskLogger::error($task, 'Deep review result is invalid', ['error' => $exception->getMessage()]);
+            TaskLogger::error($task, 'Deep check result is invalid', ['error' => $exception->getMessage()]);
 
-            throw DeepReviewFailed::of(ReviewFailureKind::Output, 'The deep review did not return a valid result.', $exception);
+            throw DeepReviewFailed::of(ReviewFailureKind::Output, 'The deep check did not return a valid result.', $exception);
         }
     }
 
@@ -322,11 +322,11 @@ class DeepReviewRunner
         $reason = match (true) {
             $exception instanceof DeepReviewFailed => $exception->getMessage(),
             $exception instanceof ClaudeAuthException => 'Claude could not sign in.',
-            default => 'The deep review hit an error.',
+            default => 'The deep check hit an error.',
         };
 
         $level = $exception instanceof DeepReviewFailed && $exception->isUsageLimit ? 'info' : 'error';
-        TaskLogger::log($task, 'Deep review failed', $level, ['reason' => $reason, 'error' => $exception->getMessage()]);
+        TaskLogger::log($task, 'Deep check failed', $level, ['reason' => $reason, 'error' => $exception->getMessage()]);
 
         // A review that is already posted and recorded as done is never turned into a failure.
         try {
@@ -338,7 +338,7 @@ class DeepReviewRunner
                 return;
             }
         } catch (\Throwable $stateException) {
-            TaskLogger::warning($task, 'Could not read the deep review state', ['error' => $stateException->getMessage()]);
+            TaskLogger::warning($task, 'Could not read the deep check state', ['error' => $stateException->getMessage()]);
         }
 
         $progress?->finish('failed', $reason, $costUsd);
@@ -354,7 +354,7 @@ class DeepReviewRunner
                 'resets_at' => $exception instanceof DeepReviewFailed ? $exception->resetsAt?->toIso8601String() : null,
             ]);
         } catch (\Throwable $stateException) {
-            TaskLogger::warning($task, 'Could not store the deep review failure', ['error' => $stateException->getMessage()]);
+            TaskLogger::warning($task, 'Could not store the deep check failure', ['error' => $stateException->getMessage()]);
         }
 
         try {
@@ -365,7 +365,7 @@ class DeepReviewRunner
                 DeepReviewBody::failureComment($reason),
             );
         } catch (\Throwable $commentException) {
-            TaskLogger::warning($task, 'Could not post the deep review failure comment', ['error' => $commentException->getMessage()]);
+            TaskLogger::warning($task, 'Could not post the deep check failure comment', ['error' => $commentException->getMessage()]);
         }
 
         app(FirstReviewStatus::class)->finish($review, $repository, 'failed');
