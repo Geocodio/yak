@@ -96,6 +96,8 @@ type Props = {
     nextRef: { current: (() => void) | null };
 };
 
+const jumped = new WeakSet<object>();
+
 /** Brings a file, or a line of it, into view. A diff gets its height only when it is drawn, so this looks until it stands still. */
 function reveal(scroller: HTMLElement, path: string, line: number | null): () => void {
     let frames = 0;
@@ -236,9 +238,12 @@ export function FilesPane({ shown, range, since, onRange, findings, isFull, onFu
     const otherLine = useRef<number | null>(null);
 
     useEffect(() => {
-        if (target === null || files === null) {
+        // Each jump happens once: another commit reads the files again, and must not jump back.
+        if (target === null || files === null || jumped.has(target)) {
             return;
         }
+
+        jumped.add(target);
 
         if (files.some(({ path }) => path === target.path)) {
             goTo(target.path, target.line);
