@@ -84,3 +84,28 @@ test('the pull request popover grows when its details arrive', async ({ yak, pag
     expect(high).toBeGreaterThan(low + 100);
     expect((await heights).some((height) => height > low + 5 && height < high - 5)).toBe(true);
 });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const) {
+    test(`the browser's own fold ${reducedMotion === 'reduce' ? 'opens and shuts at once with reduced motion' : 'opens smoothly'}`, async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion });
+        await yak.open('pr-reviews/for-pr');
+        const fold = page.getByTestId('pr-description');
+        await expect(fold).toBeVisible();
+        await slowMotion(page);
+
+        // Chrome does not list the motion of this pseudo-element, so its height right after each click has to tell.
+        const [shut, opened, shutAgain] = await fold.evaluate((details: HTMLElement) => {
+            const heightAfterClick = () => {
+                details.querySelector('summary')!.click();
+
+                return details.offsetHeight;
+            };
+
+            return [details.offsetHeight, heightAfterClick(), heightAfterClick()];
+        });
+
+        await expect(fold).toHaveJSProperty('open', false);
+        expect(opened > shut + 10).toBe(reducedMotion === 'reduce');
+        expect(shutAgain).toBe(shut);
+    });
+}

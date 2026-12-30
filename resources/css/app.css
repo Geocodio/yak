@@ -358,6 +358,14 @@
             content-visibility var(--motion-fold) allow-discrete,
             overflow var(--motion-fold) step-end allow-discrete;
     }
+
+    /* The rule for Reduce Motion in console-ui matches elements only, and this is a pseudo-element. */
+    @media (prefers-reduced-motion: reduce) {
+        details::details-content,
+        details[open]::details-content {
+            transition: none;
+        }
+    }
 }
 
 /*
