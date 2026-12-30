@@ -33,6 +33,7 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Prompts\PlanningRules;
 use App\Services\CoOwner\OutsideText;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
 use App\Services\Threads\Secrets\ThreadSecrets;
@@ -203,18 +204,38 @@ it('carries the limits of a sensitive connection along', function () {
         ->and(ThreadConnectionUse::query()->where('root_thread_id', separateStartedBy($from)->id)->exists())->toBeTrue();
 });
 
-it('stays in the repository of a public thread', function () {
+it('starts a thread in another repository from a public one, with the access of that repository', function () {
     Repository::factory()->create(['slug' => 'acme/docs']);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $from = separateAsking($this->person, repo: 'acme/open');
 
-    expect(separateStart($from, ['repo' => 'acme/docs'])->content)->toContain('only in acme/open')
-        ->and(separateStart($from, ['repositories' => [['repo' => 'acme/docs', 'role' => 'context']]])->content)->toContain('only in acme/open')
-        ->and(Thread::query()->count())->toBe(1);
+    foreach ([
+        'private repository' => [['repo' => 'acme/docs'], 'acme/docs', false],
+        'private repository as an extra' => [['repositories' => [['repo' => 'acme/docs', 'role' => 'changes']]], 'acme/docs', false],
+        'same repository' => [[], 'acme/open', true],
+    ] as $case => [$arguments, $repo, $isLimited]) {
+        $from = separateAsking($this->person, repo: 'acme/open');
 
-    $result = separateStart($from);
+        $result = separateStart($from, $arguments);
 
-    expect($result->isError)->toBeFalse($result->content)->and(separateStartedBy($from)->hasPublicRepoLimits())->toBeTrue();
+        expect($result->isError)->toBeFalse("{$case}: {$result->content}")
+            ->and(separateStartedBy($from)->repo)->toBe($repo, $case)
+            ->and(separateStartedBy($from)->hasPublicRepoLimits())->toBe($isLimited, $case)
+            ->and($from->fresh()->hasPublicRepoLimits())->toBeTrue($case);
+    }
+});
+
+it('starts no private thread from a public one without a person, or in a repository that the person cannot open', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    $unasked = separateAsking($this->person, source: 'ci', repo: 'acme/open');
+    $asked = separateAsking($this->person, repo: 'acme/open');
+
+    expect(separateStart($unasked, ['repo' => 'acme/docs'])->content)->toContain('Only a person can ask');
+
+    $this->mock(RepositoryPeople::class)->shouldReceive('canSee')->andReturnFalse();
+
+    expect(separateStart($asked, ['repo' => 'acme/docs'])->content)->toContain('no active repository by that name')
+        ->and(Thread::query()->withoutGlobalScopes()->count())->toBe(2);
 });
 
 it('leaves nothing behind when it refuses, and lists nothing of the person in a thread that others read', function () {
