@@ -231,10 +231,14 @@ class ThreadRecovery
     private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, ?User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         try {
-            // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
-            $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
+            $speaker ??= $user === null ? TurnSpeaker::nobody() : TurnSpeaker::person($user);
 
-            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? ($user === null ? TurnSpeaker::nobody() : TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null)), queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
+            // The new turn goes on with what the stopped one did, so it lifts no limit of an automation that a person's own request had not lifted.
+            if ($speaker->user !== null && TurnRequester::keepsAutomationLimits($lastRun)) {
+                $speaker = TurnSpeaker::person($speaker->user, PendingSteeringMessage::AUTOMATION_SOURCE);
+            }
+
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker, queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {

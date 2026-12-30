@@ -4,6 +4,7 @@ use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadSource;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
@@ -201,6 +202,22 @@ it('goes on with a reply to a background agent for the person whose turn started
     expect($next->id)->not->toBe($reply->id)
         ->and(TurnRequester::of($next)->user?->id)->toBe($bob->id);
 });
+
+it('keeps the write limits of an automation when the first turn of its sub-thread goes on', function (int $assistantTurns): void {
+    $main = threadOnPersonalAccount(['source' => ThreadSource::Automation]);
+    $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'parent_thread_id' => $main->id, 'root_thread_id' => $main->id, 'brief_by_user_id' => $this->jane->id]);
+    $ended = turnOnPersonalAccount($thread, TurnState::Failed, ['kind' => TaskRunKind::Initial, 'assistant_turns' => $assistantTurns, 'tracker_state' => json_encode(['failure' => ['kind' => 'usage_limit']])]);
+    // Yak wrote the brief, so the first turn has the person it works for and no text of theirs.
+    ThreadTurnMessage::query()->where('task_run_id', $ended->id)->update(['author_user_id' => $this->jane->id, 'source' => 'thread', 'text' => null]);
+    expect(TurnRequester::keepsAutomationLimits($ended))->toBeTrue();
+
+    app()->call([new ContinueSwitchedThreadJob($ended->id), 'handle']);
+
+    $next = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->first();
+    expect($next->id)->not->toBe($ended->id)
+        ->and(TurnRequester::keepsAutomationLimits($next))->toBeTrue()
+        ->and(TurnRequester::of($next)->user?->id)->toBe($this->jane->id);
+})->with(['Claude read the brief' => 3, 'Claude never read it' => 0]);
 
 it('reports the end of a turn as a failure only when it does not go on by itself', function (): void {
     $thread = threadOnPersonalAccount(['claude_account_id' => $this->work->id, 'parent_thread_id' => threadOnPersonalAccount()->id]);
