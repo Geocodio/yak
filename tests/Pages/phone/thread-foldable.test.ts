@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 import { boxOf } from './helpers.ts';
 
 /* The iPhone Duo: 466 px wide folded, 669 px unfolded and upright, 951 px unfolded on its side. */
@@ -115,6 +115,27 @@ test.describe('a thread on a phone that folds', () => {
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
         await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
+    test('lets the review card scroll away with the thread, so the thread keeps the height', async ({ yak, page }) => {
+        const { reviews } = savedPage('thread/reviews/state-tried').props;
+        await yak.open('thread/conversation/long', (props) => Object.assign(props, { reviews }));
+        const scroller = page.getByTestId('thread-conversation-scroller');
+        const card = page.getByTestId('review-bar');
+        await expect(card).toBeInViewport({ ratio: 0.99 });
+
+        await scroller.hover();
+        await page.mouse.wheel(0, -600);
+        await expect(card).not.toBeInViewport();
+        const [thread, composer] = [await boxOf(scroller), await boxOf(page.getByTestId('thread-composer'))];
+        expect(composer.y - thread.y - thread.height).toBeLessThan(30);
+    });
+
+    test('keeps the review card of an older thread, which has no footer to scroll with', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-tried', (props) => {
+            props.isLegacy = true;
+        });
+        await expect(page.getByTestId('review-bar')).toBeInViewport({ ratio: 0.99 });
     });
 
     test('keeps the whole title beside the thread list', async ({ yak, page }) => {
