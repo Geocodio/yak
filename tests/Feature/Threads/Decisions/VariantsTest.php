@@ -210,6 +210,8 @@ it('lets one person pick a page of a choice that Yak offered, without touching t
     }
     app(ChoiceOffers::class)->offer(decisionThreadOf($world), ['question' => 'Which board?', 'first' => ['title' => 'List', 'path' => 'list.html'], 'second' => ['title' => 'Cards', 'path' => 'cards.html']]);
     $decision = ThreadDecision::query()->sole();
+    $recap = fn (): array => collect(ThreadRecapData::for(decisionThreadOf($world), $world->sam, ThreadRunLogData::runs(decisionThreadOf($world)))['items'])->where('kind', 'decision')->pluck('text')->all();
+    expect($recap())->toContain('is waiting for a pick: A, List, or B, Cards.');
     $world->thread->forceFill(['queue_paused_reason' => QueuePauseReason::Stopped, 'queue_paused_at' => now()])->save();
 
     app(ThreadDecisions::class)->pick(decisionThreadOf($world), $decision, $world->jonas, DecisionPick::B, null);
@@ -219,7 +221,7 @@ it('lets one person pick a page of a choice that Yak offered, without touching t
         ->and($request->decision)->toMatchArray(['role' => 'pick', 'kind' => 'choice', 'variantB' => 'cards.html', 'titles' => ['a' => 'List', 'b' => 'Cards']])
         ->and(decisionThreadOf($world)->queue_paused_reason)->toBe(QueuePauseReason::Stopped)
         ->and($pushes[count($pushes) - 1][1])->toBe('Jonas picked Cards')
-        ->and(collect(ThreadRecapData::for(decisionThreadOf($world), $world->sam, ThreadRunLogData::runs(decisionThreadOf($world)))['items'])->where('kind', 'decision')->pluck('text')->all())->toBe(['picked Cards.']);
+        ->and($recap())->toBe(['picked Cards.']);
 });
 
 /**
