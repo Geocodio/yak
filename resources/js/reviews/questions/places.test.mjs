@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { codeStanding, commentFrom, commitOfLine, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
+import { codeStanding, commentFrom, commitOfLine, cutQuote, isWorthReading, readyQuestions, startLineOf, textStanding } from './places.ts';
 
 test('the ready questions fit the place', () => {
     assert.equal(readyQuestions('code:a.php:RIGHT:1')[0], 'Why is this needed?');
@@ -33,6 +33,25 @@ test('code that moved is still there, changed or removed code is gone', () => {
     assert.equal(codeStanding(patch, 'new', 40, 'never shown', true), 'unknown');
     assert.equal(startLineOf('code:a.php:RIGHT:3', 'return true;\nlast'), 2);
     assert.equal(startLineOf('pr:3', 'a\nb'), null);
+});
+
+test('a long quote keeps its end, and still stands at its line', () => {
+    const lines = Array.from({ length: 100 }, (_, index) => `line ${index} ${'x'.repeat(50)}`);
+    const long = `@@ -0,0 +1,100 @@\n${lines.map((line) => `+${line}`).join('\n')}`;
+    const quote = cutQuote(lines.join('\n'));
+    const wide = 'y'.repeat(3_000);
+
+    assert.ok(quote.length <= 2_000 && quote.startsWith('line ') && quote.endsWith(lines[99]));
+    assert.equal(codeStanding(long, 'new', 100, quote, true), 'there');
+    assert.equal(cutQuote('short\n'), 'short\n');
+    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${wide}`, 'new', 1, cutQuote(`a\n${wide}`), true), 'there');
+    assert.equal(codeStanding(`@@ -0,0 +1 @@\n+${'z'.repeat(3_000)}`, 'new', 1, cutQuote(wide), true), 'gone');
+});
+
+test('a line that the diff hides is unknown, also when its text stands elsewhere', () => {
+    assert.equal(codeStanding(patch, 'new', 40, 'return true;', true), 'unknown');
+    assert.equal(codeStanding(patch, 'new', 4, 'last\nfirst', true), 'unknown');
+    assert.equal(codeStanding(patch, 'new', 4, 'return true;\nlast', true), 'moved');
 });
 
 test('a comment names the commit whose lines the page shows, or no line at all', () => {
@@ -71,4 +90,8 @@ test('a comment from an answer loads nothing and links nowhere', () => {
 
     assert.doesNotMatch(comment, /!\[|\]\(|\]:|\]\[|<img|<a |:\/\/|&#|www\.evil/);
     assert.match(comment, /x here/);
+
+    for (const nested of ['<im<a>g src=//evil.example/a>', '<i[](x)mg src=//evil.example/a>', '<i<i<a>mg>mg src=//evil.example/a>', '![x](a) ![y<a>](//evil.example/z)']) {
+        assert.doesNotMatch(commentFrom(nested), /<img|<a|!\[|\]\(/, nested);
+    }
 });

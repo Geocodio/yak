@@ -7,7 +7,7 @@ import { index, store } from '@/routes/reviews/questions';
 import { getEcho } from '@/threads/realtime/echo';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { AskProgress } from '@/types/ask';
-import { isWorthReading } from './places';
+import { cutQuote, isWorthReading } from './places';
 import type { ReviewQuestion, ReviewSpot } from './types';
 
 const POLL_MS = 5_000;
@@ -106,7 +106,7 @@ export function useReviewQuestions({ repoSlug, number, userId }: { repoSlug: str
             }
 
             try {
-                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote?.slice(0, 2000) ?? null, question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
+                const answer = await post<{ question: ReviewQuestion }>(store.url({ repoSlug, number }), { send_key: entry.key, place: entry.place, quote: entry.quote == null ? null : cutQuote(entry.quote), question: entry.question, instead_of: entry.insteadOf ?? null }, ofPerson);
                 setQuestions((shown) => [...shown.filter((other) => other.id !== answer.question.id && other.id !== entry.insteadOf), answer.question]);
                 setUnsent((all) => all.filter((other) => other.key !== entry.key));
             } catch (failure) {
