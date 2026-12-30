@@ -111,3 +111,9 @@ store.post = (args: { repoSlug: string | number, number: string | number } | [re
     method: 'post',
 })
 
+const questions = {
+    index: Object.assign(index, index),
+    store: Object.assign(store, store),
+}
+
+export default questions

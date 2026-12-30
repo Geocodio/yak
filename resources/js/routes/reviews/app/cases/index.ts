@@ -104,3 +104,9 @@ destroy.delete = (args: { repoSlug: string | number, number: string | number, se
     method: 'delete',
 })
 
+const cases = {
+    store: Object.assign(store, store),
+    destroy: Object.assign(destroy, destroy),
+}
+
+export default cases

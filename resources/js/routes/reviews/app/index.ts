@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
+import cases from './cases'
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
 * @see app/Http/Controllers/ReviewAppController.php:35
@@ -325,3 +326,14 @@ fix.post = (args: { repoSlug: string | number, number: string | number } | [repo
     method: 'post',
 })
 
+const app = {
+    show: Object.assign(show, show),
+    open: Object.assign(open, open),
+    restart: Object.assign(restart, restart),
+    frame: Object.assign(frame, frame),
+    choose: Object.assign(choose, choose),
+    cases: Object.assign(cases, cases),
+    fix: Object.assign(fix, fix),
+}
+
+export default app

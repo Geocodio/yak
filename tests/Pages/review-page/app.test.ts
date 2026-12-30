@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from 'playwright/test';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
 type Props = Record<string, any>;
 
@@ -15,9 +15,8 @@ const frame = (page: Page) => page.frameLocator('[data-testid="review-app-frame"
 const tab = (page: Page, key: string) => page.getByTestId(`review-tab-${key}`);
 const sentToApp = (yak: Yak) => yak.sent.filter(({ method, path }) => method !== 'GET' && (path.startsWith(`${address}/app`) || path === `${address}/video`));
 
-/** The copy as the server keeps it. `change` edits the first answer; a test edits what this returns later. */
-async function openReview(yak: Yak, change: (state: Props) => void = () => undefined, changeProps?: (props: Props) => void): Promise<Props> {
-    const state: Props = {};
+/** The server of a copy, its questions and its comments. `state` is what it says about the copy. */
+function answerForApp(yak: Yak, state: Props): void {
     const asked: Props[] = [];
     yak.answer('GET', `${address}/app`, () => ({ json: state }));
     yak.answer('POST', `${address}/app`, () => ({ json: state }));
@@ -45,6 +44,12 @@ async function openReview(yak: Yak, change: (state: Props) => void = () => undef
 
         return { json: yak.props.draft };
     });
+}
+
+/** The copy as the server keeps it. `change` edits the first answer; a test edits what this returns later. */
+async function openReview(yak: Yak, change: (state: Props) => void = () => undefined, changeProps?: (props: Props) => void): Promise<Props> {
+    const state: Props = {};
+    answerForApp(yak, state);
     // The saved answer is known only once the page is chosen, so it goes in just before the page opens.
     await yak.open('review-page/app', changeProps, undefined, (saved) => {
         Object.assign(state, structuredClone(saved.answers![`${address}/app`]));
@@ -95,6 +100,49 @@ test('a review opens on the app, and a case brings the person to its place', asy
     await page.getByTestId('review-cases-why').getByRole('button', { name: 'Issue' }).click();
     await expect(page.getByTestId('review-about-tab-PLANT-12')).toHaveAttribute('aria-selected', 'true');
 });
+
+for (const [name, saved, place] of [['with running copies', 'review-page/app', 'app'], ['without running copies', 'review-page/change', 'code']] as const) {
+    test(`from the list to a question, a comment from its answer, and back: ${name}`, async ({ yak, page }) => {
+        const { answers } = savedPage(saved);
+        answerForApp(yak, structuredClone(answers![`${address}/app`] ?? {}));
+        await yak.open('reviews/list', (props: Props) => {
+            props.reviewList.rows.find(({ number }: Props) => number === 41).href = address;
+        }, undefined, (list) => {
+            // The page fetches the files of the review from the answers of the page that opened first.
+            list.answers = answers;
+        });
+        yak.serve(saved);
+
+        await page.getByTestId('reviews-view').click();
+        await page.getByTestId('review-view-all').click();
+        await page.locator(`a[href="${address}"]`).click();
+        await expect(page.getByTestId('review-page')).toBeVisible();
+
+        if (place === 'app') {
+            await frame(page).getByRole('button', { name: 'Settings' }).click();
+            await expect(frame(page).getByText('Remind me')).toBeVisible();
+            await page.getByTestId('review-app-ask').click();
+            await frame(page).getByText('Water it tomorrow').click();
+        } else {
+            await expect(tab(page, 'app')).toHaveCount(0);
+            await page.locator('[data-review-file="app/Services/WateringSchedule.php"] [data-testid="diff-line-new-17"]').click();
+        }
+        await page.getByLabel('Comment', { exact: true }).fill('Where does this day come from?');
+        await page.getByTestId('review-comment-editor').getByRole('button', { name: 'Ask Yak', exact: true }).click();
+        expect((await yak.waitForSent('POST', `${address}/questions`)).body.place).toMatch(new RegExp(`^${place}:`));
+
+        const card = page.getByTestId('review-question').filter({ hasText: 'From the schedule.' }).first();
+        await card.getByRole('button', { name: 'Add to review' }).click();
+        await card.getByRole('button', { name: 'Add to review' }).click();
+        expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ body: 'From the schedule.', is_kept: place === 'app' });
+        await expect(page.getByTestId('review-draft-comment').first()).toContainText('From the schedule.');
+
+        await page.getByRole('link', { name: 'All reviews' }).click();
+        await expect(page).toHaveURL(/\/reviews$/);
+        await expect(page.getByTestId('reviews-view')).toContainText('All open');
+        expect(sentToApp(yak)).toHaveLength(place === 'app' ? 1 : 0);
+    });
+}
 
 test('the app keeps its place behind the other tabs', async ({ yak, page }) => {
     await openReview(yak);

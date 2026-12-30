@@ -311,18 +311,17 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/cmgbtqed/video",
+            "url": "/walkthroughs/rpb8dzw9/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/cmgbtqed/plant.png?expires=1773050400&signature=9f2a19475a10ce03336915162858eec06467eaba8a7cd1d63575c0b659166471",
+                    "url": "/artifacts/rpb8dzw9/plant.png?expires=1773050400&signature=30463637126320d58fc8c8e2b43af4d935bbe30edafd2b7dc671f53430daaaad",
                     "caption": "The page with the switch"
                 }
             ]
         },
-        "hasRunningCopy": false,
         "reviewers": [
             {
                 "login": "ida-berg",

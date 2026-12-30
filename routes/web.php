@@ -452,20 +452,6 @@ Route::middleware(['auth'])->group(function () {
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
 
-    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
-        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
-        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
-        Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
-        Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
-        Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
-        Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
-        Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
-        Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
-        Route::delete('app/cases/{set}', [ReviewAppController::class, 'forget'])->whereNumber('set')->name('app.cases.destroy');
-        Route::post('app/fix', [ReviewAppController::class, 'fix'])->middleware('throttle:10,1')->name('app.fix');
-        Route::post('video', [ReviewAppController::class, 'record'])->middleware('throttle:10,1')->name('video.record');
-    });
-
     Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
         Route::get('messages', [AskController::class, 'index'])->name('index');
         Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
@@ -494,6 +480,17 @@ Route::middleware(['auth'])->group(function () {
         Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
+        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
+        Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
+        Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
+        Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
+        Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
+        Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
+        Route::delete('app/cases/{set}', [ReviewAppController::class, 'forget'])->whereNumber('set')->name('app.cases.destroy');
+        Route::post('app/fix', [ReviewAppController::class, 'fix'])->middleware('throttle:10,1')->name('app.fix');
+        Route::post('video', [ReviewAppController::class, 'record'])->middleware('throttle:10,1')->name('video.record');
     });
 
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
