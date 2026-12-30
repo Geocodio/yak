@@ -80,6 +80,26 @@ it('shows what waits with its question and answers, and only counts what the per
         ->where('isLinearConnected', false));
 });
 
+it('shows the question of the newest task and the one of a sub-thread', function (): void {
+    $question = [['id' => 'scope', 'header' => 'Scope', 'question' => 'Which scope?', 'options' => [['label' => 'Small', 'description' => ''], ['label' => 'Large', 'description' => '']], 'multi_select' => false]];
+    $clarifying = threadHere($this->project, $this->person, ['created_at' => now()->subHour()]);
+    YakTask::factory()->create(['thread_id' => $clarifying->id]);
+    YakTask::factory()->withClarificationQuestions($question)->create(['thread_id' => $clarifying->id]);
+    $answered = threadHere($this->project, $this->person, ['created_at' => now()->subHours(2)]);
+    YakTask::factory()->withClarificationQuestions($question)->create(['thread_id' => $answered->id]);
+    YakTask::factory()->create(['thread_id' => $answered->id]);
+    $main = threadHere($this->project, $this->person, ['created_at' => now()->subHours(3)]);
+    $child = Thread::factory()->child($main)->create(['created_by_user_id' => $this->person->id, 'owner_user_id' => $this->person->id, 'open_questions' => [['id' => 'q2', 'userId' => $this->person->id, 'runId' => null, 'questions' => [['text' => 'Which size?', 'options' => ['Small', 'Large']]]]]]);
+
+    $this->get(route('projects.show', $this->project))->assertInertia(fn (AssertableInertia $inertia) => $inertia
+        ->where('threads.0.id', $clarifying->public_id)
+        ->where('threads.0.ask', ['kind' => 'question', 'threadId' => $clarifying->public_id, 'id' => 'scope', 'text' => 'Which scope?', 'options' => ['Small', 'Large']])
+        ->where('threads.1.id', $answered->public_id)
+        ->where('threads.1.ask', null)
+        ->where('threads.2.id', $main->public_id)
+        ->where('threads.2.ask', ['kind' => 'reply', 'threadId' => $child->public_id, 'id' => 'q2', 'text' => 'Which size?', 'options' => ['Small', 'Large']]));
+});
+
 it('reads the page with as many queries for many quiet threads as for one', function (): void {
     $queriesOf = function (): int {
         DB::enableQueryLog();
