@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useSyncExternalStore } from 'react';
+import { noteNewVersion } from '@/lib/useNewVersion';
 import { isPanelFrameUrl } from '@/threads/dock/panelFrame';
 
 /** The deploy replaces Yak right now, so nothing answers. `mayHaveLostAction`: something the person sent went out meanwhile. */
@@ -15,6 +16,8 @@ const FRAME_EVENT = 'yak:updating';
 let state: YakUpdating | null = null;
 let checkTimer: number | undefined;
 let lateTimer: number | undefined;
+/** The browser never asks again for a script that failed, so its page opens only after a reload. */
+let hasMissedScript = false;
 const actionsInFlight = new Set<string>();
 const listeners = new Set<() => void>();
 
@@ -41,6 +44,13 @@ export async function checkYakIsBack(): Promise<void> {
             window.clearTimeout(checkTimer);
             window.clearTimeout(lateTimer);
             set(null);
+
+            if (hasMissedScript) {
+                noteNewVersion();
+
+                return;
+            }
+
             // Also how the page learns that it is on an old version: the new version card takes over.
             router.reload({ only: ['yakUpdate'] });
 
@@ -78,6 +88,20 @@ export function noteYakUpdating(mayHaveLostAction = actionsInFlight.size > 0): v
         }
     }, LATE_MS);
 }
+
+// The script of another page did not load. That failure says nothing about the answer, so ask for one that does.
+window.addEventListener('vite:preloadError', () => {
+    fetch('/up', { cache: 'no-store', signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) }).then(
+        (response) => {
+            if (response.headers.has('X-Yak-Updating')) {
+                hasMissedScript = true;
+                noteYakUpdating();
+            }
+        },
+        // No answer at all is the network, not an update.
+        () => undefined,
+    );
+});
 
 function subscribe(listener: () => void): () => void {
     listeners.add(listener);

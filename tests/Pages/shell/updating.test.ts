@@ -37,6 +37,23 @@ test('an update shows one card with no error, and the card goes when Yak is back
     await expect(card(page)).toHaveCount(0);
 });
 
+test('a page whose data was already there but whose script does not load shows the card too, and then asks for a reload', async ({ yak, page }) => {
+    yak.expectedErrors = /dynamically imported module|503/;
+    let isDown = true;
+    yak.serve('reviews/list');
+    yak.answer('GET', '/up', () => (isDown ? down : { body: 'ok' }));
+    await yak.open('settings/profile');
+    await page.route('**/build/assets/*.js', (route) => route.fulfill(down));
+    await openReviews(page);
+    await expect(card(page)).toContainText('Yak is updating');
+
+    // The browser does not ask for the script again, so the page has to load anew.
+    isDown = false;
+    await page.clock.runFor(4000);
+    await expect(card(page)).toHaveCount(0);
+    await expect(page.getByTestId('new-version-reload')).toBeVisible();
+});
+
 test('an update that takes longer than usual says so and offers to try now', async ({ yak, page }) => {
     await yak.open('thread/cards/ready-for-pull-request');
     const server = await takeDown(yak);
