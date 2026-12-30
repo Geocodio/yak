@@ -1,6 +1,6 @@
 # Yak Documentation
 
-Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak](https://geocodio.github.io/yak) renders the same files.
+Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak/docs](https://geocodio.github.io/yak/docs/) renders the same files.
 
 ## Start here
 
@@ -18,7 +18,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[SSH and terminal](ssh.md)**: open a shell in a thread sandbox from the browser or with `yak ssh`
 - **[yak CLI](cli.md)**: command and flag reference
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
-- **[Automations](automations.md)**: work that starts by itself at a time, on a call from another tool, or when a number looks wrong
+- **[Automations](automations.md)**: work that starts by itself at a time, on an event, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
 - **[PR Review](pr-review.md)**: let Yak review pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI, API, CLI and logic changes and the video theme

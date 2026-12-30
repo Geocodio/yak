@@ -1,4 +1,5 @@
 import { Badge, Button, Skeleton, cn } from '@geocodio/console-ui';
+import { Link } from '@inertiajs/react';
 import { GitPullRequest, GitPullRequestDraft, RefreshCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { YakAvatar } from '@/components/brand/YakAvatar';
@@ -27,7 +28,7 @@ function Row({ row }: { row: ReviewRow }) {
 
     return (
         <li>
-            <a href={row.href} className={cn(GRID, 'rounded-control hover:bg-panel-2 focus-visible:bg-panel-2')} data-testid={`review-row-${row.repo}-${row.number}`}>
+            <Link href={row.href} className={cn(GRID, 'rounded-control hover:bg-panel-2 focus-visible:bg-panel-2')} data-testid={`review-row-${row.repo}-${row.number}`}>
                 <Icon size={16} className={cn('mt-0.5 @2xl:mt-0', row.isDraft ? 'text-muted' : 'text-ok')} aria-label={row.isDraft ? 'Draft pull request' : 'Open pull request'} />
                 <span className="min-w-0">
                     <span className="block text-[14px] font-medium text-body @2xl:truncate">{row.title}</span>
@@ -66,7 +67,7 @@ function Row({ row }: { row: ReviewRow }) {
                 <span className="tnum text-right text-[12px] text-muted" title="Open for">
                     {age}
                 </span>
-            </a>
+            </Link>
         </li>
     );
 }

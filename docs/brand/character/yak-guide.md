@@ -147,7 +147,6 @@ Do not use an image generator for the final drawing. It makes a slightly differe
 | `variations.js` | Poses and things |
 | `draw.mjs` | Draws SVG files and checks the rules. Needs only Node |
 | `assets.mjs` | Draws every picture that the product uses, from this one drawing: icons, avatars, logos, share cards, the sign-in video, the sleeping loop, the artwork of the macOS and iOS apps, and `markArtwork.ts` |
-| `ufo.svg` | The UFO of the landing page |
 | `reference/` | The seven moods as they must look. The check compares against them |
 | `yak-studio.html` | Pose, dress and download the yak. It reads `yak.js` and `variations.js` |
 

@@ -12,6 +12,7 @@ use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     config([
@@ -131,7 +132,7 @@ it('keeps an approval that GitHub dismissed, so new commits do not bring the pul
     expect(PullRequest::query()->sole()->isWaitingFor('robin', 'yak'))->toBeFalse();
 });
 
-it('keeps an approval as it was when a comment follows it', function (string $approval): void {
+it('keeps an approval when a comment on a later commit follows it, and counts new commits from that comment', function (string $approval): void {
     $review = fn (string $state, string $sha): array => ['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => $sha], 'submittedAt' => null];
     answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'first', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review('APPROVED', 'first')]]]));
     app(PullRequestSync::class)->sync($this->repository, 7);
@@ -140,7 +141,8 @@ it('keeps an approval as it was when a comment follows it', function (string $ap
         answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'next', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review($state, 'first'), $review('COMMENTED', 'next')]]]));
         app(PullRequestSync::class)->sync($this->repository, 7);
 
-        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'first', 'dismissed' => $state === 'DISMISSED']);
+        expect(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['state' => 'approved', 'commitSha' => 'next', 'dismissed' => $state === 'DISMISSED'])
+            ->and(PullRequest::query()->sole()->hasNewCommitsSince('robin'))->toBeFalse();
     }
 })->with(['APPROVED', 'DISMISSED']);
 
@@ -182,6 +184,24 @@ it('keeps the list and says that GitHub did not answer when a read fails', funct
     expect(PullRequest::query()->sole()->state)->toBe('open')
         ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue()
         ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
+
+    // The command runs every ten minutes, and waits before it asks again.
+    Queue::fake();
+    $this->artisan('yak:sync-pull-requests')->assertSuccessful();
+    Queue::assertNotPushed(SyncRepositoryPullRequestsJob::class);
+
+    $this->travel(61)->minutes();
+    $this->artisan('yak:sync-pull-requests')->assertSuccessful();
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 1);
+});
+
+it('stores a pull request when GitHub does not show one of its reviewers', function (): void {
+    answerWithPullRequestNode(githubPullRequestNode(['reviewRequests' => ['nodes' => [['requestedReviewer' => null], ['requestedReviewer' => ['login' => 'Robin']]]]]));
+    $this->errors = ['errors' => [['message' => 'Resource not accessible by integration', 'path' => ['repository', 'pullRequests', 'nodes', 0, 'reviewRequests', 'nodes', 0, 'requestedReviewer']]]];
+
+    app(PullRequestSync::class)->syncRepository($this->repository);
+
+    expect(PullRequest::query()->sole()->requested_reviewers)->toBe(['robin']);
 });
 
 it('reads a pull request again when its checks change', function (string $event, array $payload): void {

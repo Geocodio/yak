@@ -79,6 +79,7 @@ test.describe('the palette on any page', () => {
             await expect(action(page, 'go-repositories')).toBeVisible();
             const rows = await page.getByTestId(/^palette-action-go-/).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
             const goTo = [`palette-action-${first}`, `palette-action-${first === 'go-reviews' ? 'go-repositories' : 'go-reviews'}`];
+            expect(rows).toEqual([...new Set(rows)]);
             expect(rows.indexOf(goTo[0])).toBeLessThan(rows.indexOf(goTo[1]));
         });
     }
@@ -171,7 +172,7 @@ test.describe('search results', () => {
         await expect(page.getByRole('dialog')).toContainText('Docs');
         await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toContainText('Claude accounts › Usage limits');
         // A link, so that Cmd-click works as everywhere.
-        const url = 'https://geocodio.github.io/yak/troubleshooting/#usage-limit';
+        const url = 'https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit';
         await expect(row).toHaveAttribute('href', url);
 
         await row.click();

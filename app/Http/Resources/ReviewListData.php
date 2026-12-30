@@ -2,15 +2,19 @@
 
 namespace App\Http\Resources;
 
-use App\Channels\GitHub\AppService;
 use App\Models\PrReview;
 use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\PullRequest;
 use App\Models\Repository;
+use App\Models\ReviewDraft;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
-use Illuminate\Database\Eloquent\Collection;
+use App\Services\Reviews\ReviewQueue;
+use App\Services\Threads\ThreadReviews;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -55,9 +59,9 @@ class ReviewListData
     /**
      * The repositories of the person whose pull requests Yak never read.
      *
-     * @return Collection<int, Repository>
+     * @return EloquentCollection<int, Repository>
      */
-    public static function unread(User $user): Collection
+    public static function unread(User $user): EloquentCollection
     {
         $query = Repository::selectable()->withoutVisibilityScope()->where('is_workspace', false)->whereNull('pull_requests_synced_at');
         app(RepositoryPeople::class)->scopeRepositories($query, $user);
@@ -68,37 +72,7 @@ class ReviewListData
     /** How many pull requests wait for this person's review. */
     public static function countFor(User $user): int
     {
-        if (! $user->hasLinkedGitHub()) {
-            return 0;
-        }
-
-        // shortcut: reads every open pull request on each page; store the waiting logins in a table once there are thousands.
-        $open = self::open($user);
-
-        if ($open->isEmpty()) {
-            return 0;
-        }
-
-        $login = PullRequest::login($user->github_login);
-        $bot = self::bot();
-
-        return $open->filter(fn (PullRequest $pullRequest): bool => $pullRequest->isWaitingFor($login, $bot))->count();
-    }
-
-    private static function bot(): string
-    {
-        return PullRequest::login(app(AppService::class)->knownAppBotLogin());
-    }
-
-    /**
-     * @return Collection<int, PullRequest>
-     */
-    private static function open(User $user): Collection
-    {
-        $query = PullRequest::query()->withoutGlobalScopes()->open();
-        app(RepositoryPeople::class)->scopeSlugColumn($query, 'pull_requests.repo', $user);
-
-        return $query->orderBy('opened_at')->orderBy('id')->get();
+        return ReviewQueue::waitingFor($user)->count();
     }
 
     /**
@@ -106,24 +80,31 @@ class ReviewListData
      */
     private static function rows(User $user): array
     {
-        $pullRequests = self::open($user);
+        $pullRequests = ReviewQueue::open($user);
 
         if ($pullRequests->isEmpty()) {
             return [];
         }
 
         $login = PullRequest::login($user->github_login);
-        $bot = self::bot();
+        $bot = ReviewQueue::bot();
         $people = User::query()->whereNotNull('github_login')->get(['name', 'github_login'])
             ->mapWithKeys(fn (User $person): array => [PullRequest::login($person->github_login) => $person->name])->all();
         $repos = $pullRequests->pluck('repo')->unique()->values()->all();
         $numbers = $pullRequests->pluck('number')->unique()->values()->all();
         $key = fn (string $repo, int $number): string => "{$repo}#{$number}";
 
-        $verdicts = PrReview::query()->withoutGlobalScopes()->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->orderBy('id')->get(['repo', 'pr_number', 'verdict'])
-            ->mapWithKeys(fn (PrReview $review): array => [$key($review->repo, (int) $review->pr_number) => (string) $review->verdict])->all();
-        $withFindings = PrReviewFinding::query()->withoutGlobalScopes()->open()->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED)->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->get(['repo', 'pr_number'])
-            ->mapWithKeys(fn (PrReviewFinding $finding): array => [$key($finding->repo, $finding->pr_number) => true])->all();
+        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('repo', $repos)->whereIn('pr_number', $numbers)->orderBy('id')->get(['id', 'repo', 'pr_number', 'verdict', 'review_scope', 'dismissed_at'])
+            ->groupBy(fn (PrReview $review): string => $key($review->repo, (int) $review->pr_number));
+        $findings = PrReviewFinding::query()->withoutGlobalScopes()->open()->where('placement', '!=', PrReviewFinding::PLACEMENT_CAPPED)->whereIn('repo', $repos)->whereIn('pr_number', $numbers)
+            // "Not a problem" closes a finding for the person who said so, as on the review page.
+            ->whereNotIn('id', PrReviewRating::query()->where('user_id', $user->id)->where('value', 'down')->whereNotNull('pr_review_finding_id')->select('pr_review_finding_id'))
+            ->get(['id', 'repo', 'pr_number', 'pr_review_id', 'resolution_status'])
+            ->groupBy(fn (PrReviewFinding $finding): string => $key($finding->repo, $finding->pr_number));
+
+        $slugs = Repository::query()->withoutGlobalScopes()->whereIn('slug', $repos)->pluck('slug', 'id');
+        $selfReviewed = ReviewDraft::query()->where('user_id', $user->id)->whereIn('repository_id', $slugs->keys())->whereNotNull('self_reviewed_sha')->get()
+            ->mapWithKeys(fn (ReviewDraft $draft): array => [$key($slugs[$draft->repository_id], $draft->number) => $draft->self_reviewed_sha])->all();
 
         $rows = [];
 
@@ -158,7 +139,7 @@ class ReviewListData
                 ],
                 'approvedBy' => array_map($name, $approvedBy),
                 'unsentComments' => (int) ($pullRequest->unsent_comments[$login] ?? 0),
-                'yakReview' => self::yakReview($verdicts[$at] ?? null, isset($withFindings[$at])),
+                'yakReview' => self::yakReview($reviews->get($at) ?? collect(), $findings->get($at) ?? collect()),
                 'additions' => $pullRequest->additions,
                 'deletions' => $pullRequest->deletions,
                 'openedAt' => $pullRequest->opened_at?->toIso8601String(),
@@ -169,7 +150,7 @@ class ReviewListData
                 'isOthers' => $isOthers,
                 'isReviewed' => $isReviewed,
                 'since' => $isReviewed ? self::since($pullRequest, $login) : null,
-                'step' => $isMine ? self::selfStep($pullRequest, $login, $others, $approvedBy) : self::otherStep($isAsked, $isReviewed, $isOthers),
+                'step' => $isMine ? self::selfStep($pullRequest, array_filter([$selfReviewed[$at] ?? null, $review['commitSha'] ?? null]), $others, $approvedBy) : self::otherStep($isAsked, $isReviewed, $isOthers),
             ];
         }
 
@@ -177,15 +158,19 @@ class ReviewListData
     }
 
     /**
+     * @param  Collection<int, PrReview>  $reviews  oldest first
+     * @param  Collection<int, PrReviewFinding>  $openFindings
      * @return 'ok'|'notes'|'none'
      */
-    private static function yakReview(?string $verdict, bool $hasFindings): string
+    private static function yakReview(Collection $reviews, Collection $openFindings): string
     {
-        if ($verdict === null) {
+        $current = $reviews->whereNull('dismissed_at')->last();
+
+        if ($current === null) {
             return 'none';
         }
 
-        return $hasFindings || str_contains(strtolower($verdict), 'request') ? 'notes' : 'ok';
+        return ThreadReviews::liveFindings($reviews, $openFindings)->isNotEmpty() || str_contains(strtolower((string) $current->verdict), 'request') ? 'notes' : 'ok';
     }
 
     /**
@@ -224,19 +209,20 @@ class ReviewListData
     /**
      * The next step of the person's own pull request.
      *
-     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>  $others
+     * @param  array<int, string>  $reviewedCommits  what the person looked at last, on the review page and on GitHub
+     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>  $others
      * @param  list<string>  $approvedBy
      * @return 'new-commits'|'changes-requested'|'ready'|'waiting'|'ask-reviewer'|'to-self-review'
      */
-    private static function selfStep(PullRequest $pullRequest, string $login, array $others, array $approvedBy): string
+    private static function selfStep(PullRequest $pullRequest, array $reviewedCommits, array $others, array $approvedBy): string
     {
         $asksForChanges = array_any($others, fn (array $review): bool => $review['state'] === 'changes_requested');
 
         return match (true) {
-            $pullRequest->hasNewCommitsSince($login) => 'new-commits',
+            $reviewedCommits !== [] && ! in_array($pullRequest->head_sha, $reviewedCommits, true) => 'new-commits',
             $asksForChanges => 'changes-requested',
             $approvedBy !== [] && ! $pullRequest->is_draft && $pullRequest->checks !== 'failing' => 'ready',
-            $pullRequest->reviewOf($login) === null => 'to-self-review',
+            $reviewedCommits === [] => 'to-self-review',
             ($pullRequest->requested_reviewers ?? []) === [] && $others === [] => 'ask-reviewer',
             default => 'waiting',
         };

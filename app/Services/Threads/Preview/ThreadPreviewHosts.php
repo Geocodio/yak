@@ -5,6 +5,7 @@ namespace App\Services\Threads\Preview;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
 use App\Models\BranchDeployment;
+use App\Models\ReviewCopy;
 use App\Models\Thread;
 use App\Support\PreviewHost;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -56,6 +57,14 @@ class ThreadPreviewHosts
         $resolved = PreviewHost::resolve($host);
 
         return $resolved === null ? null : Thread::withoutGlobalScopes()->where('preview_hostname', $resolved->baseHostname)->first();
+    }
+
+    /** The copy of a reviewer has a host of the same shape, so the proxy treats both alike. */
+    public function reviewCopyForHost(string $host): ?ReviewCopy
+    {
+        $resolved = $this->isThreadHost($host) ? PreviewHost::resolve($host) : null;
+
+        return $resolved === null ? null : ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->where('hostname', $resolved->baseHostname)->first();
     }
 
     public function isThreadHost(string $host): bool

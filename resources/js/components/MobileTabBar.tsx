@@ -4,7 +4,7 @@ import { Menu as MenuIcon, MessagesSquare, ScanSearch, SquarePen, type LucideIco
 import type { MouseEvent } from 'react';
 import { YakButton } from '@/ask/YakButton';
 import { useMediaQuery } from '@/lib/useMediaQuery';
-import { isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
+import { isReviewUrl, isThreadsSectionUrl, threadIdOfUrl } from '@/components/shell/threadUrl';
 import { isActive, openMobileNav, openNewThread } from '@/components/Sidebar';
 import { useBadgeCount } from '@/components/shell/useThreadList';
 import { home, reviews } from '@/routes';
@@ -39,7 +39,7 @@ function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null, bad
 }
 
 /**
- * The bar at the bottom edge of every page below `lg`, except a thread, which has the whole screen: its list of threads, a
+ * The bar at the bottom edge of every page below `lg`, except a thread and the review of a pull request, which have the whole screen: its list of threads, a
  * new thread, the reviews, and the drawer with everything else. It has its own room, so it never covers the page.
  */
 export function MobileTabBar() {
@@ -47,7 +47,7 @@ export function MobileTabBar() {
     const badge = useBadgeCount(props);
     const isWide = useMediaQuery('(min-width: 56.25rem)');
 
-    if (threadIdOfUrl(url) !== null) {
+    if (threadIdOfUrl(url) !== null || isReviewUrl(url)) {
         return null;
     }
 

@@ -3,11 +3,29 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, SHORTCUTS } from './shortcuts.ts';
+import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, reviewModifierShortcut, SHORTCUTS } from './shortcuts.ts';
 
-test('no two entries share the same keys', () => {
+test('only keys that mean another thing on another page stand in the list twice', () => {
     const joined = Object.values(SHORTCUTS).map((shortcut) => shortcut.keys.join('+'));
-    assert.equal(new Set(joined).size, joined.length);
+    assert.deepEqual(joined.filter((keys, index) => joined.indexOf(keys) !== index), ['G+R', 'N']);
+});
+
+test('keys with two meanings do what the open page has', () => {
+    const inThread = createSequenceMatcher(1000, (id) => ['openPullRequest', 'openReviews', 'addNote'].includes(id));
+    const inReview = createSequenceMatcher(1000, (id) => ['openReviews', 'nextFile'].includes(id));
+    assert.deepEqual([inThread('g', 0), inThread('r', 1), inThread('n', 2)], [null, 'openPullRequest', 'addNote']);
+    assert.deepEqual([inReview('g', 0), inReview('r', 1), inReview('n', 2)], [null, 'openReviews', 'nextFile']);
+});
+
+test('reviewModifierShortcut', () => {
+    const press = (key, code, held) => reviewModifierShortcut({ key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+    assert.equal(press('p', 'KeyP', { metaKey: true }), 'findChangedFile');
+    assert.equal(press('b', 'KeyB', { ctrlKey: true }), 'toggleSplitDiff');
+    assert.equal(press('´', 'KeyE', { altKey: true }), 'toggleUnchangedCode');
+    assert.equal(press('Enter', 'Enter', { metaKey: true, shiftKey: true }), 'sendReview');
+    assert.equal(press('Enter', 'Enter', { metaKey: true }), null);
+    assert.equal(press('P', 'KeyP', { metaKey: true, shiftKey: true }), null);
+    assert.equal(press('p', 'KeyP', {}), null);
 });
 
 test('a single key never equals the first key of a sequence', () => {
@@ -98,6 +116,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
     'lib/pointerFocus.ts',
+    'pages/Reviews/Show.tsx',
     'threads/dock/ConversationResizeHandle.tsx',
     'threads/dock/PanelFrameBridge.tsx',
     'threads/notes/NotesTray.tsx',

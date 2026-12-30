@@ -4,12 +4,14 @@ namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
 use App\Events\PullRequestsChanged;
+use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Support\Facades\Cache;
 use RuntimeException;
+use Throwable;
 
 /**
  * Keeps the `pull_requests` table in step with GitHub. A webhook only says which pull request changed: its facts are
@@ -73,6 +75,28 @@ class PullRequestSync
     }
 
     /**
+     * Reads a pull request again right after somebody changed it from Yak, so the list and the number do not wait for a
+     * delivery of GitHub. For a job.
+     */
+    public static function syncNow(Repository $repository, int $number): void
+    {
+        try {
+            app(self::class)->sync($repository, $number);
+        } catch (Throwable) {
+            // What the person did worked. Only the list is late, and the job tries again.
+            SyncPullRequestJob::dispatch($repository->id, $number);
+        }
+    }
+
+    /** Queues a read when the list does not know the commit that somebody looked at. */
+    public static function followHead(Repository $repository, int $number, string $headSha): void
+    {
+        if (PullRequest::query()->withoutGlobalScopes()->where('repo', $repository->slug)->where('number', $number)->value('head_sha') !== $headSha) {
+            SyncPullRequestJob::dispatch($repository->id, $number);
+        }
+    }
+
+    /**
      * @param  array<string, mixed>  $variables
      * @return array<string, mixed>
      */
@@ -85,9 +109,11 @@ class PullRequestSync
             'variables' => ['owner' => $owner, 'name' => $name, ...$variables],
         ])->throw();
         $data = $response->json('data.repository');
+        // GitHub names a reviewer that it does not show, such as a secret team, and answers the rest.
+        $errors = array_filter((array) $response->json('errors'), fn (array $error): bool => last($error['path'] ?? []) !== 'requestedReviewer');
 
-        if (! is_array($data) || $response->json('errors') !== null) {
-            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . $response->json('errors.0.message', 'no answer'));
+        if (! is_array($data) || $errors !== []) {
+            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . (reset($errors)['message'] ?? 'no answer'));
         }
 
         return $data;
@@ -145,16 +171,18 @@ class PullRequestSync
 
         $changed = ! $pullRequest->exists || $pullRequest->isDirty();
         $pullRequest->save();
+        $this->readUnsentComments($pullRequest);
 
         return $changed;
     }
 
     /**
      * Each person's latest word. A comment never replaces an approval or a change request, and a dismissed approval is
-     * remembered as one, so new commits alone do not bring the pull request back.
+     * remembered as one, so new commits alone do not bring the pull request back. `commitSha` is the last commit the
+     * person said something about; `approvedSha` names the commit they approved when a comment followed.
      *
      * @param  list<array<string, mixed>>  $nodes  oldest first
-     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>
+     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>
      */
     private function reviews(PullRequest $pullRequest, array $nodes, string $headSha, int $commits): array
     {
@@ -172,14 +200,15 @@ class PullRequestSync
             $stored = $pullRequest->reviewOf($login);
             $sha = data_get($node, 'commit.oid');
             $isDismissed = $state === 'dismissed';
+            $approvedSha = null;
 
             if ($isDismissed) {
-                $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
-                // The approval stays as it was: a later dismissal is matched to it by its commit.
-                continue;
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'changes_requested') {
+                $state = $stored !== null && $stored['state'] === 'approved' && ($stored['approvedSha'] ?? $stored['commitSha']) === $sha ? 'approved' : 'dismissed';
+            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
                 $state = $before['state'];
+                $isDismissed = $before['dismissed'];
+                // GitHub names the commit of the approval when it dismisses it later.
+                $approvedSha = $state === 'approved' ? ($before['approvedSha'] ?? $before['commitSha']) : null;
             }
 
             $reviews[$login] = [
@@ -189,6 +218,7 @@ class PullRequestSync
                 'commits' => $sha === $headSha ? $commits : ($stored !== null && $stored['commitSha'] === $sha ? $stored['commits'] : null),
                 'dismissed' => $isDismissed,
                 'name' => (string) (data_get($node, 'author.name') ?: data_get($node, 'author.login')),
+                'approvedSha' => $approvedSha,
             ];
         }
 
@@ -205,6 +235,18 @@ class PullRequestSync
         preg_match_all('~(?:linear\.app/[\w-]+/issue/|\b(?i:fixes|closes|resolves|part of)\s+)([A-Z]{2,6}-\d+)\b~', $body, $inBody);
 
         return array_values(array_unique(array_map(strtoupper(...), [...$inTitle[1], ...$inBranch[1], ...$inBody[1]])));
+    }
+
+    /** Somebody with comments that they did not send yet can have sent them on GitHub. */
+    private function readUnsentComments(PullRequest $pullRequest): void
+    {
+        $logins = array_keys($pullRequest->unsent_comments ?? []);
+
+        if ($logins !== []) {
+            User::query()->whereNotNull('github_login')->get()
+                ->filter(fn (User $person): bool => in_array(PullRequest::login($person->github_login), $logins, true))
+                ->each(fn (User $person) => UnsentComments::read($person, hasNews: true));
+        }
     }
 
     /** Open pages of everyone who can open the repository load their list and their number again. */

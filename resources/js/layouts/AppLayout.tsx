@@ -60,7 +60,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
     // The number on Reviews follows GitHub. The list itself listens on the same channel while it is open, and a thread
     // page is too heavy to reload for a number: it shows the new one on the next visit.
     const userId = props.embed === null ? (props.auth.user?.id ?? null) : null;
-    useLiveProps({ channel: userId === null || isThreadPage || url.startsWith('/reviews') ? null : `user.${userId}`, props: ['reviewCount'], isWaiting: false, isNamedOnly: true, event: 'pull-requests.changed' });
+    useLiveProps({ channel: userId === null || isThreadPage || url.split(/[?#]/)[0] === '/reviews' ? null : `user.${userId}`, props: ['reviewCount'], isWaiting: false, isNamedOnly: true, event: 'pull-requests.changed' });
 
     // The phone's web view draws the page alone: its drawer, tabs and sheets are native.
     if (props.embed !== null) {

@@ -30,7 +30,12 @@ export type ClaudeAccount = Appearance & {
 };
 
 /** The subset an account picker needs; matches App\Http\Resources\AccountPickerData accounts. */
-export type PickerAccount = Appearance & Pick<ClaudeAccount, 'id' | 'name' | 'kind' | 'isSystem' | 'isDefault' | 'defaultModel' | 'defaultEffort' | 'status'> & { usable?: boolean };
+export type PickerAccount = Appearance & Pick<ClaudeAccount, 'id' | 'name' | 'kind' | 'isSystem' | 'isDefault' | 'defaultModel' | 'defaultEffort' | 'status'> & {
+    usable?: boolean;
+    /** Null without a recent reading, or when the account has no such limit. */
+    fiveHour: RouteMeter | null;
+    weekly: RouteMeter | null;
+};
 
 export type AccountPickerProps = {
     /** The selected account id, or the empty string for "use the default". */

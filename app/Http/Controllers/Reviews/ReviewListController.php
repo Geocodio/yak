@@ -10,6 +10,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\PullRequestSync;
+use App\Services\Reviews\UnsentComments;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -22,6 +23,10 @@ class ReviewListController extends Controller
     {
         $user = $request->user() ?? abort(401);
         $this->readUnread($user);
+
+        if ($user->hasLinkedGitHub()) {
+            UnsentComments::read($user);
+        }
 
         return Inertia::render('Reviews/Index', [
             'reviewList' => fn (): array => ReviewListData::for($user),
