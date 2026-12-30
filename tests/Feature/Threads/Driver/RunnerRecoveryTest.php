@@ -311,6 +311,28 @@ it('starts a new session with a copy of the messages when Claude refuses the old
     'a first turn on the new account that was refused' => [fn () => [['claude_account_id' => ClaudeAccount::factory()->create()->id], ['turn_state' => TurnState::Failed, 'assistant_turns' => 1, 'last_result_event' => proxyRefusedResultLine()]]],
 ]);
 
+it('sends the copy as a continuation when Claude had started the refused prompt', function () {
+    [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id]], TurnMessageState::Started);
+    $commands->shouldReceive('kill', 'startRunner')->once();
+    $commands->shouldReceive('turn')->once()->withArgs(fn (Thread $started, string $uuid, string $text): bool => $uuid !== $run->prompt_uuid && str_contains($text, 'The header is there.') && str_contains($text, 'Do the thing'));
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Running)
+        ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('state'))->toBe(TurnMessageState::Cancelled);
+});
+
+it('fails on the second refusal when the earlier turns worked on the same account', function () {
+    [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id], []]);
+    $commands->shouldReceive('kill')->once();
+    $commands->shouldNotReceive('startRunner');
+
+    pushRunnerLine($thread, 1, proxyRefusedResultLine());
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed)
+        ->and($thread->refresh()->fresh_session_pending)->toBeFalse();
+});
+
 it('keeps the earlier session when the restart cap ends the turn instead of starting over', function () {
     config(['yak.threads.runner_restart_cap' => 1]);
     [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id]]);
