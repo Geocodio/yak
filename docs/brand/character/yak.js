@@ -21,7 +21,7 @@ const Yak = (() => {
 
   return class {
     static COLOURS = COLOURS; static SLOTS = SLOTS;
-    /** `quiet` is the yak of the interface: only the head, no eyes, no gestures. The full yak is for illustrations. A `still` one has no breeze between its moves. */
+    /** `quiet` is the yak of the interface: only the head, no eyes, no gestures. While it works it rocks, and three dots jump between its horns. The full yak is for illustrations. A `still` one has no breeze between its moves. */
     constructor(svg, {quiet = false, still = false} = {}) {
       this.svg = svg; this.quiet = quiet; this.still = still; this.flags = {}; this.fixed = {}; this.time = 0; this.queue = []; this.crumbs = []; this.gaze = [0, 0]; this.height = 0; this.fall = 0; this.speed = 1; this.waveUntil = this.wideUntil = -1;
       this.springs = {}; for (const k in SPRINGS) this.springs[k] = {at: k === 'squash' || k === 'eye' ? 1 : 0, v: 0, to: 0};
@@ -126,6 +126,7 @@ const Yak = (() => {
       if (t < this.waveUntil) to.armR = 138 + 24 * Math.sin((this.waveUntil - t) * 17);
       if (this.quiet) { // the hair does the talking
         for (const k in to) to[k] = k === 'squash' || k === 'eye' ? 1 : 0;
+        if (m.working) { to.lean = 7 * wave(3.8); to.capY = -2.5 + 2.5 * wave(7.6); to.hornL = 9 * wave(7.6, -1); to.hornR = 9 * wave(7.6, -1.5); to.dots = 1.25; }
         if (m.near || m.up || m.catching) to.capY = -2.2;
         if (m.bad) { to.hornL = -13; to.hornR = 13; }
         if (m.asleep) { to.hornL = -8; to.hornR = 8; }

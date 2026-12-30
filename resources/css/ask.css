@@ -74,11 +74,14 @@
     margin-bottom: 0;
 }
 
-.ask-headline > p:first-child {
-    margin-bottom: 0.35rem;
-    font-size: 20px;
-    line-height: 1.4;
-    font-weight: 500;
+/* The files of a question stand under it, on the side of the person. */
+.ask-question [data-testid='sent-attachments'] > div {
+    justify-content: flex-end;
+}
+
+/* On the tint of the question a label needs a ground of its own. */
+.ask-question .attachment-ref {
+    background-color: var(--panel);
 }
 
 .ask-draft {
