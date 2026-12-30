@@ -18,8 +18,11 @@ class SandboxCommandFailed extends RuntimeException
     /** Safe to show to the person when another server wrote the message. */
     public const string SENTENCE = 'The server of this sandbox could not run a command. Try again in a minute.';
 
-    /** What Incus writes when it cannot reach a server, or loses it in the middle of a command. */
-    private const string CONNECTION_FAILED = '/Error: .*(connection|websocket|dial tcp|i\/o timeout|no route to host|network is unreachable)/i';
+    /**
+     * What Incus writes when it cannot reach a server, or loses it in the middle of a command: a line that starts with
+     * "Error:", also right after the start of {@see for()}. A program in the sandbox can name itself first, as psql does.
+     */
+    private const string CONNECTION_FAILED = '/(^|^Sandbox .+ failed \(exit \d+\): )Error: .*(?i:connection|websocket|dial tcp|i\/o timeout|no route to host|network is unreachable)/m';
 
     public static function isConnectionError(string $output): bool
     {
