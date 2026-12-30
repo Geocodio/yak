@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Threads\ThreadLogController::__invoke
-* @see app/Http/Controllers/Threads/ThreadLogController.php:19
+* @see app/Http/Controllers/Threads/ThreadLogController.php:20
 * @route '/threads/log'
 */
 const ThreadLogController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ ThreadLogController.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLogController::__invoke
-* @see app/Http/Controllers/Threads/ThreadLogController.php:19
+* @see app/Http/Controllers/Threads/ThreadLogController.php:20
 * @route '/threads/log'
 */
 ThreadLogController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ ThreadLogController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLogController::__invoke
-* @see app/Http/Controllers/Threads/ThreadLogController.php:19
+* @see app/Http/Controllers/Threads/ThreadLogController.php:20
 * @route '/threads/log'
 */
 ThreadLogController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ ThreadLogController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadLogController::__invoke
-* @see app/Http/Controllers/Threads/ThreadLogController.php:19
+* @see app/Http/Controllers/Threads/ThreadLogController.php:20
 * @route '/threads/log'
 */
 ThreadLogController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

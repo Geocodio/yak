@@ -99,7 +99,7 @@ final class AnalyticsReport
         $finished = $this->tasks()->whereIn('status', [TaskStatus::Success->value, TaskStatus::Failed->value, TaskStatus::Expired->value])->count();
         $failed = $this->tasks()->whereIn('status', [TaskStatus::Failed->value, TaskStatus::Expired->value])->count();
 
-        $totalCost = (float) $this->tasks()->where('mode', '!=', TaskMode::Review->value)->sum('cost_usd');
+        $totalCost = (float) $this->tasks()->whereNotIn('mode', TaskMode::reviewWork())->sum('cost_usd');
 
         $reviewComments = $this->reviewComments();
         $resolved = (clone $reviewComments)->whereNotNull('resolution_status')->count();

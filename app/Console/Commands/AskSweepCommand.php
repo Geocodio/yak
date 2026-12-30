@@ -17,7 +17,7 @@ class AskSweepCommand extends Command
 {
     public function handle(AskSessions $sessions, AskSandboxes $sandboxes, AskRoom $room): int
     {
-        AskMessage::query()->where('created_at', '<=', now()->subDays((int) config('yak.ask.keep_days')))->delete();
+        AskMessage::query()->whereNull('review_number')->where('created_at', '<=', now()->subDays((int) config('yak.ask.keep_days')))->delete();
         AskSession::query()->where('ended_at', '<=', now()->subDay())->delete();
 
         rescue(fn () => $sessions->sweep());

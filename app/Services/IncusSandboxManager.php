@@ -1128,7 +1128,7 @@ SH;
      */
     private function isDeploymentOrphan(string $containerName): bool
     {
-        $deployment = BranchDeployment::where('container_name', $containerName)->first();
+        $deployment = BranchDeployment::withoutGlobalScopes()->where('container_name', $containerName)->first();
 
         if ($deployment === null) {
             return true;

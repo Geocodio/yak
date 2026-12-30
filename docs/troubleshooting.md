@@ -257,7 +257,7 @@ Symptoms: a PR opened on a repo with PR review enabled but no Yak review appears
 1. **Webhook reaching Yak?** Check delivery in the GitHub App settings. `pull_request.opened` and `pull_request.synchronize` must be subscribed.
 2. **Repo active and enabled?** Open `/repos/{id}/edit` and confirm **Active** and **PR Review** are on.
 3. **Draft or authored by yak-bot?** Both are skipped on purpose. Mark the draft ready for review.
-4. **Task failed?** Open the pull request's review page, `/pr-reviews/for/{repoSlug}/{prNumber}`, or the **PR reviews** list, and look for a failed run. A review is a one-shot run, so failures are a sandbox checkout failure (the PR head was force-pushed or the branch deleted), an account problem (see [Token problem](#token-problem)), or Claude output without a valid JSON block, which lands in the task's `result_summary`.
+4. **Task failed?** Open the pull request's review page, `/pr-reviews/for/{repoSlug}/{prNumber}`, or the **Yak's comments** list, and look for a failed run. A review is a one-shot run, so failures are a sandbox checkout failure (the PR head was force-pushed or the branch deleted), an account problem (see [Token problem](#token-problem)), or Claude output without a valid JSON block, which lands in the task's `result_summary`.
 5. **Path filters too aggressive?** A PR that touches only excluded paths is filtered. Check `pr_review_path_excludes` on the repo.
 
 Use **Re-run review** on the review page to retry. See [PR review](pr-review.md).

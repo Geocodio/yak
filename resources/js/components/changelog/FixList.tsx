@@ -4,7 +4,7 @@ import type { ChangelogEntryData } from '@/types/changelog';
 /** The fixes of one day, under one quiet heading. A fix is its title alone. */
 export function FixList({ fixes }: { fixes: ChangelogEntryData[] }) {
     return (
-        <div className="flex flex-col gap-2.5 rounded-[14px] bg-panel-2 p-4 sm:px-[22px]" data-testid="changelog-fixes">
+        <div className="flex flex-col gap-2.5 rounded-[14px] bg-panel-2 p-4 @2xl:px-[22px]" data-testid="changelog-fixes">
             <h3 className="flex items-center gap-2 text-[12px] font-semibold uppercase tracking-[0.05em] text-muted">
                 <Wrench size={13} aria-hidden />
                 Smaller fixes

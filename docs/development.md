@@ -65,7 +65,7 @@ Thread ids differ in every database, so find each state by its title in the side
 | Cache the pricing page | A finished second round: fixes confirmed, the teammate approved |
 | Fix typos in the importer docs | A quick review with open findings |
 
-Elsewhere: **PR reviews** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
+Elsewhere: **Yak's comments** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
 
 Actions that need GitHub, Claude or a sandbox (**Fix it**, **Post reply**, re-running a review) start and then wait or fail in their own pending or failed state. CI checks show "Could not reach GitHub" with **Retry**. Without a Reverb and Redis server the page polls and shows "Reconnecting".
 
@@ -235,7 +235,8 @@ The `ChecksRequiredConfig` trait implements `enabled()` and `config()`: a channe
 The documentation is flat Markdown in `docs/`, one file per page, with lowercase kebab-case names. The first line is `# Page Title`, with no front matter. Link to other pages as `[text](name.md)` or `[text](name.md#anchor)`.
 
 - **New page:** add it to the `PAGES` list in `docs-site/scripts/sync-docs.mjs` (a file that is not listed is skipped), and to the sidebar in `docs-site/astro.config.mjs`.
-- **Preview locally:** run `cd docs-site && npm install && npm run dev`, then open `http://localhost:4321/yak/`. The dev server syncs `docs/` into the site on start. Do not edit `docs-site/src/content/docs/`, it is regenerated. `npm run build` builds the site and `npm run preview` serves the build. See `docs-site/README.md`.
+- **Preview locally:** run `cd docs-site && npm install && npm run dev`, then open `http://localhost:4321/yak/docs/`. The dev server syncs `docs/` into the site on start. Do not edit `docs-site/src/content/docs/`, it is regenerated. `npm run build` builds the site and `npm run preview` serves the build. See `docs-site/README.md`.
+- **Front page:** `docs-site/landing/` holds the "How Yak works" page at `/yak/`. `node docs-site/landing/build.mjs` builds it.
 - **Screenshots:** images sit at the top level of `docs/` and are named `screenshot-<slug>.png`. Make them with dummy data only (repos like `acme/storefront`, people like Ada and Grace, host `yak.example.com`), never real customers, repos, hosts or tokens.
 - **Style:** short sentences, no em dashes, and describe Yak as opening PRs for review and serving previews.
 
