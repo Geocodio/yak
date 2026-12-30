@@ -102,7 +102,7 @@ export type ThreadListRow = {
     /** Quiet longer than the viewer's dust setting: the row fades and shows `idleDays`. */
     isDusty?: boolean;
     idleDays?: number | null;
-    /** One short line that says who and why, such as "Checks passed · your review". */
+    /** One short line that says who and why, such as "CI passed · your review". */
     stateLine?: string | null;
     /** The person put the thread aside until then. Absent on any other row. */
     snoozedUntil?: string;
@@ -139,10 +139,8 @@ export type ThreadListData = {
     collapsedGroups?: string[];
     /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */
     needsOwner?: ThreadListRow[];
-    /** Mine only: every open error that Yak works on, for the whole team. One the viewer owns is in their own lists too. Absent while there are none, and from an older server. */
+    /** Mine only: every open error that Yak works on, for the whole team. The list does not show them: they feed the count on Observations and the alerts of the desktop app. One the viewer owns is in their own lists too. Absent while there are none, and from an older server. */
     errorFixes?: ErrorFixRow[];
-    /** How many more error threads are open with nothing to merge. */
-    quietErrorCount?: number;
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
     /** Threads the person snoozed, soonest back first. Absent while there are none, and from an older server. */

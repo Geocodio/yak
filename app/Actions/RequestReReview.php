@@ -42,12 +42,12 @@ class RequestReReview
 
         // Re-review only makes sense on open, ready-for-review work.
         if ((bool) ($pr['draft'] ?? false) || ($pr['state'] ?? '') !== 'open') {
-            return new ReReviewOutcome($task, false, true, "This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to re-review.");
+            return new ReReviewOutcome($task, false, true, "This pull request isn't open for review (it may be closed, merged, or in draft), so there's nothing to check again.");
         }
 
         $originSkipReason = $this->enqueue->originSkipReason($repo, $pr);
         if ($originSkipReason !== null) {
-            return new ReReviewOutcome($task, false, true, 'Yak will not review this pull request: ' . $originSkipReason . '.');
+            return new ReReviewOutcome($task, false, true, 'Yak will not check this pull request: ' . $originSkipReason . '.');
         }
 
         [$scope, $incrementalBase] = $this->enqueue->unreadRange($pr);
@@ -57,8 +57,8 @@ class RequestReReview
 
         if ($newTask !== null) {
             return new ReReviewOutcome($newTask, true, false, $task->mode === TaskMode::Review
-                ? 'Re-review requested. A fresh review is now running for this PR -- this page updates live as it progresses.'
-                : 'Review requested. Yak is now reviewing this PR -- this page updates live as it progresses.');
+                ? 'New check requested. A fresh check is now running for this PR -- this page updates live as it progresses.'
+                : 'Check requested. Yak is now checking this PR -- this page updates live as it progresses.');
         }
 
         // A review for this head SHA is already pending or running.
@@ -69,6 +69,6 @@ class RequestReReview
             ->latest('id')
             ->first();
 
-        return new ReReviewOutcome($existing ?? $task, false, true, "A re-review for this PR is already in progress. Showing the run that's already underway.");
+        return new ReReviewOutcome($existing ?? $task, false, true, "A new check of this PR is already in progress. Showing the run that's already underway.");
     }
 }

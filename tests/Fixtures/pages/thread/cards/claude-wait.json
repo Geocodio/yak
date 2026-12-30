@@ -600,7 +600,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "d7ef63e9df8e237aedb2f11121eeaa63",

@@ -32,7 +32,7 @@ class ReviewOpenPullRequestsJob extends RepositoryActionJob
         return [
             ...$outcome,
             'message' => ApplyPrReviewToOpenPulls::sentence($outcome, (string) $repository->github_full_name),
-            'link' => $isBusy ? ['label' => 'See reviews in progress', 'href' => route('pr-reviews', ['repo' => $repository->slug])] : null,
+            'link' => $isBusy ? ['label' => 'See checks in progress', 'href' => route('pr-reviews', ['repo' => $repository->slug])] : null,
         ];
     }
 }

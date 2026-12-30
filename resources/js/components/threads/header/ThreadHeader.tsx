@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquare, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ThreadProjectLine } from '@/components/projects/thread/ThreadProjectLine';
 import { ThreadProjectMenu } from '@/components/projects/thread/ThreadProjectMenu';
@@ -104,7 +104,7 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
-const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, agents: Bot, review: ScanSearch };
+const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, agents: Bot, review: MessageSquare };
 
 /** The ways on from an idea are quiet: none of them is what the person has to do next. */
 const IDEA_BUTTON = 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none';
@@ -154,13 +154,13 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isReviewing = reviewRun?.status === 'pending';
     useRunOutcome(reviewRun, (run) => {
         const reviewThread = run.result?.threadId;
-        toast.success(String(run.result?.sentence ?? 'Review requested.'));
+        toast.success(String(run.result?.sentence ?? 'Check requested.'));
 
         if (typeof reviewThread === 'string') {
             router.visit(show.url(reviewThread));
         }
     });
-    useRunFailure(reviewRun, (run) => toast.error('Could not request a review', { description: run.message ?? 'Try again in a moment.' }));
+    useRunFailure(reviewRun, (run) => toast.error('Could not start a check', { description: run.message ?? 'Try again in a moment.' }));
     const [isRenaming, setIsRenaming] = useState(false);
     const [draftTitle, setDraftTitle] = useState('');
     const [titleError, setTitleError] = useState<string | null>(null);
@@ -324,7 +324,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
             ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
             ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
-            ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
+            ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Ask Yak to check', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
             ...(canPickProject ? [{ key: 'project', label: project?.current == null ? 'Add to a project' : 'Move to another project', icon: <FolderInput size={14} />, onSelect: () => setIsPickingProject(true), testId: 'thread-menu-project' }] : []),
             ...(!isIdea && canTeleportThread(page.teleport) ? [{ key: 'teleport', label: teleportLabel(page.teleport), icon: <Monitor size={14} />, onSelect: onTeleport, testId: 'thread-menu-teleport' }] : []),
             ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
@@ -436,8 +436,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     {!isIdea && isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
                     {isIdea ? null : isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                        hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
-                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                        // Anyone needs the way to the review page, so only a closed pull request leads straight to GitHub.
+                        pullRequest.state !== 'closed' || hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
+                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} canRecord={canDrive && isOpen} />
                         ) : (
                             <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
                         )
@@ -542,8 +543,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             <ConfirmDialog
                 open={confirming === 'requestReview'}
                 onOpenChange={(open) => !open && setConfirming(null)}
-                title="Request a review of this PR?"
-                body="Yak starts a new review task for the latest commit on this PR."
+                title="Have Yak check this PR?"
+                body="Yak checks the latest commit of this PR."
                 confirmLabel="Confirm"
                 destructive={false}
                 busy={isBusy || isReviewing}

@@ -880,7 +880,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/12": "/reviews/acme/app/12"
+        }
     },
     "url": "/app/embed/threads/thread01",
     "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",

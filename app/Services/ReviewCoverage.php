@@ -68,7 +68,7 @@ class ReviewCoverage
     private function isClean(PrReview $review): bool
     {
         return $review->dismissed_at === null
-            && ! in_array(ReviewApprovalPolicy::CHANGED_SINCE_REVIEW, (array) ($review->risk_assessment['reasons'] ?? []), true)
+            && array_intersect([ReviewApprovalPolicy::CHANGED_SINCE_REVIEW, ReviewApprovalPolicy::FORMER_CHANGED_SINCE_REVIEW], (array) ($review->risk_assessment['reasons'] ?? [])) === []
             && app(ThreadReviews::class)->openFindings((string) $review->pr_url)->every(fn (PrReviewFinding $finding): bool => $finding->isNit());
     }
 

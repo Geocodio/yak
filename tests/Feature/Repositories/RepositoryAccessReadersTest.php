@@ -20,7 +20,6 @@ use App\Services\ObservationQuery;
 use App\Services\PaletteSearch;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ExistingWork\ExistingWorkThreads;
-use App\Services\Threads\ThreadList;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -76,8 +75,7 @@ it('leaves the errors of a hidden repository out of the open work, its count and
 
     expect($errors($this->priya))->toBe([['open-ask', 'open-end'], ['open-old'], 1])
         ->and($errors($this->jane)[0])->toBe(['hide-ask', 'hide-end', 'open-ask', 'open-end'])
-        ->and($errors($this->jane)[2])->toBe(2)
-        ->and(ThreadList::for($this->priya, withSidebarExtras: true)['quietErrorCount'])->toBe(1);
+        ->and($errors($this->jane)[2])->toBe(2);
 
     Queue::fake();
     $this->actingAs($this->priya)->post(route('observations.close'), ['threads' => ['hide-old']])->assertSessionHas('error');

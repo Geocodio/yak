@@ -29,7 +29,7 @@ The thread opens as soon as you start it. The first start takes longer with extr
 
 To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
 
-- The pull request belongs to the thread from the start. Yak waits for its checks, fixes the ones that fail and answers its reviews.
+- The pull request belongs to the thread from the start. Yak waits for its CI, fixes what fails and answers its reviews.
 - Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
 - A branch without a pull request gets one after the first turn.
 - **Research** reads the branch, changes nothing and does not answer reviews.
@@ -83,8 +83,8 @@ The sidebar lists open threads (hide it with the `[` key, or with the panel butt
 | Group | What is in it |
 | --- | --- |
 | **Needs you** | A question, a held step, a decision or a failure that waits for your answer |
-| **Your turn** | A pull request to review or to merge, failed checks, or finished work that waits for what you want next |
-| **In progress** | Yak works, or the checks run |
+| **Your turn** | A pull request to review or to merge, failed CI, or finished work that waits for what you want next |
+| **In progress** | Yak works, or CI runs |
 | **On your computer** | Threads you teleported, until you teleport them back |
 | **Waiting on others** | A review or an answer by somebody else |
 | **Your PRs without a thread** | Your own open pull requests on GitHub that no thread has |
@@ -92,11 +92,10 @@ The sidebar lists open threads (hide it with the `[` key, or with the panel butt
 | **Collecting dust** | Threads that are quiet for longer than your "collecting dust" setting |
 | **Snoozed** | Threads you snoozed, until the day you picked |
 | **Without an owner** | See [Threads without an owner](#threads-without-an-owner) |
-| **Observations** | The errors Yak works on, for the whole team. See [Errors Yak works on](#errors-yak-works-on) |
 
-The groups below the line ask nothing of you. **Done today**, **Snoozed**, **Without an owner** and **Observations** are folded until you open them; a folded group still shows the thread you have open. When nothing waits for you, the list says so at the top.
+The groups below the line ask nothing of you. **Done today**, **Snoozed** and **Without an owner** are folded until you open them; a folded group still shows the thread you have open. When nothing waits for you, the list says so at the top.
 
-A thread stays out of **Your turn** while Yak still fixes or checks its review findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A thread you approved is in **Waiting on others** while a teammate you asked still has to review, also when GitHub would let you merge. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed checks, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its checks fail. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a request that failed, a reply you did not read yet, a change without a pull request, or a sub-thread that works, asks something, failed or is on a computer. An idle sub-thread does not count, whoever asked for it.
+A thread stays out of **Your turn** while Yak still fixes or checks its own findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A thread you approved is in **Waiting on others** while a teammate you asked still has to review, also when GitHub would let you merge. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed CI, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its CI fails. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a request that failed, a reply you did not read yet, a change without a pull request, or a sub-thread that works, asks something, failed or is on a computer. An idle sub-thread does not count, whoever asked for it.
 
 **Your projects** stands above the groups. See [Projects](projects.md#find-a-project).
 
@@ -106,7 +105,7 @@ The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
 | View | Shows |
 | --- | --- |
-| **Mine** | Threads you started, own or took part in, plus the threads without an owner that wait for a person, and the [errors Yak works on](#errors-yak-works-on) |
+| **Mine** | Threads you started, own or took part in, plus the threads without an owner that wait for a person |
 | **Everyone** | Every open thread you are allowed to see |
 | **Closed** | Closed threads |
 
@@ -138,7 +137,7 @@ You can also get a push alert for these (see [Notifications](notifications.md)).
 
 ### Threads without an owner
 
-A thread that Yak starts by itself, for example from an automation, has no owner. Threads for errors have [a group of their own](#errors-yak-works-on). When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR reviews are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
+A thread that Yak starts by itself, for example from an automation, has no owner. Threads for errors are [in Observations](#errors-yak-works-on) instead. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR checks are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
 
 Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
 
@@ -146,7 +145,7 @@ To find every thread without an owner, also the ones that wait for nobody, open 
 
 ### Errors Yak works on
 
-Yak starts a thread by itself when Sentry reports an error, a check fails or a preview does not start. Everybody on the team sees these threads in one place: the group **Observations** at the foot of **Mine**. The group shows how many errors need something and how many ask a question. Select its name to open them all in [Observations](dashboard.md#observations), or the arrow to unfold the group in the list.
+Yak starts a thread by itself when Sentry reports an error, a check fails or a preview does not start. Everybody on the team sees these threads in one place: [Observations](dashboard.md#observations), which has its own button in the sidebar. **Mine** shows an error only when it is yours, when you took part in it or when you snoozed it.
 
 The **Open** view of Observations has these sections:
 
@@ -159,7 +158,7 @@ The **Open** view of Observations has these sections:
 | **Fixed today** | The pull request was merged |
 | **Nothing to merge** | Threads that ended without a pull request or a question, folded by what started them |
 
-- **Claim** makes you the owner. The error stays in the group with **Yours** or the name of its owner, and it is in the owner's own list too.
+- **Claim** makes you the owner. The error stays in Observations with **Yours** or the name of its owner, and it is in the owner's own list too.
 - The column on the right says how many errors have no owner, and narrows the list by where they stand, by repository and by what started them. Choose a line again to take it away. On a narrow screen the same filters are in the menu **Everything** above the list.
 - The Observations button in the sidebar and the **Open** tab show how many errors nobody has claimed yet, out of **Asks a question**, **Needs a look** and **Has a fix**. An error that you snoozed does not count.
 - **Close all** under **Nothing to merge** closes those threads after a confirmation. Yak closes them one after another. It leaves the threads that a teammate claimed, and a thread that has work again by then stays open.
@@ -283,7 +282,7 @@ The header shows the title, the status and who can see the thread: **Only you**,
 Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Review** with the first review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
+- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Feedback** with the first check or review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -351,7 +350,9 @@ Yak opens pull requests for review. You decide when.
 1. Open the **Changes** panel.
 2. Select **Open PR**. If the thread has several changing repositories, Yak opens one pull request per repository that changed, and links them.
 
-Anyone who can see the thread can open the pull request. Yak never merges on its own. You merge on GitHub, from the pull request menu, or by asking Yak to merge once the checks pass (see [Merge a pull request](#merge-a-pull-request)).
+Anyone who can see the thread can open the pull request. Yak never merges on its own. You merge on GitHub, from the pull request menu, or by asking Yak to merge once CI passes (see [Merge a pull request](#merge-a-pull-request)).
+
+Every open pull request in the menu has an **Open review** button to its [review page](dashboard.md#review-a-pull-request), also while it is a draft. On your own pull request the button says **Self-review**, and **See your self-review** once you did it for the newest commit. After the merge it says **See the review**. With several pull requests, each row has a **Review** button. A pull request in a repository whose review page you cannot open has none.
 
 A thread can also continue a pull request that a person opened. When the commits of the thread build on the last commit of an open pull request in the same repository, Yak links that pull request to the thread after the turn. It then shows with the other pull requests, Yak pushes new commits to its branch, and a failed check starts a turn to fix it. Yak never pushes by force to that branch. It keeps the description, and only adds the list of related pull requests at the end when the thread has more than one. A pull request from a fork, or one that belongs to another thread, is not linked. The same goes for a protected branch and a branch that other pull requests merge into. A thread that only reads a pull request does not get linked to it, and a private thread gets linked only after its owner publishes it.
 
@@ -369,7 +370,7 @@ An idea has no pull request button in its header. There, **Merge** on a pull req
 
 When two or more pull requests of a thread and its sub-threads are ready, the bar above the message box shows **Merge all** with their number. It opens the list first, so you see what merges and in which order. Press **Merge all** in the list to start.
 
-A pull request is included when Yak's review and the required checks passed, and GitHub has every approval it needs. A repository where Yak's review is off needs only the checks and approvals. A pull request that is not ready stays open, and so does one that the plan says must merge after it. The list says why each one stays. If GitHub refuses a merge, Yak stops there and leaves the rest open.
+A pull request is included when Yak's check and the required CI passed, and GitHub has every approval it needs. A repository where Yak's check is off needs only CI and approvals. A pull request that is not ready stays open, and so does one that the plan says must merge after it. The list says why each one stays. If GitHub refuses a merge, Yak stops there and leaves the rest open.
 
 ### Keep the thread open after a merge
 
@@ -383,32 +384,32 @@ Your click counts more than what Claude says. It also counts when you chose with
 
 When Claude has recorded work and the last open pull request is merged, Yak starts the next turn on that work by itself. The thread shows "Yak continues after the merge" with the work. Good to know:
 
-- Any merge does this: one in Yak, one that waited for its checks, and one on GitHub. Only **Merge and close thread** stops it. When the last open pull request is closed without a merge, Yak waits for you.
+- Any merge does this: one in Yak, one that waited for CI, and one on GitHub. Only **Merge and close thread** stops it. When the last open pull request is closed without a merge, Yak waits for you.
 - If a turn still runs at the merge, Yak continues once that turn is done. If that turn fails or you stop it, Yak waits for you. If a question is open, answer it: Yak first works with your answer, and then continues.
 - A message that you send after the merge takes the place of the automatic start, also when you send it into a turn that still runs. A message that waited before the merge goes first, and Yak continues after it.
-- The turn runs in the name of the person who merged, if they also asked for the last turn in the thread and nobody else asked or commented in it. Else, and when an alert started the thread or Yak worked on failed checks or on a comment on the pull request in it, it runs in nobody's name and uses no personal connections.
+- The turn runs in the name of the person who merged, if they also asked for the last turn in the thread and nobody else asked or commented in it. Else, and when an alert started the thread or Yak worked on failed CI or on a comment on the pull request in it, it runs in nobody's name and uses no personal connections.
 - When the thread cannot run a turn yet, for example because of a usage limit, the start waits in the queue.
 
 ### Merge when ready
 
-You can arm a merge instead of waiting yourself. Yak then merges the pull request with your account as soon as its checks pass and, when Yak reviews it, the review is done.
+You can arm a merge instead of waiting yourself. Yak then merges the pull request with your account as soon as its CI passes and, when Yak checks it, its check is done.
 
 There are two ways to arm it:
 
-- **From the pull request menu.** While the checks still run, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
+- **From the pull request menu.** While CI still runs, the main button reads **Squash and merge when ready** (with the method you picked). When the pull request can already merge, the same choice is at the bottom of the method menu. You choose here too whether the thread stays open after the merge.
 - **By asking Yak in the thread**, for example "merge this once CI passes". Yak arms the merge for you with the `merge_pull_request` tool. Only a request typed in Yak or sent from Slack by a person counts. Text in an issue, a pull request, a comment, a web page or a file never arms a merge. If you have not connected GitHub, Yak asks you to connect it first. When Yak still has commits to push in that turn, the merge waits for the commit Yak pushes. You can name any pull request that you may merge on GitHub: see [Pull requests outside the thread](#pull-requests-outside-the-thread).
 
 A merge you arm never bypasses the rules of the repository. When someone still has to approve the pull request, Yak holds the merge, also when you are an admin on GitHub. Yak does not bypass a rule for you, even if you ask. Only you do that, with **Bypass and merge** in the pull request menu, when GitHub gives you that right.
 
 An armed merge shows as a card in the conversation and in the pull request menu. The card says who armed it, which commit merges, and has **Cancel**. Anyone who can drive the thread can cancel it.
 
-#### While Yak works on the review
+#### While Yak checks
 
-While Yak reviews the pull request or fixes its findings, the main button reads **Tell me when ready**. That does not merge: Yak tells you when the pull request is ready, and you merge it. **Merge now** below it merges at once and stops a fix that is running.
+While Yak checks the pull request or fixes its findings, the main button reads **Tell me when ready**. That does not merge: Yak tells you when the pull request is ready, and you merge it. **Merge now** below it merges at once and stops a fix that is running.
 
-A merge you armed before Yak started on the review waits until the review is done:
+A merge you armed before Yak started its check waits until the check is done:
 
-- Yak's own comments, reviews and fix commits do not pause it. A person's still do.
+- Yak's own comments, checks and fix commits do not pause it. A person's still do.
 - When Yak pushed fixes since you armed it, Yak does not merge. It says the pull request is ready, so you can look at the fixes first.
 - An open question, a fix that failed, or a fix somebody stopped keeps it waiting.
 
@@ -418,15 +419,15 @@ The merge is pinned to the commit that was the head of the pull request when you
 
 Yak merges once:
 
-- every required check passed, or every check when the base branch requires none,
-- Yak's review is done, when Yak worked on it since you armed the merge, and
+- every required CI check passed, or every CI check when the base branch requires none,
+- Yak's check is done, when Yak worked on it since you armed the merge, and
 - nothing in the lists below happened since you armed the merge.
 
-A pull request with no checks at all waits 3 minutes for CI to report a check, then merges.
+A pull request with no CI at all waits 3 minutes for CI to report a check, then merges.
 
 #### Paused: something new came in
 
-Yak pauses the merge, does not merge, and tells you what came in when one of these arrives after you armed it (except Yak's own [while it works on the review](#while-yak-works-on-the-review)):
+Yak pauses the merge, does not merge, and tells you what came in when one of these arrives after you armed it (except Yak's own [while it checks](#while-yak-checks)):
 
 - a comment on the pull request, from anyone, Yak included,
 - a review or a review comment, also an approval,
@@ -438,7 +439,7 @@ The card quotes the comment or review, or names the commits, and offers:
 |---|---|
 | **Cancel** | Ends the merge. |
 | **Ask Yak to address it** | Sends Yak a request, in your name, to address what came in, and arms the merge again for the commit Yak pushes next, or for the current commit when Yak's turn ends without a push. |
-| **Merge anyway** | Arms the merge again from now: for the same commit after a comment or review, for the new head after new commits. It still waits for that commit's checks. |
+| **Merge anyway** | Arms the merge again from now: for the same commit after a comment or review, for the new head after new commits. It still waits for that commit's CI. |
 
 #### Held: address it first?
 
@@ -448,12 +449,12 @@ Yak holds the merge and asks whether you want to address it first when:
 - a reviewer requests changes,
 - the branch conflicts with its base, or is behind it,
 - the pull request is a draft,
-- the checks passed but the repository still requires an approval,
+- CI passed but the repository still requires an approval,
 - GitHub keeps blocking the merge for another reason, such as a repository rule; the card names it.
 
 The card offers **Cancel merge** and **Fix, then merge** (**Address, then merge** for requested changes). That sends Yak a request in your name and arms the merge again for the commit Yak pushes next. If Yak decides nothing needs to change and pushes nothing, the merge arms on the current commit 5 minutes after Yak's turn ends. A draft, a missing approval and another GitHub block only offer **Cancel merge**: mark it ready, get the approval or clear the rule, then merge from the menu or arm the merge again.
 
-A merge that waits for an approval is held only once the checks are done. The approval itself is a review, so an approval that arrives while the merge is still armed pauses it like any other review, and **Merge anyway** goes ahead.
+A merge that waits for an approval is held only once CI is done. The approval itself is a review, so an approval that arrives while the merge is still armed pauses it like any other review, and **Merge anyway** goes ahead.
 
 #### Pull requests outside the thread
 
@@ -481,7 +482,7 @@ Each pause, hold, failure and expiry, and "ready to merge", goes to the person w
 
 #### How Yak notices
 
-GitHub tells Yak about every comment, review, push and check result, and Yak looks at the armed merge right away. A check every minute catches anything a webhook missed. Right before it merges, Yak reads the pull request again as you and looks for new comments, reviews and commits, so a comment that arrives a moment before the checks go green still pauses the merge.
+GitHub tells Yak about every comment, review, push and CI result, and Yak looks at the armed merge right away. A check every minute catches anything a webhook missed. Right before it merges, Yak reads the pull request again as you and looks for new comments, reviews and commits, so a comment that arrives a moment before CI goes green still pauses the merge.
 
 ## Sharing and private threads
 
@@ -549,7 +550,7 @@ When several people work in one thread, Claude works for one person at a time. A
 - **Agents finish first.** While a request waits, Claude's own agents keep the turn open until they are done.
 - **The queue.** The row **Working for** above the composer names the person and their request. The waiting requests stand at the end of the conversation under the sender's name, each with a **Move up** button. When the account belongs to someone other than a requester, a line says whose Claude account the thread runs on.
 - **Handover.** When Claude starts the next request, the conversation says **Now working for** the person and how long the request waited. The person also gets a push notification.
-- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. Review fixes are the exception: after a usage limit they wait for **Continue** (see [PR review](pr-review.md)). A restore that gives up waiting for a sandbox leaves the queue waiting, with **Resume** on the row. A wake from the terminal, the preview or `yak ssh` restarts a queue that is not stopped or paused, as long as the last turn completed: after a stop or a failed turn the waiting request stays waiting. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
+- **Pause and Resume.** After a stop or a failed turn, the queue pauses and shows **Paused by Priya** (or **Paused**), with **Resume** for anyone who can drive the thread. When a request waits and nothing runs or holds the queue, the row shows how many requests wait and **Resume** starts the next one. A block such as the usage limit pauses the queue too; the queue resumes by itself when the block clears, and the handover line says why. Fixes of findings are the exception: after a usage limit they wait for **Continue** (see [Pull request checks](pr-review.md)). A restore that gives up waiting for a sandbox leaves the queue waiting, with **Resume** on the row. A wake from the terminal, the preview or `yak ssh` restarts a queue that is not stopped or paused, as long as the last turn completed: after a stop or a failed turn the waiting request stays waiting. A request sent directly after a stop runs on its own, and the paused queue stays paused. `/clear` carries waiting requests to the new thread.
 - **Reorder and remove.** Anyone who can drive the thread can move a request up or remove it. The conversation records who moved a request up, and who removed someone else's request. A click on a waiting request adds it to the current work while a turn runs.
 - **Models.** Only the person Claude works for can switch the model of the running turn. A waiting request keeps the model it was sent with.
 
@@ -702,4 +703,4 @@ After a merge, a thread stays open when the person who merged chose so, or when 
 
 ## Use a thread on a phone
 
-On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. When the thread has a pull request, a row under the title says how it is doing. Tap it to see its checks and its review, and to merge it (see [Merge a pull request](#merge-a-pull-request)). Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).
+On a narrow screen the thread page shows tabs instead of panels: **Chat**, **Preview**, **Terminal** and **Details**. A dot on **Chat** shows that Claude is working. **Details** holds the Environment, Stack, Changes, PRs and Details panels. On the **Terminal** tab a **Shell** and **Files** switch picks which one you see. When the thread has a pull request, a row under the title says how it is doing. Tap it to see its CI and its reviews, and to merge it (see [Merge a pull request](#merge-a-pull-request)). Install Yak to your home screen to get push alerts (see [Notifications](notifications.md)).

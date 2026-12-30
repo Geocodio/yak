@@ -815,7 +815,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/418": "/reviews/acme/api/418"
+        }
     },
     "url": "/threads/thread01",
     "version": "7b0b2884ec67c6cfdde63839555e74fe",
@@ -1016,7 +1019,7 @@
             "state": "blocked",
             "banner": {
                 "title": "Blocked: CI is failing in acme/api",
-                "body": "Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves the repositories out of step.",
+                "body": "Fix it before merging in order. The other pull request does not depend on this CI job, but merging half of a change leaves the repositories out of step.",
                 "tone": "danger"
             },
             "openCount": 1,
@@ -1131,7 +1134,10 @@
                             "ana"
                         ],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,

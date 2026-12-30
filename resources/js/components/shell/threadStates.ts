@@ -1,5 +1,4 @@
 import { isRepositorySlug } from '../../threads/workspaceRepository.ts';
-import { sortErrors } from '../errorFixes/errorFixes.ts';
 import type { ProjectRef } from '@/types/projects';
 import type { ThreadListData, ThreadListGrouping, ThreadListOrder, ThreadListRow, ThreadRowDetail, UnthreadedPullRequest, ViewerState } from '@/types/shell';
 
@@ -13,7 +12,7 @@ export const STATE_LABELS: Record<ViewerState, string> = {
     your_turn: 'Your turn',
     teleported: 'Teleported',
     working: 'Working',
-    checks_running: 'Checks running',
+    checks_running: 'CI is running',
     waiting_on_others: 'Waiting on others',
     merged: 'Merged',
     closed: 'Closed',
@@ -109,8 +108,6 @@ export type ListGroup = {
     isClaimable?: boolean;
     /** Folded until the person opens it: its key is stored while it is open, not while it is folded. */
     startsFolded?: boolean;
-    /** The group of the errors only: how many more are open with nothing to merge. */
-    quietCount?: number;
 };
 
 /** A row's state, also for a row an older server sent without one. */
@@ -228,8 +225,7 @@ export function listGroups(data: ThreadListData, { grouping, subgroup, order }: 
         foldedGroup('snoozed', 'Snoozed', data.snoozed),
         // For everybody on the team, so they stand below what is the person's own.
         { ...foldedGroup('no_owner', NO_OWNER_LABEL, data.needsOwner), isClaimable: true },
-        { ...foldedGroup('error_fixes', 'Observations', sortErrors(data.errorFixes ?? [])), quietCount: data.quietErrorCount ?? 0 },
-    ].filter((candidate) => candidate.rows.length + candidate.pullRequests.length + (candidate.quietCount ?? 0) > 0);
+    ].filter((candidate) => candidate.rows.length + candidate.pullRequests.length > 0);
 }
 
 /** How many threads Yak works on while nothing waits for the person; null while something does. */

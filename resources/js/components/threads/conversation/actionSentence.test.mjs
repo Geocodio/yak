@@ -51,7 +51,7 @@ test('stack.limit 0 reads as as many as fit', () => {
 test('tool action sentences', () => {
     const lineOf = (kind, text = null) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson: null, text })}`;
 
-    assert.equal(lineOf('review.requested'), 'Priya asked for a review');
+    assert.equal(lineOf('review.requested'), 'Priya asked for a check');
     assert.equal(lineOf('walkthrough.requested'), 'Priya asked for a walkthrough');
     assert.equal(lineOf('ci.fix_requested'), 'Priya asked Yak to fix CI');
     assert.equal(lineOf('conflicts.fix_requested'), 'Priya asked Yak to fix the merge conflicts');

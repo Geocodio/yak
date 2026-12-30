@@ -24,7 +24,7 @@ export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | '
         return `${server.awake} of ${server.awakeCap} sandboxes awake`;
     }
 
-    return server.reviews === 0 ? 'No PR reviews running' : `${server.reviews} PR ${server.reviews === 1 ? 'review' : 'reviews'} running`;
+    return server.reviews === 0 ? 'No Yak checks running' : `${server.reviews} Yak ${server.reviews === 1 ? 'check' : 'checks'} running`;
 }
 
 function noAnswer(server: Pick<Server, 'unreachableSince'>, now?: Date): string {

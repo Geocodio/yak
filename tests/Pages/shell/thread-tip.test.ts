@@ -11,7 +11,7 @@ test('hovering a thread shows what its row cuts off or hides, beside the list', 
         Object.assign(rowOf(props, 'parent01'), {
             title: LONG_TITLE,
             viewerState: 'review_for_you',
-            stateLine: 'Checks passed · your review',
+            stateLine: 'CI passed · your review',
             isPrivate: true,
             isPublic: true,
             workType: 'research',
@@ -29,18 +29,18 @@ test('hovering a thread shows what its row cuts off or hides, beside the list', 
     const tip = page.getByRole('tooltip');
     await expect(tip).toHaveCount(1);
     await expect(tip).toContainText(LONG_TITLE);
-    await expect(tip.getByTestId('thread-tip-state')).toHaveText('Review for you · Checks passed · your review');
+    await expect(tip.getByTestId('thread-tip-state')).toHaveText('Review for you · CI passed · your review');
     await expect(tip.getByRole('definition')).toHaveText([
         'Research',
         'Linear ACME-142, by Priya Shah',
         'acme/appPublic, anyone can read it',
-        '#88Open, checks passed2Yak review: 2 to fix#231Mergedacme/webthe review stopped on the usage limit',
+        '#88Open, CI passed 2Yak check: 2 to fix#231Mergedacme/webthe check stopped on the usage limit',
         '1 starting',
         'Private',
         /^(Today|Yesterday|\w+, \w+ \d+), 5:30\sAM$/,
     ]);
     // The line about the review reads as a sentence of its own, also when no verdict comes before it.
-    await expect(tip.getByText('the review stopped on the usage limit')).toHaveJSProperty('innerText', 'The review stopped on the usage limit');
+    await expect(tip.getByText('the check stopped on the usage limit')).toHaveJSProperty('innerText', 'The check stopped on the usage limit');
     const list = (await page.getByTestId('thread-list-panel').boundingBox())!;
     await expect.poll(async () => (await tip.boundingBox())!.x).toBeGreaterThanOrEqual(list.x + list.width - 8);
 });

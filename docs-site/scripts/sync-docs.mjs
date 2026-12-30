@@ -47,7 +47,7 @@ const PAGES = [
   { file: "claude-accounts.md", title: "Claude accounts", description: "Add Claude accounts, choose which one a thread uses, and handle usage limits.", group: "work", order: 9 },
   { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 10 },
   { file: "mac-app.md", title: "Yak for Mac", description: "Install the Mac app, use Yak Quick and its hotkey, and get notifications and updates.", group: "work", order: 10.5 },
-  { file: "pr-review.md", title: "PR Review", description: "Let Yak review pull requests with line-level comments and a feedback dashboard.", group: "work", order: 11 },
+  { file: "pr-review.md", title: "PR Checks", description: "Let Yak check pull requests with line-level comments and a feedback dashboard.", group: "work", order: 11 },
   { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI, API, CLI and logic changes and the installation-wide video theme.", group: "work", order: 12 },
   { file: "dashboard.md", title: "Dashboard pages", description: "What each dashboard page shows.", group: "work", order: 13 },
   { file: "ask-yak.md", title: "Ask Yak", description: "Ask a quick question from any page, in a conversation that only you can read.", group: "work", order: 14 },

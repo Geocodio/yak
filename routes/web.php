@@ -133,7 +133,6 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
 use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
-use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
@@ -955,10 +954,6 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/update-branch', [PullRequestActionsController::class, 'updateBranch'])
         ->name('threads.pull-requests.update-branch')
         ->whereNumber('row');
-    // Pages from before the review page still send it. Remove it one release after that page.
-    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
-        ->name('threads.pull-requests.mark-reviewed')
-        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{row}/request-review', [PullRequestActionsController::class, 'requestReview'])
         ->name('threads.pull-requests.request-review')
         ->whereNumber('row');

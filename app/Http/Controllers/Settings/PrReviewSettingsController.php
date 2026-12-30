@@ -32,7 +32,7 @@ class PrReviewSettingsController extends Controller
     {
         $settings->storeGlobal($request->validated());
 
-        return back()->with('success', 'Review rules saved.');
+        return back()->with('success', 'Check rules saved.');
     }
 
     public function reset(Request $request, DeepReviewSettings $settings): RedirectResponse
@@ -43,7 +43,7 @@ class PrReviewSettingsController extends Controller
 
         $settings->storeGlobal([]);
 
-        return back()->with('success', 'Review rules reset to the defaults.');
+        return back()->with('success', 'Check rules reset to the defaults.');
     }
 
     /**
@@ -53,6 +53,6 @@ class PrReviewSettingsController extends Controller
     {
         $settings->storeRepository($repository, $request->validated());
 
-        return back()->with('success', 'Review overrides saved.');
+        return back()->with('success', 'Check overrides saved.');
     }
 }
