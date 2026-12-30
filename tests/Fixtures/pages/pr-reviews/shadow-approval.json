@@ -213,9 +213,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -333,6 +334,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

@@ -3,12 +3,13 @@ import { previewReferrerPolicy, previewSandbox, widthFor, type DeviceWidth } fro
 
 type Props = { src: string; device: DeviceWidth; reloadKey: number; title: string; onLoad?: () => void };
 
-/** The preview iframe at the chosen width. Reloading bumps `reloadKey`, which remounts it. */
+/** The preview iframe at the chosen width. Reloading bumps `reloadKey`, which remounts it. The Mac app finds the frame by its name. */
 export function PreviewFrame({ src, device, reloadKey, title, onLoad }: Props) {
     return (
         <div className={cn('flex min-h-0 flex-1 justify-center overflow-auto', device !== 'desktop' && 'bg-panel-2 p-4')} data-testid="preview-frame-wrap">
             <iframe
                 key={reloadKey}
+                name="yak-preview"
                 onLoad={onLoad}
                 src={src}
                 title={title}

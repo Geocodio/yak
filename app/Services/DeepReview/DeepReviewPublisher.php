@@ -38,7 +38,7 @@ class DeepReviewPublisher
 {
     private const OPEN_QUESTION_REASON = 'A question about a possible defect is open.';
 
-    private const WITHDRAWN_FINDING_REASON = 'The deep review withdrew a finding from the first review. A person should confirm.';
+    private const WITHDRAWN_FINDING_REASON = 'The deep check withdrew a finding from the first check. A person should confirm.';
 
     /**
      * @param  array<string, mixed>  $metadata
@@ -162,7 +162,7 @@ class DeepReviewPublisher
                     $parts->text(), $decision['event'], $placed->lineComments, $commitId,
                 );
             } catch (\RuntimeException $exception) {
-                TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep review', [
+                TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep check', [
                     'error' => $exception->getMessage(),
                     'line_comment_count' => count($placed->lineComments),
                 ]);
@@ -176,7 +176,7 @@ class DeepReviewPublisher
                 // A rejected submission is never retried as an approval.
                 $decision['event'] = 'COMMENT';
                 $parts = $renderParts([], $posting);
-                $parts = new ReviewBodyParts($parts->before, $parts->verdict, $table, $parts->after . "\n\nGitHub rejected the original review; posted as a comment only.");
+                $parts = new ReviewBodyParts($parts->before, $parts->verdict, $table, $parts->after . "\n\nGitHub rejected the original comments; posted as a comment only.");
                 $hasInlineComments = false;
                 $response = $github->createPullRequestReview(
                     $installationId, $repositoryName, $prNumber,
@@ -246,12 +246,12 @@ class DeepReviewPublisher
         // failure is logged and never changes the status, so a retry cannot post a second review.
         $this->attempt($task, 'check the approval against the live head', fn () => $this->guardApproval($github, $review, $task, $decision, $deepReviewId, $installationId, $repositoryName, $prNumber, $headSha));
 
-        $commentRows = $this->attempt($task, 'record the deep review comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $placeable, $response, $installationId, $repositoryName, $prNumber)) ?? [];
+        $commentRows = $this->attempt($task, 'record the deep check comments', fn (): array => $this->recordComments($github, $review, $task, $placed, $result, $placeable, $response, $installationId, $repositoryName, $prNumber)) ?? [];
         if ($deepGraphics !== null) {
             $deepGraphics['items'] = $this->withCommentIds($deepGraphics['items'], count($fastItems), array_keys($candidateItems), $commentRows);
-            $this->attempt($task, 'queue the graphics of the deep review', fn () => AddReviewGraphicsJob::dispatch($review->id, 'deep', $deepGraphics));
+            $this->attempt($task, 'queue the graphics of the deep check', fn () => AddReviewGraphicsJob::dispatch($review->id, 'deep', $deepGraphics));
         }
-        $this->attempt($task, 'reply on the first review threads', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber, $style): void {
+        $this->attempt($task, 'reply on the threads of the first check', function () use ($github, $task, $result, $fast, &$placements, $installationId, $repositoryName, $prNumber, $style): void {
             $this->replyOnFastThreads($github, $task, $result, $fast['replies'], $placements, $installationId, $repositoryName, $prNumber, $style);
         });
         $this->attempt($task, 'update the candidate rows', function () use ($storedCandidates, $placements, $commentRows): void {
@@ -260,12 +260,12 @@ class DeepReviewPublisher
             }
         });
 
-        $this->attempt($task, 'record the deep review findings', fn () => app(ReviewFindingRecorder::class)->recordDeep(
+        $this->attempt($task, 'record the deep check findings', fn () => app(ReviewFindingRecorder::class)->recordDeep(
             $review, $result, $placements, $storedCandidates, $commentRows,
             array_keys($fast['refutedNumbers']),
         ));
 
-        $this->attempt($task, 'record the deep review telemetry', fn () => Telemetry::record('review.deep_submitted', [
+        $this->attempt($task, 'record the deep check telemetry', fn () => Telemetry::record('review.deep_submitted', [
             'reasons' => array_column($plan->reasons, 'code'),
             'is_critical' => $plan->isCritical,
             'counts' => $result->counts(),
@@ -372,7 +372,7 @@ class DeepReviewPublisher
         try {
             return $step();
         } catch (\Throwable $exception) {
-            TaskLogger::warning($task, "Could not {$description} after posting the deep review", ['error' => $exception->getMessage()]);
+            TaskLogger::warning($task, "Could not {$description} after posting the deep check", ['error' => $exception->getMessage()]);
 
             return null;
         }
@@ -395,10 +395,10 @@ class DeepReviewPublisher
         }
 
         try {
-            $github->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, $deepReviewId, 'New commits arrived while Yak was approving. Reviewing again.');
+            $github->dismissPullRequestReviewOrFail($installationId, $repositoryName, $prNumber, $deepReviewId, 'New commits arrived while Yak was approving. Checking again.');
             $review->update(['dismissed_at' => now()]);
         } catch (\Throwable $exception) {
-            TaskLogger::error($task, 'Failed to dismiss a stale deep review approval', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
+            TaskLogger::error($task, 'Failed to dismiss a stale deep check approval', ['review_id' => $review->id, 'error' => $exception->getMessage()]);
             DismissYakApprovalJob::dispatch($review->id)->delay(now()->addSeconds(30));
         }
     }
@@ -720,11 +720,11 @@ class DeepReviewPublisher
             return null;
         }
 
-        TaskLogger::info($task, 'Deep review approval policy evaluated', $decision + [
+        TaskLogger::info($task, 'Deep check approval policy evaluated', $decision + [
             'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
         ]);
 
-        return "<details><summary>Yak review policy</summary>\n\n"
+        return "<details><summary>Yak check policy</summary>\n\n"
             . "Mode: {$decision['mode']}. DEFCON {$decision['level']}. Decision: {$decision['candidate']}.\n\n"
             . implode("\n", array_map(fn (string $reason): string => '- ' . $reason, $decision['reasons']))
             . "\n\nApproval is not merge authorization. A human still merges.\n</details>";
@@ -766,7 +766,7 @@ class DeepReviewPublisher
         try {
             $returned = $github->listReviewComments($installationId, $repositoryName, $prNumber, (int) $response['id']);
         } catch (\Throwable $exception) {
-            TaskLogger::warning($task, 'Failed to fetch deep review comments after posting; reaction tracking will miss this review', [
+            TaskLogger::warning($task, 'Failed to fetch deep check comments after posting; reaction tracking will miss this check', [
                 'error' => $exception->getMessage(),
             ]);
 
@@ -816,7 +816,7 @@ class DeepReviewPublisher
             try {
                 $reply = $github->replyToReviewComment($installationId, $repositoryName, $prNumber, (int) $row->github_comment_id, $replyBody);
             } catch (\Throwable $exception) {
-                TaskLogger::warning($task, 'Failed to post deep review reply', [
+                TaskLogger::warning($task, 'Failed to post deep check reply', [
                     'comment_id' => $row->github_comment_id,
                     'error' => $exception->getMessage(),
                 ]);

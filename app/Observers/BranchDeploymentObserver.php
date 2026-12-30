@@ -6,6 +6,7 @@ use App\Enums\DeploymentStatus;
 use App\Facades\Telemetry;
 use App\Jobs\Deployments\ReportPreviewFailureJob;
 use App\Models\BranchDeployment;
+use App\Models\ReviewCopy;
 use App\Services\DeploymentGitHubSync;
 use Illuminate\Support\Facades\Log;
 
@@ -46,6 +47,11 @@ class BranchDeploymentObserver
         ], repo: $deployment->repository->slug, durationMs: $previousChange !== null
             ? max(0, now()->getTimestampMs() - now()->parse($previousChange)->getTimestampMs())
             : null, subject: $deployment);
+
+        // One person's copy is not a preview of the team: GitHub and the failure reports never hear of it.
+        if ($deployment instanceof ReviewCopy) {
+            return;
+        }
 
         try {
             $this->sync->sync($deployment, $deployment->status);

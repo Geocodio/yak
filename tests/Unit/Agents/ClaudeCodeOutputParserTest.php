@@ -41,6 +41,15 @@ it('parses an error payload with is_error true', function () {
         ->and($result->costUsd)->toBe(5.0);
 });
 
+it('says that the API was down when a one-shot run ends on it, with or without the type of the line', function (array $type) {
+    $json = json_encode([...$type, 'result' => 'API Error: 529 Overloaded', 'session_id' => 'sess_5', 'is_error' => true, 'api_error_status' => 529]);
+
+    $stop = ClaudeCodeOutputParser::parse($json)->stop();
+
+    expect($stop->summary)->toStartWith("Claude's API was overloaded and did not answer")
+        ->and($stop->detail)->toBe('API Error: 529 Overloaded');
+})->with([[['type' => 'result']], [[]]]);
+
 it('returns a failure result when output is not JSON', function () {
     $result = ClaudeCodeOutputParser::parse('this is not json');
 

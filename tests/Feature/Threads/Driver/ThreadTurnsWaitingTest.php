@@ -9,17 +9,20 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 
 require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
@@ -44,6 +47,32 @@ it('starts a waiting run once the account slot frees up', function () {
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Running);
 });
+
+it('never wakes a sandbox in the driver, which reads the output of every thread', function () {
+    $run = waitingRun(TurnState::WaitingForSandbox, 'go');
+    fakeTurnCollaborators()['sandbox']->shouldNotReceive('ensureAwake');
+    Queue::fake([ResumeWaitingTurnJob::class]);
+
+    app(ThreadDriver::class)->tick();
+    app(ThreadDriver::class)->tick();
+
+    Queue::assertPushedTimes(ResumeWaitingTurnJob::class, 1);
+    Queue::assertPushedOn('yak-interactive', ResumeWaitingTurnJob::class, fn (ResumeWaitingTurnJob $job): bool => $job->taskRunId === $run->id);
+});
+
+it('leaves a turn alone that ended or was blocked before its job ran', function (TurnState $state, ?ThreadBlockReason $blockedReason) {
+    $run = waitingRun($state, 'go');
+    $run->forceFill(['started_at' => now()->subMinute()])->save();
+    $run->thread->forceFill(['blocked_reason' => $blockedReason])->save();
+    fakeTurnCollaborators()['sandbox']->shouldNotReceive('ensureAwake');
+
+    (new ResumeWaitingTurnJob($run->id))->handle(app(ThreadTurns::class));
+
+    expect($run->refresh()->turn_state)->toBe($state);
+})->with([
+    'stopped' => [TurnState::Interrupted, null],
+    'waits for a Retry' => [TurnState::Pending, ThreadBlockReason::RestoreFailed],
+]);
 
 it('leaves a still-waiting run alone', function () {
     $run = waitingRun(TurnState::WaitingForAccount, 'go');
@@ -264,6 +293,17 @@ it('resets the failure counter when the waiter advances', function () {
 
     expect(Cache::has("thread-turns:advance-failures:{$run->id}"))->toBeFalse()
         ->and($run->refresh()->turn_state)->toBe(TurnState::WaitingForAccount);
+});
+
+it('keeps the failure count while another worker still starts the turn', function () {
+    $run = waitingRun(TurnState::WaitingForSandbox, 'go');
+    Cache::put("thread-turns:advance-failures:{$run->id}", 4, now()->addDay());
+    Cache::lock("thread-turns:advance:{$run->id}", 60)->get();
+    fakeTurnCollaborators()['sandbox']->shouldNotReceive('ensureAwake');
+
+    app(ThreadTurns::class)->resume($run->id);
+
+    expect(Cache::get("thread-turns:advance-failures:{$run->id}"))->toBe(4);
 });
 
 it('fails a waiter at once when its account is gone', function () {

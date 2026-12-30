@@ -28,3 +28,7 @@ export type ThreadDecision = {
 
 export type DecisionChoiceKey = 'first' | 'second' | 'both';
 export type VariantKey = 'a' | 'b';
+
+/** What a view of the two variants shows: one of them, or both next to each other. */
+export type VariantSegment = 'both' | VariantKey;
+export type ShownVariants = { decisionId: number; segment: VariantSegment };

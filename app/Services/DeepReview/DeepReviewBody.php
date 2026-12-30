@@ -199,14 +199,14 @@ final class DeepReviewBody
         ));
         $hasNothingToSay = $postedFindings === [] && $bodyFindings === [] && $questions === [];
 
-        $parts = ["**Deep review.** It ran because {$plan->reasonSentence()}."];
+        $parts = ["**Deep check.** It ran because {$plan->reasonSentence()}."];
 
         if ($withdrewBlockingReview) {
-            $parts[] = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
+            $parts[] = 'The first check requested changes for a finding that this check withdrew. A person should confirm and dismiss that request.';
         }
 
         if ($staleCommit !== null) {
-            $parts[] = "New commits arrived while this review ran, so Yak posted it as a comment on `{$staleCommit}`. Request a re-review for the latest changes.";
+            $parts[] = "New commits arrived while this check ran, so Yak posted it as a comment on `{$staleCommit}`. Comment `/yak check` for the latest changes.";
         }
 
         if ($hasNothingToSay) {
@@ -249,8 +249,8 @@ final class DeepReviewBody
 
         if ($leftOut > 0) {
             $parts[] = $leftOut === 1
-                ? '1 more finding was left out to keep this review short. It is stored with the review.'
-                : "{$leftOut} more findings were left out to keep this review short. They are stored with the review.";
+                ? '1 more finding was left out to keep this comment short. It is stored with the check.'
+                : "{$leftOut} more findings were left out to keep this comment short. They are stored with the check.";
         }
 
         $parts[] = "<details>\n<summary>For the reviewer</summary>\n\n" . ModelText::prose($result->summary) . "\n</details>";
@@ -321,21 +321,21 @@ final class DeepReviewBody
 
         if ($leftOut > 0) {
             $parts[] = $leftOut === 1
-                ? '1 more finding was left out to keep this review short. It is stored with the review.'
-                : "{$leftOut} more findings were left out to keep this review short. They are stored with the review.";
+                ? '1 more finding was left out to keep this comment short. It is stored with the check.'
+                : "{$leftOut} more findings were left out to keep this comment short. They are stored with the check.";
         }
 
         if ($withdrewBlockingReview) {
-            $parts[] = 'The first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.';
+            $parts[] = 'The first check requested changes for a finding that this check withdrew. A person should confirm and dismiss that request.';
         }
 
         if ($staleCommit !== null) {
-            $parts[] = "New commits arrived while this review ran, so Yak posted it as a comment on `{$staleCommit}`. Request a re-review for the latest changes.";
+            $parts[] = "New commits arrived while this check ran, so Yak posted it as a comment on `{$staleCommit}`. Comment `/yak check` for the latest changes.";
         }
 
-        $howItWasDone = ["The deep review ran because {$plan->reasonSentence()}."];
+        $howItWasDone = ["The deep check ran because {$plan->reasonSentence()}."];
         if ($plan->fastPassReason !== '') {
-            $howItWasDone[] = 'The first review said: ' . ModelText::plain($plan->fastPassReason);
+            $howItWasDone[] = 'The first check said: ' . ModelText::plain($plan->fastPassReason);
         }
         if ($result->specialists !== []) {
             $howItWasDone[] = self::specialistsLine($result);
@@ -345,7 +345,7 @@ final class DeepReviewBody
             $howItWasDone[] = 'It checked ' . count($result->candidates) . ' candidates: '
                 . "{$counts['reproduced']} reproduced, {$counts['traced']} traced, {$counts['refuted']} refuted, {$counts['unproven']} unproven.";
         }
-        $parts[] = "<details><summary>How this review was done</summary>\n\n" . implode("\n\n", $howItWasDone) . "\n</details>";
+        $parts[] = "<details><summary>How this check was done</summary>\n\n" . implode("\n\n", $howItWasDone) . "\n</details>";
 
         $parts[] = "<details><summary>For the reviewer</summary>\n\n" . ModelText::prose($result->summary) . "\n</details>";
 
@@ -391,8 +391,8 @@ final class DeepReviewBody
         }
 
         return match ($candidate->outcome) {
-            'reproduced' => "**Reproduced.** The deep review confirmed this finding by running it.\n\n" . self::proofBlock($candidate),
-            'traced' => "**Confirmed by tracing.** The deep review followed the code path and this finding holds.\n\n" . self::proofBlock($candidate),
+            'reproduced' => "**Reproduced.** The deep check confirmed this finding by running it.\n\n" . self::proofBlock($candidate),
+            'traced' => "**Confirmed by tracing.** The deep check followed the code path and this finding holds.\n\n" . self::proofBlock($candidate),
             'refuted' => '**Withdrawn.** ' . ModelText::prose($candidate->evidence) . "\n\nThis finding does not hold, so Yak is withdrawing it. Please resolve this thread.",
             default => null,
         };
@@ -400,7 +400,7 @@ final class DeepReviewBody
 
     public static function failureComment(string $reason): string
     {
-        return "**The deep review did not finish.** {$reason} The first review above stands.";
+        return "**The deep check did not finish.** {$reason} The first check above stands.";
     }
 
     /**
@@ -413,9 +413,9 @@ final class DeepReviewBody
         $noun = fn (int $count): string => $count === 1 ? '1 finding' : "{$count} findings";
 
         return match (true) {
-            $confirmed > 0 && $withdrawn > 0 => "It confirmed {$noun($confirmed)} from the first review and withdrew {$withdrawn}.",
-            $confirmed > 0 => "It confirmed {$noun($confirmed)} from the first review.",
-            $withdrawn > 0 => "It withdrew {$noun($withdrawn)} from the first review.",
+            $confirmed > 0 && $withdrawn > 0 => "It confirmed {$noun($confirmed)} from the first check and withdrew {$withdrawn}.",
+            $confirmed > 0 => "It confirmed {$noun($confirmed)} from the first check.",
+            $withdrawn > 0 => "It withdrew {$noun($withdrawn)} from the first check.",
             default => '',
         };
     }
@@ -423,9 +423,9 @@ final class DeepReviewBody
     private static function fastOutcomeSentence(DeepReviewCandidate $candidate): string
     {
         return match ($candidate->outcome) {
-            'reproduced' => 'The deep review reproduced this.',
-            'traced' => 'The deep review confirmed this by tracing.',
-            default => 'The deep review withdrew this: ' . ModelText::prose($candidate->evidence),
+            'reproduced' => 'The deep check reproduced this.',
+            'traced' => 'The deep check confirmed this by tracing.',
+            default => 'The deep check withdrew this: ' . ModelText::prose($candidate->evidence),
         };
     }
 

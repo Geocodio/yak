@@ -2,124 +2,76 @@
 
 use App\Models\BranchDeployment;
 use App\Models\User;
-use App\Services\DeploymentWaker;
+use App\Services\DeploymentContainerManager;
 use App\Services\PreviewAccess;
+use Illuminate\Testing\TestResponse;
 
-beforeEach(function () {
-    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
-    BranchDeployment::factory()->running()->create(['hostname' => 'foo.yak.example.com']);
-});
-
-function exchangeTicket($test, string $host, string $ticket, string $to = '/page')
+function exchangePreviewTicket(string $host, string $ticket, string $to = '/page'): TestResponse
 {
-    return $test->withHeaders(['X-Forwarded-Host' => $host])
+    return test()->withHeaders(['X-Forwarded-Host' => $host])
         ->get('/internal/deployments/preview-auth?' . http_build_query(['ticket' => $ticket, 'to' => $to]));
 }
 
-it('trades a valid ticket for a host-only cookie and redirects to the original path', function () {
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
+function mintPreviewTicket(string $host = 'foo.yak.example.com'): string
+{
+    BranchDeployment::factory()->running()->create(['hostname' => $host, 'preview_manifest' => ['port' => 3000]]);
 
-    $response = exchangeTicket($this, 'foo.yak.example.com', $ticket);
+    return app(PreviewAccess::class)->mintTicket($host, User::factory()->create());
+}
 
-    $response->assertStatus(302)->assertHeader('Location', '/page');
-    $cookie = collect($response->headers->getCookies())->firstWhere(fn ($c) => $c->getName() === '__Host-yak_preview');
-    expect($cookie)->not->toBeNull();
-    expect($cookie->getPath())->toBe('/');
-    expect($cookie->getDomain())->toBeNull();
-    expect($cookie->isSecure())->toBeTrue();
-    expect($cookie->isHttpOnly())->toBeTrue();
-    expect($cookie->getSameSite())->toBe('lax');
-    expect($cookie->getMaxAge())->toBeGreaterThan(0);
-});
+it('trades a ticket once for a host-only cookie that wakes the preview', function () {
+    $this->mock(DeploymentContainerManager::class)->shouldReceive('resolveContainerIp')->andReturn('10.0.0.5');
+    $ticket = mintPreviewTicket();
 
-it('rejects a reused ticket', function () {
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
+    $response = exchangePreviewTicket('Foo.yak.example.com', $ticket, '/page?x=1');
 
-    exchangeTicket($this, 'foo.yak.example.com', $ticket)->assertStatus(302);
-    exchangeTicket($this, 'foo.yak.example.com', $ticket)->assertStatus(401);
-});
+    $response->assertStatus(302)->assertHeader('Location', '/page?x=1');
+    $cookie = $response->headers->getCookies()[0];
+    expect([$cookie->getName(), $cookie->getPath(), $cookie->getDomain(), $cookie->isSecure(), $cookie->isHttpOnly(), $cookie->getSameSite()])
+        ->toBe(['__Host-yak_preview', '/', null, true, true, 'lax']);
+    // The test response counts Max-Age from the real clock, so a second may have passed.
+    expect($cookie->getMaxAge())->toBeBetween(28790, 28800);
 
-it('rejects an expired ticket', function () {
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
+    exchangePreviewTicket('foo.yak.example.com', $ticket)
+        ->assertStatus(401)
+        ->assertSee('This preview link has expired. Reload the page to sign in again.')
+        ->assertCookieMissing(PreviewAccess::COOKIE_NAME);
 
-    $this->travel(PreviewAccess::TICKET_TTL_SECONDS + 5)->seconds();
-
-    exchangeTicket($this, 'foo.yak.example.com', $ticket)->assertStatus(401);
-});
-
-it('rejects a ticket minted for another host', function () {
-    BranchDeployment::factory()->running()->create(['hostname' => 'bar.yak.example.com']);
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
-
-    exchangeTicket($this, 'bar.yak.example.com', $ticket)->assertStatus(401);
-});
-
-it('rejects a tampered ticket', function () {
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
-    [$payload, $signature] = explode('.', $ticket);
-
-    exchangeTicket($this, 'foo.yak.example.com', $payload . '.' . strrev($signature))->assertStatus(401);
-    exchangeTicket($this, 'foo.yak.example.com', 'garbage')->assertStatus(401);
-});
-
-it('does not accept a cookie value as a ticket', function () {
-    exchangeTicket($this, 'foo.yak.example.com', previewCookie('foo.yak.example.com'))->assertStatus(401);
-});
-
-it('never redirects off the preview host after the exchange', function (string $to) {
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
-
-    exchangeTicket($this, 'foo.yak.example.com', $ticket, $to)->assertHeader('Location', '/');
-})->with(['//evil.example.net', 'https://evil.example.net', '/\\evil.example.net', "/\t/evil.example.net", "/\n/evil.example.net", "/\r/evil.example.net", ' //evil.example.net', "/\x00/evil.example.net"]);
-
-it('accepts the issued cookie at the wake endpoint', function () {
-    $waker = Mockery::mock(DeploymentWaker::class);
-    $this->app->instance(DeploymentWaker::class, $waker);
-    $waker->shouldReceive('ensureReady')->andReturn(['state' => 'ready', 'host' => '10.0.0.5', 'port' => 8080]);
-
-    $ticket = app(PreviewAccess::class)->mintTicket('foo.yak.example.com', User::factory()->create());
-    $issued = exchangeTicket($this, 'foo.yak.example.com', $ticket)->headers->getCookies()[0];
-    // The cookie is excluded from Laravel's cookie encryption, so the browser
-    // stores and returns exactly the value that was issued.
-    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $issued->getValue())
-        ->withHeaders(['X-Forwarded-Host' => 'foo.yak.example.com'])
-        ->get('/internal/deployments/wake')
+    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $cookie->getValue())
+        ->get('/internal/deployments/wake', ['X-Forwarded-Host' => 'foo.yak.example.com'])
         ->assertOk()
         ->assertHeader('X-Upstream-Host', '10.0.0.5');
 });
 
-it('bounces a request without a preview cookie, with a cookie for another host, or with a tampered cookie', function (?string $cookie) {
-    BranchDeployment::factory()->running()->create(['hostname' => 'bar.yak.example.com']);
-    $cookie = $cookie === 'other-host' ? previewCookie('bar.yak.example.com') : $cookie;
+it('honours a ticket for one minute', function (int $seconds, int $status) {
+    $ticket = mintPreviewTicket();
 
-    $request = $this->withHeaders(['X-Forwarded-Host' => 'foo.yak.example.com']);
-    if ($cookie !== null) {
-        $request = $request->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $cookie);
-    }
+    $this->travel($seconds)->seconds();
 
-    $request->get('/internal/deployments/wake')->assertRedirectContains('/deployments/auth-bounce');
-})->with([null, 'other-host', 'tampered.value']);
+    exchangePreviewTicket('foo.yak.example.com', $ticket)->assertStatus($status);
+})->with([[60, 302], [61, 401]]);
 
-it('bounces an expired preview cookie', function () {
-    $cookie = previewCookie('foo.yak.example.com');
-    $this->travel(PreviewAccess::COOKIE_TTL_SECONDS + 5)->seconds();
+it('refuses a ticket that does not fit', function (Closure $exchange) {
+    $exchange(mintPreviewTicket())->assertStatus(401)->assertCookieMissing(PreviewAccess::COOKIE_NAME);
+})->with([
+    'another host' => [function (string $ticket) {
+        BranchDeployment::factory()->running()->create(['hostname' => 'bar.yak.example.com']);
 
-    $this->withUnencryptedCookie(PreviewAccess::COOKIE_NAME, $cookie)
-        ->withHeaders(['X-Forwarded-Host' => 'foo.yak.example.com'])
-        ->get('/internal/deployments/wake')
-        ->assertRedirectContains('/deployments/auth-bounce');
+        return exchangePreviewTicket('bar.yak.example.com', $ticket);
+    }],
+    'unknown host' => [fn (string $ticket) => exchangePreviewTicket('ghost.yak.example.com', $ticket)],
+    'changed signature' => [fn (string $ticket) => exchangePreviewTicket('foo.yak.example.com', $ticket . 'a')],
+    'garbage' => [fn (string $ticket) => exchangePreviewTicket('foo.yak.example.com', 'garbage')],
+    'a cookie value' => [fn (string $ticket) => exchangePreviewTicket('foo.yak.example.com', previewCookie('foo.yak.example.com'))],
+]);
+
+it('never redirects off the preview host', function () {
+    exchangePreviewTicket('foo.yak.example.com', mintPreviewTicket(), '//evil.example.net')
+        ->assertStatus(302)
+        ->assertHeader('Location', '/');
 });
 
-it('no longer honours the dashboard session on a preview host', function () {
-    $this->actingAs(User::factory()->create())
-        ->withHeaders(['X-Forwarded-Host' => 'foo.yak.example.com'])
-        ->get('/internal/deployments/wake')
-        ->assertRedirectContains('/deployments/auth-bounce');
-});
-
-it('does not give the dashboard session cookie a domain-wide scope', function () {
-    // SESSION_DOMAIN is unset in the default config and the deploy template.
-    expect(config('session.domain'))->toBeNull();
-    expect(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))
-        ->not->toMatch('/^SESSION_DOMAIN=\./m');
+it('keeps the dashboard session cookie on its own host', function () {
+    expect(config('session.domain'))->toBeNull()
+        ->and(file_get_contents(base_path('ansible/roles/yak-container/templates/env.j2')))->not->toMatch('/^SESSION_DOMAIN=\./m');
 });

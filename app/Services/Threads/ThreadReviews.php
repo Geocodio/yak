@@ -15,6 +15,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\YakCommenterAccess;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -51,11 +52,12 @@ class ThreadReviews
     public function __construct(private readonly YakCommenterAccess $access) {}
 
     /**
-     * One row per pull request the thread and its sub-threads hold, in the order of their repository rows.
+     * One row per pull request the thread and its sub-threads hold, in the order of their repository rows, or only the
+     * rows of the pull requests with this number.
      *
      * @return list<ReviewRow>
      */
-    public function forThread(Thread $thread): array
+    public function forThread(Thread $thread, ?int $number = null): array
     {
         // A plain id list, not `OR IN (subquery)`, so MariaDB reads the thread_id index.
         $holderIds = [$thread->id, ...Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $thread->id)->pluck('id')->all()];
@@ -63,6 +65,7 @@ class ThreadReviews
             ->whereIn('thread_id', $holderIds)
             ->whereNotNull('pull_request_url')
             ->where('role', '!=', RepositoryRole::Context->value)
+            ->when($number !== null, fn (Builder $rows) => $rows->where('pull_request_number', $number))
             ->orderBy('id')
             ->get()
             ->unique('pull_request_url')
@@ -100,7 +103,7 @@ class ThreadReviews
      */
     public function rowFor(Thread $thread, int $number, ?string $repo = null): ?array
     {
-        foreach ($this->forThread($thread) as $row) {
+        foreach ($this->forThread($thread, $number) as $row) {
             if ($row['pullRequest']['number'] === $number && ($repo === null || $row['pullRequest']['repo'] === $repo)) {
                 return $row;
             }
@@ -359,11 +362,11 @@ class ThreadReviews
                 && $finding->resolution_status !== 'withdrawn');
 
             if ($needsDeep) {
-                $reasons['deep_review'] = 'A deep review was called for.';
+                $reasons['deep_review'] = 'A deep check was called for.';
             }
 
             if ($hasMustFix) {
-                $reasons['must_fix'] = 'A review raised a must-fix finding.';
+                $reasons['must_fix'] = 'A check raised a must-fix finding.';
             }
 
             if ($risk === 'high') {

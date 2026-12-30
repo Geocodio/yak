@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Widget page asks you",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Which colour?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -141,7 +141,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -153,7 +153,7 @@
                             "isQueued": false,
                             "needsYouReason": "question",
                             "needsYouLabel": "Asked you a question",
-                            "needsYouDetail": null,
+                            "needsYouDetail": "Which colour?",
                             "isFailed": false,
                             "isPausedForUpdate": false,
                             "failureCount": 1,
@@ -281,7 +281,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -351,9 +351,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -528,7 +529,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -600,7 +601,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -612,10 +613,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -763,6 +764,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -849,7 +851,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -908,7 +912,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -935,10 +941,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/cd000001",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -952,6 +959,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -970,7 +978,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "440835a17331"
+                        "showKey": "29dc17bc0ba0"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -991,6 +999,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1083,7 +1093,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1186,7 +1196,7 @@
                     "isQueued": false,
                     "needsYouReason": "question",
                     "needsYouLabel": "Widget page asks you",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Which colour?",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -1294,7 +1304,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -1306,7 +1316,7 @@
                             "isQueued": false,
                             "needsYouReason": "question",
                             "needsYouLabel": "Asked you a question",
-                            "needsYouDetail": null,
+                            "needsYouDetail": "Which colour?",
                             "isFailed": false,
                             "isPausedForUpdate": false,
                             "failureCount": 1,

@@ -268,7 +268,7 @@ it('renders the diff summary and file names without html escaping', function () 
 it('tells the lead to name first-review findings without a hash', function () {
     $prompt = DeepReviewPrompts::leadPrompt(deepPlan(), deepPromptContext(), deepFastFindings(), 'Summary.', 25, 300);
 
-    expect($prompt)->toContain('"first-review finding 1", never with a `#`')->not->toMatch('/(?<![A-Za-z0-9`])#\d/');
+    expect($prompt)->toContain('"first-check finding 1", never with a `#`')->not->toMatch('/(?<![A-Za-z0-9`])#\d/');
 });
 
 it('has a specialist step cap of 50', function () {

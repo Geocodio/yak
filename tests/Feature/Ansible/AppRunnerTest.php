@@ -139,7 +139,7 @@ it('stores only one certificate of what a runner returns', function (Closure $co
 ])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('leaves a deploy without runners as it was', function () use ($role, $ansible) {
-    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')));
+    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])]);
     $import = $tasks->first(fn (array $task) => ($task['ansible.builtin.import_tasks'] ?? null) === 'incus-client.yml');
     $import['ansible.builtin.import_tasks'] = $role('yak-container/tasks/incus-client.yml');
     $volumes = $tasks->firstWhere('name', 'Run Yak container')['community.docker.docker_container']['volumes'];
@@ -184,8 +184,8 @@ it('leaves a deploy without runners as it was', function () use ($role, $ansible
     ]));
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('checks from the app container that each runner answers, in the last play', function () use ($role) {
-    $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->last();
+it('checks from the app container that each runner answers, after the main play', function () use ($role) {
+    $play = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->firstWhere('name', 'Check the brokers of the runners');
     [$list, $check] = Yaml::parseFile($role('yak-container/tasks/runner-check.yml'));
 
     expect(collect($play['tasks'])->last()['ansible.builtin.import_role'])->toBe(['name' => 'yak-container', 'tasks_from' => 'runner-check'])

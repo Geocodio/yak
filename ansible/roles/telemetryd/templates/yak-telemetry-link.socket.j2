@@ -1,0 +1,13 @@
+# Managed by Ansible (roles/telemetryd). telemetryd for the collectors of the runner servers, on the link only.
+[Unit]
+Description=telemetryd on the link to the runners
+
+[Socket]
+ListenStream={{ yak_link_main_address }}:4319
+# The link may come up after this socket.
+FreeBind=true
+# Drops the connections of a runner that is gone without closing them.
+KeepAlive=true
+
+[Install]
+WantedBy=sockets.target

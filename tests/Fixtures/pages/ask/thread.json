@@ -1,0 +1,939 @@
+{
+    "component": "Threads/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "expnrt01",
+                    "title": "Speed up the export",
+                    "repo": "acme/app",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 1,
+            "needsYouCount": 0
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "thread": {
+            "id": "expnrt01",
+            "name": "ex-voluptatem-et-eveniet",
+            "title": "Speed up the export",
+            "repo": "acme/app",
+            "kind": "general",
+            "status": "open",
+            "visibility": "team",
+            "branch": null,
+            "sandboxState": "none",
+            "runnerState": "none",
+            "ownerSide": "yak",
+            "blockedReason": null,
+            "parentThreadId": null,
+            "rootThreadId": null,
+            "lastActivityAt": null,
+            "repositories": [],
+            "pullRequestCount": 0,
+            "isOwner": false,
+            "canShare": true,
+            "isStarred": false,
+            "sharedWithCount": 0,
+            "startedOnDevice": false,
+            "sharedWorkStartedAt": null,
+            "preview": {
+                "state": "not_created",
+                "url": null,
+                "host": null,
+                "repoLabel": "acme/app",
+                "canRestore": false,
+                "safariFallback": true,
+                "targets": [
+                    {
+                        "threadId": "expnrt01",
+                        "title": "Speed up the export",
+                        "kind": "general",
+                        "url": null,
+                        "state": "not_created",
+                        "canRestore": false,
+                        "apps": [
+                            {
+                                "name": "default",
+                                "url": null,
+                                "path": "/",
+                                "isDefault": true,
+                                "hasApi": false
+                            }
+                        ]
+                    }
+                ],
+                "awakeCap": 8,
+                "personAwakeCap": 4,
+                "port": null,
+                "coldStartCommand": null,
+                "apps": [
+                    {
+                        "name": "default",
+                        "url": null,
+                        "path": "/",
+                        "isDefault": true,
+                        "hasApi": false
+                    }
+                ],
+                "setup": {
+                    "intent": null,
+                    "isRunning": false,
+                    "endedWithoutManifest": false
+                },
+                "teleportCommand": null
+            },
+            "pullRequestOpening": null,
+            "hasRepository": true
+        },
+        "canDrive": true,
+        "diffTotals": null,
+        "pullRequest": null,
+        "brief": null,
+        "publishWarning": false,
+        "teleport": {
+            "state": "none",
+            "ownerDevice": null,
+            "ownerName": null,
+            "since": null,
+            "viewerIsOwner": false,
+            "command": "yak teleport expnrt01",
+            "link": "yak://teleport/expnrt01",
+            "hasDevices": false,
+            "runningTurn": false,
+            "requestedRunningTurn": null,
+            "openTeleportState": null,
+            "failure": null,
+            "heldEvents": [],
+            "environmentNote": null,
+            "environmentSwitches": [],
+            "environmentSwitch": null,
+            "accountName": null,
+            "continuedFromThreadId": null,
+            "continuedFromTitle": null,
+            "canTeleport": true
+        },
+        "capacity": null,
+        "isLegacy": false,
+        "legacyAnswers": [],
+        "messages": [
+            {
+                "id": "initial-message",
+                "noteSet": null,
+                "decision": null,
+                "channelCard": null,
+                "uuid": null,
+                "text": "Speed up the export",
+                "authorName": "Yak",
+                "authorInitials": "Y",
+                "via": {
+                    "key": "cli",
+                    "label": "CLI",
+                    "reference": null,
+                    "url": null
+                },
+                "isReply": false,
+                "author": {
+                    "id": null,
+                    "name": "Yak",
+                    "firstName": "Yak",
+                    "initials": "Y",
+                    "avatarUrl": null,
+                    "colour": null
+                },
+                "isRetry": false,
+                "retryNumber": null,
+                "model": null,
+                "effort": null,
+                "state": "pending",
+                "canEditText": false,
+                "intent": null,
+                "sendKey": null,
+                "mode": null,
+                "sentAt": "2026-03-02T09:30:00+00:00",
+                "readAfterSequence": null,
+                "bodyHtml": "<p>Speed up the export</p>\n",
+                "attachments": [],
+                "attachmentIds": []
+            }
+        ],
+        "localTurnStints": [],
+        "localTurns": null,
+        "walkthrough": null,
+        "earlierWalkthroughs": [],
+        "sharedFiles": [],
+        "composer": {
+            "state": "idle",
+            "model": "sonnet",
+            "effort": null,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "accountName": null,
+            "nextAttachmentNumber": 1,
+            "context": null,
+            "autoCompact": null,
+            "contextWindows": {
+                "default": 200000,
+                "opus": 1000000,
+                "fable": 1000000,
+                "sonnet": 1000000,
+                "haiku": 1000000,
+                "claude-fable-5-2": 1000000,
+                "claude-opus-5-6": 1000000,
+                "claude-sonnet-5-5": 1000000,
+                "claude-haiku-5-5": 1000000
+            },
+            "turn": null,
+            "conflicts": null,
+            "savingSince": null,
+            "draft": ""
+        },
+        "notice": null,
+        "modelLabels": {
+            "claude-fable-5-2": "Fable 5.2",
+            "claude-opus-5-6": "Opus 5.6",
+            "claude-sonnet-5-5": "Sonnet 5.5",
+            "claude-haiku-5-5": "Haiku 5.5",
+            "opus": "Opus 5.6",
+            "fable": "Fable 5.2",
+            "sonnet": "Sonnet 5.5",
+            "haiku": "Haiku 5.5"
+        },
+        "stackParent": null,
+        "question": null,
+        "holds": [],
+        "settingsStop": null,
+        "allowances": [],
+        "endedAllowances": [],
+        "milestones": [],
+        "researchReport": null,
+        "request": {
+            "source": {
+                "key": "dashboard",
+                "label": "Dashboard",
+                "reference": null,
+                "url": null
+            },
+            "starter": {
+                "key": "user:1",
+                "name": "Jane Cooper",
+                "avatarUrl": null
+            },
+            "responsibleName": null,
+            "status": {
+                "key": "working",
+                "label": "Working",
+                "tone": "info"
+            }
+        },
+        "progress": {
+            "steps": [
+                {
+                    "key": "received",
+                    "label": "Received",
+                    "tooltip": "Task landed in the queue.",
+                    "state": "current"
+                },
+                {
+                    "key": "picked_up",
+                    "label": "Picked up",
+                    "tooltip": "An agent has claimed the task and started setup.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "working",
+                    "label": "Working",
+                    "tooltip": "Agent is investigating the codebase and implementing the fix.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pushed",
+                    "label": "Pushed",
+                    "tooltip": "Changes committed and pushed to a branch.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "ci",
+                    "label": "CI passed",
+                    "tooltip": "CI verifies the changes before the pull request opens.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "pull_request",
+                    "label": "Pull request",
+                    "tooltip": "Pull request opened for human review.",
+                    "state": "upcoming"
+                },
+                {
+                    "key": "done",
+                    "label": "Done",
+                    "tooltip": "Task complete.",
+                    "state": "upcoming"
+                }
+            ]
+        },
+        "runDetails": {
+            "runCount": 0,
+            "stepCount": 0,
+            "attempts": null,
+            "durationSeconds": 0,
+            "costUsd": 0,
+            "apiSpendUsd": 0,
+            "sessionId": null,
+            "startedAt": null,
+            "completedAt": null,
+            "errorLog": null,
+            "errorLogTruncated": false
+        },
+        "repositoryQuestion": null,
+        "earlyWarning": null,
+        "coOwner": null,
+        "stopped": null,
+        "actions": {
+            "canStop": false,
+            "canRetry": false,
+            "canCancel": true,
+            "canMove": true,
+            "moveTargets": [
+                "acme/billing"
+            ],
+            "canRequestReview": false,
+            "canRetryRender": false
+        },
+        "card": null,
+        "claudeWait": null,
+        "actionRuns": [],
+        "accessRequests": null,
+        "ciChecks": null,
+        "publicReview": null,
+        "turnAnchors": [],
+        "isExpiredCoOwnerStop": false,
+        "queuedMessages": [],
+        "queue": null,
+        "runs": [],
+        "recap": null,
+        "agents": {
+            "main": {
+                "state": "idle",
+                "stepsThisTurn": null,
+                "runningAgents": 0
+            },
+            "agents": [],
+            "subThreads": [],
+            "runningCount": 0
+        },
+        "slashCommands": {
+            "commands": [
+                {
+                    "name": "clear",
+                    "description": "Start a fresh conversation on a new thread, linked back to this one",
+                    "argumentHint": null,
+                    "kind": "yak"
+                }
+            ],
+            "capturedAt": null
+        },
+        "board": null,
+        "isPausedForUpdate": false,
+        "hasFailed": false,
+        "steps": [],
+        "checklist": [],
+        "openQuestions": [],
+        "waitingForPlace": null,
+        "sendRun": null,
+        "closedInfo": null,
+        "connectionRequests": [],
+        "automationCard": null,
+        "listTab": "mine",
+        "lastReadSequence": null,
+        "familyPullRequests": [],
+        "reviews": {
+            "pullRequests": [],
+            "events": []
+        },
+        "familyLinearIssues": {
+            "canEdit": true,
+            "canCreate": false,
+            "issues": []
+        },
+        "linearIssueCheck": null,
+        "isWithoutRepository": false,
+        "openLog": null,
+        "reviewPages": []
+    },
+    "url": "/threads/expnrt01",
+    "version": "8566e436e8ef22c8d2f993284b2cd329",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/expnrt01/events": {
+            "events": [],
+            "latestSequence": 0,
+            "source": "database"
+        },
+        "/threads/expnrt01/environment": {
+            "sandbox": {
+                "state": "none",
+                "stateChangedAt": null
+            },
+            "branch": null,
+            "pullRequest": null,
+            "deployment": null,
+            "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
+            "model": "sonnet",
+            "effort": null,
+            "startedBy": {
+                "name": "Jane Cooper",
+                "at": "2026-03-02T09:30:00+00:00"
+            },
+            "stoppedAfterMinutes": 30,
+            "repositories": [],
+            "notUploadedDirectories": []
+        },
+        "/threads/expnrt01/diff": {
+            "diff": null
+        },
+        "/threads/expnrt01/stack": {
+            "rootId": "expnrt01",
+            "isRoot": true,
+            "parent": null,
+            "children": [],
+            "limit": {
+                "current": 0,
+                "max": 8,
+                "oneMore": null,
+                "awake": 0,
+                "waiting": 0
+            },
+            "maxChildren": 12,
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "parentAccountName": null,
+            "usage": {
+                "turnCount": 0,
+                "costUsd": 0,
+                "activeHours": 0,
+                "note": "API-equivalent estimate. Subscription accounts are not billed per token."
+            },
+            "messages": [],
+            "canDrive": true,
+            "canStop": false,
+            "stoppedAt": null,
+            "addChild": {
+                "allowed": true,
+                "error": null,
+                "message": null
+            },
+            "boardStates": null
+        },
+        "/ask/messages": {
+            "messages": [
+                {
+                    "id": 1,
+                    "state": "answered",
+                    "activity": null,
+                    "failure": null,
+                    "isAccountProblem": false,
+                    "retryAt": null,
+                    "question": "Why is the nightly export slow? The times are in [Image #1] and [File #2]",
+                    "answer": "The export reads every row twice.\n\nIt loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.",
+                    "answerHtml": "<p>The export reads every row twice.</p>\n<p>It loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.</p>\n",
+                    "isNew": false,
+                    "seconds": 1.4,
+                    "thread": {
+                        "id": "expnrt01",
+                        "title": "Speed up the export",
+                        "url": "/threads/expnrt01",
+                        "label": "Working",
+                        "tone": "info",
+                        "repo": "acme/app",
+                        "isPrivate": false
+                    },
+                    "threadDraft": null,
+                    "pictures": [],
+                    "attachments": [
+                        {
+                            "id": 1,
+                            "name": "export-times.png",
+                            "reference": "Image #1",
+                            "url": "http://localhost/task-attachments/1?expires=1772532000&signature=96eb30b445fe5f9a1485b8abac3d901491498bfb6e7058b27fbd4321102b7642",
+                            "mimeType": "image/png",
+                            "size": 48000,
+                            "isImage": true,
+                            "previewKind": "image",
+                            "downloadUrl": "http://localhost/task-attachments/1?download=1&expires=1772532000&signature=d521273675404847cee74c865fd9c5a2a269255ccb743fdc31c9b644a7d2b364"
+                        },
+                        {
+                            "id": 2,
+                            "name": "export.log",
+                            "reference": "File #2",
+                            "url": "http://localhost/task-attachments/2?expires=1772532000&signature=c37ca02b7dd25806701ed896deaedeca82d93a6ce46f719c8e69d72d78717f54",
+                            "mimeType": "text/plain",
+                            "size": 9400,
+                            "isImage": false,
+                            "previewKind": "text",
+                            "downloadUrl": "http://localhost/task-attachments/2?download=1&expires=1772532000&signature=7b0e4e3e3723744c576d8443aff804d17b5d9905063b83a8a2759de5d5e8b5bf"
+                        }
+                    ],
+                    "pagePath": null,
+                    "pageTitle": null,
+                    "pageRepository": null,
+                    "sensitiveConnections": [],
+                    "askedAt": "2026-03-01T13:30:00+00:00"
+                },
+                {
+                    "id": 2,
+                    "state": "answered",
+                    "activity": null,
+                    "failure": null,
+                    "isAccountProblem": false,
+                    "retryAt": null,
+                    "question": "How long do we keep the logs?",
+                    "answer": "**30 days.** The value is `retention_days` in `config/logging.php`.\n\n- Errors stay 90 days.\n- Audit lines never expire.",
+                    "answerHtml": "<p><strong>30 days.</strong> The value is <code>retention_days</code> in <code>config/logging.php</code>.</p>\n<ul>\n<li>Errors stay 90 days.</li>\n<li>Audit lines never expire.</li>\n</ul>\n",
+                    "isNew": false,
+                    "seconds": 1.4,
+                    "thread": null,
+                    "threadDraft": null,
+                    "pictures": [],
+                    "attachments": [],
+                    "pagePath": null,
+                    "pageTitle": null,
+                    "pageRepository": null,
+                    "sensitiveConnections": [],
+                    "askedAt": "2026-03-02T07:30:00+00:00"
+                },
+                {
+                    "id": 3,
+                    "state": "answered",
+                    "activity": null,
+                    "failure": null,
+                    "isAccountProblem": false,
+                    "retryAt": null,
+                    "question": "When do we send the invoices?",
+                    "answer": "Invoices go out at 6 in the morning, New York time.\n\nThe job runs once a day. If it fails, it tries again after an hour, up to three times.\n\n![How invoices go out](/ask/pictures/1)\n\n![The invoices page](/ask/pictures/2)",
+                    "answerHtml": "<p>Invoices go out at 6 in the morning, New York time.</p>\n<p>The job runs once a day. If it fails, it tries again after an hour, up to three times.</p>\n<p><img src=\"/ask/pictures/1\" alt=\"How invoices go out\" /></p>\n<p><img src=\"/ask/pictures/2\" alt=\"The invoices page\" /></p>\n",
+                    "isNew": false,
+                    "seconds": 1.4,
+                    "thread": null,
+                    "threadDraft": null,
+                    "pictures": [
+                        {
+                            "id": 1,
+                            "title": "How invoices go out",
+                            "isDrawing": true,
+                            "width": 640,
+                            "height": 250
+                        },
+                        {
+                            "id": 2,
+                            "title": "The invoices page",
+                            "isDrawing": false,
+                            "width": 1440,
+                            "height": 900
+                        },
+                        {
+                            "id": 3,
+                            "title": "A picture that Claude left out",
+                            "isDrawing": false,
+                            "width": 40,
+                            "height": 20
+                        }
+                    ],
+                    "attachments": [],
+                    "pagePath": null,
+                    "pageTitle": null,
+                    "pageRepository": null,
+                    "sensitiveConnections": [],
+                    "askedAt": "2026-03-02T08:30:00+00:00"
+                },
+                {
+                    "id": 4,
+                    "state": "answered",
+                    "activity": null,
+                    "failure": null,
+                    "isAccountProblem": false,
+                    "retryAt": null,
+                    "question": "Which review took the longest this week?",
+                    "answer": "The one of the export, with 41 minutes. Most of that time went to one agent that read the whole history of the file, and the rest of the review waited for it to end.",
+                    "answerHtml": "<p>The one of the export, with 41 minutes. Most of that time went to one agent that read the whole history of the file, and the rest of the review waited for it to end.</p>\n",
+                    "isNew": false,
+                    "seconds": 1.4,
+                    "thread": null,
+                    "threadDraft": null,
+                    "pictures": [],
+                    "attachments": [],
+                    "pagePath": null,
+                    "pageTitle": null,
+                    "pageRepository": null,
+                    "sensitiveConnections": [],
+                    "askedAt": "2026-03-02T08:30:00+00:00"
+                }
+            ],
+            "setup": {
+                "accountName": "Shared",
+                "repositories": [
+                    {
+                        "slug": "acme/app",
+                        "name": "app",
+                        "isPublic": false
+                    },
+                    {
+                        "slug": "acme/billing",
+                        "name": "billing",
+                        "isPublic": false
+                    }
+                ],
+                "defaultRepository": "acme/app",
+                "isPrivateByDefault": false
+            }
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

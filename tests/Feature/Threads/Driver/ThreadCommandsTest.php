@@ -15,6 +15,7 @@ use App\Services\Threads\PublicRepos\PublicRepoToolRouter;
 use App\Services\Threads\RunnerDelivery;
 use App\Services\Threads\SandboxAddress;
 use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadDriver;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Process;
 
@@ -79,6 +80,7 @@ it('sends start_runner with the placeholder and never a credential', function ()
 
     $thread->refresh();
     expect($thread->runner_state)->toBe(RunnerState::Starting)
+        ->and($thread->runner_claude_account_id)->toBe($account->id)
         ->and($thread->getAttribute('runner_model'))->toBe('opus')
         ->and($thread->getAttribute('append_system_prompt'))->toBe('Be brief.');
 });
@@ -96,6 +98,50 @@ it('holds start_runner back until the transaction that issued its placeholder co
     });
 
     expect(array_column(app(BrokerStreams::class)->commands($channel), 'type'))->toBe(['start_runner', 'turn']);
+});
+
+/** Placeholders during whose issue the replaced runner's exit reaches the thread driver. */
+function placeholdersIssuedWhileTheOldRunnerExits(Thread $thread): AuthProxyPlaceholders
+{
+    return new class($thread) extends AuthProxyPlaceholders
+    {
+        public string $issued = '';
+
+        public function __construct(private readonly Thread $thread) {}
+
+        public function issue(Thread|string $subject, ClaudeAccount $account, string $containerIp, ?string $containerName = null): string
+        {
+            $this->issued = parent::issue($subject, $account, $containerIp, $containerName);
+            app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut('threads:' . $this->thread->id, 1, 1, ['type' => 'broker', 'event' => 'runner_exited', 'generation' => 1, 'exit_code' => 0], fromBroker: true));
+
+            return $this->issued;
+        }
+    };
+}
+
+it('keeps the placeholder of the new runner when the exit of the one it replaces arrives late', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['runner_state' => RunnerState::Idle, 'runner_generation' => 1])->save();
+    app(SandboxManager::class)->queueExecResult(Process::result("2: eth0    inet 10.100.0.7/24 scope global eth0\n"));
+    $account = ClaudeAccount::factory()->create();
+    $placeholders = placeholdersIssuedWhileTheOldRunnerExits($thread);
+    app()->instance(AuthProxyPlaceholders::class, $placeholders);
+
+    app(ThreadCommands::class)->startRunner($thread, $account, null, 'Be brief.');
+
+    expect($placeholders->resolve($placeholders->issued, '10.100.0.7')?->is($account))->toBeTrue()
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting);
+});
+
+it('leaves the thread without a runner when the start fails half way', function () {
+    $thread = commandsThread();
+    $thread->forceFill(['runner_state' => RunnerState::Idle, 'runner_generation' => 1])->save();
+    $placeholder = app(AuthProxyPlaceholders::class)->issue($thread, ClaudeAccount::factory()->create(), '10.100.0.7');
+    app(SandboxManager::class)->queueExecResult(Process::result('no address'));
+
+    expect(fn () => app(ThreadCommands::class)->startRunner($thread, ClaudeAccount::factory()->create(), null, 'Be brief.'))->toThrow(RuntimeException::class)
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::None)
+        ->and(app(AuthProxyPlaceholders::class)->resolve($placeholder, '10.100.0.7'))->toBeNull();
 });
 
 it('sends the Yak tools of this kind of thread and leaves out the ones that refuse every call', function (Closure $makeThread, array $hidden) {

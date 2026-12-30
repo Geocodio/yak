@@ -19,6 +19,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * Writes runner commands to a thread's broker channel. The channel carries the
@@ -80,6 +81,23 @@ class ThreadCommands
             return;
         }
 
+        // Recorded before the placeholder exists: the driver revokes the thread's placeholder when the runner it counts on
+        // ends, and the exit of the runner this one replaces can still be on its way.
+        $this->register($thread);
+        $thread->forceFill(['runner_state' => RunnerState::Starting, 'runner_started_at' => now()])->save();
+
+        try {
+            $this->launch($thread, $account, $resumeSessionId, $appendSystemPrompt, $workingDirectory);
+        } catch (Throwable $exception) {
+            $this->placeholders->revoke($thread);
+            $thread->forceFill(['runner_state' => RunnerState::None])->save();
+
+            throw $exception;
+        }
+    }
+
+    private function launch(Thread $thread, ClaudeAccount $account, ?string $resumeSessionId, string $appendSystemPrompt, string $workingDirectory): void
+    {
         $plugins = $this->pluginPaths($thread);
         $placeholder = $this->placeholders->issue($thread, $account, $this->containerIp($thread));
         $connections = app(ThreadConnections::class)->startLine($thread);
@@ -140,6 +158,7 @@ class ThreadCommands
         $thread->forceFill([
             'runner_state' => RunnerState::Starting,
             'runner_started_at' => now(),
+            'runner_claude_account_id' => $account->id,
             'runner_model' => $thread->model,
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,
@@ -274,16 +293,20 @@ class ThreadCommands
      */
     private function send(Thread $thread, array $command): void
     {
+        $this->register($thread);
         $channel = $this->channel($thread);
-
-        // The broker numbers a new channel from 1. The thread's own numbers come from a channel that was deleted,
-        // for example when the thread was closed, and would make the driver drop every line as already handled.
-        if ($this->streams->register($channel) && $thread->runner_state === RunnerState::None) {
-            $thread->forceFill(['runner_generation' => 0, 'applied_generation' => 0, 'applied_sequence' => 0])->save();
-        }
 
         // The runner's first request redeems the placeholder over another connection, which sees only committed rows.
         DB::afterCommit(fn () => $this->streams->command($channel, $command));
+    }
+
+    private function register(Thread $thread): void
+    {
+        // The broker numbers a new channel from 1. The thread's own numbers come from a channel that was deleted,
+        // for example when the thread was closed, and would make the driver drop every line as already handled.
+        if ($this->streams->register($this->channel($thread)) && $thread->runner_state === RunnerState::None) {
+            $thread->forceFill(['runner_generation' => 0, 'applied_generation' => 0, 'applied_sequence' => 0])->save();
+        }
     }
 
     /**

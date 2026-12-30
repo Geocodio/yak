@@ -139,15 +139,17 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
             "maxFiles": 8,
             "maxFileBytes": 10485760
         },
+        "subject": "thread",
         "state": "private",
         "threadId": "thread01",
         "owner": {
@@ -171,6 +173,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

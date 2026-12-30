@@ -34,6 +34,13 @@ class IncusThreadSandboxManager implements SandboxManager
 
     private const READY_POLL_MILLISECONDS = 200;
 
+    private const ATTACH_ATTEMPTS = 3;
+
+    private const ATTACH_RETRY_MILLISECONDS = 300;
+
+    /** Incus says this when its helper ended before it reported a process in the container: the command has, but for a tiny window, not started. */
+    private const ATTACH_FAILED = '/^Error: Failed to retrieve PID of executing child process/mi';
+
     private const SANDBOX_USER = '1001';
 
     private const POOL_CACHE_KEY = 'thread-sandbox:pool-used-percent';
@@ -78,10 +85,32 @@ class IncusThreadSandboxManager implements SandboxManager
             throw new RuntimeException("{$repository->slug} has no sandbox template yet. The thread waits for the repository's setup.");
         }
 
-        $this->mustRun('create', ['incus', 'copy', $source, $container]);
+        $copy = ['incus', 'copy', $source, $container];
+        $result = Process::timeout(self::COMMAND_TIMEOUT)->run($copy);
+
+        if ($result->failed()) {
+            if (! str_contains(strtolower($result->errorOutput()), 'already exists') || ! $this->isUnusedLeftover($thread)) {
+                throw SandboxCommandFailed::for('create', $result);
+            }
+
+            Log::warning('Replacing the container that a start cut off half way left behind', ['thread' => $thread->id, 'container' => $container]);
+            $this->destroy($thread);
+            $this->mustRun('create', $copy);
+        }
+
         $this->applyLimits($container);
 
         $this->recordContainer($thread, SandboxReference::of($thread)->container);
+    }
+
+    /**
+     * A worker killed during the first start, as by a deploy, leaves its container behind while the thread still has no
+     * sandbox. No turn ran in it, so it holds no work. In any other state it may, so it is never deleted then.
+     */
+    private function isUnusedLeftover(Thread $thread): bool
+    {
+        return $thread->sandbox_state === ThreadSandboxState::None
+            && ! Thread::query()->withoutGlobalScopes()->where('sandbox_container', SandboxReference::of($thread)->container)->whereKeyNot($thread->id)->exists();
     }
 
     private function applyLimits(string $container): void
@@ -93,6 +122,10 @@ class IncusThreadSandboxManager implements SandboxManager
         $this->query(['incus', 'config', 'device', 'set', $container, 'root', "size={$disk}"]);
     }
 
+    /**
+     * A container that is already running gets the same setup: a deploy can restart it while the sweep records it as
+     * stopped, and a start that was cut off leaves it running.
+     */
     public function start(Thread $thread): void
     {
         $container = $this->target($thread);
@@ -102,7 +135,11 @@ class IncusThreadSandboxManager implements SandboxManager
             $this->taskSandboxes->removePrivateAccess($container);
         }
 
-        $this->mustRun('start', ['incus', 'start', $container]);
+        $result = Process::timeout(self::COMMAND_TIMEOUT)->run(['incus', 'start', $container]);
+
+        if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'already running')) {
+            throw SandboxCommandFailed::for('start', $result);
+        }
 
         $timeout = (int) config('yak.sandbox.ready_timeout_seconds', 60);
         $deadline = now()->addSeconds($timeout);
@@ -228,13 +265,23 @@ class IncusThreadSandboxManager implements SandboxManager
         if ($stdin !== null) {
             $process = $process->input($stdin);
         }
-        $result = $process->run($argv);
+
+        for ($attempt = 1; ; $attempt++) {
+            $result = $process->run($argv);
+            $isAttachFailure = $result->failed() && preg_match(self::ATTACH_FAILED, $result->errorOutput()) === 1;
+
+            if (! $isAttachFailure || $attempt === self::ATTACH_ATTEMPTS) {
+                break;
+            }
+
+            Sleep::for(self::ATTACH_RETRY_MILLISECONDS)->milliseconds();
+        }
 
         if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
             throw SandboxFrozen::in('exec', $result);
         }
 
-        if ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput())) {
+        if ($isAttachFailure || ($result->failed() && preg_match('/^Error: .*(not found|not running|connection|websocket)/mi', $result->errorOutput()))) {
             throw SandboxCommandFailed::for('exec', $result);
         }
 

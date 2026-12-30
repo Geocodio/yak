@@ -1,9 +1,9 @@
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useState } from 'react';
-import { NEEDS_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
+import { NO_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
-type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
+type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'closed' | 'pull_request';
 
 const COLOR: Record<Shape, string> = {
     dot: 'text-accent',
@@ -17,6 +17,7 @@ const COLOR: Record<Shape, string> = {
     checks: 'text-warn',
     people: 'text-brand',
     merged: 'text-merged',
+    closed: 'text-idle',
     pull_request: 'text-idle',
 };
 
@@ -102,6 +103,13 @@ function Glyph({ shape }: { shape: Shape }) {
                     <path d="M6 21V9a9 9 0 0 0 9 9" />
                 </svg>
             );
+        case 'closed':
+            return (
+                <svg width="14" height="14" viewBox="0 0 14 14">
+                    <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M4.6 7h4.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+            );
         case 'pull_request':
             return (
                 <svg {...LINE}>
@@ -135,7 +143,7 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
         case 'merged':
             return 'merged';
         case 'closed':
-            return 'turn';
+            return 'closed';
     }
 }
 
@@ -143,7 +151,7 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
 const shown = new Map<string, string>();
 
 /** True once the row with this id shows another value than it showed before, until `settle` is called. */
-export function useChange(id: string | undefined, value: string): [boolean, () => void] {
+function useChange(id: string | undefined, value: string): [boolean, () => void] {
     const [isChanged, setIsChanged] = useState(false);
 
     useEffect(() => {
@@ -167,7 +175,7 @@ export function useChange(id: string | undefined, value: string): [boolean, () =
  */
 export function ThreadStateIcon({ id, state, isFailed = false, isQueued = false, isDusty = false, isClaimable = false }: { id?: string; state: ViewerState | 'pull_request'; isFailed?: boolean; isQueued?: boolean; isDusty?: boolean; isClaimable?: boolean }) {
     const shape = state === 'pull_request' ? 'pull_request' : shapeOf(state, isFailed, isQueued);
-    const label = isClaimable ? NEEDS_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
+    const label = isClaimable ? NO_OWNER_LABEL : state === 'pull_request' ? 'Pull request without a thread' : state === 'working' && isQueued ? 'Queued' : state === 'needs_you' && isFailed ? 'Needs you: failed' : STATE_LABELS[state];
     const [isChanged, settle] = useChange(id === undefined ? undefined : `icon:${id}`, shape);
     const arrival = isChanged ? (shape === 'merged' ? 'pop' : 'fade') : null;
 

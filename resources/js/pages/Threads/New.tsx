@@ -12,11 +12,14 @@ export default function New({ repos, picker, defaultRepo, defaultVisibility, las
     const dismiss = () => (window.history.length > 1 ? window.history.back() : router.visit(home.url()));
     const canStart = picker.accounts.some((account) => account.usable !== false);
 
+    // The Linear ticket button of the phone sheet leads to the tickets; the keyboard would cover them.
+    const isForTickets = window.location.hash === '#linear-tickets';
+
     return (
         <>
             <Head title="New thread" />
             {canStart ? (
-                <StartScreen testId="new-thread-page" myPullRequests={myPullRequests} linearTickets={linearTickets} addressStart={addressStart} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus onDismiss={dismiss} />
+                <StartScreen testId="new-thread-page" myPullRequests={myPullRequests} linearTickets={linearTickets} addressStart={addressStart} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus={!isForTickets} onDismiss={dismiss} />
             ) : (
                 <div className="mx-auto w-full max-w-[660px] px-4 py-12 sm:px-8" data-testid="new-thread-page">
                     <StartThreadPanel repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo']} autoFocus onDismiss={dismiss} />

@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from 'playwright/test';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 /**
@@ -56,7 +57,7 @@ test.describe('on a desktop', () => {
         record.sockets[0].send(Buffer.from('kept-history-line\r\n'));
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
 
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await expect(page.getByTestId('terminal-panel')).toHaveCount(0);
         await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');

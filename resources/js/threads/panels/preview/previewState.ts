@@ -19,6 +19,8 @@ export function isDesktopSafari(userAgent: string): boolean {
 /** Statuses of the three wake steps: wake the sandbox, start the dev server, wait for the app to answer. */
 export function stepStatuses(state: string): [StepStatus, StepStatus, StepStatus] {
     switch (state) {
+        case 'not_created':
+        case 'not_started':
         case 'sandbox_asleep':
         case 'waking_sandbox':
         case 'waiting_for_slot':
@@ -34,7 +36,7 @@ export function stepStatuses(state: string): [StepStatus, StepStatus, StepStatus
 
 /** States that change by themselves, so the panel keeps asking the status endpoint. */
 export function isTransitional(state: string): boolean {
-    return state === 'sandbox_asleep' || state === 'waking_sandbox' || state === 'starting_dev_server' || state === 'waiting_for_slot';
+    return state === 'not_created' || state === 'not_started' || state === 'sandbox_asleep' || state === 'waking_sandbox' || state === 'starting_dev_server' || state === 'waiting_for_slot';
 }
 
 /**

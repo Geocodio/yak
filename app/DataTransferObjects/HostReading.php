@@ -9,6 +9,9 @@ use JsonException;
  */
 final readonly class HostReading
 {
+    /** A runner chooses the numbers. Above this, sums leave the integers and JavaScript rounds them. */
+    private const int MAX = 2 ** 53;
+
     public function __construct(
         public int $at,
         public int $memoryTotal,
@@ -19,7 +22,7 @@ final readonly class HostReading
         public ?int $poolTotal,
     ) {}
 
-    /** Null when the text is not JSON or a required field is missing or of the wrong type. */
+    /** Null when the text is not JSON, or a field is missing, of the wrong type or out of range. */
     public static function fromJson(string $json): ?self
     {
         try {
@@ -45,6 +48,12 @@ final readonly class HostReading
             || ($poolUsed !== null && ! is_int($poolUsed))
             || ($poolTotal !== null && ! is_int($poolTotal))) {
             return null;
+        }
+
+        foreach ([$at, $memoryTotal, $memoryAvailable, $load1, $cpuThreads, $poolUsed, $poolTotal] as $number) {
+            if ($number !== null && ($number < 0 || $number > self::MAX)) {
+                return null;
+            }
         }
 
         return new self($at, $memoryTotal, $memoryAvailable, (float) $load1, $cpuThreads, $poolUsed, $poolTotal);

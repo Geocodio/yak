@@ -139,9 +139,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -173,11 +174,19 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
                 "acme/app": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "workspace": {
                     "accountId": 1,
                     "brokenDefaultAccountId": null,
                     "model": "sonnet",
@@ -278,6 +287,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

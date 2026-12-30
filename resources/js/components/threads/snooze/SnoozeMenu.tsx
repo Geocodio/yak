@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Button, Sheet, TextInput, cn } from '@geocodio/console-ui';
 import { AlarmClock, ChevronRight, Loader2 } from 'lucide-react';
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode, type RefObject } from 'react';
 import { OUT_OF_RANGE, isAtWakeHour, isSnoozable, parseDay, snoozeChoices, snoozeDay, snoozeTime } from '@/lib/snoozeDays';
 import { snoozeThread, wakeThread } from '@/lib/threadSnooze';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
@@ -110,8 +110,22 @@ function SnoozeDays({ threadId, snoozedUntil = null, onDone }: Target & { onDone
     );
 }
 
+type PopupProps = Target & { align: 'start' | 'end'; /** What the days stand under; the button that opens them without it. */ anchor?: RefObject<HTMLElement | null>; onDone: () => void };
+
+function SnoozePopup({ align, anchor, ...days }: PopupProps) {
+    return (
+        <Popover.Portal>
+            <Popover.Positioner side="bottom" align={align} anchor={anchor} sideOffset={6} collisionPadding={8} className="z-50 outline-none">
+                <Popover.Popup aria-label="Snooze until" className="ui-floating w-[18.5rem] max-w-[calc(100vw-16px)] rounded-[12px] border border-hair-strong bg-panel p-1.5 shadow-overlay outline-none" data-testid="snooze-popup">
+                    <SnoozeDays {...days} />
+                </Popover.Popup>
+            </Popover.Positioner>
+        </Popover.Portal>
+    );
+}
+
 /** A button that opens the days under it. */
-export function SnoozeButton({ threadId, snoozedUntil, label, className, testId, children }: Target & { label?: string; className?: string; testId: string; children: ReactNode }) {
+export function SnoozeButton({ label, className, testId, children, ...target }: Target & { label?: string; className?: string; testId: string; children: ReactNode }) {
     const [isOpen, setIsOpen] = useState(false);
 
     return (
@@ -119,13 +133,16 @@ export function SnoozeButton({ threadId, snoozedUntil, label, className, testId,
             <Popover.Trigger aria-label={label} title={label} className={className} data-testid={testId}>
                 {children}
             </Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Positioner side="bottom" align="start" sideOffset={6} collisionPadding={8} className="z-50 outline-none">
-                    <Popover.Popup aria-label="Snooze until" className="ui-floating w-[18.5rem] max-w-[calc(100vw-16px)] rounded-[12px] border border-hair-strong bg-panel p-1.5 shadow-overlay outline-none" data-testid="snooze-popup">
-                        <SnoozeDays threadId={threadId} snoozedUntil={snoozedUntil} onDone={() => setIsOpen(false)} />
-                    </Popover.Popup>
-                </Popover.Positioner>
-            </Popover.Portal>
+            <SnoozePopup {...target} align="start" onDone={() => setIsOpen(false)} />
+        </Popover.Root>
+    );
+}
+
+/** The days under the thread's menu, which closes as it opens them. */
+export function SnoozePopover({ open, onOpenChange, anchor, ...target }: Target & { open: boolean; onOpenChange: (open: boolean) => void; anchor: RefObject<HTMLElement | null> }) {
+    return (
+        <Popover.Root open={open} onOpenChange={onOpenChange}>
+            <SnoozePopup {...target} align="end" anchor={anchor} onDone={() => onOpenChange(false)} />
         </Popover.Root>
     );
 }

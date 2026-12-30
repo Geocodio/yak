@@ -124,7 +124,8 @@ class ThreadMessageSender
         }
 
         if ($input->isFromPerson() && $input->intent === null && $input->noteSet === null && $input->answeredQuestions === null) {
-            ThreadDraft::forget($user, $thread);
+            // A slow or repeated send can arrive when the next reply is the draft already: only the text that was sent goes.
+            ThreadDraft::forget($user, $thread, $input->text);
             app(ThreadOpenQuestions::class)->answeredInPrompt($thread, $user);
         }
 

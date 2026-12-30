@@ -155,7 +155,7 @@ export function formatAgoLong(iso: string, now: number = Date.now()): string {
 }
 
 /**
- * Human file size: `812 B`, `14 KB`, `2.4 MB`.
+ * Human file size: `812 B`, `14 KB`, `2.4 MB`, `128 GB`, `1.8 TB`.
  */
 export function formatBytes(bytes: number): string {
     if (bytes < 1024) {
@@ -166,9 +166,16 @@ export function formatBytes(bytes: number): string {
         return `${Math.round(bytes / 1024)} KB`;
     }
 
-    const megabytes = bytes / (1024 * 1024);
+    const units = ['MB', 'GB', 'TB'];
+    let size = bytes / (1024 * 1024);
+    let unit = 0;
 
-    return `${megabytes < 10 ? megabytes.toFixed(1) : Math.round(megabytes)} MB`;
+    while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit++;
+    }
+
+    return `${size < 10 ? size.toFixed(1) : Math.round(size)} ${units[unit]}`;
 }
 
 /** ISO timestamp → a clock time for today, `Yesterday 4:12 PM` for yesterday, `Nov 3 4:12 PM` before that, with the year (`Nov 3, 2025 4:12 PM`) in another year. */

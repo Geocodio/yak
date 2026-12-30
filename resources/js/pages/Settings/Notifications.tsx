@@ -11,6 +11,7 @@ import { EventToggles } from '@/components/settings/notifications/EventToggles';
 import { InstallCard } from '@/components/settings/notifications/InstallCard';
 import { IosSteps } from '@/components/settings/notifications/IosSteps';
 import { phoneApp } from '@/lib/phoneApp';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { usePlatform } from '@/pwa/usePlatform';
 import { usePushDevice } from '@/pwa/usePushDevice';
@@ -161,4 +162,4 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
     );
 }
 
-Notifications.layout = (page: ReactNode) => <SettingsLayout slug="notifications">{page}</SettingsLayout>;
+Notifications.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="notifications">{page}</SettingsLayout></AppLayout>;

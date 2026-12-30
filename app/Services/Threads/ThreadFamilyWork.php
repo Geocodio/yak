@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\ThreadQuestionData;
@@ -27,18 +28,66 @@ class ThreadFamilyWork
      */
     public function isKeptOpenAfterMerge(Thread $thread): bool
     {
-        $lastMerged = ThreadRepository::query()
+        return $this->lastMerged($thread)->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
+    }
+
+    /**
+     * The main threads whose person chose at the last merge of the family that the thread stays open.
+     *
+     * @param  Collection<int, Thread>  $roots
+     * @return list<int>
+     */
+    public static function keptOpenByPerson(Collection $roots): array
+    {
+        $rootIds = $roots->map(fn (Thread $root): int => $root->id)->all();
+
+        if ($rootIds === []) {
+            return [];
+        }
+
+        return array_values(ThreadRepository::query()
+            ->join('threads as members', 'members.id', '=', 'thread_repositories.thread_id')
+            ->where(fn (Builder $family) => $family->whereIn('members.id', $rootIds)->orWhereIn('members.root_thread_id', $rootIds))
+            ->where('pull_request_state', 'merged')
+            ->orderBy('pull_request_closed_at')
+            ->orderBy('thread_repositories.id')
+            ->selectRaw('coalesce(members.root_thread_id, members.id) as root_id, merge_keeps_open')
+            ->get()
+            // The last merge of a family wins.
+            ->keyBy('root_id')
+            ->filter(fn (ThreadRepository $merged): bool => $merged->merge_keeps_open === true)
+            ->keys()->map(fn (mixed $id): int => (int) $id)->all());
+    }
+
+    /**
+     * The repository row whose pull request was merged last in the family.
+     */
+    public function lastMerged(Thread $thread): ?ThreadRepository
+    {
+        return ThreadRepository::query()
             ->whereIn('thread_id', $this->family($thread)->pluck('id'))
             ->where('pull_request_state', 'merged')
             ->orderByDesc('pull_request_closed_at')
             ->orderByDesc('id')
             ->first();
-
-        return $lastMerged->merge_keeps_open ?? filled($thread->rootThread()->remaining_work);
     }
 
     /**
-     * Work that the agent names now is newer than a choice to close at an earlier merge. The choice for a pull request
+     * Whether a pull request of the family was closed without a merge after this one was merged.
+     */
+    public function closedOneAfter(ThreadRepository $merged, Thread $thread): bool
+    {
+        return ThreadRepository::query()
+            ->whereIn('thread_id', $this->family($thread)->pluck('id'))
+            ->where('role', '!=', RepositoryRole::Context)
+            ->where('pull_request_state', 'closed')
+            ->where('pull_request_closed_at', '>', $merged->pull_request_closed_at)
+            ->exists();
+    }
+
+    /**
+     * Work that the agent names now is newer than a choice to close at an earlier merge, so the thread stays open. It waits
+     * for a message, because the person did not choose to go on. The choice for a pull request
      * that is not merged yet stays: the person makes it with the merge that is under way.
      */
     public function forgetChoicesToClose(Thread $thread): void
@@ -47,7 +96,7 @@ class ThreadFamilyWork
             ->whereIn('thread_id', $this->family($thread)->pluck('id'))
             ->where('pull_request_state', 'merged')
             ->where('merge_keeps_open', false)
-            ->update(['merge_keeps_open' => null]);
+            ->update(['merge_keeps_open' => null, 'merge_waits_for_message' => true]);
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\EvictionReason;
 use App\Enums\ThreadBlockReason;
@@ -221,26 +222,39 @@ class SandboxCapacity
     /** False for a server without a reading: nothing is known, and nothing could be stopped there. */
     public function ramBelowFloor(string $server = SandboxReference::LOCAL): bool
     {
-        $floor = (int) config('yak.threads.memory_floor_gb') * 1024 ** 3;
-
         if ($server === SandboxReference::LOCAL) {
-            return $this->sandboxes->availableMemoryBytes() < $floor;
+            return $this->isMemoryBelowFloor($this->sandboxes->availableMemoryBytes());
         }
 
         $reading = app(SandboxServers::class)->reading($server);
 
-        return $reading !== null && $reading->memoryAvailable < $floor;
+        return $reading !== null && $this->isMemoryBelowFloor($reading->memoryAvailable);
     }
 
     public function poolOverWatermark(string $server = SandboxReference::LOCAL): bool
     {
-        $watermark = (int) config('yak.threads.pool_watermark_percent');
-
         if ($server === SandboxReference::LOCAL) {
-            return $this->sandboxes->poolUsedPercent() > $watermark;
+            return $this->isPoolUseOverWatermark($this->sandboxes->poolUsedPercent());
         }
 
-        return (app(SandboxServers::class)->reading($server)?->poolUsedPercent() ?? 0) > $watermark;
+        return $this->isPoolUseOverWatermark(app(SandboxServers::class)->reading($server)?->poolUsedPercent());
+    }
+
+    /** Both limits, for a runner whose reading the caller has already. */
+    public function hasRoom(HostReading $reading): bool
+    {
+        return ! $this->isMemoryBelowFloor($reading->memoryAvailable) && ! $this->isPoolUseOverWatermark($reading->poolUsedPercent());
+    }
+
+    private function isMemoryBelowFloor(int $availableBytes): bool
+    {
+        return $availableBytes < (int) config('yak.threads.memory_floor_gb') * 1024 ** 3;
+    }
+
+    /** An unknown pool size is allowed: it says nothing about a full disk. */
+    private function isPoolUseOverWatermark(?float $usedPercent): bool
+    {
+        return $usedPercent !== null && $usedPercent > (int) config('yak.threads.pool_watermark_percent');
     }
 
     /**

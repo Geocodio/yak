@@ -150,9 +150,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -170,11 +171,12 @@
             "canEdit": true,
             "prReviewEnabled": false,
             "deploymentsEnabled": false,
+            "needsDatasetApproval": false,
             "approval": {
                 "level": 1,
                 "mode": "off"
             },
-            "configDocsUrl": "https://geocodio.github.io/yak/repo-config/",
+            "configDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/",
             "sections": [
                 {
                     "slug": "general",
@@ -183,7 +185,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/acme/site/settings/review"
                 },
                 {
@@ -200,6 +202,11 @@
                     "slug": "sandbox",
                     "label": "Sandbox",
                     "url": "/repos/acme/site/settings/sandbox"
+                },
+                {
+                    "slug": "dataset",
+                    "label": "Dataset",
+                    "url": "/repos/acme/site/settings/dataset"
                 },
                 {
                     "slug": "runs",
@@ -296,16 +303,16 @@
             "latestBaseVersion": 12
         },
         "docsLinks": {
-            "guide": "https://geocodio.github.io/yak/repositories/",
-            "config": "https://geocodio.github.io/yak/repo-config/",
-            "adding": "https://geocodio.github.io/yak/repositories/#adding-a-repository",
-            "setup": "https://geocodio.github.io/yak/repositories/#the-setup-task",
-            "claudeMd": "https://geocodio.github.io/yak/repositories/#claudemd-the-highest-leverage-config-point",
-            "routing": "https://geocodio.github.io/yak/repositories/#routing-tasks-to-repos",
-            "prReview": "https://geocodio.github.io/yak/repositories/#pr-review-toggle",
-            "refresh": "https://geocodio.github.io/yak/repositories/#repo-refresh",
-            "rerunSetup": "https://geocodio.github.io/yak/repositories/#re-running-setup",
-            "previews": "https://geocodio.github.io/yak/previews/"
+            "guide": "https://geocodio.github.io/yak/docs/repositories/",
+            "config": "https://geocodio.github.io/yak/docs/repo-config/",
+            "adding": "https://geocodio.github.io/yak/docs/repositories/#adding-a-repository",
+            "setup": "https://geocodio.github.io/yak/docs/repositories/#the-setup-task",
+            "claudeMd": "https://geocodio.github.io/yak/docs/repositories/#claudemd-the-highest-leverage-config-point",
+            "routing": "https://geocodio.github.io/yak/docs/repositories/#routing-tasks-to-repos",
+            "prReview": "https://geocodio.github.io/yak/docs/repositories/#pr-review-toggle",
+            "refresh": "https://geocodio.github.io/yak/docs/repositories/#repo-refresh",
+            "rerunSetup": "https://geocodio.github.io/yak/docs/repositories/#re-running-setup",
+            "previews": "https://geocodio.github.io/yak/docs/previews/"
         },
         "shadowDays": 0,
         "concernsPullRequest": {
@@ -390,6 +397,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

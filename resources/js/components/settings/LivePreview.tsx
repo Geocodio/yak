@@ -154,7 +154,7 @@ export function LivePreview({
             <link rel="stylesheet" href={fontPickerHref} />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-[13px] font-medium">Live preview</h3>
+                <h3 className="text-[14px] font-semibold">Live preview</h3>
                 <div className="flex gap-1">
                     {BLOCK_KINDS.map(({ kind, label }) => (
                         <button

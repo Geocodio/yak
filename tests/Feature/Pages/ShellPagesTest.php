@@ -18,6 +18,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\DocsSearch;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Support\Facades\Process;
@@ -199,6 +200,8 @@ it('saves the automations page', function (): void {
 });
 
 it('saves the answers of the command palette search', function (): void {
+    // The real docs change often, and a saved page must not.
+    app()->instance(DocsSearch::class, new DocsSearch(base_path('tests/Fixtures/docs')));
     $repository = readyToStart($this->jane);
     Repository::factory()->create(['slug' => 'acme/site', 'name' => 'website']);
     foreach (['Rework invoice export' => 'invoice1', 'Alpha report' => 'alpha001', 'Beta report' => 'beta0001', 'Gamma report' => 'gamma001'] as $title => $publicId) {
@@ -209,7 +212,12 @@ it('saves the answers of the command palette search', function (): void {
     ThreadRepository::factory()->create(['thread_id' => $importer->id, 'repo' => $repository->slug, 'pull_request_url' => 'https://github.com/acme/app/pull/12', 'pull_request_number' => 12]);
     $this->actingAs($this->jane);
 
-    SavedPage::matches('shell/palette', $this->get('/'), array_map(fn (string $query): string => route('palette.search', ['query' => $query]), ['invoice', 'legacy', 'website', 'importer', 'alpha', 'beta', 'gamma']));
+    $queries = ['invoice', 'legacy', 'website', 'importer', 'alpha', 'beta', 'gamma', 'usage limit'];
+
+    SavedPage::matches('shell/palette', $this->get('/'), array_combine(
+        array_map(fn (string $query): string => "/palette/search?query={$query}", $queries),
+        array_map(fn (string $query): string => route('palette.search', ['query' => $query]), $queries),
+    ));
 });
 
 it('marks the rows of a thread under public repo limits in the thread list and the thread log', function (): void {

@@ -13,7 +13,7 @@ test('shows the header and the overview of a thread without a repository', async
     for (const absent of ['thread-header-branch', 'thread-dock-toggles', 'thread-message-not-read', 'thread-queued']) {
         await expect(page.getByTestId(absent)).toHaveCount(0);
     }
-    await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('Pick a repo');
+    await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('Which repository?');
 });
 
 test('picks a repository and continues without a reload', async ({ yak, page }) => {
@@ -33,6 +33,21 @@ test('picks a repository and continues without a reload', async ({ yak, page }) 
     expect((await yak.waitForSent('POST', answer)).body).toEqual({ repos: ['acme/web'] });
     await expect(page.getByTestId('thread-no-repository-pill')).toHaveCount(0);
     await expect(page.getByTestId('card-repository-question')).toHaveCount(0);
+});
+
+test('outlines a repository for the keyboard, and not after a click', async ({ yak, page }) => {
+    await yak.open(awaiting);
+    const option = page.getByTestId('repository-option').first();
+    await option.click();
+    await page.keyboard.press('Shift');
+    await expect(option).toBeFocused();
+    await expect(option).toHaveCSS('box-shadow', 'none');
+    await expect(option).toHaveCSS('outline-style', 'none');
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(option).toBeFocused();
+    await expect(option).toHaveCSS('outline-style', 'solid');
 });
 
 test('keeps the card, the error and Another repository when the repository became inactive', async ({ yak, page }) => {

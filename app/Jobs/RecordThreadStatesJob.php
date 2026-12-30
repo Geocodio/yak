@@ -8,16 +8,20 @@ use App\Events\ThreadListChanged;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadSnooze;
+use App\Models\ThreadView;
 use App\Models\ThreadViewerState;
 use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadStateRule;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -106,7 +110,7 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
             $isNewState = $record->state !== $state;
             $isNewlyDusty = $isDusty && ! $record->is_dusty;
-            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record);
+            $isNews = $isNewState && ! $this->isOnlyBackFromComputer($root, $record) && ($state !== ThreadState::Merged || $this->isMergeNews($user, $root));
             $record->update(['state' => $state, 'is_dusty' => $isDusty] + ($isNewState ? ['state_since' => now()] : []));
             $this->pushFor($push, $user, $root, $state, $isNews, $isNewlyDusty, (int) ($row['idleDays'] ?? 0));
             $this->broadcast($user, $root, $state);
@@ -129,6 +133,33 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
     }
 
     /**
+     * Whether the person still has to hear about the last merge. A thread can reach Merged long after it, and more than
+     * once, because a turn, a later reply or work that is left comes first. So a merge is told once, only while a merged
+     * thread stays listed, and not to a person who opened the thread since.
+     */
+    private function isMergeNews(User $user, Thread $root): bool
+    {
+        $mergedAt = ThreadRepository::query()
+            ->whereIn('thread_id', $this->familyIds($root))
+            ->where('pull_request_state', 'merged')
+            ->latest('pull_request_closed_at')
+            ->value('pull_request_closed_at');
+
+        return $mergedAt !== null
+            && $mergedAt->greaterThan(now()->subHours(ThreadStateRule::MERGED_HOURS))
+            && ! ThreadView::query()->where('user_id', $user->id)->where('thread_id', $root->id)->where('last_seen_at', '>=', $mergedAt)->exists()
+            && Cache::add("merge-told:{$root->id}:{$user->id}:{$mergedAt->getTimestamp()}", true, now()->addHours(ThreadStateRule::MERGED_HOURS));
+    }
+
+    /**
+     * @return Collection<int, int>
+     */
+    private function familyIds(Thread $root): Collection
+    {
+        return Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
+    }
+
+    /**
      * Every pass follows a change to the thread, so each sidebar that lists it reloads, even when the state stays.
      * A broadcast outage never loses a push or fails the pass.
      */
@@ -144,10 +175,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
      */
     private function people(Thread $root): iterable
     {
-        $familyIds = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
-
         $reviewerLogins = ThreadRepository::query()
-            ->whereIn('thread_id', $familyIds)
+            ->whereIn('thread_id', $this->familyIds($root))
             ->where('pull_request_state', 'open')
             ->whereNotNull('pull_request_requested_reviewers')
             ->pluck('pull_request_requested_reviewers')
@@ -190,10 +219,8 @@ class RecordThreadStatesJob implements ShouldBeUniqueUntilProcessing, ShouldQueu
 
     private function pullRequestNumber(Thread $root, ThreadState $state): ?int
     {
-        $familyIds = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->pluck('id')->push($root->id);
-
         return ThreadRepository::query()
-            ->whereIn('thread_id', $familyIds)
+            ->whereIn('thread_id', $this->familyIds($root))
             ->whereNotNull('pull_request_number')
             ->when($state === ThreadState::Merged, fn ($query) => $query->where('pull_request_state', 'merged'), fn ($query) => $query->whereIn('pull_request_state', ['open', 'draft']))
             ->orderBy('id')

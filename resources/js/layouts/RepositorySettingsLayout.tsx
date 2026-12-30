@@ -1,9 +1,10 @@
 import { Head, router } from '@inertiajs/react';
-import { PageHeader } from '@geocodio/console-ui';
+import { PageHeader, cn } from '@geocodio/console-ui';
 import { useMemo, type ReactNode } from 'react';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { openNewThread } from '@/components/Sidebar';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import repos from '@/routes/repos';
 import { SectionNav, SectionSelect } from '@/components/repositories/settings/SectionNav';
 import { SettingsPills, SettingsTitle } from '@/components/repositories/settings/SettingsHeader';
@@ -65,9 +66,9 @@ export function RepositorySettingsLayout({ header, yakConfig, actionRuns = {}, r
     return (
         <>
             <Head title={`${sectionLabel}, ${header.slug}`} />
-            <PageHeader crumbs={['Repositories', header.slug, sectionLabel]} actions={actions} />
+            <PageHeader crumbs={settingsCrumbs('repositories', header.slug, sectionLabel)} actions={actions} />
             <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto w-full max-w-[1200px] px-6 py-6">
+                <div className={cn(SETTINGS_COLUMN, 'py-6')}>
                     <SettingsTitle header={header} />
                     <SectionSelect header={header} active={active} dirtySections={dirtySections} />
                     <SettingsPills header={header} />

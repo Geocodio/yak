@@ -215,6 +215,7 @@ This project has domain-specific skills available. You MUST activate the relevan
 
 ## Test Patterns
 
+- Read `tests/README.md` before you write or change a test: the rules, the tools that measure tests, and how to rewrite an area
 - Run only the tests that cover your change, by file or `--filter`. CI runs the whole suite: it takes too long to run for every commit.
 - Feature tests use `RefreshDatabase` globally (configured in `tests/Pest.php`)
 - Put a check in the cheapest place that can fail for it:
@@ -241,6 +242,19 @@ This project has domain-specific skills available. You MUST activate the relevan
 - The Yak theme follows the OS unless a person fixed light or dark in their look; every other theme has one side. Colors come from tokens only, never from hex values in components. Ask `useIsDark()`, not `matchMedia`.
 - Live updates use Inertia's `usePoll`; forms use `useForm`
 - Markdown is rendered server-side and shown through the `Prose` component
+
+## Private threads
+
+A private thread is a personal preference, not a security boundary. It lets a person work with Claude without the whole team watching the conversation. Everyone in the organization is trusted, so treat its content as ordinary team information that is not on display, never as a secret or a credential. Use this when you design, build or review anything that touches thread visibility:
+
+- Yak may use a private thread and mention it to the team: its title, its owner, a link to it, or what came out of it. This needs no redaction, warning or approval.
+- Sharing is a normal, one-click step. Keep its wording neutral, and leave out risk warnings and extra confirmations.
+- The owner decides who can open the conversation. Yak never switches a thread from private to shared without the owner knowing.
+- When a feature is simpler or more useful if a teammate can see that a private thread exists, build it that way.
+
+Three real boundaries are separate from this and stay strict: what reaches people outside the organization (see `docs/public-repos.md`), connections marked as sensitive data (see `docs/connections.md`), and repository access: nobody sees a thread, private or not, that works in a repository they cannot open on GitHub (see `ThreadAccess`).
+
+Some current code and docs are stricter than this, for example by hiding the title of a private thread. That is not a precedent for new work. Loosen it when a task covers it, not as a side effect.
 
 ## Outside services
 

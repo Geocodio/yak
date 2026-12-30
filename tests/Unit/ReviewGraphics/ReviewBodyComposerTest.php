@@ -12,7 +12,7 @@ uses(TestCase::class);
 
 const COMPOSER_PULL_URL = 'https://github.com/acme/web/pull/7';
 const COMPOSER_VERDICT = '**1 problem blocks this merge.** 1 more should be fixed. The details are inline below, and each proven one shows how it was checked.';
-const COMPOSER_RUNNING = '**First pass done. A deeper review is still running** because the change is large. It checks its findings by running code, so it can take ten minutes or more.';
+const COMPOSER_RUNNING = '**First check done. A deep check is still running** because the change is large. It checks its findings by running code, so it can take ten minutes or more.';
 
 /**
  * The stored state of a review with one blocking and one should-fix finding, the first with an inline comment.
@@ -129,7 +129,7 @@ it('gives a first review that a deeper review follows neither card nor table, on
 })->with([
     'pending' => ['pending', COMPOSER_RUNNING],
     'running' => ['running', COMPOSER_RUNNING],
-    'done' => ['done', '**First pass.** The deeper review is finished. See the review below.'],
+    'done' => ['done', '**First check.** The deep check is finished. See its result below.'],
 ]);
 
 it('keeps the maps after the findings table on a final first review', function () {
@@ -166,8 +166,8 @@ it('opens a first review with its current status line', function (?string $curre
     expect(ReviewBodyComposer::compose(composerReview($state, deepReview: $deepReview), 'first'))->toStartWith($line . "\n\n" . COMPOSER_VERDICT);
 })->with([
     'running' => [null, COMPOSER_RUNNING],
-    'posted' => ['posted', '**First pass.** The deeper review is finished. See the review below.'],
-    'failed' => ['failed', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+    'posted' => ['posted', '**First check.** The deep check is finished. See its result below.'],
+    'failed' => ['failed', '**First check.** The deep check did not finish, so this check stands alone.'],
 ]);
 
 it('takes the status line from the deep review state when the status edit has not written one', function (string $status, string $line) {
@@ -175,8 +175,8 @@ it('takes the status line from the deep review state when the status edit has no
 
     expect(ReviewBodyComposer::compose(composerReview($state, deepReview: ['status' => $status, 'fast' => []]), 'first'))->toStartWith($line . "\n\n" . COMPOSER_VERDICT);
 })->with([
-    'done' => ['done', '**First pass.** The deeper review is finished. See the review below.'],
-    'failed' => ['failed', '**First pass.** The deeper review did not finish, so this review stands alone.'],
+    'done' => ['done', '**First check.** The deep check is finished. See its result below.'],
+    'failed' => ['failed', '**First check.** The deep check did not finish, so this check stands alone.'],
     'running' => ['running', COMPOSER_RUNNING],
 ]);
 

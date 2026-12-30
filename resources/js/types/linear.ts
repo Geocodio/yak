@@ -13,6 +13,14 @@ export type LinearTeam = {
 /** The thread that works on a ticket. `ownerName` is null when it is the viewer's own. */
 export type LinearTicketThread = { id: string; state: ViewerState; stateLine: string | null; ownerName: string | null };
 
+export type LinearLabel = { name: string; color: string };
+
+/** A pull request that is attached to the ticket. `state` is null when Linear does not say it. */
+export type LinearPullRequest = { number: number; title: string; url: string; state: 'open' | 'draft' | 'merged' | 'closed' | null };
+
+/** A ticket that another ticket names. */
+export type RelatedTicket = Pick<LinearTicket, 'identifier' | 'title' | 'url' | 'teamKey' | 'stateName' | 'stateType' | 'stateColor' | 'stateProgress'> & { isTeamPrivate: boolean };
+
 export type LinearTicket = {
     id: string;
     identifier: string;
@@ -24,6 +32,18 @@ export type LinearTicket = {
     teamKey: string;
     stateName: string;
     stateType: string;
+    /** A hex colour of Linear. */
+    stateColor: string;
+    /** Where the state stands among the states of its team. */
+    statePosition: number;
+    /** How full the ring of the state is, from 0 to 1. */
+    stateProgress: number;
+    createdAt: string;
+    updatedAt: string;
+    parentIdentifier: string | null;
+    labels: LinearLabel[];
+    pullRequests: LinearPullRequest[];
+    cycleSpan: { label: string; startsAt: string; endsAt: string } | null;
     projectName: string | null;
     /** Whether the ticket is in the running or in the next cycle of its team. */
     cycle: 'active' | 'next' | null;
@@ -39,7 +59,8 @@ export type LinearTicketList = {
     urlKey: string;
     teams: LinearTeam[];
     tickets: LinearTicket[];
-    hasMore: boolean;
+    /** The parts that Yak could not read to the end: the viewer's open and finished tickets, and the unassigned ones in and outside these two cycles. */
+    cutOff: ('mine' | 'done' | 'free' | 'rest')[];
     repositoryByTeam: Record<string, string>;
 };
 
@@ -50,6 +71,8 @@ export type LinearTicketsData = {
     movesTickets: boolean;
     isPersonPicked: boolean;
     email: string;
+    /** What the account keeps of `TicketView`, as `readTicketView()` reads it. */
+    arrangement: Record<string, unknown>;
     fetched: Fetched<LinearTicketList>;
 };
 
@@ -57,7 +80,10 @@ export type LinearTicketsData = {
 export type LinearTicketText = {
     identifier: string;
     bodyHtml: string;
-    labels: string[];
+    assigneeName: string | null;
+    parent: (RelatedTicket & { childCount: number; doneCount: number }) | null;
+    children: RelatedTicket[];
+    relations: { kind: 'blocking' | 'blockedBy' | 'related'; ticket: RelatedTicket }[];
     /** Somebody else who has the ticket by now. */
     takenBy: string | null;
     comments: { author: string; html: string; createdAt: string }[];

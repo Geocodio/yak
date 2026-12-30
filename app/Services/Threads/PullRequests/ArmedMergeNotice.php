@@ -4,6 +4,7 @@ namespace App\Services\Threads\PullRequests;
 
 use App\Channels\Slack\UserLookup;
 use App\Models\ArmedMerge;
+use App\Models\Repository;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadNotificationGuard;
@@ -14,7 +15,7 @@ use Throwable;
 
 /**
  * Tells the person who armed a merge what happened to it: a push, and a Slack direct message (an email when they have
- * no Slack direct messages). A private thread's email names nothing from the thread. A failed delivery never stops
+ * no Slack direct messages). The email of a thread that read a sensitive connection names nothing from it. A failed delivery never stops
  * the merge flow.
  */
 class ArmedMergeNotice
@@ -53,7 +54,7 @@ class ArmedMergeNotice
                 return;
             }
 
-            $emailText = $thread->isPrivate() ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
+            $emailText = $this->guard->hidesContent($thread) ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
 
             Mail::raw("{$emailText} {$link}", fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
         } catch (Throwable $exception) {
@@ -64,7 +65,8 @@ class ArmedMergeNotice
     /** One line about the state of an armed merge, for a push, a message or a tool answer. */
     public static function text(ArmedMerge $armed): string
     {
-        $pullRequest = '#' . ($armed->threadRepository->pull_request_number ?? '?');
+        $row = $armed->pullRequest();
+        $pullRequest = ($row !== null && $armed->isOutside() ? Repository::githubNameFor($row->repo) : '') . '#' . ($row->pull_request_number ?? '?');
         $detail = $armed->detail ?? [];
 
         return match ($armed->state) {
@@ -80,13 +82,13 @@ class ArmedMergeNotice
                 'conflicts' => "Holding the merge of {$pullRequest}: the branch conflicts with its base.",
                 'behind' => "Holding the merge of {$pullRequest}: the branch is behind its base.",
                 'draft' => "Holding the merge of {$pullRequest}: it is a draft.",
-                'approval_needed' => "Holding the merge of {$pullRequest}: checks passed, but it needs an approval first.",
+                'approval_needed' => "Holding the merge of {$pullRequest}: CI passed, but it needs an approval first.",
                 'blocked' => "Holding the merge of {$pullRequest}: GitHub will not merge it yet (" . implode(', ', (array) ($detail['blockers'] ?? [])) . ').',
                 default => "Holding the merge of {$pullRequest}.",
             },
             'failed' => "Could not merge {$pullRequest}: " . ($detail['message'] ?? 'GitHub refused the merge.'),
-            'cancelled' => $armed->reason === 'ready' ? ($armed->tells_only ? "{$pullRequest} is ready to merge." : "{$pullRequest} is ready to merge: Yak pushed review fixes after you asked, so it did not merge. Look at them, then merge.") : ($armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled."),
-            default => $armed->tells_only ? "Yak tells you when {$pullRequest} is ready to merge." : "{$pullRequest} merges when its checks pass.",
+            'cancelled' => $armed->reason === 'ready' ? ($armed->tells_only ? "{$pullRequest} is ready to merge." : "{$pullRequest} is ready to merge: Yak pushed fixes after you asked, so it did not merge. Look at them, then merge.") : ($armed->reason === 'expired' ? "Stopped waiting to merge {$pullRequest}: nothing passed within a day." : "The merge of {$pullRequest} was cancelled."),
+            default => $armed->tells_only ? "Yak tells you when {$pullRequest} is ready to merge." : "{$pullRequest} merges when its CI passes.",
         };
     }
 }

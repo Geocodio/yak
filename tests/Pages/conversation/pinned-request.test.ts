@@ -23,6 +23,9 @@ async function openWithReplies(yak: Yak, page: Page, change?: (messages: ThreadM
 
 const elementId = (message: { uuid: string | null; id: string }) => `message-${message.uuid ?? message.id}`;
 
+/** Waits until the line has slid in. A click before that makes Playwright scroll the conversation to reach the line, which unpins the request. */
+const lineInPlace = (page: Page) => expect(page.getByTestId('thread-pinned-request-jump')).toBeInViewport({ ratio: 1 });
+
 test('pins the request a reader scrolled past and swaps in the one before further up', async ({ yak, page }) => {
     await openWithReplies(yak, page);
     const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
@@ -33,7 +36,7 @@ test('pins the request a reader scrolled past and swaps in the one before furthe
     await scrollMessageTo(page, second, 'past');
     await expect(pinned).toHaveAttribute('data-shown', 'true');
     await expect(pinned).toHaveAttribute('data-message-id', second);
-    await expect(pinned).toContainText('You');
+    await expect(pinned).toContainText('You asked');
 
     // Further up, past the start of the second request, the first one takes its place.
     await scrollMessageTo(page, first, 'past');
@@ -44,7 +47,27 @@ test('pins the request a reader scrolled past and swaps in the one before furthe
     await expect(pinned).toHaveAttribute('data-shown', 'false');
 });
 
-test('jumps to the pinned request and lets the reader hide it until the next one', async ({ yak, page }) => {
+test('is one solid line over the whole width, so no cut text shows around it', async ({ yak, page }) => {
+    await openWithReplies(yak, page, (messages) => {
+        messages[3].bodyHtml = `<p>${'Please look at the export of the invoices. '.repeat(30)}</p><p>And at the dates.</p>`;
+    });
+    const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
+
+    await scrollMessageTo(page, elementId(messages[3]), 'past');
+    await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-message-id', elementId(messages[3]));
+
+    const line = page.getByTestId('thread-pinned-request-jump');
+    await expect.poll(async () => (await line.boundingBox())!.y - (await page.locator(scrollerSelector).boundingBox())!.y).toBe(0);
+    const { width, height, x } = (await line.boundingBox())!;
+    const view = await page.locator(scrollerSelector).evaluate((element) => ({ width: element.clientWidth, x: element.getBoundingClientRect().x }));
+
+    expect({ width, x }).toEqual(view);
+    expect(height).toBeLessThan(40);
+    // A colour with an alpha part would let the replies shine through.
+    expect(await line.evaluate((element) => getComputedStyle(element).backgroundColor)).toMatch(/^rgb\(/);
+});
+
+test('a click on the line jumps to the request', async ({ yak, page }) => {
     await openWithReplies(yak, page);
     const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
     const pinned = page.getByTestId('thread-pinned-request');
@@ -52,32 +75,25 @@ test('jumps to the pinned request and lets the reader hide it until the next one
 
     await scrollMessageTo(page, target, 'past');
     await expect(pinned).toHaveAttribute('data-message-id', target);
+    await lineInPlace(page);
     await page.getByTestId('thread-pinned-request-jump').click();
     await expect.poll(() => page.evaluate(({ selector, target }) => Math.abs(document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top) < 40, { selector: scrollerSelector, target })).toBe(true);
+    // The mark is a ring 4 pixels around the request: its upper side shows below the edge too.
+    await expect.poll(() => page.evaluate(({ selector, target }) => document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top, { selector: scrollerSelector, target })).toBeGreaterThanOrEqual(4);
     await expect(pinned).toHaveAttribute('data-shown', 'false');
-
-    await scrollMessageTo(page, target, 'past');
-    await expect(pinned).toHaveAttribute('data-shown', 'true');
-    await page.getByTestId('thread-pinned-request-hide').click();
-    await expect(pinned).toHaveAttribute('data-shown', 'false');
-
-    // The next request down brings the card back.
-    const next = elementId(messages[4]);
-    await scrollMessageTo(page, next, 'past');
-    await expect(pinned).toHaveAttribute('data-message-id', next);
-    await expect(pinned).toHaveAttribute('data-shown', 'true');
+    // Its words exist once again: in the message itself.
+    await expect(pinned).toHaveText('');
 });
 
-test('shows the whole request on a click', async ({ yak, page }) => {
-    await openWithReplies(yak, page);
+test('keeps what a person asked while Yak does a turn of its own', async ({ yak, page }) => {
+    await openWithReplies(yak, page, (messages) => {
+        Object.assign(messages[4], { authorName: 'Yak', author: { ...messages[4].author!, id: null, name: 'Yak' }, intent: 'record_walkthrough', text: 'Record a walkthrough', bodyHtml: '<p>Record a walkthrough</p>' });
+    });
     const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
-    const target = elementId(messages[3]);
 
-    await scrollMessageTo(page, target, 'past');
-    const toggle = page.getByTestId('thread-pinned-request-toggle');
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await scrollMessageTo(page, elementId(messages[4]), 'past');
+
+    await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-message-id', elementId(messages[3]));
 });
 
 test('a jump from the bottom reaches the request while the conversation grows', async ({ yak, page }) => {
@@ -88,6 +104,7 @@ test('a jump from the bottom reaches the request while the conversation grows', 
     await expect(pinned).toHaveAttribute('data-shown', 'true');
     const target = (await pinned.getAttribute('data-message-id'))!;
 
+    await lineInPlace(page);
     await page.getByTestId('thread-pinned-request-jump').click();
     // A streamed reply grows the conversation while the view is on its way up.
     await page.evaluate((target) => {
@@ -99,7 +116,7 @@ test('a jump from the bottom reaches the request while the conversation grows', 
     await expect.poll(() => page.evaluate(({ selector, target }) => Math.abs(document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top) < 40, { selector: scrollerSelector, target })).toBe(true);
 });
 
-test('review feedback, a note set or an email ends the card of the request before', async ({ yak, page }) => {
+test('review feedback, a note set or an email ends the line of the request before', async ({ yak, page }) => {
     await openWithReplies(yak, page, (messages) => {
         messages[3].email = { noteHtml: '<p>Please look at this</p>', forwarded: null };
     });
@@ -119,19 +136,18 @@ test('review feedback, a note set or an email ends the card of the request befor
     await expect(pinned).toHaveAttribute('data-shown', 'true');
 });
 
-test('shows the picture a channel request shows on its message', async ({ yak, page }) => {
-    const picture = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/%3E';
+test('says who asked when it was somebody else', async ({ yak, page }) => {
     await openWithReplies(yak, page, (messages) => {
-        messages[3].channelCard = { channel: 'slack', url: null, reference: '#dev', title: null, avatarUrl: picture, mentions: [] };
+        Object.assign(messages[3], { authorName: 'Sam Lee', author: { ...messages[3].author!, id: 42, name: 'Sam Lee', firstName: 'Sam' } });
     });
     const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
 
     await scrollMessageTo(page, elementId(messages[3]), 'past');
-    await expect(page.getByTestId('thread-pinned-request')).toHaveAttribute('data-message-id', elementId(messages[3]));
-    await expect(page.getByTestId('thread-pinned-request').locator('img')).toHaveAttribute('src', picture);
+
+    await expect(page.getByTestId('thread-pinned-request')).toContainText('Sam asked');
 });
 
-test('a Linear ticket name in the pinned request is text, so a click on it only opens the card', async ({ yak, page }) => {
+test('a Linear ticket name in the line is text, so a click on it only jumps to the request', async ({ yak, page }) => {
     let target = '';
     await openWithReplies(yak, page, (messages, props) => {
         target = elementId(messages[2]);
@@ -142,10 +158,11 @@ test('a Linear ticket name in the pinned request is text, so a click on it only 
     const pinned = page.getByTestId('thread-pinned-request');
     await expect(pinned).toHaveAttribute('data-message-id', target);
 
-    // The message itself has the link; its copy in the pinned card, which is a button, does not.
+    // The message itself has the link; its copy in the line, which is a button, does not.
     await expect(page.locator(`[id="${target}"] a[data-linear-issue]`)).toHaveCount(1);
     await expect(pinned).toContainText('Start from ENG-1612.');
-    await expect(pinned.locator('a[data-linear-issue]')).toHaveCount(0);
+    await expect(pinned.locator('a')).toHaveCount(0);
+    await lineInPlace(page);
     await pinned.getByText('Start from ENG-1612.').click();
-    await expect(page.getByTestId('thread-pinned-request-toggle')).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.locator(`[id="${target}"]`)).toBeInViewport({ ratio: 1 });
 });

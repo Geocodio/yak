@@ -72,7 +72,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: public/build
-          key: assets-${{ hashFiles('resources/**', 'package.json', 'package-lock.json', 'vite.config.ts', '.github/workflows/browser.yml') }}
+          key: assets-${{ hashFiles('resources/**', 'docs/brand/character/*.js', 'package.json', 'package-lock.json', 'vite.config.ts', '.github/workflows/browser.yml') }}
 
       - name: Build assets
         if: steps.assets.outputs.cache-hit != 'true'

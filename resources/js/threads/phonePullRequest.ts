@@ -11,7 +11,8 @@ const QUIET_REVIEWS: ReviewStatus['key'][] = ['off', 'skipped', 'not_reviewed', 
 
 function reviewWords(status: ReviewStatus): PullRequestWords {
     const text = chipText(status);
-    const isBroken = status.key === 'failed' || (status.key === 'reviewed' && ['checks', 'conflict'].includes(status.blockers[0]?.kind));
+    // Yak works on a failed check by itself when it updates the branch with a merged fix.
+    const isBroken = status.key === 'failed' || (status.key === 'reviewed' && status.tone !== 'work' && ['checks', 'conflict'].includes(status.blockers[0]?.kind));
 
     if (isBroken) {
         return { text, tone: 'fail' };
@@ -22,10 +23,10 @@ function reviewWords(status: ReviewStatus): PullRequestWords {
 
 function checksWords({ ciStatus }: Link): PullRequestWords {
     switch (ciStatus) {
-        case 'pending': return { text: 'Checks running', tone: 'info', isWorking: true };
-        case 'failing': return { text: 'Checks failed', tone: 'fail' };
+        case 'pending': return { text: 'CI is running', tone: 'info', isWorking: true };
+        case 'failing': return { text: 'CI failed', tone: 'fail' };
         case 'no_answer': return { text: 'No answer from CI', tone: 'warn' };
-        case 'passing': return { text: 'Checks passed', tone: 'ok' };
+        case 'passing': return { text: 'CI passed', tone: 'ok' };
         default: return { text: 'Open', tone: 'ok' };
     }
 }
@@ -68,12 +69,12 @@ export function pullRequestsWords(links: Link[], { isMerging = false, isMoreComi
     const failing = live.filter(({ ciStatus }) => ciStatus === 'failing').length;
 
     if (failing > 0) {
-        return { text: failing === live.length ? 'Checks failed' : `Checks failed on ${failing}`, tone: 'fail' };
+        return { text: failing === live.length ? 'CI failed' : `CI failed on ${failing}`, tone: 'fail' };
     }
 
     if (review?.tone === 'work') {
         return reviewWords(review);
     }
 
-    return live.some(({ ciStatus }) => ciStatus === 'pending') ? { text: 'Checks running', tone: 'info', isWorking: true } : { text: pullRequestSummary(links), tone: live.length > 0 ? 'ok' : 'muted' };
+    return live.some(({ ciStatus }) => ciStatus === 'pending') ? { text: 'CI is running', tone: 'info', isWorking: true } : { text: pullRequestSummary(links), tone: live.length > 0 ? 'ok' : 'muted' };
 }

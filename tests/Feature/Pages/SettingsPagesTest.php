@@ -4,15 +4,16 @@ use App\Enums\ConnectionAccess;
 use App\Enums\DeviceKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
-use App\Enums\ThreadSandboxState;
 use App\Models\ApprovalPreview;
 use App\Models\Automation;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
+use App\Models\DatasetLogin;
 use App\Models\Device;
 use App\Models\Repository;
+use App\Models\RepositoryConfigFile;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -330,20 +331,14 @@ it('saves the health page', function (): void {
     SavedPage::matches('settings/health', $this->get(route('health')));
 });
 
-it('saves the system page of an admin with awake sandboxes', function (): void {
-    config(['claude-accounts.admin_user_ids' => [$this->jane->id], 'yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 4]);
-
-    foreach (range(1, 4) as $index) {
-        Thread::factory()->create(['owner_user_id' => $this->priya->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => "yak-thread-{$index}"]);
-    }
-
-    SavedPage::matches('settings/system', $this->get('/system'), ['/telemetry-ui/api/v2/bootstrap']);
+it('saves the system page of an admin', function (): void {
+    SavedPage::matches('settings/system', $this->get('/system/p/dashboard'), ['/telemetry-ui/api/v2/bootstrap']);
 });
 
 it('saves the system page of a member', function (): void {
     $this->actingAs($this->priya);
 
-    SavedPage::matches('settings/system-member', $this->get('/system'), ['/telemetry-ui/api/v2/bootstrap']);
+    SavedPage::matches('settings/system-member', $this->get('/system/p/dashboard'), ['/telemetry-ui/api/v2/bootstrap']);
 });
 
 it('saves the skills page', function (): void {
@@ -385,4 +380,17 @@ it('saves a thread that proposed an automation', function (): void {
     Automation::factory()->time()->create(['name' => 'Weekly report', 'is_draft' => true, 'is_active' => false, 'thread_id' => $thread->id, 'created_by_user_id' => $this->jane->id, 'tell_user_ids' => [$this->jane->id]]);
 
     SavedPage::thread('thread/automation-proposed', $thread);
+});
+
+it('saves the dataset logins', function (): void {
+    putenv('YAK_DATASET_SECRET_MIRROR_KEY=on-the-server');
+    $repository = Repository::factory()->create(['slug' => 'acme/site', 'name' => 'Site', 'github_full_name' => 'acme/site']);
+    RepositoryConfigFile::create(['repository_id' => $repository->id, 'name' => 'config.yml', 'content' => '', 'data' => ['data' => ['secrets' => ['STORE_USERNAME', 'STORE_PASSWORD']]]]);
+    DatasetLogin::factory()->create(['name' => 'STORE_USERNAME', 'updated_by_user_id' => $this->jane->id]);
+
+    try {
+        SavedPage::matches('settings/dataset-logins', $this->get(route('settings.dataset-logins')));
+    } finally {
+        putenv('YAK_DATASET_SECRET_MIRROR_KEY');
+    }
 });

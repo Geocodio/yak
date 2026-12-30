@@ -76,7 +76,7 @@ export function selectionSummary(selectedCount: number, reviewOnCount: number): 
 
     const noun = selectedCount === 1 ? 'repository' : 'repositories';
 
-    return `${selectedCount} ${noun} selected · PR review on ${reviewOnCount} of ${selectedCount}`;
+    return `${selectedCount} ${noun} selected · Yak checks on ${reviewOnCount} of ${selectedCount}`;
 }
 
 /** "1 ready · 2 running · 2 waiting", leaving out the states nobody is in. */

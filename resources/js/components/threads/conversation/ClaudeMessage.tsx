@@ -113,7 +113,7 @@ function Message({ author, item, modelLabels = {}, requester = null, showsModel 
                     <WorkSummaryCard summary={item.workSummary} />
                 ) : html || streamedHtml !== null ? (
                     <div onClick={openPreviewLink}>
-                        <Prose html={html ?? ''} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
+                        <Prose html={html ?? ''} isStreaming={item.streaming === true} className={cn('mt-1', item.kind === 'thinking' && 'text-muted italic', shownHtml !== undefined && 'line-clamp-12')} />
                     </div>
                 ) : (
                     <p className={cn('mt-1 text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word', item.kind === 'thinking' && 'text-muted italic')}>{item.text}</p>

@@ -16,6 +16,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\SandboxCapacity;
 use App\Support\SecretRedactor;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Database\Eloquent\Collection;
@@ -71,24 +72,9 @@ class AskSandboxes
      *
      * @return array{output: string, isError: bool}|null
      */
-    public function run(User $person, Repository $repository, string $command, int $timeoutSeconds): ?array
+    public function run(User $person, Repository $repository, string $command, int $timeoutSeconds, int $pullRequest = 0, ?string $headSha = null): ?array
     {
-        $sandbox = $this->sandboxFor($person, $repository);
-
-        if ($sandbox === null) {
-            return null;
-        }
-
-        // One command at a time, and nothing puts the sandbox to sleep or deletes it meanwhile.
-        return $this->lockOf($sandbox, $timeoutSeconds + 60)->block(self::LONGEST_COMMAND_SECONDS, function () use ($sandbox, $command, $timeoutSeconds): ?array {
-            $sandbox = $sandbox->fresh();
-
-            if ($sandbox === null) {
-                return null;
-            }
-
-            $this->wake($sandbox);
-
+        return $this->inside($person, $repository, $timeoutSeconds, function (AskSandbox $sandbox) use ($command, $timeoutSeconds): array {
             try {
                 $result = $this->execute($sandbox->container, $command, $timeoutSeconds);
             } catch (ProcessTimedOutException) {
@@ -107,6 +93,54 @@ class AskSandboxes
             };
 
             return ['output' => trim($this->cut(SecretRedactor::redact(mb_scrub($output))) . "\n" . $status), 'isError' => $result->failed()];
+        }, $pullRequest, $headSha);
+    }
+
+    /**
+     * Reads a file in the person's sandbox of the repository, as the user that commands run as. Null when no place is
+     * free now, and an empty text when there is no such file.
+     */
+    public function read(User $person, Repository $repository, string $path, int $maxBytes): ?string
+    {
+        return $this->inside($person, $repository, 30, function (AskSandbox $sandbox) use ($path, $maxBytes): string {
+            $result = Process::timeout(60)->run([
+                'incus', 'exec', $sandbox->container, '--cwd', IncusSandboxManager::workspacePath(), '--',
+                'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
+                'timeout', '--kill-after=5', '30', 'head', '-c', (string) $maxBytes, '--', $path,
+            ]);
+            $sandbox->update(['last_used_at' => now()]);
+
+            return $result->successful() ? $result->output() : '';
+        });
+    }
+
+    /**
+     * Works in the person's sandbox while it is awake. Null when no place is free now.
+     *
+     * @template Result
+     *
+     * @param  Closure(AskSandbox): Result  $work
+     * @return Result|null
+     */
+    private function inside(User $person, Repository $repository, int $seconds, Closure $work, int $pullRequest = 0, ?string $headSha = null): mixed
+    {
+        $sandbox = $this->sandboxFor($person, $repository, $pullRequest, $headSha);
+
+        if ($sandbox === null) {
+            return null;
+        }
+
+        // One command at a time, and nothing puts the sandbox to sleep or deletes it meanwhile.
+        return $this->lockOf($sandbox, $seconds + 60)->block(self::LONGEST_COMMAND_SECONDS, function () use ($sandbox, $work): mixed {
+            $sandbox = $sandbox->fresh();
+
+            if ($sandbox === null) {
+                return null;
+            }
+
+            $this->wake($sandbox);
+
+            return $work($sandbox);
         });
     }
 
@@ -128,14 +162,14 @@ class AskSandboxes
     }
 
     /** Starts the sandbox early when the page or the question names a repository, but only when a place is free anyway. */
-    public function prepareFor(User $person, AskMessage $message): void
+    public function prepareFor(User $person, AskMessage $message, ?string $headSha = null): void
     {
-        $repository = $this->repositoryOf($person, $message);
+        $repository = $message->isAboutReview() ? $this->repositoriesFor($person)->firstWhere('id', $message->review_repository_id) : $this->repositoryOf($person, $message);
 
         if ($repository !== null
             && AskSandbox::query()->count() < (int) config('yak.ask.places')
-            && AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->doesntExist()) {
-            PrepareAskSandboxJob::dispatch($person->id, $repository->id);
+            && AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->where('pull_request_number', (int) $message->review_number)->doesntExist()) {
+            PrepareAskSandboxJob::dispatch($person->id, $repository->id, (int) $message->review_number, $headSha);
         }
     }
 
@@ -156,13 +190,14 @@ class AskSandboxes
     }
 
     /** The person's sandbox with new enough code, made when there is none. Null while no place is free or another worker makes it. */
-    public function sandboxFor(User $person, Repository $repository): ?AskSandbox
+    public function sandboxFor(User $person, Repository $repository, int $pullRequest = 0, ?string $headSha = null): ?AskSandbox
     {
-        $sandbox = Cache::lock('ask:places', 60)->block(30, function () use ($person, $repository): ?AskSandbox {
-            $known = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->first();
+        $sandbox = Cache::lock('ask:places', 60)->block(30, function () use ($person, $repository, $pullRequest, $headSha): ?AskSandbox {
+            $known = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->where('pull_request_number', $pullRequest)->first();
 
             if ($known !== null) {
-                $isNew = $known->state === AskSandboxState::Starting || $known->created_at->isAfter(now()->subMinutes(self::CODE_IS_NEW_MINUTES));
+                $isNew = $known->state === AskSandboxState::Starting || ($known->created_at->isAfter(now()->subMinutes(self::CODE_IS_NEW_MINUTES))
+                    && ($headSha === null || $known->head_sha === $headSha));
 
                 if ($isNew || ! $this->delete($known)) {
                     return $known;
@@ -176,6 +211,7 @@ class AskSandboxes
             return AskSandbox::query()->create([
                 'user_id' => $person->id,
                 'repository_id' => $repository->id,
+                'pull_request_number' => $pullRequest,
                 'container' => self::PREFIX . Str::lower(Str::random(12)),
                 'state' => AskSandboxState::Starting,
                 'last_used_at' => now(),
@@ -187,7 +223,7 @@ class AskSandboxes
         }
 
         if ($sandbox->wasRecentlyCreated) {
-            $this->make($sandbox, $repository);
+            $this->make($sandbox, $repository, $headSha);
         }
 
         return $sandbox;
@@ -204,15 +240,15 @@ class AskSandboxes
         return ! $this->capacity->ramBelowFloor();
     }
 
-    private function make(AskSandbox $sandbox, Repository $repository): void
+    private function make(AskSandbox $sandbox, Repository $repository, ?string $headSha): void
     {
         try {
             // A template can hold shared credentials from its setup, so every copy is treated like one of a public repo.
             $this->incus->warm($this->taskSandboxes->resolveSource($repository), $sandbox->container, isLimited: true);
             $this->mustRun(['incus', 'config', 'set', $sandbox->container, 'limits.memory=' . config('yak.ask.sandbox_memory')]);
-            $this->fetchCode($sandbox->container, $repository);
+            $headSha = $this->fetchCode($sandbox->container, $repository, $sandbox->pull_request_number, $headSha);
             $this->cutNetwork($sandbox->container);
-            $sandbox->update(['state' => AskSandboxState::Awake, 'last_used_at' => now()]);
+            $sandbox->update(['state' => AskSandboxState::Awake, 'head_sha' => $headSha, 'last_used_at' => now()]);
         } catch (Throwable $exception) {
             // The row goes first, so the place is free also when the container stays; the sweep finds it then.
             $sandbox->delete();
@@ -222,8 +258,12 @@ class AskSandboxes
         }
     }
 
-    /** Brings the newest default branch into the workspace. The token only reads this repository and is revoked right after. */
-    private function fetchCode(string $container, Repository $repository): void
+    /**
+     * Brings the newest default branch into the workspace, or a commit of a pull request (its head when `$headSha` is
+     * null) with the base commit at `refs/yak/base`. A base branch would hold the head after a merge.
+     * The token only reads this repository and is revoked right after. Returns the commit of a pull request.
+     */
+    private function fetchCode(string $container, Repository $repository, int $pullRequest, ?string $headSha): ?string
     {
         $githubName = Repository::githubNameFor($repository->slug);
         $installationId = Repository::installationIdFor($repository->slug);
@@ -239,19 +279,30 @@ class AskSandboxes
                 sleep 1
             done
             [ -n "${fetched:-}" ] || exit 1
-            if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD; fi
+            if [ -n "${3:-}" ]; then run_git fetch --quiet "$2" "+$4:refs/yak/base" && run_git fetch --quiet "$2" "$3" || exit 1; fi
+            if git rev-parse --quiet --verify FETCH_HEAD >/dev/null; then unset YAK_FETCH_TOKEN; run_git checkout --quiet --force --detach FETCH_HEAD || exit 1; fi
+            if [ -n "${3:-}" ]; then git rev-parse HEAD; fi
             SH;
+
+        $pull = [];
+
+        if ($pullRequest > 0) {
+            $base = (string) data_get($this->github->getPullRequestOrFail($installationId, $githubName, $pullRequest), 'base.sha');
+            $pull = [$headSha ?? "refs/pull/{$pullRequest}/head", $base];
+        }
 
         try {
             $result = Process::timeout(self::PREPARE_SECONDS)->input($token . "\n")->run([
                 'incus', 'exec', $container, '--cwd', IncusSandboxManager::workspacePath(), '--env', 'HOME=/home/yak', '--',
                 'setpriv', '--reuid=1001', '--regid=1001', '--init-groups', '--',
-                'bash', '-c', $script, 'bash', $repository->default_branch, "https://github.com/{$githubName}.git",
+                'bash', '-c', $script, 'bash', $repository->default_branch, "https://github.com/{$githubName}.git", ...$pull,
             ]);
 
             if ($result->failed()) {
                 throw new RuntimeException('Yak could not get the code: ' . SecretRedactor::redactSecret(mb_substr($result->errorOutput(), 0, 500), $token));
             }
+
+            return $pull === [] ? null : trim($result->output());
         } finally {
             if ($token !== '') {
                 rescue(fn () => $this->github->revokeInstallationToken($token), report: false);

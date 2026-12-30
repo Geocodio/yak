@@ -119,8 +119,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +132,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -202,9 +202,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -312,7 +313,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "aliquam fugiat",
+            "accountName": "Soledad's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -427,7 +428,7 @@
                     ]
                 },
                 "decision": null,
-                "uuid": "ae1faf47-d69d-4c17-82ad-4a68a8dda347",
+                "uuid": "dd7afaac-1fe8-49df-abd7-48169bc12bb4",
                 "text": "Notes for Yak\n1. board.html, “Meridian Clinics”: Make this card wider.\n2. Running app /, “Call with Marta Visser”: Add the call date here.",
                 "authorName": "Jane Cooper",
                 "authorInitials": "JC",
@@ -552,7 +553,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -613,7 +614,7 @@
                     "older": []
                 }
             ],
-            "accountName": "aliquam fugiat",
+            "accountName": "Soledad's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -624,7 +625,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -643,10 +644,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -672,7 +673,7 @@
                 "tone": "ok",
                 "url": null,
                 "runId": "2",
-                "afterSequence": 12
+                "afterSequence": 11
             }
         ],
         "researchReport": null,
@@ -819,7 +820,7 @@
             },
             {
                 "runId": "2",
-                "afterSequence": 12,
+                "afterSequence": 11,
                 "durationSeconds": 888,
                 "stepCount": 84,
                 "isRetry": false,
@@ -870,7 +871,7 @@
                         "colour": 2
                     },
                     "text": "asked. Done.",
-                    "sequence": 12
+                    "sequence": 11
                 }
             ],
             "hasEarlier": false
@@ -904,6 +905,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -921,10 +923,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a731b486386c8ccb4179857ac1cf48af",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -938,6 +941,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -1006,7 +1010,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "8c0c43c1d933"
+                        "showKey": "40d00ac2f708"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1020,7 +1024,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "26f1e78010dc"
+                        "showKey": "f045a02c8192"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1034,7 +1038,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "6977916eafa8"
+                        "showKey": "67769d223e63"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1048,7 +1052,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d6a96ba99292"
+                        "showKey": "3cd58cec042e"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1062,26 +1066,12 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "711f1cec3d77"
-                    },
-                    "createdAt": "2026-03-02T09:30:00+00:00"
-                },
-                {
-                    "sequence": 12,
-                    "type": "thread",
-                    "data": {
-                        "status": "open",
-                        "sandboxState": "running",
-                        "runnerState": "none",
-                        "blockedReason": null,
-                        "pullRequestOpening": null,
-                        "ownerSide": "yak",
-                        "showKey": "7286a3059a13"
+                        "showKey": "df1f28822e5a"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
-            "latestSequence": 12,
+            "latestSequence": 11,
             "source": "database"
         },
         "/threads/thread01/environment": {
@@ -1093,12 +1083,16 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "aliquam fugiat",
+                "name": "Soledad's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Soledad Olson",
-                "isShared": true
+                "isShared": true,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1144,7 +1138,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1205,7 +1199,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "aliquam fugiat",
+            "parentAccountName": "Soledad's account",
             "usage": {
                 "turnCount": 3,
                 "costUsd": 0,
@@ -1299,7 +1293,8 @@
             "steps": [],
             "log": [],
             "error": null,
-            "url": "https://t-acmeapp01.yak.example.com/"
+            "url": "https://t-acmeapp01.yak.example.com/",
+            "isRestoring": true
         }
     },
     "savedAt": "2026-03-02T09:30:00Z"

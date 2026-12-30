@@ -31,8 +31,7 @@ class GuardStopNotifier
             $message = $plain . ($thread !== null ? ' ' . route('threads.show', $thread) : '');
 
             if ($thread !== null && $run->driver_user_id !== null) {
-                $pushText = $thread->isPrivate() ? 'A turn was stopped and needs you. Open Yak to continue.' : $message;
-                $this->push->send(PushEvent::NeedsYou, $thread, $this->recipients->forTurn($run), $pushText, "guard-run-{$run->id}");
+                $this->push->send(PushEvent::NeedsYou, $thread, $this->recipients->forTurn($run), $message, "guard-run-{$run->id}");
 
                 return;
             }

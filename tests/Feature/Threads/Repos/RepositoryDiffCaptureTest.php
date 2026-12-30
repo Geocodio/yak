@@ -77,52 +77,34 @@ function sandboxWithExtraReadHook(): LocalGitSandboxManager
     return $sandboxes;
 }
 
-it('keeps per-repo diffs and excludes the context repo from totals', function () {
+it('keeps a diff per repository, leaves a context repository out of the totals and serves the patches', function () {
     file_put_contents($this->git->workspace . '/primary.txt', "p\n");
     $web = extraCheckout('web', RepositoryRole::Changes);
     $docs = extraCheckout('docs', RepositoryRole::Context);
+    extraCheckout('idle', RepositoryRole::Changes);
     file_put_contents("{$web}/web.txt", "one\ntwo\n");
     file_put_contents("{$docs}/a.txt", "x\n");
     file_put_contents("{$docs}/b.txt", "y\n");
 
     $diff = app(ThreadDiffCapture::class)->capture($this->thread);
     $payload = $this->actingAs($this->owner)->getJson(route('threads.diff.show', $this->thread))->assertOk()->json('diff');
+    $idle = $diff->repositories()->where('repo', 'acme/idle')->firstOrFail();
+    $file = $diff->files()->where('path', 'web.txt')->firstOrFail();
 
-    expect($diff->repositories)->toHaveCount(2)
+    expect($diff->repositories)->toHaveCount(3)
+        ->and($idle->files_count)->toBe(0)
+        ->and($idle->is_throwaway)->toBeFalse()
+        ->and($file->repositoryDiff->repo)->toBe('acme/web')
         ->and($payload['filesCount'])->toBe(2)
         ->and($payload['additions'])->toBe(3)
         ->and($payload['throwawayFilesCount'])->toBe(2)
-        ->and(collect($payload['repositories'])->pluck('repo')->all())->toBe(['acme/app', 'acme/web', 'acme/docs'])
-        ->and(collect($payload['repositories'])->pluck('isThrowaway')->all())->toBe([false, false, true])
+        ->and(collect($payload['repositories'])->pluck('repo')->all())->toBe(['acme/app', 'acme/web', 'acme/docs', 'acme/idle'])
+        ->and(collect($payload['repositories'])->pluck('isThrowaway')->all())->toBe([false, false, true, false])
         ->and(collect($payload['files'])->where('repo', 'acme/docs')->count())->toBe(2)
         ->and(collect($payload['files'])->firstWhere('path', 'primary.txt')['repo'])->toBe('acme/app');
-});
 
-it('records zero files for a repo with no changes', function () {
-    extraCheckout('web', RepositoryRole::Changes);
-
-    $payload = app(ThreadDiffCapture::class)->capture($this->thread);
-    $web = $payload->repositories()->firstOrFail();
-
-    expect($web->files_count)->toBe(0)->and($web->is_throwaway)->toBeFalse();
-});
-
-it('serves an extra repo file patch', function () {
-    $web = extraCheckout('web', RepositoryRole::Changes);
-    file_put_contents("{$web}/web.txt", "hello\n");
-
-    $diff = app(ThreadDiffCapture::class)->capture($this->thread);
-    $file = $diff->files()->where('path', 'web.txt')->firstOrFail();
-
-    $this->actingAs($this->owner)->getJson(route('threads.diff.files.show', [$this->thread, $file->id]))
-        ->assertOk()->assertJsonPath('patch', fn (string $patch) => str_contains($patch, '+hello'));
-});
-
-it('returns one repository entry for a primary-only thread', function () {
-    app(ThreadDiffCapture::class)->capture($this->thread);
-
-    $this->actingAs($this->owner)->getJson(route('threads.diff.show', $this->thread))
-        ->assertJsonCount(1, 'diff.repositories')->assertJsonPath('diff.repositories.0.role', 'primary');
+    $this->getJson(route('threads.diff.files.show', [$this->thread, $file->id]))
+        ->assertOk()->assertJsonPath('patch', fn (string $patch) => str_contains($patch, '+two'));
 });
 
 it('keeps the primary diff when an extra cannot be read', function () {
@@ -133,9 +115,11 @@ it('keeps the primary diff when an extra cannot be read', function () {
     $diff = app(ThreadDiffCapture::class)->capture($this->thread);
 
     expect($diff)->not->toBeNull()->and($diff->files_count)->toBe(1)->and($diff->repositories)->toHaveCount(0);
+    $this->actingAs($this->owner)->getJson(route('threads.diff.show', $this->thread))
+        ->assertJsonCount(1, 'diff.repositories')->assertJsonPath('diff.repositories.0.role', 'primary');
 });
 
-it('keeps every repo when a second capture finishes while the first reads an extra', function () {
+it('keeps one whole diff when two captures overlap or the sandbox is paused while an extra is read', function () {
     Exceptions::fake();
     $sandboxes = sandboxWithExtraReadHook();
     $web = extraCheckout('web', RepositoryRole::Changes);
@@ -152,18 +136,11 @@ it('keeps every repo when a second capture finishes while the first reads an ext
         ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$first->id])
         ->and($first->repositories()->pluck('repo')->all())->toBe(['acme/web'])
         ->and($first->files()->pluck('path')->all())->toBe(['web.txt']);
-});
 
-it('keeps the previous diff when the sandbox is paused while an extra is read', function () {
-    Exceptions::fake();
-    $sandboxes = sandboxWithExtraReadHook();
-    $web = extraCheckout('web', RepositoryRole::Changes);
-    file_put_contents("{$web}/web.txt", "hello\n");
-    $previous = app(ThreadDiffCapture::class)->capture($this->thread);
     $sandboxes->whenExtraIsRead = fn () => throw SandboxFrozen::in('exec', Process::result(errorOutput: 'Error: Instance is frozen', exitCode: 1));
 
     expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeNull()
-        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$previous->id])
-        ->and($previous->repositories()->pluck('repo')->all())->toBe(['acme/web']);
+        ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->pluck('id')->all())->toBe([$first->id])
+        ->and($first->repositories()->pluck('repo')->all())->toBe(['acme/web']);
     Exceptions::assertNotReported(SandboxFrozen::class);
 });

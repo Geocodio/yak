@@ -4,81 +4,66 @@ use App\Enums\ThreadSandboxState;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Support\Docs;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
-    $this->mine = ClaudeAccount::factory()->for($this->user, 'owner')->create(['validated_at' => now()]);
-    $this->shared = ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
 });
 
-it('returns the account lists on a partial reload and nothing else', function () {
-    $version = $this->get(route('settings.claude-accounts'), ['X-Inertia' => 'true'])->headers->get('X-Inertia-Version');
+it('gives a member their own and the shared accounts, deferred, by name and without secrets', function () {
+    $mine = ClaudeAccount::factory()->for($this->user, 'owner')->create(['name' => 'B', 'validated_at' => now()]);
+    $earlier = ClaudeAccount::factory()->for($this->user, 'owner')->create(['name' => 'A', 'validated_at' => now()]);
+    ClaudeAccount::factory()->for($this->user, 'owner')->create(['name' => 'never checked', 'validated_at' => null]);
+    ClaudeAccount::factory()->create(['validated_at' => now()]);
+    $shared = ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
 
-    $this->get(route('settings.claude-accounts'), [
-        'X-Inertia' => 'true',
-        'X-Inertia-Partial-Component' => 'Settings/ClaudeAccounts',
-        'X-Inertia-Partial-Data' => 'accounts,yakAccounts',
-        'X-Inertia-Version' => (string) $version,
-    ])
-        ->assertOk()
-        ->assertJsonPath('props.accounts.0.id', $this->mine->id)
-        ->assertJsonPath('props.yakAccounts.0.id', $this->shared->id)
-        ->assertJsonMissingPath('props.models');
+    $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page
+        ->component('Settings/ClaudeAccounts')
+        ->where('canManageYakAccounts', false)
+        ->where('awakeShare', null)
+        ->where('models', app(ClaudeModelCatalog::class)->families())
+        ->where('docsUrl', Docs::url('accounts'))
+        ->missing('accounts')
+        ->missing('yakAccounts')
+        ->missing('routing')
+        ->missing('conversation')
+        ->loadDeferredProps('accounts', fn (Assert $reload) => $reload
+            ->has('accounts', 2)
+            ->where('accounts.0.id', $earlier->id)
+            ->where('accounts.1.id', $mine->id)
+            ->missing('accounts.0.secret')
+            ->has('yakAccounts', 1)
+            ->where('yakAccounts.0.id', $shared->id)
+            ->where('yakAccounts.0.isSystem', true)
+            ->where('routing.canRouteTeamWork', false)));
 });
 
-it('shapes the account props for a non-admin', function () {
-    $this->get(route('settings.claude-accounts'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Settings/ClaudeAccounts')
-            ->where('canManageYakAccounts', false)
-            ->loadDeferredProps('accounts', fn (Assert $reload) => $reload
-                ->has('accounts.0', fn (Assert $account) => $account
-                    ->where('id', $this->mine->id)
-                    ->hasAll(['name', 'kind', 'icon', 'color', 'isSystem', 'isDefault', 'defaultModel', 'status', 'expiresAt', 'expiresSoon', 'lastUsedAt', 'lastError', 'routes'])
-                    ->missing('secret')
-                    ->etc())
-                ->where('yakAccounts.0.isSystem', true)));
+it('sends the conversation account only while Ask Yak is on', function () {
+    config(['yak.ask.enabled' => true]);
+
+    $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page
+        ->loadDeferredProps('accounts', fn (Assert $reload) => $reload->where('conversation', ['pickedAccountId' => null, 'accountId' => null])));
 });
 
-it('lets an admin manage Yak accounts', function () {
-    config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
-
-    $this->get(route('settings.claude-accounts'))
-        ->assertInertia(fn (Assert $page) => $page->where('canManageYakAccounts', true));
-});
-
-it('never lists another person\'s personal account', function () {
-    $other = ClaudeAccount::factory()->for(User::factory()->create(), 'owner')->create(['validated_at' => now()]);
-
-    $this->get(route('settings.claude-accounts'))
-        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps('accounts', fn (Assert $reload) => $reload
-            ->has('accounts', 1)
-            ->where('accounts.0.id', $this->mine->id)
-            ->whereNot('accounts.0.id', $other->id)));
-});
-
-it('gives the awake share to admins only', function () {
-    $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page->where('awakeShare', null));
-
-    config(['claude-accounts.admin_user_ids' => [$this->user->id]]);
-    config(['yak.threads.person_awake_cap' => 3]);
-
+it('shows admins how many sandboxes each person keeps awake, as counts only', function () {
+    config(['claude-accounts.admin_user_ids' => [$this->user->id], 'yak.threads.person_awake_cap' => 3]);
     $other = User::factory()->create();
     Thread::factory()->private($other)->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-a']);
     $root = Thread::factory()->create(['owner_user_id' => $other->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-b']);
     Thread::factory()->paused()->create(['owner_user_id' => $other->id]);
+    // A sub-thread counts for the owner of its stack, and a shared container counts once.
     Thread::factory()->create(['owner_user_id' => $this->user->id, 'root_thread_id' => $root->id, 'sandbox_state' => ThreadSandboxState::Starting, 'sandbox_container' => 'yak-thread-c']);
     Thread::factory()->create(['owner_user_id' => $other->id, 'root_thread_id' => $root->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-b']);
     Thread::factory()->stopped()->create(['owner_user_id' => $other->id]);
     Thread::factory()->create(['owner_user_id' => $this->user->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-d']);
 
     $this->get(route('settings.claude-accounts'))->assertInertia(fn (Assert $page) => $page
-        ->has('awakeShare', 2)
-        ->where('awakeShare.0.name', $other->name)
-        ->where('awakeShare.0.awake', 4)
-        ->where('awakeShare.0.cap', 3)
-        ->where('awakeShare.1.awake', 1)
-        ->where('awakeShare.0', fn ($row) => array_keys($row->toArray()) === ['name', 'awake', 'cap']));
+        ->where('canManageYakAccounts', true)
+        ->where('awakeShare', [
+            ['name' => $other->name, 'awake' => 4, 'cap' => 3],
+            ['name' => $this->user->name, 'awake' => 1, 'cap' => 3],
+        ]));
 });

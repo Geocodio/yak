@@ -9,6 +9,7 @@ import { AccountCard } from '@/components/accounts/AccountCard';
 import { AccountDialog, type AccountDialogMode } from '@/components/accounts/AccountDialog';
 import { Card } from '@/components/accounts/AccountsSection';
 import { AwakeShareCard, type AwakeShareRow } from '@/components/accounts/AwakeShareCard';
+import { ConversationCard } from '@/components/accounts/ConversationCard';
 import { EditAccountDialog } from '@/components/accounts/EditAccountDialog';
 import { RemoveAccountDialog } from '@/components/accounts/RemoveAccountDialog';
 import { RoutingGrid } from '@/components/accounts/routing/RoutingGrid';
@@ -17,15 +18,19 @@ import { routeCount } from '@/components/accounts/routing/routes';
 import { StopBanners } from '@/components/accounts/routing/StopBanners';
 import { useRouting } from '@/components/accounts/routing/useRouting';
 import { TeleportSetupDialog } from '@/components/teleport/TeleportSetupDialog';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { usage } from '@/routes';
 import type { PageProps } from '@/types/shared';
+import type { AskAccount } from '@/types/ask';
 import type { ClaudeAccount, ModelFamily, Routing } from '@/types/claudeAccounts';
 
 type Props = PageProps<{
     accounts?: ClaudeAccount[];
     yakAccounts?: ClaudeAccount[];
     routing?: Routing;
+    /** Deferred, so absent until it arrives. */
+    conversation?: AskAccount;
     canManageYakAccounts: boolean;
     awakeShare: AwakeShareRow[] | null;
     models: ModelFamily[];
@@ -80,9 +85,9 @@ function EmptyAccounts({ docsUrl, sharedName, onAdd }: { docsUrl: string; shared
     );
 }
 
-const ROUTING_PROPS = ['accounts', 'yakAccounts', 'routing'];
+const ROUTING_PROPS = ['accounts', 'yakAccounts', 'routing', 'conversation'];
 
-export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRouting, canManageYakAccounts, awakeShare, models, docsUrl }: Props) {
+export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRouting, conversation, canManageYakAccounts, awakeShare, models, docsUrl }: Props) {
     const { routing, route } = useRouting(savedRouting, ROUTING_PROPS);
     const [dialog, setDialog] = useState<{ mode: AccountDialogMode; account?: ClaudeAccount } | null>(null);
     const [editing, setEditing] = useState<ClaudeAccount | null>(null);
@@ -90,7 +95,7 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
     const [armedId, setArmedId] = useState<number | null>(null);
     const [isTeleportOpen, setIsTeleportOpen] = useState(false);
     const [didLoadFail, setDidLoadFail] = useState(false);
-    const { runs } = useUserActionRuns(['accounts', 'yakAccounts', 'routing', 'setup'], [...(accounts ?? []), ...(yakAccounts ?? [])].some((account) => account.status === 'checking'));
+    const { runs } = useUserActionRuns([...ROUTING_PROPS, 'setup'], [...(accounts ?? []), ...(yakAccounts ?? [])].some((account) => account.status === 'checking'));
 
     useEffect(() => {
         const fail = () => setDidLoadFail(true);
@@ -187,6 +192,8 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
                     )}
                 </section>
 
+                {isLoaded && conversation && <ConversationCard conversation={conversation} routing={routing} only={ROUTING_PROPS} />}
+
                 {isLoaded && <FallbackCard routing={routing} only={ROUTING_PROPS} onAddShared={canManageYakAccounts ? () => setDialog({ mode: 'addSystem' }) : undefined} />}
 
                 {isLoaded && routing.accounts.length > 0 && <RoutingGrid routing={routing} armed={routing.accounts.find((account) => account.id === armedId) ?? null} onDisarm={() => setArmedId(null)} onRoute={route} />}
@@ -207,4 +214,4 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
     );
 }
 
-ClaudeAccounts.layout = (page: ReactNode) => <SettingsLayout slug="claude-accounts">{page}</SettingsLayout>;
+ClaudeAccounts.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="claude-accounts">{page}</SettingsLayout></AppLayout>;

@@ -28,9 +28,34 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [],
-                "starters": [],
-                "repos": []
+                "sources": [
+                    {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "count": 1
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null,
+                        "count": 1
+                    },
+                    {
+                        "key": "no_owner",
+                        "name": "No owner",
+                        "avatarUrl": null,
+                        "count": 1
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/api",
+                        "count": 1,
+                        "workingCount": 0
+                    }
+                ]
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -43,21 +68,81 @@
                 "state": "ready",
                 "items": []
             },
+            "errorFixes": [
+                {
+                    "id": "sentry01",
+                    "title": "Sentry thread",
+                    "repo": "acme/api",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T08:30:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
+            "quietErrorCount": 0,
             "views": []
         },
         "nav": {
             "activeTaskCount": 1,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +154,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -139,9 +224,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -239,8 +325,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "5jvxsmkt",
-                    "url": "/threads/5jvxsmkt",
+                    "id": "yqwyb4ce",
+                    "url": "/threads/yqwyb4ce",
                     "title": "Et nostrum et suscipit fugiat ullam.",
                     "statusLine": "Done",
                     "status": {
@@ -268,8 +354,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "dbqz0r80",
-                    "url": "/threads/dbqz0r80",
+                    "id": "t9hgdwkt",
+                    "url": "/threads/t9hgdwkt",
                     "title": "Odit dolorum recusandae eos.",
                     "statusLine": "Done",
                     "status": {
@@ -297,8 +383,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "1w330kab",
-                    "url": "/threads/1w330kab",
+                    "id": "jef4aa4b",
+                    "url": "/threads/jef4aa4b",
                     "title": "Et laboriosam repellat totam iure.",
                     "statusLine": "Done",
                     "status": {
@@ -326,8 +412,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "z5dyy05c",
-                    "url": "/threads/z5dyy05c",
+                    "id": "q0zk5xmg",
+                    "url": "/threads/q0zk5xmg",
                     "title": "Atque dolor ab consequuntur harum.",
                     "statusLine": "Done",
                     "status": {
@@ -355,8 +441,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "xhpkyac2",
-                    "url": "/threads/xhpkyac2",
+                    "id": "735yxra7",
+                    "url": "/threads/735yxra7",
                     "title": "Quia vel quasi.",
                     "statusLine": "Done",
                     "status": {
@@ -384,8 +470,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "0bnkw51c",
-                    "url": "/threads/0bnkw51c",
+                    "id": "hrv33q27",
+                    "url": "/threads/hrv33q27",
                     "title": "Et aperiam veritatis accusamus voluptatum eum.",
                     "statusLine": "Done",
                     "status": {
@@ -413,8 +499,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "jczdqfed",
-                    "url": "/threads/jczdqfed",
+                    "id": "nn3xx96a",
+                    "url": "/threads/nn3xx96a",
                     "title": "Aut necessitatibus ipsam numquam a.",
                     "statusLine": "Done",
                     "status": {
@@ -442,8 +528,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "z0am1s1n",
-                    "url": "/threads/z0am1s1n",
+                    "id": "d7q4h3be",
+                    "url": "/threads/d7q4h3be",
                     "title": "Ipsum eum sit ut aut enim.",
                     "statusLine": "Done",
                     "status": {
@@ -471,8 +557,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "706v4gyd",
-                    "url": "/threads/706v4gyd",
+                    "id": "mrnp9b10",
+                    "url": "/threads/mrnp9b10",
                     "title": "Minus iure dignissimos sequi.",
                     "statusLine": "Done",
                     "status": {
@@ -500,8 +586,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "k7ejx3av",
-                    "url": "/threads/k7ejx3av",
+                    "id": "arp0133d",
+                    "url": "/threads/arp0133d",
                     "title": "Ex repellat quasi dolor.",
                     "statusLine": "Done",
                     "status": {
@@ -529,8 +615,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "hdtw9n0f",
-                    "url": "/threads/hdtw9n0f",
+                    "id": "t093stsv",
+                    "url": "/threads/t093stsv",
                     "title": "Asperiores cupiditate voluptate.",
                     "statusLine": "Done",
                     "status": {
@@ -558,8 +644,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "xy3nepzk",
-                    "url": "/threads/xy3nepzk",
+                    "id": "vf6w85pe",
+                    "url": "/threads/vf6w85pe",
                     "title": "Velit et voluptas laboriosam explicabo.",
                     "statusLine": "Done",
                     "status": {
@@ -587,8 +673,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "8q1r6sxx",
-                    "url": "/threads/8q1r6sxx",
+                    "id": "jknnhza3",
+                    "url": "/threads/jknnhza3",
                     "title": "Earum esse ab veniam.",
                     "statusLine": "Done",
                     "status": {
@@ -616,8 +702,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "emqg9sq0",
-                    "url": "/threads/emqg9sq0",
+                    "id": "yafacc7c",
+                    "url": "/threads/yafacc7c",
                     "title": "Harum temporibus voluptatem et eligendi.",
                     "statusLine": "Done",
                     "status": {
@@ -645,8 +731,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "j4mr8t28",
-                    "url": "/threads/j4mr8t28",
+                    "id": "yey9mtp0",
+                    "url": "/threads/yey9mtp0",
                     "title": "Aut ducimus velit dolorum ad.",
                     "statusLine": "Done",
                     "status": {
@@ -674,8 +760,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "xacbn89n",
-                    "url": "/threads/xacbn89n",
+                    "id": "ws6kvyc5",
+                    "url": "/threads/ws6kvyc5",
                     "title": "Quia veritatis quas ut.",
                     "statusLine": "Done",
                     "status": {
@@ -703,8 +789,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "4jdryx6d",
-                    "url": "/threads/4jdryx6d",
+                    "id": "9nvd20ep",
+                    "url": "/threads/9nvd20ep",
                     "title": "Quos sit aut quasi soluta minus.",
                     "statusLine": "Done",
                     "status": {
@@ -732,8 +818,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "8t02qy0z",
-                    "url": "/threads/8t02qy0z",
+                    "id": "f433ts5r",
+                    "url": "/threads/f433ts5r",
                     "title": "Aut quis nihil quo.",
                     "statusLine": "Done",
                     "status": {
@@ -761,8 +847,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "9m5wv8cf",
-                    "url": "/threads/9m5wv8cf",
+                    "id": "mrgj1dyq",
+                    "url": "/threads/mrgj1dyq",
                     "title": "Est quasi aspernatur voluptatem et cupiditate.",
                     "statusLine": "Done",
                     "status": {
@@ -790,8 +876,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "ksx377nc",
-                    "url": "/threads/ksx377nc",
+                    "id": "e62mesv3",
+                    "url": "/threads/e62mesv3",
                     "title": "Et ipsa animi.",
                     "statusLine": "Done",
                     "status": {
@@ -819,8 +905,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "yr8794se",
-                    "url": "/threads/yr8794se",
+                    "id": "hbs2nncv",
+                    "url": "/threads/hbs2nncv",
                     "title": "Voluptatem molestiae odio saepe et.",
                     "statusLine": "Done",
                     "status": {
@@ -848,8 +934,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "tcfp54bq",
-                    "url": "/threads/tcfp54bq",
+                    "id": "fyc7pnjr",
+                    "url": "/threads/fyc7pnjr",
                     "title": "Et sapiente perspiciatis sunt numquam.",
                     "statusLine": "Done",
                     "status": {
@@ -877,8 +963,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "f45jn5kd",
-                    "url": "/threads/f45jn5kd",
+                    "id": "td1yzcy8",
+                    "url": "/threads/td1yzcy8",
                     "title": "Voluptatem omnis magni ullam impedit quasi.",
                     "statusLine": "Done",
                     "status": {
@@ -906,8 +992,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "1ymwtcnh",
-                    "url": "/threads/1ymwtcnh",
+                    "id": "6wktsw2y",
+                    "url": "/threads/6wktsw2y",
                     "title": "Dicta dolore velit.",
                     "statusLine": "Done",
                     "status": {
@@ -935,8 +1021,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "abdd0nsk",
-                    "url": "/threads/abdd0nsk",
+                    "id": "0qhwzt5q",
+                    "url": "/threads/0qhwzt5q",
                     "title": "Qui cumque quia iure.",
                     "statusLine": "Done",
                     "status": {
@@ -964,8 +1050,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "t0cvfqbr",
-                    "url": "/threads/t0cvfqbr",
+                    "id": "dfwam0nm",
+                    "url": "/threads/dfwam0nm",
                     "title": "Suscipit et et.",
                     "statusLine": "Done",
                     "status": {
@@ -993,8 +1079,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "x38qq09a",
-                    "url": "/threads/x38qq09a",
+                    "id": "cf9b9yzv",
+                    "url": "/threads/cf9b9yzv",
                     "title": "Est vitae hic fuga neque.",
                     "statusLine": "Done",
                     "status": {
@@ -1022,8 +1108,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "wq4v4c1y",
-                    "url": "/threads/wq4v4c1y",
+                    "id": "bmnzd173",
+                    "url": "/threads/bmnzd173",
                     "title": "Ut provident qui et sit corrupti.",
                     "statusLine": "Done",
                     "status": {
@@ -1051,8 +1137,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "jpvbcpj7",
-                    "url": "/threads/jpvbcpj7",
+                    "id": "f2c7nkg2",
+                    "url": "/threads/f2c7nkg2",
                     "title": "Iusto corrupti libero est atque accusamus.",
                     "statusLine": "Done",
                     "status": {
@@ -1080,8 +1166,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "jtr7y5gv",
-                    "url": "/threads/jtr7y5gv",
+                    "id": "q0sz5w91",
+                    "url": "/threads/q0sz5w91",
                     "title": "Eos qui soluta fugiat.",
                     "statusLine": "Done",
                     "status": {
@@ -1109,8 +1195,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "md4avfea",
-                    "url": "/threads/md4avfea",
+                    "id": "n2ahyzmf",
+                    "url": "/threads/n2ahyzmf",
                     "title": "Error velit maxime et.",
                     "statusLine": "Done",
                     "status": {
@@ -1138,8 +1224,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "9bx2fsbv",
-                    "url": "/threads/9bx2fsbv",
+                    "id": "49dxqwcy",
+                    "url": "/threads/49dxqwcy",
                     "title": "Impedit rerum velit facilis omnis.",
                     "statusLine": "Done",
                     "status": {
@@ -1167,8 +1253,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "40cverjc",
-                    "url": "/threads/40cverjc",
+                    "id": "sq02wxqh",
+                    "url": "/threads/sq02wxqh",
                     "title": "Est voluptas dolorum omnis nostrum.",
                     "statusLine": "Done",
                     "status": {
@@ -1196,8 +1282,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "3zc5bf64",
-                    "url": "/threads/3zc5bf64",
+                    "id": "cj389hnw",
+                    "url": "/threads/cj389hnw",
                     "title": "Consequuntur consequatur reprehenderit quasi.",
                     "statusLine": "Done",
                     "status": {
@@ -1225,8 +1311,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "00dkn47g",
-                    "url": "/threads/00dkn47g",
+                    "id": "dezyhrdg",
+                    "url": "/threads/dezyhrdg",
                     "title": "Impedit ut est.",
                     "statusLine": "Done",
                     "status": {
@@ -1254,8 +1340,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "yhpvwyx7",
-                    "url": "/threads/yhpvwyx7",
+                    "id": "gfphxsyy",
+                    "url": "/threads/gfphxsyy",
                     "title": "Eum molestiae voluptatibus esse.",
                     "statusLine": "Done",
                     "status": {
@@ -1283,8 +1369,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "k653sgbj",
-                    "url": "/threads/k653sgbj",
+                    "id": "amehf1kt",
+                    "url": "/threads/amehf1kt",
                     "title": "Eius qui eaque doloribus delectus.",
                     "statusLine": "Done",
                     "status": {
@@ -1312,8 +1398,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "w7jr0kwn",
-                    "url": "/threads/w7jr0kwn",
+                    "id": "1bht1q7d",
+                    "url": "/threads/1bht1q7d",
                     "title": "Dignissimos optio ab.",
                     "statusLine": "Done",
                     "status": {
@@ -1341,8 +1427,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "c2sqa0nq",
-                    "url": "/threads/c2sqa0nq",
+                    "id": "ranxgkc7",
+                    "url": "/threads/ranxgkc7",
                     "title": "Nihil quis non optio veniam dolores.",
                     "statusLine": "Done",
                     "status": {
@@ -1370,8 +1456,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "rxpx54yp",
-                    "url": "/threads/rxpx54yp",
+                    "id": "cvjv32x1",
+                    "url": "/threads/cvjv32x1",
                     "title": "Perspiciatis tempora aut alias.",
                     "statusLine": "Done",
                     "status": {
@@ -1399,8 +1485,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "07cr24b7",
-                    "url": "/threads/07cr24b7",
+                    "id": "yc11mktf",
+                    "url": "/threads/yc11mktf",
                     "title": "Velit nihil blanditiis est et.",
                     "statusLine": "Done",
                     "status": {
@@ -1428,8 +1514,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "fkb6xznk",
-                    "url": "/threads/fkb6xznk",
+                    "id": "es4etdxc",
+                    "url": "/threads/es4etdxc",
                     "title": "Optio nihil voluptas et ea repellat.",
                     "statusLine": "Done",
                     "status": {
@@ -1457,8 +1543,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "9gdt55mp",
-                    "url": "/threads/9gdt55mp",
+                    "id": "12dr3f0e",
+                    "url": "/threads/12dr3f0e",
                     "title": "In sit dicta sit veniam non.",
                     "statusLine": "Done",
                     "status": {
@@ -1486,8 +1572,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "rfsf90jc",
-                    "url": "/threads/rfsf90jc",
+                    "id": "b5t5qsf1",
+                    "url": "/threads/b5t5qsf1",
                     "title": "Voluptatem aut soluta.",
                     "statusLine": "Done",
                     "status": {
@@ -1515,8 +1601,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "q0x2fy75",
-                    "url": "/threads/q0x2fy75",
+                    "id": "7sza4h69",
+                    "url": "/threads/7sza4h69",
                     "title": "Ipsam voluptatem ut.",
                     "statusLine": "Done",
                     "status": {
@@ -1544,8 +1630,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "1t3wddtg",
-                    "url": "/threads/1t3wddtg",
+                    "id": "vb6nm4er",
+                    "url": "/threads/vb6nm4er",
                     "title": "Ad ab nam cupiditate.",
                     "statusLine": "Done",
                     "status": {
@@ -1573,8 +1659,8 @@
                     "followUpCount": 0
                 },
                 {
-                    "id": "dpktseq7",
-                    "url": "/threads/dpktseq7",
+                    "id": "y9yptrwg",
+                    "url": "/threads/y9yptrwg",
                     "title": "Pariatur distinctio quis suscipit.",
                     "statusLine": "Done",
                     "status": {
@@ -1654,6 +1740,11 @@
             "sort": "last_activity",
             "direction": "desc"
         },
+        "arrangement": {
+            "group": null,
+            "subgroup": null,
+            "hidden": []
+        },
         "facets": {
             "sources": [
                 {
@@ -1685,15 +1776,10 @@
                 "acme/app",
                 "acme/site"
             ]
-        },
-        "arrangement": {
-            "group": null,
-            "subgroup": null,
-            "hidden": []
         }
     },
     "url": "/threads/log",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1707,6 +1793,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

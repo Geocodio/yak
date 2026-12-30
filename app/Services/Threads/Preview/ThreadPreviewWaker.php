@@ -34,8 +34,10 @@ class ThreadPreviewWaker
      * reports where it stands from Yak's own state, so the waking page can show its steps and poll.
      *
      * @param  bool  $retryFailure  true when a person asked to try a failed preview again
+     * @param  bool  $acceptsExpiredCheck  true for a visit through the proxy, which has a retry page for an app that is
+     *                                     down after all: it is served while the queued wake renews the expired health check
      */
-    public function requestWake(Thread $thread, bool $retryFailure = false): PreviewWakeOutcome
+    public function requestWake(Thread $thread, bool $retryFailure = false, bool $acceptsExpiredCheck = false): PreviewWakeOutcome
     {
         $thread->refresh();
 
@@ -50,11 +52,16 @@ class ThreadPreviewWaker
         }
 
         $state = $this->status->state($thread);
+        $lastReadyPort = $acceptsExpiredCheck && $state === 'ready' && $thread->sandbox_ip !== null ? $this->devServer->lastReadyPort($thread) : null;
 
         // A failed start stays failed until a person retries it, so a visit does not queue the same failure again.
         if ($state !== 'failing' || $retryFailure) {
             $this->sandbox->markSessionOpen($thread);
             WakeThreadPreviewJob::dispatch($thread->id, $retryFailure);
+        }
+
+        if ($lastReadyPort !== null) {
+            return PreviewWakeOutcome::ready((string) $thread->sandbox_ip, $lastReadyPort);
         }
 
         return match ($state) {
@@ -83,6 +90,11 @@ class ThreadPreviewWaker
 
         if ($thread->sandbox_state === ThreadSandboxState::Running && ($port = $this->devServer->readyPort($thread)) !== null) {
             return $this->ready($thread, $port, []);
+        }
+
+        // The sandbox runs from the first step of its build on. Before the checkout and the setup are done the dev server would run the wrong code.
+        if ($thread->isSandboxBeingBuilt()) {
+            return PreviewWakeOutcome::waking(['Waking the sandbox']);
         }
 
         $steps = [];

@@ -1,5 +1,6 @@
 import type { Page } from 'playwright/test';
 import type { ThreadReviews } from '@/types/reviews';
+import { flash } from '../settings/helpers.ts';
 import { expect, savedPage, test } from '../support/yak.ts';
 
 /* The words of each status are checked in reviewStatus.test.mjs, the groups and buttons in reviewTab.test.mjs, what the server sends in tests/Feature/Threads/Reviews. Here: what the screens show and what a press does. */
@@ -22,14 +23,14 @@ const itemOf = (props: { reviews: ThreadReviews }, key: string) => {
 
 test.describe('one status in three places', () => {
     const states = [
-        ['not-reviewed', 'Not reviewed', 'Review now'],
-        ['reviewing', 'Reviewing', null],
+        ['not-reviewed', 'Not checked yet', 'Check now'],
+        ['reviewing', 'Yak is checking it', null, 'Checking'],
         ['fixing', 'Fixing 3 of 5', 'Answer'],
         ['questions', '3 questions for you', 'Answer'],
         ['stuck', '1 fix did not work', 'Open'],
         ['paused', 'Paused at the usage limit', 'Continue'],
         ['blocked', '2 to fix', 'Fix all 2'],
-        ['new-commits', 'New commits to review', 'Review now'],
+        ['new-commits', 'New commits to check', 'Check now'],
         ['reviewed', 'Waiting for Priya to review', 'Change', 'Waiting for Priya'],
         ['approval', 'Assign a reviewer', 'Assign'],
         ['reply', "Check Yak's reply to Priya", 'Read reply', 'Check a reply to Priya'],
@@ -63,31 +64,65 @@ test.describe('one status in three places', () => {
     }
 });
 
-test('a review that found the same problems again offers another try', async ({ yak, page }) => {
-    await yak.open('thread/reviews/state-blocked', ({ reviews }) => {
-        for (const { status } of [reviews.pullRequests[0], (reviews.tabs ?? [])[0]]) {
-            Object.assign(status, { key: 'needs_you', reason: null, stop: { reason: 'returned', count: 2 }, counts: { ...status.counts, stuck: 2, toFix: 2 } });
-        }
+test('a finding that two fixes did not solve is decided on the bar', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call');
+    const bar = page.getByTestId('review-bar');
+
+    await expect(bar.getByTestId('review-bar-title')).toHaveText('1 fix needs your call');
+    await expect(bar.getByTestId('review-bar-detail')).toHaveText('Everything else is fixed and checked');
+    await expect(bar.getByTestId('review-bar-not-fixed')).toContainText('Fixed twice. The last fix also changes the stored name.');
+    await expect(bar.getByTestId('review-bar-action')).toHaveCount(0);
+
+    await yak.answer('POST', ITEMS, { status: 422, json: { message: 'Another request waits for this item.' } });
+    await bar.getByRole('button', { name: "Don't fix" }).click();
+    expect((await yak.waitForSent('POST', ITEMS)).body).toMatchObject({ action: 'dismiss' });
+    await expect(bar.getByRole('alert')).toContainText('Another request waits for this item.');
+
+    await bar.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => yak.sentTo('POST', ITEMS).at(-1)?.body).toMatchObject({ action: 'retry' });
+});
+
+test('a finding leaves the bar as soon as a person decides about it', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call');
+    const list = page.getByTestId('review-bar').getByTestId('review-bar-not-fixed');
+    let answer = (): void => undefined;
+    const held = new Promise<void>((resolve) => { answer = resolve; });
+    yak.answer('POST', ITEMS, async (sent) => {
+        await held;
+        itemOf(yak.props, String(sent.body.key)).state = 'wont_fix';
+        flash(yak, { success: 'Yak will not fix it.' });
+    });
+
+    await list.getByRole('button', { name: "Don't fix" }).click();
+    await expect(list).toHaveCount(0);
+
+    answer();
+    await expect(page.getByText('Yak will not fix it.')).toBeVisible();
+    await expect(list).toHaveCount(0);
+});
+
+test('a person who can only read sees the finding without buttons', async ({ yak, page }) => {
+    await yak.open('thread/reviews/state-your-call', (props) => {
+        props.canDrive = false;
     });
     const bar = page.getByTestId('review-bar');
 
-    await expect(bar.getByTestId('review-bar-title')).toHaveText('2 fixes did not work');
-    await expect(bar.getByTestId('review-bar-detail')).toHaveText('The review found the same problems again');
-    await bar.getByRole('button', { name: 'Try again' }).click();
-    expect((await yak.waitForSent('POST', '/threads/thread01/review-loop')).body).toMatchObject({ action: 'fix_all' });
+    await expect(bar.getByTestId('review-bar-not-fixed')).toContainText('Fixed twice.');
+    await expect(bar.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+    await expect(bar.getByRole('button', { name: "Don't fix" })).toHaveCount(0);
 });
 
 test('the bar names each finding that is not fixed and why, and the tab shows every try', async ({ yak, page }) => {
     await yak.open('thread/reviews/state-tried');
     const bar = page.getByTestId('review-bar');
 
-    await expect(bar).toContainText('2 not fixed after 3 rounds');
+    await expect(bar).toContainText('2 not fixed after 8 rounds');
     await expect(bar.getByTestId('review-bar-detail')).toHaveCount(0);
     const rows = bar.getByTestId('review-bar-not-fixed').getByRole('listitem');
     await expect(rows).toHaveText([/The export breaks when a name holds a line break.*Fixed twice\. The last fix also changes the stored name\./, /No test covers an empty export.*Not tried yet\./]);
 
     await rows.first().getByRole('button').click();
-    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Review: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Review: The last fix also changes the stored name\./]);
+    await expect(page.getByTestId('review-tries').getByRole('listitem')).toHaveText([/Put quotes around the name\. a41c9e2.*Check: A line break still starts a new row in the preview\./, /Removed line breaks before the export\. 7be03d5.*Check: The last fix also changes the stored name\./]);
     await expect(page.locator('[data-testid^="review-item-word-"]').filter({ hasText: '2 tries' })).toHaveCount(1);
 });
 
@@ -245,12 +280,27 @@ test.describe('the items', () => {
         await page.locator('body').press('k');
         await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
     });
+
+    test('j and k leave the list alone while the conversation with Yak covers it', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-stuck');
+        await openTab(page);
+        await page.locator('body').press('k');
+        await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
+
+        await page.keyboard.press('Control+j');
+        await page.getByTestId('ask-back').press('j');
+        await expect(page.getByTestId('review-item-finding:3')).toHaveAttribute('aria-current', 'true');
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.ask-page')).not.toHaveAttribute('inert', '');
+        await page.locator('body').press('j');
+        await expect(page.getByTestId('review-item-finding:4')).toHaveAttribute('aria-current', 'true');
+    });
 });
 
 test.describe('the whole review', () => {
     test('new commits name the next review and can be reviewed now; a refusal stands in the bar', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-new-commits');
-        await expect(page.getByTestId('review-bar-detail')).toHaveText('Waiting for the thread to settle · Review at 9:40 AM');
+        await expect(page.getByTestId('review-bar-detail')).toHaveText('Waiting for the thread to settle · Yak checks at 9:40 AM');
         const why = page.getByTestId('review-bar').getByRole('button', { name: 'Why wait?' });
         const tip = page.getByTestId('review-wait-tip');
         await why.hover();
@@ -306,12 +356,13 @@ test.describe('the whole review', () => {
         await expect(page.getByTestId('thread-header-pull-requests-popup')).toBeVisible();
     });
 
-    test('Merge leads to GitHub in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
+    test('Merge opens the menu over the review bar in a closed thread, whose header has no merge menu', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-ready', (props) => {
             props.thread.status = 'closed';
         });
         await openTab(page);
-        await expect(page.getByTestId('review-status-action')).toHaveAttribute('href', 'https://github.com/acme/app/pull/214');
+        await page.getByTestId('review-status-action').click();
+        await expect(page.getByTestId('bar-merge-menu')).toBeVisible();
     });
 
     test('a merged pull request has no bar', async ({ yak, page }) => {

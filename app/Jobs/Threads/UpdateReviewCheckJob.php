@@ -19,7 +19,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Puts the review status of a pull request on its "Yak review" check, whether or not the deep review is on. It is
+ * Puts the review status of a pull request on its "Yak check" check, whether or not the deep review is on. It is
  * queued only when the status key, the conclusion or the head commit changed since the check last said so. The check never fails: an
  * open finding ends it neutral, so it cannot block a merge. A head that has no review yet gets no check, so a required
  * check stays pending until a review starts, as it does without the loop.
@@ -104,6 +104,8 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         $task = YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('pr_url', $this->pullRequestUrl)->latest('id')->first();
         $changes = array_filter([
+            // A run from before the check was renamed takes the name that branch rules require.
+            'name' => ReviewWording::CHECK_NAME,
             'status' => $check['status'],
             'conclusion' => $check['conclusion'],
             'completed_at' => $check['status'] === 'completed' ? now()->toIso8601String() : null,
@@ -116,7 +118,6 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         if (! $isDone) {
             $runId = $github->createCheckRun($installationId, $repository->github_full_name, array_filter([
-                'name' => ReviewWording::CHECK_NAME,
                 'head_sha' => $sha,
                 'details_url' => $task === null ? null : TaskPageUrl::forGitHub($task),
                 ...$changes,
@@ -130,7 +131,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
     }
 
     /**
-     * The check run the deep review's own start made for this head, so one head has one "Yak review" check.
+     * The check run the deep review's own start made for this head, so one head has one "Yak check" check.
      */
     private function runOfReviewTask(string $sha): ?int
     {
@@ -149,7 +150,7 @@ class UpdateReviewCheckJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
     private static function postedKey(string $url): string
     {
-        return 'review-check-posted:' . sha1($url);
+        return 'yak-check-posted:' . sha1($url);
     }
 
     private static function runKey(string $url, string $sha): string

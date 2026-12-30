@@ -41,7 +41,7 @@ test.describe('a thread on a phone that folds', () => {
         expect(arrow.x).toBeGreaterThanOrEqual((await boxOf(dock)).x - 1);
 
         const toggles = page.getByTestId('thread-dock-toggles').getByRole('button');
-        expect(await toggles.count()).toBeGreaterThan(2);
+        await expect(toggles).toHaveText(['Preview', 'Files1', 'Terminal']);
         for (const toggle of await toggles.all()) {
             if (await toggle.getAttribute('aria-pressed') === 'false') {
                 await toggle.click();
@@ -144,21 +144,24 @@ test.describe('a thread on a phone that folds', () => {
         await expect.poll(async () => (await boxOf(views)).y - (await boxOf(title)).y).toBeLessThan(24);
     });
 
-    test('offers Claim and Share in the menu, where the header has no room for their buttons', async ({ yak, page }) => {
+    test('offers Claim in the menu, and shares from the line below the title, where the first line has no room', async ({ yak, page }) => {
         await yak.open('thread/phone/changes', (props) => {
             props.thread.canShare = true;
             props.thread.canClaim = true;
         });
-        await expect(page.getByTestId('share-button')).toHaveCount(0);
+        await expect(page.getByTestId('visibility-badge-below')).toBeVisible();
+        await expect(page.getByTestId('visibility-badge')).toBeHidden();
         await expect(page.getByTestId('thread-claim')).toHaveCount(0);
         await page.getByTestId('thread-menu').click();
         await expect(page.getByTestId('thread-menu-claim')).toBeVisible();
-        await page.getByTestId('thread-menu-share').click();
+        await page.keyboard.press('Escape');
+        await page.getByTestId('visibility-badge-below').click();
         await expect(page.getByRole('dialog')).toBeVisible();
 
         await page.keyboard.press('Escape');
-        await page.setViewportSize({ width: 1024, height: 768 });
-        await expect(page.getByTestId('share-button')).toBeVisible();
+        await page.setViewportSize({ width: 1280, height: 768 });
+        await expect(page.getByTestId('visibility-badge')).toBeVisible();
+        await expect(page.getByTestId('visibility-badge-below')).toBeHidden();
         await expect(page.getByTestId('thread-claim')).toBeVisible();
     });
 

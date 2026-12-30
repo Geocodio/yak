@@ -163,7 +163,7 @@ class EnsureRepoReady
             return false;
         }
 
-        $task->update(['status' => TaskStatus::Pending]);
+        $task->update(['status' => TaskStatus::Pending, 'sandbox_host' => null]);
 
         $wasWaiting = in_array(Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->value('blocked_reason'), [ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed], true);
         $block = RepositorySetupProgress::blockReason($repository);

@@ -20,10 +20,12 @@ final readonly class LinearIssueSnapshot
         public ?string $assigneeName = null,
         public ?string $assigneeEmail = null,
         public ?CarbonImmutable $createdAt = null,
+        public ?string $teamKey = null,
+        public bool $isTeamPrivate = true,
     ) {}
 
     /**
-     * @param  array<string, mixed>  $node  A Linear `Issue` node: id, identifier, title, url, createdAt, team{id}, state{name,type}, assignee{name,email}.
+     * @param  array<string, mixed>  $node  A Linear `Issue` node: id, identifier, title, url, createdAt, team{id,key,visibility}, state{name,type}, assignee{name,email}.
      */
     public static function fromGraphql(array $node): self
     {
@@ -38,6 +40,9 @@ final readonly class LinearIssueSnapshot
             assigneeName: $node['assignee']['name'] ?? null,
             assigneeEmail: $node['assignee']['email'] ?? null,
             createdAt: isset($node['createdAt']) ? CarbonImmutable::parse($node['createdAt']) : null,
+            teamKey: $node['team']['key'] ?? null,
+            // A team that Linear says nothing about counts as private.
+            isTeamPrivate: ($node['team']['visibility'] ?? null) !== 'public',
         );
     }
 }

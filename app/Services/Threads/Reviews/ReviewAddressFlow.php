@@ -43,7 +43,7 @@ class ReviewAddressFlow
     ) {}
 
     /**
-     * Posts "Address the review feedback on #N" as the person's message and starts or joins a turn. A second press
+     * Posts "Address the feedback on #N" as the person's message and starts or joins a turn. A second press
      * while an address turn runs joins it and sends nothing. With no number, a main thread addresses every pull request
      * it and its sub-threads hold.
      *
@@ -54,11 +54,11 @@ class ReviewAddressFlow
         $rows = $this->addressable($thread, $person, $number, $repo);
 
         if ($this->runningAddressTurn($thread) !== null) {
-            return new ThreadMessageResult('joined', null, null, 'Yak is already addressing the review feedback.');
+            return new ThreadMessageResult('joined', null, null, 'Yak is already fixing the feedback.');
         }
 
         $numbers = array_map(fn (array $row): string => "#{$row['pullRequest']['number']}", $rows);
-        $text = 'Address the review feedback on ' . (count($numbers) > 1 ? implode(', ', array_slice($numbers, 0, -1)) . ' and ' . Arr::last($numbers) : $numbers[0]);
+        $text = 'Address the feedback on ' . (count($numbers) > 1 ? implode(', ', array_slice($numbers, 0, -1)) . ' and ' . Arr::last($numbers) : $numbers[0]);
 
         return app(ThreadMessageSender::class)->send($thread, $person, new ThreadMessageInput($text, null, self::INTENT_ADDRESS, null, MessageDelivery::Steer, null));
     }
@@ -79,7 +79,7 @@ class ReviewAddressFlow
         $rows = array_values(array_filter($this->items->pullRequests($thread, $number), fn (array $row): bool => $repo === null || $row['pullRequest']['repo'] === $repo));
 
         if ($rows === []) {
-            throw self::refused($number === null ? 'This thread holds no pull request it can address.' : "This thread does not hold #{$number}, so it cannot address its review.");
+            throw self::refused($number === null ? 'This thread holds no pull request it can address.' : "This thread does not hold #{$number}, so it cannot address its feedback.");
         }
 
         return $rows;
@@ -108,7 +108,7 @@ class ReviewAddressFlow
      */
     public function deepReviewFinished(string $prUrl): void
     {
-        $this->lateArrival($prUrl, 'The deep review of #%d finished.', 'Deep review withdrew this finding.');
+        $this->lateArrival($prUrl, 'The deep check of #%d finished.', 'Deep check withdrew this finding.');
     }
 
     /**
@@ -132,7 +132,7 @@ class ReviewAddressFlow
             $left->each(fn (ReviewAddressItem $item) => $item->update(['status' => 'skipped', 'why' => "The pull request was {$word} first."]));
             $this->cards->close($thread, "#{$number} was {$word}.");
 
-            $this->steer($thread, "#{$number} was {$word} while you addressed its review. Stop work on its items now: do not commit or push to its branch. Reply with what you fixed and what is left ({$left->count()} " . Str::plural('item', $left->count()) . '), then end your turn.');
+            $this->steer($thread, "#{$number} was {$word} while you addressed its feedback. Stop work on its items now: do not commit or push to its branch. Reply with what you fixed and what is left ({$left->count()} " . Str::plural('item', $left->count()) . '), then end your turn.');
         });
     }
 
@@ -147,7 +147,8 @@ class ReviewAddressFlow
 
             // The loop's own turn takes only what the loop would: nothing a person took off or must answer first.
             if (ReviewLoop::isFixTurn($run) && ($row = ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_url', $prUrl)->first()) !== null) {
-                $allowed = [...$before->pluck('item_key')->all(), ...array_column(app(ReviewLoop::class)->itemsToFix($row), 'key')];
+                $loop = app(ReviewLoop::class);
+                $allowed = [...$before->pluck('item_key')->all(), ...array_column($loop->fixableItems($row, $loop->itemsToFix($row)), 'key')];
                 $fresh = array_values(array_filter($fresh, fn (array $item): bool => in_array($item['key'], $allowed, true)));
             }
 

@@ -16,7 +16,7 @@ return [
     |
     */
 
-    'base_url' => rtrim((string) env('YAK_DOCS_URL', 'https://geocodio.github.io/yak/'), '/') . '/',
+    'base_url' => rtrim((string) env('YAK_DOCS_URL', 'https://geocodio.github.io/yak/docs/'), '/') . '/',
 
     /*
     |--------------------------------------------------------------------------
@@ -72,6 +72,11 @@ return [
         // Previews
         'previews' => 'previews/',
 
+        // Servers
+        'servers.add' => 'setup/#add-a-sandbox-server',
+        'servers.telemetry' => 'dashboard/#system',
+        'servers.trouble' => 'troubleshooting/#a-sandbox-server-does-not-work',
+
         // Teleport
         'teleport' => 'teleport/',
         'teleport.install' => 'teleport/#install',
@@ -99,6 +104,14 @@ return [
         'prompting.templates' => 'prompting/#task-prompt-templates',
         'prompting.mcp' => 'prompting/#mcp-servers',
         'connections' => 'connections/',
+
+        // Datasets
+        'datasets' => 'datasets/',
+        'datasets.set-up' => 'datasets/#set-up-a-dataset',
+        'datasets.approve' => 'datasets/#approve-a-dataset',
+        'datasets.failed' => 'datasets/#when-a-download-fails',
+        'datasets.logins' => 'datasets/#logins',
+        'datasets.status' => 'datasets/#what-each-status-means',
 
         // Troubleshooting
         'troubleshooting' => 'troubleshooting/',
