@@ -62,6 +62,8 @@ test('keys go to the shell and not to the page, and Escape then Tab leaves the t
     }
     await expect.poll(() => typed.join('')).toContain('nv?\x0b\x10');
     await expect.poll(() => typed.join('')).toContain('\t');
+    // The terminal lets keys with Command pass, and only the page itself can leave those to the shell.
+    await page.keyboard.press('Meta+k');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.locator('[data-command-palette]')).toHaveCount(0);
     await expect(tab(page, 'terminal')).toHaveAttribute('aria-selected', 'true');
