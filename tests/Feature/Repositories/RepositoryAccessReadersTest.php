@@ -1,7 +1,10 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Enums\ThreadSource;
+use App\Enums\ThreadStatus;
 use App\Jobs\SyncSentryAlertsJob;
+use App\Jobs\Threads\CloseQuietErrorThreadsJob;
 use App\Models\DailyCost;
 use App\Models\Observation;
 use App\Models\PrReview;
@@ -17,6 +20,7 @@ use App\Services\ObservationQuery;
 use App\Services\PaletteSearch;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ExistingWork\ExistingWorkThreads;
+use App\Services\Threads\ThreadList;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -51,6 +55,34 @@ it('counts and lists only the work of repositories the person can open', functio
     'costs' => ['costs', fn (Assert $page): Assert => $page->where('filters.repos', ['acme/open'])->where('summary.taskCount', 1)],
     'observations' => ['observations', fn (Assert $page): Assert => $page->where('filters.options.repos', [])],
 ]);
+
+it('leaves the errors of a hidden repository out of the open work, its count and its closing', function () {
+    foreach (['open' => 'open', 'secret' => 'hide'] as $name => $id) {
+        $error = ['repo' => "acme/{$name}", 'source' => ThreadSource::Sentry];
+        Thread::factory()->create([...$error, 'public_id' => "{$id}-ask", 'open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => ['A', 'B']]]]]]);
+        Thread::factory()->create([...$error, 'public_id' => "{$id}-old", 'created_at' => now()->subDays(3), 'last_activity_at' => now()->subDays(3)]);
+        ThreadRepository::factory()->create(['repo' => "acme/{$name}", 'pull_request_state' => 'merged', 'pull_request_closed_at' => now(), 'thread_id' => Thread::factory()->create([...$error, 'public_id' => "{$id}-end", 'status' => ThreadStatus::Closed, 'close_reason' => 'pr_merged', 'closed_at' => now()])->id]);
+    }
+    $errors = function (User $person): array {
+        $found = [];
+        $this->actingAs($person)->get(route('observations.open'))->assertInertia(function (Assert $page) use (&$found): void {
+            $page->loadDeferredProps(function (Assert $loaded) use (&$found): void {
+                $found = $loaded->toArray()['props']['errorFixes'];
+            });
+        });
+
+        return [collect($found['rows'])->pluck('id')->sort()->values()->all(), array_column($found['quiet'], 'id'), $found['quietCount']];
+    };
+
+    expect($errors($this->priya))->toBe([['open-ask', 'open-end'], ['open-old'], 1])
+        ->and($errors($this->jane)[0])->toBe(['hide-ask', 'hide-end', 'open-ask', 'open-end'])
+        ->and($errors($this->jane)[2])->toBe(2)
+        ->and(ThreadList::for($this->priya, withSidebarExtras: true)['quietErrorCount'])->toBe(1);
+
+    Queue::fake();
+    $this->actingAs($this->priya)->post(route('observations.close'), ['threads' => ['hide-old']])->assertSessionHas('error');
+    Queue::assertNotPushed(CloseQuietErrorThreadsJob::class);
+});
 
 it('answers the page of a pull request in a hidden repository like one of an unknown repository', function () {
     PrReview::factory()->create(['repo' => 'acme/secret', 'pr_number' => 9]);
