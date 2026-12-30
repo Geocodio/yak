@@ -5,14 +5,17 @@ use App\Events\RemoteDataChanged;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Resources\ReviewListData;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
+use App\Jobs\Reviews\SubmitReviewJob;
 use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\ActionRun;
 use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Reviews\PullRequestSync;
 use App\Services\Reviews\ReviewQueue;
 use App\Services\Threads\PullRequests\PullRequestMerger;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use Tests\Support\FakeReviewGitHub;
 
@@ -69,6 +72,22 @@ it('takes a pull request off the list and the number as soon as its review is se
     expect(listRow($this->jane))->toMatchArray(['isAsked' => false, 'isReviewed' => true, 'since' => 'You reviewed it before'])
         ->and(ReviewListData::countFor($this->jane))->toBe(2)
         ->and($later->refresh()->requested_reviewers)->toBe(['jane']);
+});
+
+it('has sent a review before it reads the list, and reads the list later when GitHub does not answer', function (): void {
+    Queue::fake([SyncPullRequestJob::class]);
+    $kind = SubmitReviewJob::kindFor($this->repository->id, 7);
+    $whileReading = null;
+    $this->mock(PullRequestSync::class)->shouldReceive('sync')->once()->andReturnUsing(function () use ($kind, &$whileReading): never {
+        $whileReading = ActionRun::query()->where('kind', $kind)->sole()->status;
+
+        throw new RuntimeException('GitHub did not answer.');
+    });
+
+    $this->postJson(route('reviews.submit', ['acme/api', 7]), ['event' => 'COMMENT', 'message' => 'Which day?', 'head_sha' => $this->head])->assertStatus(202);
+
+    expect([$whileReading, ActionRun::query()->where('kind', $kind)->sole()->status])->toBe(['done', 'done']);
+    Queue::assertPushed(SyncPullRequestJob::class, 1);
 });
 
 it('counts what waits for a reviewer by the rules of the list, in the repositories they can open', function (): void {
