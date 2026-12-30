@@ -204,3 +204,41 @@ test('follows a reply that arrives just after the reader opened a fold that stil
     await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
     await expect(page.getByTestId('thread-jump-to-newest')).toHaveCount(0);
 });
+
+test('keeps a fold that the reader opened at the bottom in place when it grows past the bottom', async ({ yak, page }) => {
+    await yak.open('thread/conversation/folded');
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    const toggle = page.getByTestId('thread-steps-toggle').last();
+    await toggle.scrollIntoViewIfNeeded();
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    const before = (await toggle.boundingBox())!.y;
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+
+    // The fold starts with a few pixels, which leave the reader near the bottom, and then opens in full.
+    const [first, full] = await toggle.evaluate(async (button) => {
+        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+        (button as HTMLElement).click();
+        let motions: Animation[] = [];
+        while (motions.length === 0) {
+            await nextFrame();
+            motions = document.getAnimations().filter((motion) => motion instanceof CSSTransition && motion.transitionProperty === 'height');
+        }
+        const panel = (motions[0].effect as KeyframeEffect).target as HTMLElement;
+        while (panel.offsetHeight < 2) {
+            motions[0].currentTime = Number(motions[0].currentTime) + 200;
+            await nextFrame();
+        }
+        const low = panel.offsetHeight;
+        motions[0].finish();
+        await nextFrame();
+
+        return [low, panel.offsetHeight];
+    });
+    expect(first).toBeLessThan(4);
+    expect(full).toBeGreaterThan(100);
+    // The click no longer holds the conversation, so a follow that is still owed would run now.
+    await page.clock.fastForward(1500);
+
+    expect((await toggle.boundingBox())!.y).toBeCloseTo(before, 0);
+    expect(await gapToBottom(page)).toBeGreaterThan(20);
+});
