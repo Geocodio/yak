@@ -31,8 +31,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-const FIX_URL = 'https://github.com/acme/widgets/pull/3305';
-const AUDIT_OUTPUT = "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2)\n\nFound 1 advisory";
+const TASKS_G3_FIX_URL = 'https://github.com/acme/widgets/pull/3305';
+const TASKS_G3_AUDIT = "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2)\n\nFound 1 advisory";
 
 beforeEach(function (): void {
     Queue::fake();
@@ -47,11 +47,12 @@ beforeEach(function (): void {
         '*compare/main...*' => fn () => Http::response(['behind_by' => $this->behindBy ?? 0]),
         '*branches/main' => Http::response(['commit' => ['sha' => 'default-sha-1']]),
         '*pulls/7/update-branch' => Http::response([], 202),
+        '*pulls/7' => Http::response([], 404),
     ]);
 });
 
 /** Runs the job that a look at the waits queued for a branch whose fix ended. */
-function runEndedFixJob(): void
+function tasksG3RunEndedFixJob(): void
 {
     app(DefaultBranchCi::class)->unparkReadyTasks(test()->repository);
     $job = unserialize(serialize(Queue::pushed(HandleEndedFixJob::class)->sole()));
@@ -59,7 +60,7 @@ function runEndedFixJob(): void
 }
 
 /** @param  array<string, mixed>  $task */
-function fixTask(array $task = [], array $claim = []): YakTask
+function tasksG3Fix(array $task = [], array $claim = []): YakTask
 {
     $fix = YakTask::factory()->running()->create(['repo' => 'org/widgets', 'source' => CiFailureTaskCreator::SOURCE, 'thread_id' => Thread::factory(), ...$task]);
     CiFailureClaim::factory()->create(['repo' => 'org/widgets', 'job_name' => 'Security Audit', 'yak_task_id' => $fix->id, ...$claim]);
@@ -67,7 +68,7 @@ function fixTask(array $task = [], array $claim = []): YakTask
     return $fix;
 }
 
-function brokenRow(array $checks = ['Security Audit']): ThreadRepository
+function tasksG3Row(array $checks = ['Security Audit']): ThreadRepository
 {
     return ThreadRepository::factory()->for(Thread::factory())->changes()->withPullRequest(7)->create([
         'repo' => 'org/widgets', 'branch' => 'yak/fix', 'pull_request_state' => 'open', 'last_pushed_sha' => 'yak/fix', 'ci_status' => 'failing',
@@ -75,22 +76,22 @@ function brokenRow(array $checks = ['Security Audit']): ThreadRepository
     ]);
 }
 
-function redResult(ThreadRepository $row): ThreadRepository
+function tasksG3Red(ThreadRepository $row): ThreadRepository
 {
-    app(RepositoryCiRetry::class)->handleResult($row, false, AUDIT_OUTPUT, 'yak/fix');
+    app(RepositoryCiRetry::class)->handleResult($row, false, TASKS_G3_AUDIT, 'yak/fix');
 
     return $row->refresh();
 }
 
 it('finds the fix that works or has an open pull request, and none that ended', function (array $task, ?string $state): void {
-    fixTask($task);
+    tasksG3Fix($task);
 
-    expect((app(KnownCiFixes::class)->forRow(brokenRow())['Security Audit'] ?? null)?->state)->toBe($state);
+    expect((app(KnownCiFixes::class)->forRow(tasksG3Row())['Security Audit'] ?? null)?->state)->toBe($state);
 })->with([
     'at work' => [[], 'working'],
-    'open pull request' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL], 'open'],
-    'merged' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()], null],
-    'closed unmerged' => [['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_closed_at' => now()], null],
+    'open pull request' => [['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL], 'open'],
+    'merged' => [['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'pr_merged_at' => now()], null],
+    'closed unmerged' => [['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'pr_closed_at' => now()], null],
     'failed' => [['status' => TaskStatus::Failed], null],
 ]);
 
@@ -105,15 +106,15 @@ it('matches a test job by its test classes, and only when every failing class is
 });
 
 it('matches no fix for a check that was stored before its test names were read', function (): void {
-    fixTask();
-    $row = brokenRow();
+    tasksG3Fix();
+    $row = tasksG3Row();
     $row->update(['ci_checks' => [['name' => 'Security Audit', 'state' => 'failing']]]);
 
     expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
 });
 
 it('matches no fix for a job whose log could not be read', function (): void {
-    fixTask();
+    tasksG3Fix();
     $checks = fn (string $log): array => CiCheckDetails::build([], "## Security Audit (https://github.com/acme/widgets/actions/runs/1/job/2){$log}");
 
     expect(app(KnownCiFixes::class)->covering('org/widgets', $checks(''), null))->toBe([])
@@ -121,25 +122,25 @@ it('matches no fix for a job whose log could not be read', function (): void {
 });
 
 it('never lets the thread of a fix wait for another fix', function (): void {
-    fixTask();
-    $row = brokenRow();
+    tasksG3Fix();
+    $row = tasksG3Row();
     YakTask::factory()->create(['repo' => 'org/widgets', 'source' => CiFailureTaskCreator::SOURCE, 'thread_id' => $row->thread_id]);
 
     expect(app(KnownCiFixes::class)->forRow($row))->toBe([]);
 });
 
 it('never lets a thread wait for its own pull request, which another job found to cover the check', function (): void {
-    $row = brokenRow();
-    YakTask::factory()->create(['repo' => 'org/widgets', 'source' => 'manual', 'status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'thread_id' => $row->thread_id]);
-    fixTask(['status' => TaskStatus::Success], ['skipped_pr_url' => FIX_URL]);
+    $row = tasksG3Row();
+    YakTask::factory()->create(['repo' => 'org/widgets', 'source' => 'manual', 'status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'thread_id' => $row->thread_id]);
+    tasksG3Fix(['status' => TaskStatus::Success], ['skipped_pr_url' => TASKS_G3_FIX_URL]);
 
     expect(app(KnownCiFixes::class)->forRow($row))->toBe([])
-        ->and(app(KnownCiFixes::class)->forRow(brokenRow()))->toHaveKey('Security Audit');
+        ->and(app(KnownCiFixes::class)->forRow(tasksG3Row()))->toHaveKey('Security Audit');
 });
 
 it('waits without a turn for a fix that covers every failing check, and updates the branch once the fix merges', function (): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_number' => 3305]);
-    $row = redResult(brokenRow());
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'pr_number' => 3305]);
+    $row = tasksG3Red(tasksG3Row());
 
     expect($row->awaited_fix_task_ids)->toBe([$fix->id])->and($row->ci_status)->toBe('failing')->and($row->ci_retry_count)->toBe(0);
     Queue::assertNotPushed(RetryRepositoryCiJob::class);
@@ -165,11 +166,11 @@ it('waits without a turn for a fix that covers every failing check, and updates 
 });
 
 it('still counts a fix as merged after its thread pushed again, but not for a wait that starts later', function (string $source): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'source' => $source]);
-    $fixRow = ThreadRepository::factory()->create(['thread_id' => $fix->thread_id, 'repo' => 'org/widgets', 'pull_request_url' => FIX_URL, 'pull_request_state' => 'open', 'last_pushed_sha' => 'fix-1', 'pull_request_head_sha' => 'fix-1']);
-    $row = redResult(brokenRow());
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'source' => $source]);
+    $fixRow = ThreadRepository::factory()->create(['thread_id' => $fix->thread_id, 'repo' => 'org/widgets', 'pull_request_url' => TASKS_G3_FIX_URL, 'pull_request_state' => 'open', 'last_pushed_sha' => 'fix-1', 'pull_request_head_sha' => 'fix-1']);
+    $row = tasksG3Red(tasksG3Row());
     $this->travel(2)->days();
-    app(RecordPullRequestOutcome::class)->record(FIX_URL, merged: true);
+    app(RecordPullRequestOutcome::class)->record(TASKS_G3_FIX_URL, merged: true);
     $fix->thread->update(['status' => 'open', 'closed_at' => null]);
     $fixRow->refresh()->recordPush($fix->thread->refresh(), 'fix-2');
 
@@ -183,13 +184,13 @@ it('still counts a fix as merged after its thread pushed again, but not for a wa
 
     // The next fix of the same thread is still open, so a branch that waits for that one is not updated again and again.
     $this->travel(1)->hours();
-    $fix->update(['pr_url' => FIX_URL . '9']);
-    expect(app(KnownCiFixes::class)->awaitedState(redResult($row)))->toBe('under_way');
+    $fix->update(['pr_url' => TASKS_G3_FIX_URL . '9']);
+    expect(app(KnownCiFixes::class)->awaitedState(tasksG3Red($row)))->toBe('under_way');
 })->with([CiFailureTaskCreator::SOURCE, 'flaky-test']);
 
 it('gives up a day after the merge when GitHub keeps refusing to update the branch', function (): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $row = redResult(brokenRow());
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $row = tasksG3Red(tasksG3Row());
     YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => $row->thread_id]);
     $this->travel(3)->days();
     $fix->update(['pr_merged_at' => now()]);
@@ -204,25 +205,25 @@ it('gives up a day after the merge when GitHub keeps refusing to update the bran
 });
 
 it('fixes the failure here when the awaited fix ends without a merge', function (): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $row = redResult(brokenRow());
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $row = tasksG3Red(tasksG3Row());
     $fix->update(['pr_closed_at' => now()]);
 
-    runEndedFixJob();
+    tasksG3RunEndedFixJob();
 
     expect($row->refresh()->waiting_on_default_branch_at)->toBeNull();
     Queue::assertPushed(RetryRepositoryCiJob::class, fn (RetryRepositoryCiJob $job): bool => str_contains((string) $job->output, 'ended without a merge') && str_contains((string) $job->output, '## Security Audit') && str_contains((string) $job->output, 'lodash is vulnerable'));
 });
 
 it('hands the stored checks back when GitHub has no output, and keeps waiting when GitHub does not answer', function (Closure $onBranch, bool $isHandedBack): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $row = brokenRow();
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $row = tasksG3Row();
     $row->update(['ci_checks' => [['name' => 'Security Audit', 'state' => 'failing', 'excerpt' => 'Found 1 advisory', 'url' => 'https://github.com/acme/widgets/actions/runs/1/job/2', 'testClasses' => []]]]);
-    redResult($row);
+    tasksG3Red($row);
     $fix->update(['pr_closed_at' => now()]);
     $this->onBranch = $onBranch;
 
-    runEndedFixJob();
+    tasksG3RunEndedFixJob();
 
     expect($row->refresh()->waiting_on_default_branch_at === null)->toBe($isHandedBack);
     $isHandedBack
@@ -234,48 +235,48 @@ it('hands the stored checks back when GitHub has no output, and keeps waiting wh
 ]);
 
 it('keeps a parked task waiting when GitHub does not answer after its fix ended', function (): void {
-    $fix = fixTask();
+    $fix = tasksG3Fix();
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'thread_id' => Thread::factory(), 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]]);
     $fix->update(['status' => TaskStatus::Failed]);
     $this->onBranch = fn () => throw new ConnectionException('timed out');
 
-    runEndedFixJob();
+    tasksG3RunEndedFixJob();
 
     expect($task->refresh()->waiting_on_default_branch_at)->not->toBeNull();
     Queue::assertNotPushed(ProcessCIResultJob::class);
 });
 
 it('starts a turn when only some checks are covered, and tells it which ones to leave alone', function (): void {
-    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $row = redResult(brokenRow(['Security Audit', 'Tests']));
+    tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $row = tasksG3Red(tasksG3Row(['Security Audit', 'Tests']));
     $note = fn (array $checks): ?string => app(KnownCiFixes::class)->promptNote('org/widgets', $checks, $row->thread_id);
 
     expect($row->waiting_on_default_branch_at)->toBeNull()
-        ->and($note($row->ci_checks))->toContain('Security Audit: fixed in ' . FIX_URL)->not->toContain('Tests:')
+        ->and($note($row->ci_checks))->toContain('Security Audit: fixed in ' . TASKS_G3_FIX_URL)->not->toContain('Tests:')
         // A person who asks for the fix here although all of it is covered gets it.
-        ->and($note(brokenRow()->ci_checks))->toBeNull();
+        ->and($note(tasksG3Row()->ci_checks))->toBeNull();
     Queue::assertPushed(RetryRepositoryCiJob::class);
 });
 
 it('keeps fixing here after a person asked for it, also when a later push is red again', function (): void {
-    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $row = redResult(brokenRow());
+    tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $row = tasksG3Red(tasksG3Row());
     expect($row->waiting_on_default_branch_at)->not->toBeNull();
 
     app(AskToFix::class)->request($row->thread, $row->id, User::factory()->create());
-    $row = redResult($row->refresh());
+    $row = tasksG3Red($row->refresh());
 
     expect($row->waiting_on_default_branch_at)->toBeNull()->and($row->ci_retry_count)->toBe(1)
         // The page still names the other fix, and a check of the branch's own does not bring the wait back.
         ->and(app(KnownCiFixes::class)->forRow($row)['Security Audit']->isAwaited)->toBeFalse()
-        ->and(app(KnownCiFixes::class)->promptNote('org/widgets', brokenRow(['Security Audit', 'Tests'])->ci_checks, $row->thread_id))->toBeNull();
+        ->and(app(KnownCiFixes::class)->promptNote('org/widgets', tasksG3Row(['Security Audit', 'Tests'])->ci_checks, $row->thread_id))->toBeNull();
     Queue::assertPushed(RetryRepositoryCiJob::class);
 });
 
 it('declines a newer fix too when the person asks for the fix here again', function (): void {
-    $first = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
-    $second = fixTask([], ['job_name' => 'Lint']);
-    $row = brokenRow(['Security Audit', 'Lint']);
+    $first = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
+    $second = tasksG3Fix([], ['job_name' => 'Lint']);
+    $row = tasksG3Row(['Security Audit', 'Lint']);
     $row->update(['declined_fix_task_ids' => [$first->id]]);
 
     app(AskToFix::class)->request($row->thread, $row->id, User::factory()->create());
@@ -285,25 +286,25 @@ it('declines a newer fix too when the person asks for the fix here again', funct
 });
 
 it('parks the run of a task on the fix, and looks at the failure again when the fix ends', function (): void {
-    $fix = fixTask();
+    $fix = tasksG3Fix();
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'attempts' => 1, 'thread_id' => Thread::factory()]);
 
-    (new ProcessCIResultJob($task, false, AUDIT_OUTPUT))->handle();
+    (new ProcessCIResultJob($task, false, TASKS_G3_AUDIT))->handle();
 
     expect($task->refresh()->awaited_fix_task_ids)->toBe([$fix->id])->and($task->status)->toBe(TaskStatus::AwaitingCi)->and($task->attempts)->toBe(1);
     Queue::assertNotPushed(RetryYakJob::class);
 
     $fix->update(['status' => TaskStatus::Failed]);
-    runEndedFixJob();
+    tasksG3RunEndedFixJob();
 
     expect($task->refresh()->waiting_on_default_branch_at)->toBeNull();
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => ! $job->passed && str_contains((string) $job->output, 'lodash is vulnerable'));
 });
 
 it('stops a task whose awaited fix does not merge within a day, as a CI stop that names the checks', function (): void {
-    fixTask();
+    tasksG3Fix();
     $task = YakTask::factory()->awaitingCi()->create(['repo' => 'org/widgets', 'branch_name' => 'yak/fix', 'source' => 'manual', 'thread_id' => Thread::factory()]);
-    (new ProcessCIResultJob($task, false, AUDIT_OUTPUT))->handle();
+    (new ProcessCIResultJob($task, false, TASKS_G3_AUDIT))->handle();
 
     $this->travel(25)->hours();
     $this->artisan('yak:timeout-ci')->assertSuccessful();
@@ -323,8 +324,8 @@ it('reads a CI stop stored with the former wording', function (string $summary):
 ]);
 
 it('says that a merged fix updates the branch only while the task still waits for it', function (TaskStatus $status, array $states): void {
-    $fix = fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL, 'pr_merged_at' => now()]);
-    $row = brokenRow();
+    $fix = tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL, 'pr_merged_at' => now()]);
+    $row = tasksG3Row();
     $row->update(['role' => 'primary']);
     YakTask::factory()->create(['repo' => 'org/widgets', 'status' => $status, 'thread_id' => $row->thread_id, 'waiting_on_default_branch_at' => now(), 'awaited_fix_task_ids' => [$fix->id]]);
 
@@ -332,8 +333,8 @@ it('says that a merged fix updates the branch only while the task still waits fo
 })->with(['waiting' => [TaskStatus::AwaitingCi, ['merged']], 'stopped' => [TaskStatus::Failed, []]]);
 
 it('reads a fix of many test classes in as many queries as a fix of one', function (): void {
-    $fix = fixTask();
-    $row = brokenRow();
+    $fix = tasksG3Fix();
+    $row = tasksG3Row();
     $queries = function () use ($row): int {
         DB::enableQueryLog();
         DB::flushQueryLog();
@@ -348,15 +349,15 @@ it('reads a fix of many test classes in as many queries as a fix of one', functi
 });
 
 it('names the covered checks in the retry prompt of a task', function (): void {
-    fixTask(['status' => TaskStatus::Success, 'pr_url' => FIX_URL]);
+    tasksG3Fix(['status' => TaskStatus::Success, 'pr_url' => TASKS_G3_FIX_URL]);
     $task = YakTask::factory()->create(['repo' => 'org/widgets', 'thread_id' => Thread::factory()]);
 
-    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))->toContain('Yak already fixes these failing CI jobs')->toContain(FIX_URL);
+    expect(YakPromptBuilder::retryPrompt($task, TASKS_G3_AUDIT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))->toContain('Yak already fixes these failing CI jobs')->toContain(TASKS_G3_FIX_URL);
 
-    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT))->not->toContain('Yak already fixes');
+    expect(YakPromptBuilder::retryPrompt($task, TASKS_G3_AUDIT))->not->toContain('Yak already fixes');
 
     // A template that a person changed gets the note too.
     Prompt::updateOrCreate(['slug' => 'tasks-retry'], ['content' => 'Our own retry prompt.', 'is_customized' => true]);
-    expect(YakPromptBuilder::retryPrompt($task, AUDIT_OUTPUT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))
-        ->toContain('Our own retry prompt.')->toContain('Yak already fixes these failing CI jobs')->toContain(FIX_URL);
+    expect(YakPromptBuilder::retryPrompt($task, TASKS_G3_AUDIT . "\n\n---\n\n## Lint (https://github.com/acme/widgets/actions/runs/1/job/4)\n\nFailed"))
+        ->toContain('Our own retry prompt.')->toContain('Yak already fixes these failing CI jobs')->toContain(TASKS_G3_FIX_URL);
 });
