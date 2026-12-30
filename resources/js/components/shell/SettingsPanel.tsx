@@ -85,7 +85,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                 {item.icon}
                 <span className="flex-1">{item.label}</span>
                 {item.slug === 'pr-reviews' && suggestions > 0 ? (
-                    <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-accent-ink" data-testid="pr-reviews-suggestions-badge" aria-label={`${suggestions} new review tuning suggestions`}>
+                    <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-accent-ink" data-testid="pr-reviews-suggestions-badge" aria-label={`${suggestions} new check tuning suggestions`}>
                         {suggestions}
                     </span>
                 ) : null}

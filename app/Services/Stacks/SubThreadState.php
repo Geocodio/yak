@@ -43,7 +43,7 @@ final class SubThreadState
     private const string NO_ANSWER = 'No answer from CI';
 
     /** The work ended, but Yak stopped on its review and left findings to a person. */
-    public const string FINDINGS_OPEN = 'Review findings open';
+    public const string FINDINGS_OPEN = 'Yak found problems';
 
     /** Its first turn never began, because its sandbox could not be built. */
     public const string COULD_NOT_START = 'Could not start';
@@ -166,25 +166,25 @@ final class SubThreadState
             $stackState === 'failed' => ['failed', match (true) {
                 $hasNoAnswer => self::NO_ANSWER,
                 // The turn ended well and only the checks stay red: the page of the sub-thread does not say Failed either.
-                $live->contains('ciStatus', 'failing') && ! ThreadRequestStatus::hasFailed($child) => 'Checks failed',
+                $live->contains('ciStatus', 'failing') && ! ThreadRequestStatus::hasFailed($child) => 'CI failed',
                 default => 'Failed',
             }],
             $child->blocked_reason === ThreadBlockReason::WaitingForRepository => ['waiting', 'Waits for the repository setup'],
             $child->blocked_reason !== null => ['failed', $child->blocked_reason === ThreadBlockReason::RepositorySetupFailed ? 'Repository setup failed' : 'Blocked'],
             $wait !== null => ['waiting', $wait['text']],
-            $live->contains('ciStatus', 'failing') => ['failed', 'Checks failed'],
+            $live->contains('ciStatus', 'failing') => ['failed', 'CI failed'],
             $hasNoAnswer => ['failed', self::NO_ANSWER],
-            $live->contains('ciStatus', 'pending') => ['checks', 'Checks are running'],
+            $live->contains('ciStatus', 'pending') => ['checks', 'CI is running'],
             // No turn runs, so this is no `working`, which offers to stop one.
-            in_array('fixing', $reviewWork, true) => ['checks', 'Fixing review feedback'],
-            in_array('reviewing', $reviewWork, true) => ['checks', 'Yak reviewing'],
+            in_array('fixing', $reviewWork, true) => ['checks', 'Fixing feedback'],
+            in_array('reviewing', $reviewWork, true) => ['checks', 'Yak is checking'],
             $reviewWork !== [] => ['waiting', self::FINDINGS_OPEN],
             $live->isNotEmpty() => ['ready', 'Ready to merge'],
             $hasEnded => ['closed', 'Pull request closed'],
             $isHeld => ['waiting', 'Waits for the owner to publish'],
             $child->unpushed_commits_error !== null => ['waiting', 'Not on GitHub yet'],
             // The work is pushed, and its pull request opens only after the checks or the co-owner.
-            $head === TaskStatus::AwaitingCi => ['checks', 'Checks are running'],
+            $head === TaskStatus::AwaitingCi => ['checks', 'CI is running'],
             $head === TaskStatus::AwaitingCoOwner => ['waiting', 'Waits for a co-owner'],
             $stackState === 'done' && $head === TaskStatus::Running && $child->opens_pull_request => ['working', 'Opens the pull request'],
             $stackState === 'done' => ['done', 'Done'],

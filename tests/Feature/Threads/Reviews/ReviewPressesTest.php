@@ -79,12 +79,12 @@ it('presses Fix everything, Continue and Review again only when they can do some
         ->and($refusal('continue', $limit))->toBe('Claude is at its usage limit until ' . now()->addHour()->toDayDateTimeString() . ' UTC. Continue then.')
         ->and($refusal('continue', fn () => [$limit(), $this->travel(60)->minutes()]))->toBeNull()
         ->and($refusal('continue', fn () => [loopCaseRow()->update(['review_stopped_for' => 'usage_limit']), $this->thread->fresh()->update(['blocked_reason' => ThreadBlockReason::UsageLimit])]))->toBe('Claude is still at its usage limit. Continue after the reset.')
-        ->and($refusal('review', fn () => loopCaseRow()->update(['review_fix_run_id' => loopCaseTurn($this->thread)->id])))->toBe('Yak is fixing. The next review starts when it is done.')
-        ->and($refusal('review', fn () => ThreadTurnMessage::factory()->create(['task_run_id' => loopCaseTurn($this->thread, 'running')->id, 'kind' => TurnMessageKind::Prompt, 'source' => ReviewFixTurn::SOURCE, 'intent' => ReviewAddressFlow::INTENT_ADDRESS])))->toBe('Yak is fixing. The next review starts when it is done.')
+        ->and($refusal('review', fn () => loopCaseRow()->update(['review_fix_run_id' => loopCaseTurn($this->thread)->id])))->toBe('Yak is fixing. The next check starts when it is done.')
+        ->and($refusal('review', fn () => ThreadTurnMessage::factory()->create(['task_run_id' => loopCaseTurn($this->thread, 'running')->id, 'kind' => TurnMessageKind::Prompt, 'source' => ReviewFixTurn::SOURCE, 'intent' => ReviewAddressFlow::INTENT_ADDRESS])))->toBe('Yak is fixing. The next check starts when it is done.')
         ->and($refusal('review', fn () => [$this->review->fresh()->delete(), YakTask::query()->where('mode', 'review')->delete(), Repository::query()->update(['pr_review_enabled' => true])]))->toBeNull()
-        ->and($refusal('review', $running(TaskStatus::Pending)))->toBe('A review of this pull request is already running.')
-        ->and($refusal('review', $running(TaskStatus::Running)))->toBe('A review of this pull request is already running.')
-        ->and($refusal('review', fn () => $this->review->fresh()->update(['deep_review' => ['status' => 'running']])))->toBe('A review of this pull request is already running.');
+        ->and($refusal('review', $running(TaskStatus::Pending)))->toBe('A check of this pull request is already running.')
+        ->and($refusal('review', $running(TaskStatus::Running)))->toBe('A check of this pull request is already running.')
+        ->and($refusal('review', fn () => $this->review->fresh()->update(['deep_review' => ['status' => 'running']])))->toBe('A check of this pull request is already running.');
 
     $state = fn (): array => [loopCaseRow()->review_stopped_for, loopCaseRow()->review_rounds];
     loopCaseRow()->update(['review_stopped_for' => 'failed', 'review_rounds' => 3]);
@@ -159,10 +159,10 @@ it('resumes with a one-shot override of the usage cap, past the lock of the wait
         ->and($this->review->refresh()->deep_review)->toMatchArray(['status' => 'pending', 'held' => null, 'usage_override' => true]);
     Bus::assertDispatched(RunYakReviewJob::class, fn (RunYakReviewJob $job): bool => $job->task->is($this->task));
 
-    expect($resume())->status->toBe('failed')->message->toBe('The deep review is no longer held.');
+    expect($resume())->status->toBe('failed')->message->toBe('The deep check is no longer held.');
     $this->review->update(['deep_review' => ['status' => 'pending', 'held' => ['percent' => 91]]]);
     $this->task->forceFill(['status' => TaskStatus::Success])->saveQuietly();
-    expect($resume()->message)->toBe('The deep review is no longer held.');
+    expect($resume()->message)->toBe('The deep check is no longer held.');
     Bus::assertDispatchedTimes(RunYakReviewJob::class, 1);
 });
 
@@ -212,7 +212,7 @@ it('reviews a pull request once, ignoring one reason and no other, for a person 
     $enabled = fn () => Repository::query()->update(['pr_review_enabled' => true]);
     $fork = ['head' => ['repo' => ['full_name' => 'outsider/app']]];
     $skipped = fn () => [$enabled(), PrReviewSkip::factory()->create(['pr_url' => LOOP_CASE_URL, 'code' => 'fork'])];
-    $refused = fn (string $why): array => ["Yak will not review this pull request: {$why}.", null, 0];
+    $refused = fn (string $why): array => ["Yak will not check this pull request: {$why}.", null, 0];
 
     expect(loopCaseProbe(function () use ($repository): bool {
         RemoteRead::put(GitHubWriteAccess::readKey($repository->fresh(), $this->jane), 'write');
@@ -226,14 +226,14 @@ it('reviews a pull request once, ignoring one reason and no other, for a person 
     expect($once())->toBe([null, 'review_disabled', 0])
         ->and($repository->fresh()->pr_review_enabled)->toBeFalse()
         ->and($once($fork, before: $skipped))->toBe([null, 'fork', 0])
-        ->and($once($fork, 'read', $enabled))->toBe(['Only people with write access to the repository can start this review.', null, 0])
-        ->and($once($fork))->toBe($refused('pull requests from forks are not reviewed'))
+        ->and($once($fork, 'read', $enabled))->toBe(['Only people with write access to the repository can start this check.', null, 0])
+        ->and($once($fork))->toBe($refused('pull requests from forks are not checked'))
         ->and($once(['draft' => true]))->toBe($refused('draft PR'))
         ->and($once([...$fork, 'user' => ['login' => 'outsider', 'id' => 9]], before: $enabled))->toBe($refused('the author is not a linked Yak user and has no write access'))
-        ->and($once(before: fn () => Repository::query()->update(['is_active' => false]))[0])->toStartWith('Yak will not review this pull request: ')
+        ->and($once(before: fn () => Repository::query()->update(['is_active' => false]))[0])->toStartWith('Yak will not check this pull request: ')
         ->and($once(['nothing' => true])[0])->toBe("GitHub didn't send the pull request.")
         ->and($once(before: fn () => Repository::query()->where('slug', 'acme/app')->update(['slug' => 'acme/renamed']))[0])->toBe('Yak does not know this repository.')
-        ->and($once(before: fn () => app(EnqueuePrReview::class)->dispatch($repository->fresh(), app(AppService::class)->getPullRequest(42, 'acme-org/app', 214), 'full', null, ReviewSkipCode::ReviewDisabled))[0])->toBe('A review of this pull request is already queued.');
+        ->and($once(before: fn () => app(EnqueuePrReview::class)->dispatch($repository->fresh(), app(AppService::class)->getPullRequest(42, 'acme-org/app', 214), 'full', null, ReviewSkipCode::ReviewDisabled))[0])->toBe('A check of this pull request is already queued.');
 
     $this->pullRequest = [...$fork, 'user' => ['login' => 'outsider', 'id' => 9]];
     $enabled();

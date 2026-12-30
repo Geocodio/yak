@@ -112,9 +112,9 @@ it('names what blocks a merge and how to fix it, and does not merge', function (
 })->with(fn () => [
     'a rule Yak does not know' => [['mergeStateStatus' => 'BLOCKED'], [['other', 'Blocked by the repository rules', 'GitHub will not merge this yet.', null]]],
     'draft' => [['isDraft' => true], [['draft', 'Draft', 'This pull request is a draft.', null]]],
-    'one failed check' => [['checks' => [mergeRuleCheck('tests', 'failing')]], [['failing_check', 'A required check failed', 'tests', 'ask_yak']]],
-    'two failed checks' => [['checks' => [mergeRuleCheck('tests', 'failing'), mergeRuleCheck('lint', 'failing')]], [['failing_check', '2 required checks failed', 'tests, lint', 'ask_yak']]],
-    'required check running, unstable' => [['mergeStateStatus' => 'UNSTABLE', 'checks' => [mergeRuleCheck('tests', 'running'), mergeRuleCheck('lint', 'running', false)]], [['other', 'Required checks are running', 'tests', null]]],
+    'one failed check' => [['checks' => [mergeRuleCheck('tests', 'failing')]], [['failing_check', 'A required CI job failed', 'tests', 'ask_yak']]],
+    'two failed checks' => [['checks' => [mergeRuleCheck('tests', 'failing'), mergeRuleCheck('lint', 'failing')]], [['failing_check', '2 required CI jobs failed', 'tests, lint', 'ask_yak']]],
+    'required check running, unstable' => [['mergeStateStatus' => 'UNSTABLE', 'checks' => [mergeRuleCheck('tests', 'running'), mergeRuleCheck('lint', 'running', false)]], [['other', 'Required CI is running', 'tests', null]]],
     'conflicts' => [['mergeStateStatus' => 'DIRTY'], [['conflicts', 'Merge conflicts', 'The branch conflicts with the base branch.', 'ask_yak']]],
     'behind' => [['mergeStateStatus' => 'BEHIND'], [['behind', 'Branch is behind', 'The base branch has new commits.', 'update_branch']]],
     'changes requested' => [['mergeStateStatus' => 'BLOCKED', 'reviewDecision' => 'REVIEW_REQUIRED', 'changesRequestedBy' => ['sam', 'priya']], [['missing_approval', 'Changes requested', 'sam, priya asked for changes', null]]],

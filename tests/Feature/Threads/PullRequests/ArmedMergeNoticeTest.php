@@ -117,7 +117,7 @@ it('names nothing from a thread that hides its content, and has its own subject 
 })->with([
     'hidden' => ['held', 'draft', true, 'A merge you asked Yak for needs you.', 'Yak did not merge yet'],
     'hidden and ready' => ['cancelled', 'ready', true, 'A pull request you asked Yak to merge is ready.', 'Ready to merge'],
-    'ready' => ['cancelled', 'ready', false, '#7 is ready to merge: Yak pushed review fixes after you asked, so it did not merge. Look at them, then merge.', 'Ready to merge'],
+    'ready' => ['cancelled', 'ready', false, '#7 is ready to merge: Yak pushed fixes after you asked, so it did not merge. Look at them, then merge.', 'Ready to merge'],
 ]);
 
 it('only logs a delivery that fails', function () {
@@ -139,7 +139,7 @@ it('words each state of a merge in one line', function (string $state, ?string $
     ['held', 'changes_requested', [], 'Holding the merge of #7: changes were requested. Address them first?'],
     ['held', 'conflicts', [], 'Holding the merge of #7: the branch conflicts with its base.'],
     ['held', 'behind', [], 'Holding the merge of #7: the branch is behind its base.'],
-    ['held', 'approval_needed', [], 'Holding the merge of #7: checks passed, but it needs an approval first.'],
+    ['held', 'approval_needed', [], 'Holding the merge of #7: CI passed, but it needs an approval first.'],
     ['held', 'blocked', ['blockers' => ['Rules']], 'Holding the merge of #7: GitHub will not merge it yet (Rules).'],
     ['held', 'new_reason', [], 'Holding the merge of #7.'],
     ['failed', 'refused', ['message' => 'No.'], 'Could not merge #7: No.'],
@@ -148,7 +148,7 @@ it('words each state of a merge in one line', function (string $state, ?string $
     ['cancelled', 'expired', [], 'Stopped waiting to merge #7: nothing passed within a day.'],
     ['cancelled', 'by_person', [], 'The merge of #7 was cancelled.'],
     ['armed', null, [], 'Yak tells you when #7 is ready to merge.', true],
-    ['armed', null, [], '#7 merges when its checks pass.'],
+    ['armed', null, [], '#7 merges when its CI passes.'],
 ]);
 
 it('names the repository of a pull request outside the thread', function () {

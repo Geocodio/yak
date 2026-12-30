@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('ask_review_questions')]
-#[Description('Put review questions on the thread\'s review question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. When it helps a person answer, attach a shared file with ![caption](file.png) at the end of the question or in an option\'s preview: a screenshot or render of each option for a visible choice, sample output for data, a drawn SVG diagram for a flow (never Mermaid), code for a code choice. When a sentence is enough, attach nothing. The turn does not pause: keep fixing the clear items; the answers arrive as a message.')]
+#[Description('Put questions about the feedback on the thread\'s question card. Ask only what the repository cannot answer: a product or UX choice with more than one reasonable answer, a fact about production or another system, conflicting feedback from two people, or a fix that would grow well beyond the pull request. Each step names its item, says in plain words what you found and why it matters, says what each option would do (with an example when it helps), and marks the option you recommend with the reason. When it helps a person answer, attach a shared file with ![caption](file.png) at the end of the question or in an option\'s preview: a screenshot or render of each option for a visible choice, sample output for data, a drawn SVG diagram for a flow (never Mermaid), code for a code choice. When a sentence is enough, attach nothing. The turn does not pause: keep fixing the clear items; the answers arrive as a message.')]
 class AskReviewQuestions extends ReviewTool
 {
     public function loadedAtStart(): bool
@@ -40,7 +40,7 @@ class AskReviewQuestions extends ReviewTool
             'pr' => $schema->integer(),
             'header' => $schema->string()->required(),
             'question' => $schema->string()->description('At most 600 characters. To help a person answer, end it with shared files as ![caption](file.png): an image, sample output, an SVG diagram (never Mermaid) or code. Attach nothing when a sentence is enough.')->required(),
-            'found' => $schema->string()->description('What you found, in one or two plain sentences a person can read without the review.'),
+            'found' => $schema->string()->description('What you found, in one or two plain sentences a person can read without the findings.'),
             'why' => $schema->string()->description('Why it matters: what goes wrong for people if it stays as it is.'),
             'recommendation' => $schema->string()->description('Why you recommend the option you marked, in one sentence.'),
             'multi_select' => $schema->boolean(),

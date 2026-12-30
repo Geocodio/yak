@@ -79,7 +79,7 @@ it('marks items, keeps replies, refuses an item a person took off and finishes t
 
     $followUp = reviewToolCall($this->thread, 'request_follow_up_review', ['pr' => 214, 'sha' => 'b72d4f1', 'tests_passed' => true]);
 
-    expect($followUp->content)->toContain('next review round of #214 starts')
+    expect($followUp->content)->toContain('next check round of #214 starts')
         ->and(ReviewAddressRound::query()->sole())->state->toBe('requested')->fixed_count->toBe(1)->tests_passed->toBeTrue();
     Queue::assertPushed(FinishAddressRoundJob::class);
 });

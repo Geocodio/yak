@@ -35,7 +35,7 @@ use Throwable;
  * as present. The bot login, the commits, the diff and the classifier stay real.
  */
 #[Signature('yak:approval-replay {slug : Repository slug} {--limit=100 : Latest distinct pull requests to replay} {--level= : DEFCON level for this run only} {--concerns= : Path to a local risk-profile.yml to use instead of the default branch}')]
-#[Description('Replay recent stored reviews through the approval policy (read-only; live pull request state and required status checks are assumed to pass)')]
+#[Description('Replay recent stored checks of Yak through the approval policy (read-only; live pull request state and required status checks are assumed to pass)')]
 class ApprovalReplayCommand extends Command
 {
     use ReadsTypedInput;
@@ -122,7 +122,7 @@ class ApprovalReplayCommand extends Command
         }
 
         if ($rows === []) {
-            $this->components->info('No full reviews to replay.');
+            $this->components->info('No full checks to replay.');
 
             return self::SUCCESS;
         }
@@ -147,7 +147,7 @@ class ApprovalReplayCommand extends Command
         $baseSha = (string) ($assessment['base_sha'] ?? '');
         $event = TelemetryEvent::where('name', 'review.submitted')->where('yak_task_id', $review->yak_task_id)->latest('id')->first();
         if ($baseSha === '' || $event === null) {
-            return $unavailable('-', 'Stored review is missing its base commit or telemetry.');
+            return $unavailable('-', 'Stored check is missing its base commit or telemetry.');
         }
 
         try {

@@ -811,7 +811,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/418": "/reviews/acme/api/418"
+        }
     },
     "url": "/threads/thread01",
     "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
@@ -1107,7 +1110,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": false
+                        "canMarkReviewed": false,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": false,

@@ -30,8 +30,8 @@ it('sends each kind of notice once per loop, and nothing for a stop by a person,
     };
     $row = fn (array $facts) => loopCaseRow()->forceFill($facts)->save();
     $id = loopCaseRow()->id;
-    $reviewed = [[PushEvent::PullRequest, 'Yak finished the review of #214.', "review-loop-{$id}-reviewed"]];
-    $stuck = [[PushEvent::NeedsYou, 'Yak cannot go on with the review of #214 by itself.', "review-loop-{$id}-stuck"]];
+    $reviewed = [[PushEvent::PullRequest, 'Yak finished its check of #214.', "review-loop-{$id}-reviewed"]];
+    $stuck = [[PushEvent::NeedsYou, 'Yak cannot go on with its check of #214 by itself.', "review-loop-{$id}-stuck"]];
 
     expect($notices())->toBe([])
         ->and($notices(fn () => $row(['review_rounds' => 2, 'ci_status' => 'passing'])))->toBe($reviewed)
@@ -55,7 +55,7 @@ it('sends each kind of notice once per loop, and nothing for a stop by a person,
 
     $row(['review_notified_for' => null]);
     $asked = addressFinding($review, 'should_fix', ['is_question' => true]);
-    expect($notices(fn () => loopCaseCard($thread, ["finding:{$asked->id}"])))->toBe([[PushEvent::NeedsYou, 'Yak has a question about the review of #214.', "review-loop-{$id}-question"]]);
+    expect($notices(fn () => loopCaseCard($thread, ["finding:{$asked->id}"])))->toBe([[PushEvent::NeedsYou, 'Yak has a question about its check of #214.', "review-loop-{$id}-question"]]);
     $asked->delete();
 
     addressFinding($review, 'must_fix');

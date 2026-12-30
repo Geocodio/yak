@@ -314,7 +314,7 @@ it('reports work that stopped after its turn once, and leaves a failed turn to i
 
     expect(StackThreadMessage::query()->sole())
         ->kind->toBe(StackThreadMessageKind::Failure)
-        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails the automated checks after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
+        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails CI after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
 
     $failed = outcomeChild($this);
     outcomeRun($failed, TurnState::Failed);

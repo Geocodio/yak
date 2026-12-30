@@ -23,7 +23,7 @@ class ThreadCiRerunController extends Controller
         $task = ThreadTasks::head($thread);
 
         if (! $thread->isOpen() || $task?->branch_name === null || (int) config('yak.channels.github.installation_id') === 0) {
-            return back()->with('error', 'This thread has no checks to re-run.');
+            return back()->with('error', 'This thread has no CI to re-run.');
         }
 
         $run = ActionRuns::startAndDispatch($thread, self::KIND, $request->user(), fn (ActionRun $run) => RerunThreadCiChecksJob::dispatch($run->id, $thread->id));

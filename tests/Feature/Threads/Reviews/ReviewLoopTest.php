@@ -77,7 +77,7 @@ it('starts one fix turn for the findings and what a person pressed, from the hea
     expect(loopCaseRow())->review_rounds->toBe(1)->review_fix_base_sha->toBe($this->head)
         ->and(ReviewLoop::isFixTurn($run))->toBeTrue()
         ->and(ThreadTurnMessage::query()->where('task_run_id', $run->id)->first())->author_user_id->toBeNull()->source->toBe('system')
-        ->and($run->prompt)->toContain($this->key)->toContain('ADDRESSING REVIEW FEEDBACK')
+        ->and($run->prompt)->toContain($this->key)->toContain('ADDRESSING FEEDBACK')
         ->and(ReviewAddressItem::query()->where('task_run_id', $run->id)->pluck('item_key')->sort()->values()->all())->toBe([$this->key, "finding:{$other->id}"])
         ->and(ReviewAddressItem::query()->where('item_key', "finding:{$other->id}")->count())->toBe(1)
         ->and($this->loop->advance(LOOP_CASE_URL))->toBeNull()
@@ -147,7 +147,7 @@ it('stores the stops a person has to lift, not the ones that pass, and tells onc
 
     // The second look at the same stop tells nobody again.
     expect($stored(fn () => [loopCaseRow()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS]), app(ReviewLoop::class)->advance(LOOP_CASE_URL)]))->toBe('rounds')
-        ->and($sent)->toBe(['Yak cannot go on with the review of #214 by itself.'])
+        ->and($sent)->toBe(['Yak cannot go on with its check of #214 by itself.'])
         ->and($stored(fn () => loopCaseReturned($this->thread->fresh(), $this->finding->fresh())))->toBe('returned')
         ->and($stored(fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBeNull()
         ->and($stored(fn () => loopCaseReviewTask(TaskStatus::Failed, ['failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => now()->addHour()])))->toBeNull()

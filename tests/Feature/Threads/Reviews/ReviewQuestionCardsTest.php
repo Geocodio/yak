@@ -63,16 +63,16 @@ it('keeps the card on the server, versions it, and keeps answers when steps come
         ->and([$card->steps[0]['addedInVersion'], $card->steps[1]['addedInVersion']])->toBe([1, 2]);
 
     $this->cards->answer($card, $this->jane, ['s1' => ['choices' => ['Stream it']]]);
-    expect($this->cards->removeFor($this->thread, 'finding:2', 'Deep review withdrew this finding.'))->toBe(1);
+    expect($this->cards->removeFor($this->thread, 'finding:2', 'Deep check withdrew this finding.'))->toBe(1);
     $this->cards->ask($this->thread, null, [cardStep('Header row', 'thread:9')]);
 
     $card->refresh();
     expect($card->steps[0]['answer'])->toMatchArray(['choices' => ['Stream it'], 'byName' => 'Jane Cooper'])
-        ->and($card->steps[1]['removedReason'])->toBe('Deep review withdrew this finding.')
+        ->and($card->steps[1]['removedReason'])->toBe('Deep check withdrew this finding.')
         ->and($card->currentSteps())->toHaveCount(2)
         ->and($card->version)->toBe(4)
         ->and(fn () => $this->cards->answer($card, $this->jane, ['s2' => ['choices' => ['Leave it']]]))
-        ->toThrow(ThreadActionRefused::class, 'That question is no longer asked: Deep review withdrew this finding.');
+        ->toThrow(ThreadActionRefused::class, 'That question is no longer asked: Deep check withdrew this finding.');
 });
 
 it('lets anyone who can drive the thread answer, keeps drafts per person, and only a send makes the answer', function (): void {

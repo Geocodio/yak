@@ -89,15 +89,15 @@ class ReviewLoopActions
     private function assertMayReview(Thread $thread, ThreadRepository $row, ?array $review): void
     {
         if ($row->review_fix_run_id !== null || ReviewLoop::isFixTurn(ThreadTurns::activeTurn($thread))) {
-            throw self::refused('Yak is fixing. The next review starts when it is done.');
+            throw self::refused('Yak is fixing. The next check starts when it is done.');
         }
 
         if ($review === null) {
-            throw self::refused('There is no review to run again.');
+            throw self::refused('There is no check to run again.');
         }
 
         if (in_array($review['state'], ['queued', 'reviewing', 'deep_running'], true)) {
-            throw self::refused('A review of this pull request is already running.');
+            throw self::refused('A check of this pull request is already running.');
         }
     }
 

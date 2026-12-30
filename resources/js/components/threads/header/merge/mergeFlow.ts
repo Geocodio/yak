@@ -156,7 +156,7 @@ export function stayReason(row: MergeRow): string {
         return 'it is behind its base';
     }
     if (row.ci?.status === 'failing') {
-        return 'its checks failed';
+        return 'its CI failed';
     }
 
     const review = row.reviewStatus;
@@ -165,10 +165,10 @@ export function stayReason(row: MergeRow): string {
         return 'it needs a review';
     }
     if (review?.blockers.some(({ kind }) => kind === 'checks_running')) {
-        return 'its checks are running';
+        return 'its CI is running';
     }
     if (review != null && !['ready', 'reviewed', 'off', 'skipped'].includes(review.key)) {
-        return "Yak's review is not done";
+        return "Yak's check is not done";
     }
 
     return 'it is not ready';

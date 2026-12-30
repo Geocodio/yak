@@ -105,6 +105,7 @@ it('counts only a clean merge of main as reviewed, and only after a review that 
     expect(loopCaseCovered($this, $clean, fn () => addressFinding($this->review, 'consider')))->toBe($covered)
         ->and(loopCaseCovered($this, $clean, fn () => addressFinding($this->review, 'must_fix')))->toBe($not)
         ->and(loopCaseCovered($this, $clean, fn () => $this->review->fresh()->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::CHANGED_SINCE_REVIEW]]])))->toBe($not)
+        ->and(loopCaseCovered($this, $clean, fn () => $this->review->fresh()->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::FORMER_CHANGED_SINCE_REVIEW]]])))->toBe($not)
         ->and(loopCaseCovered($this, $clean, fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBe($not);
 });
 
@@ -167,7 +168,7 @@ it('writes one check run for a head, updates it, and writes none for a head nobo
 
     expect($changed())->toBe(1);
     $job();
-    $sent('POST', '/check-runs', ['name' => 'Yak review', 'head_sha' => LOOP_CASE_SHA, 'conclusion' => 'neutral']);
+    $sent('POST', '/check-runs', ['name' => 'Yak check', 'head_sha' => LOOP_CASE_SHA, 'conclusion' => 'neutral']);
     expect($changed())->toBe(1);
 
     // Only the conclusion changes.
@@ -178,7 +179,7 @@ it('writes one check run for a head, updates it, and writes none for a head nobo
 
     addressFinding($this->review, 'must_fix');
     $job();
-    $sent('PATCH', '/check-runs/77', ['status' => 'in_progress']);
+    $sent('PATCH', '/check-runs/77', ['name' => 'Yak check', 'status' => 'in_progress']);
 
     $this->patched = 422;
     loopCaseRow()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);

@@ -25,7 +25,7 @@ class PromptFixtures
                     'data' => [
                         'inputPath' => '/home/yak/review-tuning/input.json',
                         'weeks' => 4,
-                        'promptSlugs' => [['slug' => 'tasks-review', 'label' => 'PR Review'], ['slug' => 'tasks-review-deep', 'label' => 'PR Deep Review']],
+                        'promptSlugs' => [['slug' => 'tasks-review', 'label' => 'Pull request check'], ['slug' => 'tasks-review-deep', 'label' => 'Deep check']],
                         'specialists' => ['logic', 'security', 'tests'],
                     ],
                 ],
@@ -74,7 +74,7 @@ class PromptFixtures
                     ],
                 ],
                 [
-                    'label' => 'Review or setup run',
+                    'label' => 'Check or setup run',
                     'data' => [
                         'taskId' => 'YAK-7890',
                         'devEnvironmentInstructions' => 'Use PHP 8.3 and Node 22.',

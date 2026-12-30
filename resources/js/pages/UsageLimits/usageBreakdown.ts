@@ -6,8 +6,8 @@ export const PAGE_SIZE = 10;
 export const MAX_ITEMS = 200;
 
 export const GROUPS: { key: UsageGroup; label: string; color: string; item: string }[] = [
-    { key: 'deep', label: 'Deep reviews', color: 'var(--brand)', item: 'Pull request' },
-    { key: 'fast', label: 'Fast reviews', color: 'color-mix(in oklab, var(--brand) 45%, var(--panel))', item: 'Pull request' },
+    { key: 'deep', label: 'Deep checks', color: 'var(--brand)', item: 'Pull request' },
+    { key: 'fast', label: 'First checks', color: 'color-mix(in oklab, var(--brand) 45%, var(--panel))', item: 'Pull request' },
     { key: 'thread', label: 'Thread work', color: 'var(--accent)', item: 'Thread' },
     { key: 'setup', label: 'Setup', color: 'var(--text-3)', item: 'Repository setup' },
     { key: 'ask', label: 'Ask Yak', color: 'var(--ask)', item: 'Only yours are listed' },

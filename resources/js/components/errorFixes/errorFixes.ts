@@ -10,7 +10,7 @@ export const SECTIONS: { key: ErrorFixSection; title: string }[] = [
     { key: 'done', title: 'Fixed today' },
 ];
 
-export const KIND_TITLES: Record<ErrorKind, string> = { preview: 'A preview did not start', check: 'A check failed', alert: 'An alert from Sentry' };
+export const KIND_TITLES: Record<ErrorKind, string> = { preview: 'A preview did not start', check: 'CI failed', alert: 'An alert from Sentry' };
 
 const rank = ({ section }: Pick<ErrorFixRow, 'section'>): number => SECTIONS.findIndex(({ key }) => key === section);
 

@@ -141,7 +141,7 @@ it('starts a review of the head through a job, and refuses while one runs or Yak
 
     ($this->row)()->update(['review_fix_run_id' => null]);
     YakTask::factory()->create(['mode' => 'review', 'repo' => 'acme/app', 'pr_url' => 'https://github.com/acme/app/pull/214', 'status' => TaskStatus::Running]);
-    pressReviewLoop($this, 'review')->assertStatus(422)->assertJsonPath('message', 'A review of this pull request is already running.');
+    pressReviewLoop($this, 'review')->assertStatus(422)->assertJsonPath('message', 'A check of this pull request is already running.');
 
     Queue::assertNotPushed(StartReviewOfHeadJob::class);
 });

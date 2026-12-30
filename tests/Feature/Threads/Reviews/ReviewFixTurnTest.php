@@ -511,7 +511,7 @@ it('delivers an answer given while a fix turn runs in the next fix turn, exactly
     $second = startNextFixTurn($this);
 
     expect($second)->not->toBeNull()
-        ->and($prompts[0])->toContain('Answers to your review questions')->toContain('Stream the rows?')->toContain('Stream it (answered by Jane Cooper)')
+        ->and($prompts[0])->toContain('Answers to your questions about the findings')->toContain('Stream the rows?')->toContain('Stream it (answered by Jane Cooper)')
         ->and(ThreadTurnMessage::query()->where('task_run_id', $second->id)->where('kind', TurnMessageKind::Prompt)->first()->answered_questions['questions'][0]['question'])->toBe('Stream the rows?')
         ->and(ReviewQuestionCard::query()->sole()->steps[0]['deliveredAt'])->not->toBeNull();
 
@@ -519,7 +519,7 @@ it('delivers an answer given while a fix turn runs in the next fix turn, exactly
     $this->thread->refresh()->update(['lock_holder' => ThreadLockHolder::None]);
 
     expect(startNextFixTurn($this))->not->toBeNull()
-        ->and($prompts[1])->not->toContain('Answers to your review questions');
+        ->and($prompts[1])->not->toContain('Answers to your questions about the findings');
 });
 
 it('says fix when an answer waits, also at the round limit', function (): void {
