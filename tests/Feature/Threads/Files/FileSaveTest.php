@@ -98,6 +98,8 @@ it('creates a new file, its folders and an empty one, when the editor had no bas
     expect(($this->save)('deep/er/new.txt', 'x', '')->saved)->toBeTrue()
         ->and(file_get_contents("{$this->disk->workspace}/deep/er/new.txt"))->toBe('x')
         ->and(fileperms("{$this->disk->workspace}/deep/er/new.txt") & 0777)->toBe(0644)
+        ->and(($this->save)('a $(touch x).txt', 'x', '')->saved)->toBeTrue()
+        ->and(file_exists("{$this->disk->workspace}/a \$(touch x).txt"))->toBeTrue()
         ->and(($this->save)('empty.txt', '', '')->saved)->toBeTrue()
         ->and(file_get_contents("{$this->disk->workspace}/empty.txt"))->toBe('')
         ->and(($this->save)('gone.txt', 'x', hash('sha256', 'old'))->saved)->toBeFalse()
