@@ -82,8 +82,12 @@ trait HasCommitChecks
         }
 
         $this->leaveEndedPullRequest($thread, $commitSha);
-        // A CI result can name the commit before Yak hears of the push. The start of its checks is when it came then.
-        $cameAt = $this->last_pushed_sha === $commitSha ? $this->ci_started_at : now();
+        // GitHub can name the commit before Yak hears of the push, with a CI result or on the pull request. It came then.
+        $cameAt = match (true) {
+            $this->last_pushed_sha !== $commitSha => now(),
+            $this->pull_request_head_sha === $commitSha => $this->ci_started_at ?? $this->pull_request_head_moved_at,
+            default => $this->ci_started_at,
+        };
         $this->forceFill(['last_pushed_sha' => $commitSha])->save();
 
         if ($cameAt !== null) {

@@ -84,6 +84,19 @@ it('counts a push of the thread that GitHub told about first from the moment it 
     expect($this->thread->fresh()->work_saved_at->equalTo($cameAt))->toBeTrue();
 });
 
+it('counts a push that the pull request named first in a repository without checks', function () {
+    $this->freezeSecond();
+    $this->repository->update(['ci_system' => 'none']);
+    $this->row->recordPush($this->thread, 'bbb');
+    $this->travel(20)->minutes();
+    $cameAt = now();
+    $this->row->update(['pull_request_head_sha' => 'ccc', 'last_pushed_sha' => 'ccc']);
+    $this->travel(10)->minutes();
+
+    $this->row->recordPush($this->thread, 'ccc');
+    expect($this->thread->fresh()->work_saved_at->equalTo($cameAt))->toBeTrue();
+});
+
 it('keeps the answer of fast checks that came before the push was recorded', function () {
     $this->row->recordChecks('passing', 'bbb');
     $this->row->recordPush($this->thread, 'bbb');
