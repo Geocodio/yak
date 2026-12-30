@@ -25,8 +25,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "7jj59f0z",
-                    "title": "Et autem sint laboriosam.",
+                    "id": "jnhc9prs",
+                    "title": "Beatae at consequatur deleniti adipisci rem.",
                     "repo": "acme/widgets",
                     "workType": "change",
                     "step": null,
@@ -406,13 +406,13 @@
                     {
                         "id": 8,
                         "title": "Sort the list of orders",
-                        "url": "/threads/v861kwpg",
+                        "url": null,
                         "reason": "It has work that is not published. Priya can publish it, or delete the thread."
                     },
                     {
                         "id": 7,
                         "title": "Fix the invoice export",
-                        "url": "/threads/4w6wjc6f",
+                        "url": "/threads/zpbs0h6t",
                         "reason": "Yak could not push its work: the branch is protected. Yak tries again every hour."
                     }
                 ]
@@ -420,7 +420,7 @@
         }
     },
     "url": "/system/servers/runner-1",
-    "version": "7fcf5bb6c1c4df889f80a570ef113844",
+    "version": "dd7e2aa388f97535ef9ac74c4355939b",
     "sharedProps": [
         "errors",
         "userActionRuns",
