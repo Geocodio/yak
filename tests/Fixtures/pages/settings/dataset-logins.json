@@ -203,10 +203,10 @@
             }
         ],
         "opened": null,
-        "docsUrl": "https://geocodio.github.io/yak/docs/operations/#logins"
+        "docsUrl": "https://geocodio.github.io/yak/docs/datasets/#logins"
     },
     "url": "/settings/dataset-logins",
-    "version": "3f046aef9a511fd700cbd6d731aa57bd",
+    "version": "f17478b708fbed42ce216860a35b420a",
     "sharedProps": [
         "errors",
         "userActionRuns",

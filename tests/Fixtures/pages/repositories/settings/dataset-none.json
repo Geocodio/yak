@@ -247,7 +247,13 @@
             "output": null
         },
         "canApprove": true,
-        "datasetDocsUrl": "https://geocodio.github.io/yak/docs/repo-config/#datasets",
+        "datasetDocs": {
+            "overview": "https://geocodio.github.io/yak/docs/datasets/",
+            "setUp": "https://geocodio.github.io/yak/docs/datasets/#set-up-a-dataset",
+            "approve": "https://geocodio.github.io/yak/docs/datasets/#approve-a-dataset",
+            "status": "https://geocodio.github.io/yak/docs/datasets/#what-each-status-means",
+            "failed": "https://geocodio.github.io/yak/docs/datasets/#when-a-download-fails"
+        },
         "yakConfig": {
             "state": "ready",
             "data": {
@@ -281,7 +287,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/settings/dataset",
-    "version": "3f046aef9a511fd700cbd6d731aa57bd",
+    "version": "f17478b708fbed42ce216860a35b420a",
     "sharedProps": [
         "errors",
         "userActionRuns",

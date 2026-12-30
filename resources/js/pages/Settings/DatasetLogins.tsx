@@ -1,8 +1,9 @@
 import { Button, ConfirmDialog, EmptyState, IconButton, StatusPill } from '@geocodio/console-ui';
 import { Head, Link } from '@inertiajs/react';
-import { BookOpen, KeyRound, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
+import { KeyRound, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DatasetLoginDialog } from '@/components/datasets/DatasetLoginDialog';
+import { DocsLink } from '@/components/datasets/DocsLink';
 import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { formatAgoLong } from '@/lib/format';
@@ -95,7 +96,7 @@ export default function DatasetLogins({ logins, opened, docsUrl }: Props) {
             )}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-[12px] text-muted">
                 <p className="flex items-center gap-2"><Lock size={13} className="shrink-0" aria-hidden />Every repository can ask for every login. It gets one only after an admin approved its dataset with that name.</p>
-                <a href={docsUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-accent-text hover:underline"><BookOpen size={12} /> How dataset logins work</a>
+                <DocsLink href={docsUrl}>How dataset logins work</DocsLink>
             </div>
             <DatasetLoginDialog open={isOpen} onOpenChange={setIsOpen} login={editing} />
             <ConfirmDialog

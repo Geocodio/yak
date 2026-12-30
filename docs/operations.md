@@ -232,7 +232,9 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 
 ## Datasets
 
-A dataset is large read-only data, such as a database fixture. A repository declares one in the `data:` section of `.yak/config.yml` (see [Repository config](repo-config.md#datasets)). Yak downloads it into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
+This section is for the operator of the server. [Datasets](datasets.md) explains the feature: how to set one up, approve it, manage logins and read its status.
+
+Yak downloads a dataset into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
 
 ### What starts an update
 
@@ -241,26 +243,15 @@ A thread or a preview never starts a download. An update starts when all of thes
 - An admin turned the dataset on. Two ways exist, and both queue an update. The first is **Approve and download** on the **Dataset** section of the repository's settings, which shows the login names and the size. It refuses with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app` on the server, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. Only an admin of Yak who can open the repository can approve, turn off or start an update.
 - The dataset is due. `data.check_every_hours` (default 24) sets how often Yak checks. A failed update is tried again after 10 minutes, then after 1 hour, then at the normal interval.
 - The storage pool is below its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`, 80). Above it, an update does not start and a running one stops. Yak waits 30 minutes and tries again.
-- The repository is not public when the data needs a login (see below).
+- The repository is not public when the data needs a login (see [Public repositories](datasets.md#public-repositories)).
 
 `yak:dataset-updates` runs every minute and queues one step at a time. On the **Dataset** section, **Turn off** stops updates and keeps the data, and **Update now** (**Retry now** after a failure) starts an update at once. Two clicks start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
 
-### Logins
+### Logins in the server's environment
 
-The command of a dataset may need logins, named in `data.secrets`. An admin saves them under **Settings > Dataset logins**. Yak encrypts each value in the database with `APP_KEY` and never shows it again: you can only replace or remove it. The page also lists names that a repository asks for and nobody saved yet.
+Admins save the logins of datasets in the dashboard (see [Logins](datasets.md#logins)). Yak encrypts them in the database with `APP_KEY`. It also reads logins from the environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. In the Ansible install, they come from the `yak_dataset_secrets` dictionary. Yak uses a variable only while no login with that name is saved, so existing installs keep working. To move one, choose **Move into Yak** on the **Dataset logins** page, then remove it from `yak_dataset_secrets` and deploy. Yak copies the value itself. If you remove a saved login while its variable is still there, Yak uses the variable again.
 
-Every repository of the install can ask for every login: an admin's approval of the dataset, which lists the names, is the only check. Approve a name only for a repository that should have that login. A new value for a saved name needs no new approval.
-
-- A value is one line. White space around it is removed.
-- The output of the command is redacted before Yak stores it. A running update keeps the values it started with, and Yak redacts those too after you replace or remove a login. When you replace a login because it leaked, turn the dataset off first to stop the running update.
-- When a name has no value, the update waits, and goes on within a minute after you add it. The **Dataset** section and `yak:dataset-fetch acme/app --status` show which name is missing.
-- After a change of `APP_KEY` without the old key in `APP_PREVIOUS_KEYS`, Yak cannot read the saved values, and updates wait as if they were missing. Save them again.
-
-#### Logins in the server's environment
-
-Yak also reads logins from the environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. In the Ansible install, they come from the `yak_dataset_secrets` dictionary. Yak uses a variable only while no login with that name is saved, so existing installs keep working. To move one, choose **Move into Yak** on the **Dataset logins** page, then remove it from `yak_dataset_secrets` and deploy. Yak copies the value itself. If you remove a saved login while its variable is still there, Yak uses the variable again.
-
-Data downloaded with a login is never given to the sandboxes of a public repository. A public repository cannot declare a login. When a repository becomes public after a download with a login, the admin sees: "This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again."
+After a change of `APP_KEY` without the old key in `APP_PREVIOUS_KEYS`, Yak cannot read the saved logins, and updates wait as if they had no value. Save them again.
 
 ### S3 form
 
@@ -296,7 +287,7 @@ A sandbox does not change data while it runs. A thread start or a preview start 
 
 ### Failures
 
-When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It links to the **Dataset** section of the repository, which shows the end of the output and has a **Retry now** button. On the server, `docker exec yak php artisan yak:dataset-fetch acme/app --status` shows the same. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a dataset has had no successful check for 7 days.
+[When a download fails](datasets.md#when-a-download-fails) lists the reasons and what to do. On the server, `docker exec yak php artisan yak:dataset-fetch acme/app --status` shows the status, the error and the last line of output, with logins removed.
 
 ## Session Store
 

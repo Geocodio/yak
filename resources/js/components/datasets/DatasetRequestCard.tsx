@@ -49,7 +49,7 @@ function Logins({ data, canApprove }: { data: RepositoryDataset; canApprove: boo
 }
 
 /** Everything the `data:` block asks for, and the button that approves exactly that. */
-export function DatasetRequestCard({ slug, data, canApprove, docsUrl, action }: { slug: string; data: RepositoryDataset; canApprove: boolean; docsUrl: string; action: ReturnType<typeof useRouterAction> }) {
+export function DatasetRequestCard({ slug, data, canApprove, isPublic, docsUrl, action }: { slug: string; data: RepositoryDataset; canApprove: boolean; isPublic: boolean; docsUrl: string; action: ReturnType<typeof useRouterAction> }) {
     const error = usePage().props.errors.settings;
     const needsApproval = ['approval', 'changed', 'off'].includes(data.state);
     const isSizeNew = data.state === 'changed' && data.approvedSizeGb !== undefined && data.approvedSizeGb !== data.sizeGb;
@@ -79,7 +79,7 @@ export function DatasetRequestCard({ slug, data, canApprove, docsUrl, action }: 
             <SettingRow label={data.command === null ? 'S3 folder' : 'Download command'} description={data.command === null ? 'Yak copies the newest version from here.' : 'Runs in a sandbox of its own, from the default branch.'}>
                 <code className="block max-w-full font-mono text-[12.5px] [overflow-wrap:anywhere]">{data.command ?? data.prefix}</code>
             </SettingRow>
-            <SettingRow label="Folder in sandboxes" description="Each thread and preview gets its own copy here.">
+            <SettingRow label="Folder in sandboxes" description={isPublic ? 'Threads and previews of a public repository get no copy.' : 'Each thread and preview gets its own copy here.'}>
                 <code className="block max-w-full font-mono text-[12.5px] [overflow-wrap:anywhere]">{data.mountPath}</code>
             </SettingRow>
             <SettingRow label="Looks for new data">

@@ -52,3 +52,6 @@ export type DatasetLoginRow = {
     /** The server also has a variable for this name. */
     isOnServer: boolean;
 };
+
+/** Links into the Datasets page of the docs. */
+export type DatasetDocs = { overview: string; setUp: string; approve: string; status: string; failed: string };

@@ -74,6 +74,25 @@ test.describe('the dataset of a repository', () => {
         await expect(page.getByTestId('dataset-disable')).toHaveCount(0);
     });
 
+    test('links to the part of the docs that fits the status', async ({ yak, page }) => {
+        await yak.open(saved);
+        await expect(page.getByRole('link', { name: 'How datasets work' })).toHaveAttribute('href', /\/datasets\/$/);
+        await expect(page.getByRole('link', { name: 'What each status means' })).toHaveAttribute('href', /#what-each-status-means$/);
+
+        await yak.open(saved, (props) => { props.dataset.state = 'failed'; });
+        await expect(page.getByRole('link', { name: 'What to do when a download fails' })).toHaveAttribute('href', /#when-a-download-fails$/);
+    });
+
+    test('says that a public repository gets no data, also after an approval', async ({ yak, page }) => {
+        await yak.open(saved);
+        await expect(page.getByTestId('dataset-public-note')).toHaveCount(0);
+
+        await yak.open(saved, (props) => { props.header.isPublic = true; });
+        await expect(page.getByTestId('dataset-public-note')).toContainText('its threads and previews get no dataset');
+        await expect(page.getByTestId('dataset-request')).toContainText('Threads and previews of a public repository get no copy.');
+        await expect(page.getByText('gets its own copy here')).toHaveCount(0);
+    });
+
     test('explains the data block when there is none, and waits while the config is read', async ({ yak, page }) => {
         await yak.open('repositories/settings/dataset-none');
         await expect(page.getByTestId('dataset-empty')).toContainText('This repository has no dataset');

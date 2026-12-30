@@ -34,7 +34,7 @@ use Illuminate\Support\Facades\Gate;
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate: Fetched<CoOwnerGateStatus>, requiredChecks: Fetched<{present, names}>}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
- * - dataset: `{dataset: {@see RepositoryDatasetData::for()}, canApprove: bool, datasetDocsUrl: string}`
+ * - dataset: `{dataset: {@see RepositoryDatasetData::for()}, canApprove: bool, datasetDocs: array{overview: string, setUp: string, approve: string, status: string, failed: string}}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
@@ -163,7 +163,13 @@ final class RepositorySettingsData
             'dataset' => [
                 'dataset' => fn (): array => RepositoryDatasetData::for($repository, $user),
                 'canApprove' => $user?->isAdmin() === true && Gate::allows('manageRepository', $repository),
-                'datasetDocsUrl' => Docs::url('datasets'),
+                'datasetDocs' => [
+                    'overview' => Docs::url('datasets'),
+                    'setUp' => Docs::url('datasets.set-up'),
+                    'approve' => Docs::url('datasets.approve'),
+                    'status' => Docs::url('datasets.status'),
+                    'failed' => Docs::url('datasets.failed'),
+                ],
             ],
             'accounts' => [
                 'repository' => fn () => self::repositoryData($repository, ['slug']),

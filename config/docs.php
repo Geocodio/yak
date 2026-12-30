@@ -106,8 +106,12 @@ return [
         'connections' => 'connections/',
 
         // Datasets
-        'datasets' => 'repo-config/#datasets',
-        'datasets.logins' => 'operations/#logins',
+        'datasets' => 'datasets/',
+        'datasets.set-up' => 'datasets/#set-up-a-dataset',
+        'datasets.approve' => 'datasets/#approve-a-dataset',
+        'datasets.failed' => 'datasets/#when-a-download-fails',
+        'datasets.logins' => 'datasets/#logins',
+        'datasets.status' => 'datasets/#what-each-status-means',
 
         // Troubleshooting
         'troubleshooting' => 'troubleshooting/',

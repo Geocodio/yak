@@ -2,13 +2,14 @@ import { Button, ConfirmDialog, StatusPill } from '@geocodio/console-ui';
 import { RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { datasetStatus } from '@/components/datasets/datasetStatus';
+import { DocsLink } from '@/components/datasets/DocsLink';
 import { formatBytes } from '@/lib/format';
 import type { useRouterAction } from '@/lib/useRouterAction';
 import dataset from '@/routes/repos/dataset';
-import type { RepositoryDataset } from '@/types/datasets';
+import type { DatasetDocs, RepositoryDataset } from '@/types/datasets';
 
 /** What the dataset does now, the end of a failed download's output, and the buttons that start or stop updates. */
-export function DatasetStatusCard({ slug, data, canApprove, now, action }: { slug: string; data: RepositoryDataset; canApprove: boolean; now: number; action: ReturnType<typeof useRouterAction> }) {
+export function DatasetStatusCard({ slug, data, canApprove, docs, now, action }: { slug: string; data: RepositoryDataset; canApprove: boolean; docs: DatasetDocs; now: number; action: ReturnType<typeof useRouterAction> }) {
     const [isTurningOff, setIsTurningOff] = useState(false);
     const status = datasetStatus(data, now);
     const isOn = ['updating', 'missing_login', 'paused', 'failed', 'queued', 'ready', 'changed'].includes(data.state);
@@ -23,6 +24,7 @@ export function DatasetStatusCard({ slug, data, canApprove, now, action }: { slu
                         {status.label !== status.title && <StatusPill tone={status.tone} label={status.label} pulse={data.state === 'updating'} />}
                     </div>
                     <p className="mt-1 max-w-[62ch] text-[13px] leading-relaxed text-muted">{status.text}</p>
+                    <p className="mt-1.5">{data.state === 'failed' ? <DocsLink href={docs.failed}>What to do when a download fails</DocsLink> : <DocsLink href={docs.status}>What each status means</DocsLink>}</p>
                 </div>
                 {canApprove && isOn && (
                     <div className="flex flex-wrap items-center gap-2">
