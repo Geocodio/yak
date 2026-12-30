@@ -183,7 +183,9 @@ class ReviewCopyShells
 
         if ($this->mustRestart($copy)) {
             // The job of the copy does it, so no start and no case loses its sandbox halfway. The page asks again meanwhile.
-            if ($copy->status !== DeploymentStatus::Starting && ($copy->review_state['case']['status'] ?? null) !== 'setting' && Cache::add("review-copy-shell-restart:{$copy->id}", true, self::START_EVERY_SECONDS)) {
+            $isSettingCase = $copy->status === DeploymentStatus::Running && ($copy->review_state['case']['status'] ?? null) === 'setting';
+
+            if ($copy->status !== DeploymentStatus::Starting && ! $isSettingCase && Cache::add("review-copy-shell-restart:{$copy->id}", true, self::START_EVERY_SECONDS)) {
                 RunReviewCopyJob::dispatch($copy->id, 'variables');
             }
 

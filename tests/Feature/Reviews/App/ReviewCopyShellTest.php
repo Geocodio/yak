@@ -266,6 +266,24 @@ test('a sandbox that ran with the variables of the operator restarts once withou
     expect(implode("\n", $this->ran))->not->toContain('incus stop');
 });
 
+test('a copy that failed while a case was chosen also gets its shell without the variables of the operator', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'start_failed', 'awake' => 1, 'case' => ['set' => 1, 'key' => 'a', 'status' => 'setting', 'run' => 'run']]);
+
+    app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->action === 'variables');
+    runReviewCopyJob($this->copy, 'variables');
+    expect(implode("\n", $this->ran))->toContain("incus stop {$this->copy->container_name}")
+        ->and($this->copy->status)->toBe(DeploymentStatus::Failed)
+        ->and($this->copy->runsForShell())->toBeFalse();
+
+    runReviewCopyJob($this->copy, 'shell');
+    $this->ran = [];
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    expect(implode("\n", $this->ran))->not->toContain('incus stop');
+});
+
 test('a sandbox that is new since the restart was asked for loses the variables of the operator too', function (): void {
     config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
