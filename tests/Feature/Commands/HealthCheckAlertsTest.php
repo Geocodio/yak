@@ -68,13 +68,13 @@ function slackTexts(): array
     return Http::recorded()->map(fn (array $pair): string => $pair[0]['text'])->all();
 }
 
-function fakeSlackPosts(): void
+function fakeHealthAlertPosts(): void
 {
     Http::fake(['slack.com/api/chat.postMessage' => Http::response(['ok' => true])]);
 }
 
 it('posts an outage after two failures in a row, with what is queued, and then the recovery', function () {
-    fakeSlackPosts();
+    fakeHealthAlertPosts();
     Queue::fake();
     Queue::pushOn('yak-claude', new stdClass);
     Queue::pushOn('yak-claude', new stdClass);
@@ -93,7 +93,7 @@ it('posts an outage after two failures in a row, with what is queued, and then t
 });
 
 it('does not alert for failures that are not in a row', function () {
-    fakeSlackPosts();
+    fakeHealthAlertPosts();
 
     runHealthChecks(['Linear' => false], ['Linear' => true], ['Linear' => false]);
 
@@ -101,7 +101,7 @@ it('does not alert for failures that are not in a row', function () {
 });
 
 it('alerts a newly failing check and claims no recovery while another still fails', function () {
-    fakeSlackPosts();
+    fakeHealthAlertPosts();
 
     runHealthChecks(['A' => false], ['A' => false]);
     runHealthChecks(['A' => false, 'B' => false], ['A' => false, 'B' => false]);
@@ -116,7 +116,7 @@ it('alerts a newly failing check and claims no recovery while another still fail
 });
 
 it('alerts a flapping check once a day and a lasting outage again the next day', function () {
-    fakeSlackPosts();
+    fakeHealthAlertPosts();
 
     foreach (range(1, 3) as $flap) {
         runHealthChecks(['A' => false], ['A' => false], ['A' => true]);
@@ -149,7 +149,7 @@ it('posts nothing without an alert channel or without Slack', function (string $
 })->with(['yak.channels.slack.alert_channel', 'yak.channels.slack.bot_token']);
 
 it('still posts when the queue cannot be read', function () {
-    fakeSlackPosts();
+    fakeHealthAlertPosts();
     Queue::shouldReceive('size')->andThrow(new RedisException('Connection refused'));
 
     runHealthChecks(['A' => false], ['A' => false]);

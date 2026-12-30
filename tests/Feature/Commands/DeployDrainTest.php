@@ -269,7 +269,7 @@ it('tells the starter when deploys interrupted the task too often', function () 
         ->and($task->interrupted_by_deploy_at)->toBeNull()
         ->and($task->deploy_resume_count)->toBe(3)
         ->and($task->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->error_log)->toContain('3 time(s) already')
+        ->and($task->error_log)->toContain('interrupted this task 3 time')
         ->and($task->error_log)->toContain('manual retry');
     Queue::assertNotPushed(RunYakJob::class);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error && $job->personalize === false);
