@@ -107,14 +107,14 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
     const reviewedSha = pull.isAuthor ? (draft.selfReview?.sha ?? null) : (pull.lastReview?.sha ?? null);
     const since = useMemo(() => sinceReview(pull, reviewedSha), [pull, reviewedSha]);
-    const [chosenRange, setRange] = useState<Range | null>(null);
+    // A link from a thread names the line that somebody commented on, which can be older than the last review.
+    const [linked] = useState(() => linkedLine(window.location.search));
+    const [chosenRange, setRange] = useState<Range | null>(linked === null ? null : ALL);
     const range = useMemo<Range>(() => chosenRange ?? since ?? { kind: 'all' }, [chosenRange, since]);
     const shown = useReviewFiles(address, { headSha, baseBranch: pull.baseBranch }, range);
 
     const app = useReviewApp({ repoSlug: repository.slug, number, userId, isOn: hasRunningCopy });
     // Null until the person picks a tab: the page opens on the app, and on the files once Yak knows that there is no app.
-    // A link from a thread names the line that somebody commented on.
-    const [linked] = useState(() => linkedLine(window.location.search));
     const [pickedTab, setTab] = useState<Tab | null>(linked !== null ? 'files' : isPhone ? 'about' : hasRunningCopy ? null : 'files');
     const openingTab: RightTab = hasRunningCopy && !isWithoutApp(app.state) ? 'app' : 'files';
     const tab = pickedTab ?? openingTab;
