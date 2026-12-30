@@ -201,7 +201,12 @@ test('a shell opens as soon as the sandbox runs, before the app in it is ready',
     askForCopyShell($this->person)->assertStatus(202);
     Queue::assertNotPushed(PrepareCopyShellJob::class);
 
+    // A copy that the previous release still builds does not say whether the checkout is over.
     $this->copy->putState(['step' => 'start']);
+    askForCopyShell($this->person)->assertStatus(202);
+    Queue::assertNotPushed(PrepareCopyShellJob::class);
+
+    $this->copy->putState(['builds' => false]);
     redeemCopyShell(copyShellToken($this->copy->refresh()))->assertOk();
 });
 
