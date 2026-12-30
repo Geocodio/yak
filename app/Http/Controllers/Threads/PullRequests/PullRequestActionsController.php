@@ -51,7 +51,7 @@ class PullRequestActionsController extends Controller
 
         $user = $request->user() ?? abort(401);
         /** @var list<int> $openIds */
-        $openIds = $mergeOrder->forThread($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->pluck('id')->all();
+        $openIds = $mergeOrder->forMenu($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest())->pluck('id')->all();
         /** @var array<int|string, string> $heads */
         $heads = $request->validated('heads');
         $givenIds = array_map('intval', array_keys($heads));
@@ -125,7 +125,7 @@ class PullRequestActionsController extends Controller
         abort_unless(Gate::allows('view', $thread), 404);
         Gate::authorize('drive', $thread);
 
-        $pullRequest = $mergeOrder->forThread($thread)->first(fn (ThreadRepository $candidate): bool => $candidate->id === $row && $candidate->hasOpenPullRequest());
+        $pullRequest = $mergeOrder->forMenu($thread)->first(fn (ThreadRepository $candidate): bool => $candidate->id === $row && $candidate->hasOpenPullRequest());
         abort_if($pullRequest === null, 404);
 
         return [$request->user() ?? abort(401), $pullRequest];
