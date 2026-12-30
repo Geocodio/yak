@@ -1400,6 +1400,21 @@ test('files of a turn that ended before the silence are collected when the serve
     expect(ranFor('.yak-artifacts'))->not->toBe([]);
 });
 
+test('the job wakes a sandbox that slept since the turn ended, and lets it sleep again', function (ThreadSandboxState $state, string $wake): void {
+    [$thread, $run] = busyThreadOn(attributes: ['sandbox_state' => $state, 'lock_holder' => 'none', 'lock_turn_id' => null]);
+    $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
+    ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'record_walkthrough_and_open_pr']);
+
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    $commands = implode("\n", $this->commands);
+    expect($commands)->toContain($wake)
+        ->and(strpos($commands, $wake))->toBeLessThan((int) strpos($commands, '.yak-artifacts'))
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused)
+        ->and(app(ThreadSandbox::class)->isHeld($thread))->toBeFalse();
+    Queue::assertPushed(CreatePullRequestJob::class, 1);
+})->with(['paused' => [ThreadSandboxState::Paused, 'incus resume runner-1:'], 'stopped' => [ThreadSandboxState::Stopped, 'incus start runner-1:']]);
+
 test('a turn that ended on a silent server opens its requested pull request when the server is back', function (TurnState $state, int $pullRequests): void {
     [, $run] = busyThreadOn();
     $run->forceFill(['turn_state' => $state, 'finished_at' => now()])->save();
