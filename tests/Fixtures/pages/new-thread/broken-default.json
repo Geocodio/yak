@@ -177,7 +177,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 },
                 {
                     "id": 1,
@@ -190,7 +192,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": false,
-                    "status": "expired"
+                    "status": "expired",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {

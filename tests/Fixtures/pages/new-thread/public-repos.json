@@ -194,7 +194,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
