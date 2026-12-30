@@ -186,6 +186,20 @@ test('the keys of the files do nothing while the app covers them', async ({ yak,
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a fold between parts with a gap opens from nothing, without a jump by the gap', async ({ yak, page }) => {
+    await openReview(yak);
+    const toggle = page.getByRole('button', { name: 'Why these cases?' });
+    await expect(toggle).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    const bar = page.getByTestId('review-cases');
+    const shut = (await bar.boundingBox())!.height;
+
+    await toggle.click();
+    await expect.poll(() => page.getByTestId('review-cases-why').evaluate((element) => element.closest('.fold')!.getAnimations().length)).toBeGreaterThan(0);
+
+    expect((await bar.boundingBox())!.height).toBeCloseTo(shut, 0);
+});
+
 test('a place in the app takes a question and a comment, which show below the app and under Questions', async ({ yak, page }) => {
     await openReview(yak);
     await expect(page.getByTestId('review-app-ask')).toBeEnabled();

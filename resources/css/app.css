@@ -321,6 +321,11 @@
         overflow: clip;
     }
 
+    /* The gap is measured after the first style pass, so the margin has to take it at once. */
+    .fold[data-starting-style] {
+        transition-property: height, opacity;
+    }
+
     .fold[data-ending-style] {
         transition-property: height, margin-top, opacity;
     }
