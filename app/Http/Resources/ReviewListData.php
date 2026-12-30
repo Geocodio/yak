@@ -210,7 +210,7 @@ class ReviewListData
      * The next step of the person's own pull request.
      *
      * @param  array<int, string>  $reviewedCommits  what the person looked at last, on the review page and on GitHub
-     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>  $others
+     * @param  array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>  $others
      * @param  list<string>  $approvedBy
      * @return 'new-commits'|'changes-requested'|'ready'|'waiting'|'ask-reviewer'|'to-self-review'
      */

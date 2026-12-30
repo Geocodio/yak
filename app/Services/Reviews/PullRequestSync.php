@@ -178,10 +178,11 @@ class PullRequestSync
 
     /**
      * Each person's latest word. A comment never replaces an approval or a change request, and a dismissed approval is
-     * remembered as one, so new commits alone do not bring the pull request back.
+     * remembered as one, so new commits alone do not bring the pull request back. `commitSha` is the last commit the
+     * person said something about; `approvedSha` names the commit they approved when a comment followed.
      *
      * @param  list<array<string, mixed>>  $nodes  oldest first
-     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>
+     * @return array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>
      */
     private function reviews(PullRequest $pullRequest, array $nodes, string $headSha, int $commits): array
     {
@@ -199,14 +200,15 @@ class PullRequestSync
             $stored = $pullRequest->reviewOf($login);
             $sha = data_get($node, 'commit.oid');
             $isDismissed = $state === 'dismissed';
+            $approvedSha = null;
 
             if ($isDismissed) {
-                $state = $stored !== null && $stored['state'] === 'approved' && $stored['commitSha'] === $sha ? 'approved' : 'dismissed';
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'approved') {
-                // The approval stays as it was: a later dismissal is matched to it by its commit.
-                continue;
-            } elseif ($state === 'commented' && ($before['state'] ?? null) === 'changes_requested') {
+                $state = $stored !== null && $stored['state'] === 'approved' && ($stored['approvedSha'] ?? $stored['commitSha']) === $sha ? 'approved' : 'dismissed';
+            } elseif ($state === 'commented' && in_array($before['state'] ?? null, ['approved', 'changes_requested'], true)) {
                 $state = $before['state'];
+                $isDismissed = $before['dismissed'];
+                // GitHub names the commit of the approval when it dismisses it later.
+                $approvedSha = $state === 'approved' ? ($before['approvedSha'] ?? $before['commitSha']) : null;
             }
 
             $reviews[$login] = [
@@ -216,6 +218,7 @@ class PullRequestSync
                 'commits' => $sha === $headSha ? $commits : ($stored !== null && $stored['commitSha'] === $sha ? $stored['commits'] : null),
                 'dismissed' => $isDismissed,
                 'name' => (string) (data_get($node, 'author.name') ?: data_get($node, 'author.login')),
+                'approvedSha' => $approvedSha,
             ];
         }
 

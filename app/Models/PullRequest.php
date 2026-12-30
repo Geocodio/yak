@@ -32,7 +32,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $checks passing, failing or pending; null when the head has none
  * @property list<string>|null $requested_reviewers logins, and `team:{slug}` for a team
  * @property list<string>|null $assignees
- * @property array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}>|null $reviews by login
+ * @property array<string, array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}>|null $reviews by login
  * @property list<string>|null $linear_issues
  * @property array<string, int>|null $unsent_comments review comments not sent yet, by login
  * @property CarbonImmutable|null $opened_at
@@ -80,7 +80,7 @@ class PullRequest extends Model
         $query->where('state', 'open');
     }
 
-    /** @return array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string}|null */
+    /** @return array{state: string, commitSha: string|null, commits: int|null, dismissed: bool, name: string, approvedSha?: string|null}|null */
     public function reviewOf(string $login): ?array
     {
         return $this->reviews[$login] ?? null;
