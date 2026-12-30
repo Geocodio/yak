@@ -24,7 +24,7 @@ export function stateBadge(server: Pick<Server, 'state' | 'problemCount'>): { la
     }
 }
 
-/** What runs on a server: the awake sandboxes, and the PR reviews of a runner. */
+/** What runs on a server: the awake sandboxes, and the Yak checks of a runner. */
 export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | 'reviews'>): string {
     const awake = `${server.awake} of ${server.awakeCap} sandboxes awake`;
 
@@ -32,14 +32,14 @@ export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | '
         return awake;
     }
 
-    return `${awake}, ${server.reviews === 0 ? 'no PR reviews' : plural(server.reviews, 'PR review', 'PR reviews')} running`;
+    return `${awake}, ${server.reviews === 0 ? 'no Yak checks' : plural(server.reviews, 'Yak check', 'Yak checks')} running`;
 }
 
 /** The heading of one server's slots on the awake sandboxes card. */
 export function awakeGroupLabel(server: { name: string; takesThreads: boolean; reviews: number }): string {
     return [
         server.name === 'local' ? 'Main server' : server.name,
-        server.reviews === 0 ? null : plural(server.reviews, 'PR review', 'PR reviews'),
+        server.reviews === 0 ? null : plural(server.reviews, 'Yak check', 'Yak checks'),
         server.takesThreads ? null : 'takes no new threads',
     ].filter((part) => part !== null).join(' · ');
 }
@@ -70,19 +70,19 @@ export function listLine(server: Server, now?: Date): string {
 /** What a drain of the server does, for the question before it starts. */
 export function drainQuestion(sandboxes: number): string {
     if (sandboxes === 0) {
-        return 'Running turns and PR reviews finish first. There are no sandboxes to save here now.';
+        return 'Running turns and Yak checks finish first. There are no sandboxes to save here now.';
     }
 
     const [them, thread] = sandboxes === 1 ? ['it', 'Its thread'] : ['them', 'Each thread'];
 
-    return `Running turns and PR reviews finish first. Yak pushes the work of ${plural(sandboxes, 'sandbox', 'sandboxes')} and deletes ${them}. ${thread} gets a new sandbox on another server when it continues. Files that git ignores are lost.`;
+    return `Running turns and Yak checks finish first. Yak pushes the work of ${plural(sandboxes, 'sandbox', 'sandboxes')} and deletes ${them}. ${thread} gets a new sandbox on another server when it continues. Files that git ignores are lost.`;
 }
 
 /** What a drain still waits for or works on, a line each. */
 export function drainParts(drain: ServerDrain): string[] {
     return [
         drain.working > 0 ? `${plural(drain.working, 'turn', 'turns')} still ${drain.working === 1 ? 'runs' : 'run'}` : null,
-        drain.reviews > 0 ? `${plural(drain.reviews, 'PR review', 'PR reviews')} still ${drain.reviews === 1 ? 'runs' : 'run'}` : null,
+        drain.reviews > 0 ? `${plural(drain.reviews, 'Yak check', 'Yak checks')} still ${drain.reviews === 1 ? 'runs' : 'run'}` : null,
         drain.idle > 0 ? `Yak saves and deletes ${plural(drain.idle, 'idle sandbox', 'idle sandboxes')}` : null,
     ].filter((part) => part !== null);
 }

@@ -395,7 +395,7 @@
             },
             {
                 "id": "reviews",
-                "title": "PR reviews",
+                "title": "Yak checks",
                 "description": null,
                 "settings": [
                     {
@@ -424,7 +424,7 @@
                     },
                     {
                         "id": "max_findings",
-                        "label": "Findings per review",
+                        "label": "Findings per check",
                         "help": null,
                         "unit": null,
                         "type": "int",

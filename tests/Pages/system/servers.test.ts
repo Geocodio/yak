@@ -37,7 +37,7 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     await expect(page.getByTestId('server-tabs')).toHaveCount(0);
     await expect(page.getByTestId('server-local')).toHaveCount(0);
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
-    await expect(card(page)).toContainText('You can add a server that only runs sandboxes. Yak can run PR reviews and threads there.');
+    await expect(card(page)).toContainText('You can add a server that only runs sandboxes. Yak can run Yak checks and threads there.');
     await expect(card(page).getByRole('link', { name: 'How to add a server' })).toHaveAttribute('href', /#add-a-sandbox-server$/);
     await expect.poll(asked).toEqual(['main-server-log', 'server-cpu local', 'server-disk local', 'server-memory local', 'server-network local', 'system-filesystem Yak', 'system-memory Yak', 'yak-app-disk']);
     expect(await page.locator('body').innerText()).not.toMatch(/runner/i);
@@ -60,7 +60,7 @@ test('the awake sandboxes card groups the slots by server', async ({ yak, page }
 
     await expect(page.getByTestId('awake-server-local')).toContainText('Main server');
     await expect(page.getByTestId('awake-server-local').getByTestId('slot-used')).toHaveCount(3);
-    await expect(page.getByTestId('awake-server-runner-1')).toContainText('runner-1 · 3 PR reviews');
+    await expect(page.getByTestId('awake-server-runner-1')).toContainText('runner-1 · 3 Yak checks');
     await expect(page.getByTestId('awake-server-runner-1').getByTestId('slot-free')).toHaveCount(13);
     await expect(page.getByTestId('awake-sandboxes-summary')).toHaveText('4 of 24 places in use, 20 free');
 });
@@ -94,12 +94,12 @@ test('a member of an install with one server gets no line about adding one and n
     await expect(page.getByText('How to add a server')).toHaveCount(0);
 });
 
-test('lists all servers, with one chart per measure, and counts the PR reviews of a runner', async ({ yak, page }) => {
+test('lists all servers, with one chart per measure, and counts the Yak checks of a runner', async ({ yak, page }) => {
     const asked = panels(yak);
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('1 of 14 sandboxes awake, no PR reviews running');
+    await expect(page.getByTestId('server-runner-1')).toContainText('1 of 14 sandboxes awake, no Yak checks running');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);
     await expect(page.locator('[data-testid="system-nav"] a[href="/system/servers"]')).toHaveAttribute('aria-current', 'page');
@@ -429,7 +429,7 @@ test('an admin saves what runs on a server', async ({ yak, page }) => {
     await expect(save).toBeDisabled();
     await expect(settings.getByRole('textbox', { name: 'Awake sandboxes' })).toHaveValue('14');
 
-    await settings.getByRole('textbox', { name: 'PR reviews' }).fill('6');
+    await settings.getByRole('textbox', { name: 'Yak checks' }).fill('6');
     await expect(settings.getByRole('status')).toHaveText('');
     await expect(save).toBeEnabled();
 });
@@ -453,13 +453,13 @@ test('a refused limit says why at its field and keeps what was typed', async ({ 
 test('a setting that somebody else saves shows, and keeps what is typed here', async ({ yak, page }) => {
     await yak.open('system/server-failed');
     const settings = page.getByTestId('server-settings');
-    await settings.getByRole('textbox', { name: 'PR reviews' }).fill('6');
+    await settings.getByRole('textbox', { name: 'Yak checks' }).fill('6');
 
     Object.assign(yak.props.controls.settings, { acceptsThreads: true });
     await page.clock.runFor(11_000);
 
     await expect(settings.getByRole('switch', { name: 'Threads' })).toBeChecked();
-    await expect(settings.getByRole('textbox', { name: 'PR reviews' })).toHaveValue('6');
+    await expect(settings.getByRole('textbox', { name: 'Yak checks' })).toHaveValue('6');
 });
 
 test('Drain asks first, then shows what is left', async ({ yak, page }) => {
@@ -480,7 +480,7 @@ test('Drain asks first, then shows what is left', async ({ yak, page }) => {
     await dialog.getByRole('button', { name: 'Drain' }).click();
 
     await expect(page.getByTestId('server-card')).toContainText('Draining');
-    await expect(page.getByTestId('drain').getByRole('listitem')).toHaveText(['2 turns still run', '1 PR review still runs', 'Yak saves and deletes 3 idle sandboxes']);
+    await expect(page.getByTestId('drain').getByRole('listitem')).toHaveText(['2 turns still run', '1 Yak check still runs', 'Yak saves and deletes 3 idle sandboxes']);
     await expect(page.getByTestId('server-settings')).toHaveCount(0);
     expect(yak.sentTo('POST', drainPath)).toHaveLength(1);
 });

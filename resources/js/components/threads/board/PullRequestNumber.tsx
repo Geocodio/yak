@@ -16,13 +16,13 @@ export function pullRequestLook(pullRequest: PullRequestLink): { icon: LucideIco
     const checks = isPullRequestLive(pullRequest) ? pullRequest.ciStatus : 'none';
 
     if (checks === 'failing') {
-        return { icon, tone: 'bg-fail-soft text-fail', words: `${word}, checks failed` };
+        return { icon, tone: 'bg-fail-soft text-fail', words: `${word}, CI failed` };
     }
     if (checks === 'no_answer') {
         return { icon, tone: 'bg-fail-soft text-fail', words: `${word}, no answer from CI` };
     }
 
-    return checks === 'pending' ? { icon, tone: 'bg-info-soft text-info', words: `${word}, checks are running` } : { icon, tone, words: word };
+    return checks === 'pending' ? { icon, tone: 'bg-info-soft text-info', words: `${word}, CI is running` } : { icon, tone, words: word };
 }
 
 /** The number of a pull request as a link to GitHub. */

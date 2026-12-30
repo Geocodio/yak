@@ -77,8 +77,8 @@ export function ServerSettingsCard({ server, settings }: { server: string; setti
             <Row label="Awake sandboxes" help={`How many threads can be awake here at once. Empty means ${settings.defaultAwakeLimit}, as on the main server.`} error={errors.awake_cap}>
                 <Limit label="Awake sandboxes" value={values.awake} placeholder={String(settings.defaultAwakeLimit)} isInvalid={errors.awake_cap !== undefined} isDisabled={isSaving} onChange={(awake) => edit({ awake })} />
             </Row>
-            <Row label="PR reviews" help="How many PR reviews run here at once. Empty means no limit." error={errors.review_cap}>
-                <Limit label="PR reviews" value={values.reviews} placeholder="No limit" isInvalid={errors.review_cap !== undefined} isDisabled={isSaving} onChange={(reviews) => edit({ reviews })} />
+            <Row label="Yak checks" help="How many Yak checks run here at once. Empty means no limit." error={errors.review_cap}>
+                <Limit label="Yak checks" value={values.reviews} placeholder="No limit" isInvalid={errors.review_cap !== undefined} isDisabled={isSaving} onChange={(reviews) => edit({ reviews })} />
             </Row>
             <div className="flex items-center justify-end gap-3 px-3.5 py-3">
                 <span role="status" className="text-[12px] text-muted">{isSaved ? 'Saved' : ''}</span>

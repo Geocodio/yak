@@ -26,7 +26,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
 
     private const FILE = '.yak/AGENTS.md';
 
-    private const TITLE = 'Change the rules for Yak reviews';
+    private const TITLE = 'Change the rules for Yak checks';
 
     /** Each wait for another rule of the repository counts as a try. `handle()` catches what goes wrong, so nothing else is tried again. */
     public int $tries = 60;
@@ -114,7 +114,7 @@ class OpenReviewRulePullRequestJob extends RepositoryActionJob
                 self::BRANCH,
                 [self::FILE => $content],
                 self::TITLE,
-                "Yak's weekly check of its pull request reviews suggests this change to the rules for reviews of this repository.\n\n{$reason}",
+                "Yak's weekly look at its pull request checks suggests this change to the rules for checks of this repository.\n\n{$reason}",
                 self::TITLE,
             );
         } else {

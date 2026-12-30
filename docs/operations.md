@@ -70,8 +70,8 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR review runs, the start of a reviewer's running copy, moves of sandboxes between servers and deletes of old sandboxes on runner servers on `yak-one-shots`. A start of a copy can run for 58 minutes, so at most 4 run at once. |
-| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR check runs, the start of a reviewer's running copy, moves of sandboxes between servers and deletes of old sandboxes on runner servers on `yak-one-shots`. A start of a copy can run for 58 minutes, so at most 4 run at once. |
+| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so checks and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Sleep and removal of running copies. Deletes of old template copies on runner servers. |
@@ -89,15 +89,15 @@ The workers on `yak-claude` only start and finish turns. The turn itself runs in
 
 Queue depth, throughput and worker state show on the System page.
 
-## PR reviews and setups
+## PR checks and setups
 
-Each PR review and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting reviews have no fixed order, but a setup that waits gets the next free place before any review. At most 2 repositories are set up at once, and reviews use the free places meanwhile. Deep reviews have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
+Each PR check and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting checks have no fixed order, but a setup that waits gets the next free place before any check. At most 2 repositories are set up at once, and PR checks use the free places meanwhile. Deep checks have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
 
-With [runner servers](setup.md#add-a-sandbox-server), a PR review goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the reviews that run on each runner. Threads can run there too, see [Sandbox servers](#sandbox-servers).
+With [runner servers](setup.md#add-a-sandbox-server), a PR check goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the checks that run on each runner. Threads can run there too, see [Sandbox servers](#sandbox-servers).
 
-- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the review starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A review that is already posted is not posted again. A review tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
-- **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new reviews and no template copies, and the Servers page and Health say so. A sandbox that Incus does not delete there goes with the hourly cleanup.
-- **A worker crashes.** Its review or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
+- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the check starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A check that is already posted is not posted again. A check tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
+- **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new checks and no template copies, and the Servers page and Health say so. A sandbox that Incus does not delete there goes with the hourly cleanup.
+- **A worker crashes.** Its check or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
 - **Take a runner out of use.** [Drain it](#drain-a-server), then remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)).
 
 ## Sandbox servers
@@ -124,7 +124,7 @@ A stopped sandbox ties its thread to a server. When a thread waits for 2 minutes
 | Limit | Where | Counts |
 |---|---|---|
 | Awake sandboxes of one server | The runner's page. Empty means the same as on the main server (**Settings > Limits** or `YAK_THREADS_AWAKE_CAP`). | Threads on that server |
-| PR reviews of one server | The runner's page. Empty means no limit. | Reviews on that runner |
+| PR checks of one server | The runner's page. Empty means no limit. | Checks on that runner |
 | Awake sandboxes per person | **Settings > Limits** or `YAK_THREADS_PERSON_AWAKE_CAP` | All servers together |
 | Awake sandboxes of automation work | **Settings > Limits** or `YAK_THREADS_AWAKE_CAP_AUTOMATION` | All servers together. At least one place always stays for people. |
 
@@ -132,7 +132,7 @@ The per person and automation limits do not grow when you add a server. Raise th
 
 ### Drain a server
 
-Drain a runner before you restart or remove it: open it under **System > Servers** and select **Drain**. No new thread or review goes there. Running turns and PR reviews finish, and a thread can work in its sandbox there until Yak deletes it. Yak pushes the work of the idle sandboxes and deletes them, three at a time. A thread gets a new sandbox on another server when it continues. Files that git ignores are lost. When the page says **No sandboxes are left**, restart or remove the server. **Use again** ends the drain at any time, with the earlier settings.
+Drain a runner before you restart or remove it: open it under **System > Servers** and select **Drain**. No new thread or check goes there. Running turns and PR checks finish, and a thread can work in its sandbox there until Yak deletes it. Yak pushes the work of the idle sandboxes and deletes them, three at a time. A thread gets a new sandbox on another server when it continues. Files that git ignores are lost. When the page says **No sandboxes are left**, restart or remove the server. **Use again** ends the drain at any time, with the earlier settings.
 
 The page lists the threads that keep the server from being empty, with the reason for each:
 
@@ -145,7 +145,7 @@ The page lists the threads that keep the server from being empty, with the reaso
 
 ### A server that does not answer
 
-A shorter gap than 2 minutes (`YAK_SANDBOX_SERVER_LOST_SECONDS`) changes nothing. After that, each thread that runs a turn or has a waiting message there shows **The server of this sandbox does not answer** and waits. An idle thread shows it when somebody first uses it. PR reviews start again on another server. When the server is back, the threads continue by themselves.
+A shorter gap than 2 minutes (`YAK_SANDBOX_SERVER_LOST_SECONDS`) changes nothing. After that, each thread that runs a turn or has a waiting message there shows **The server of this sandbox does not answer** and waits. An idle thread shows it when somebody first uses it. PR checks start again on another server. When the server is back, the threads continue by themselves.
 
 The notice has **Rebuild on another server**, for anyone who can drive the thread. It gives up the sandbox on the silent server and builds a new one from the last saved work, or from the branch on GitHub. The notice says which, with the time. A turn that was running starts again with the same request.
 
@@ -269,10 +269,10 @@ With [sandbox servers](#sandbox-servers), a runner can have its own limit, and t
 | Setting | Default | Env var | Config key |
 |---|---|---|---|
 | Concurrent turns per Claude account | 16 (set per account, 1 to 64) | Settings > Claude accounts | none |
-| PR reviews and setups at once on the main server | 4 | `YAK_ONE_SHOT_PLACES` | `sandbox.one_shot_places` |
-| Seconds without an answer before a runner counts as lost for a review or a thread | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
+| PR checks and setups at once on the main server | 4 | `YAK_ONE_SHOT_PLACES` | `sandbox.one_shot_places` |
+| Seconds without an answer before a runner counts as lost for a check or a thread | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
 | Seconds without an answer before Yak rebuilds the sandbox of an automation's thread on another server | 600 | `YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS` | `sandbox.automation_rebuild_seconds` |
-| Deep reviews at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
+| Deep checks at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | Runaway guard: assistant steps in one turn | 300 | `YAK_MAX_TURNS` | `max_turns` |
 | Runaway guard: wall clock per turn, minutes | 240 | `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` | `threads.turn_wall_clock_minutes` |
 | Daily spend ceiling in USD for new work | 50 | `YAK_DAILY_BUDGET_USD` | `daily_budget_usd` |
@@ -389,7 +389,7 @@ A deploy replaces the web container and starts a new worker container, and the `
 
 1. Pulls the new image.
 2. Waits up to 40 minutes (`yak_worker_address_wait_retries`, 240 tries, one every 10 seconds) for a free worker address. There are two (`yak_worker_addresses`), and a stopped worker container keeps its address until its last job ends. A worker container of this same release that was already told to stop, or has exited, counts as an old one too, and the deploy starts a new container. If an earlier deploy was cut off and left two releases' workers running, the newer one is told to stop first. The current workers keep taking jobs meanwhile. If no address comes free, the deploy fails and the current workers keep working.
-3. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
+3. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (PR checks and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
 4. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
 5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`, and waits up to five minutes until its queue workers run. If they do not, the deploy fails: the new container is told to stop and the workers of the earlier release keep working. The new workers take no job yet, because a job they queue could have a class that the earlier release does not know.
 6. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them. Then the new workers start to take jobs. If a deploy dies before this step, they start on their own 15 minutes after their container started.

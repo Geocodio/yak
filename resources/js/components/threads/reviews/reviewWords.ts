@@ -12,23 +12,23 @@ export function clockTime(iso: string): string {
     return new Date(iso).toLocaleTimeString(undefined, { timeStyle: 'short' });
 }
 
-/** The sentence for a review that stopped: the conversation line, and the reason the panel shows beside the retry. */
+/** The sentence for a check that stopped: the conversation line, and the reason the panel shows beside the retry. */
 export function stoppedSentence(failure: ReviewFailure | null, number: number, isDeep: boolean): string {
     if (isDeep) {
-        return `The deep review of #${number} didn't finish${failure?.kind === 'usage_limit' ? ': the shared Claude account hit its 5-hour limit' : ''}. The fast review stands.`;
+        return `The deep check of #${number} didn't finish${failure?.kind === 'usage_limit' ? ': the shared Claude account hit its 5-hour limit' : ''}. The first check stands.`;
     }
 
     switch (failure?.kind) {
         case 'usage_limit':
-            return `Yak's review of #${number} stopped: the shared Claude account hit its 5-hour limit. Yak won't retry on its own.`;
+            return `Yak's check of #${number} stopped: the shared Claude account hit its 5-hour limit. Yak won't retry on its own.`;
         case 'timeout':
-            return `Yak's review of #${number} failed: the run timed out.`;
+            return `Yak could not finish its check of #${number}: the run timed out.`;
         case 'sandbox':
-            return `Yak's review of #${number} failed: the sandbox ran out of room.`;
+            return `Yak could not finish its check of #${number}: the sandbox ran out of room.`;
         case 'output':
-            return `Yak's review of #${number} failed: its answer could not be read.`;
+            return `Yak could not finish its check of #${number}: its answer could not be read.`;
         default:
-            return `Yak's review of #${number} failed${failure?.message ? `: ${failure.message}` : '.'}`;
+            return `Yak could not finish its check of #${number}${failure?.message ? `: ${failure.message}` : '.'}`;
     }
 }
 
@@ -57,7 +57,7 @@ export function skipText(code: string, reason: string): string {
         case 'author_not_allowed':
             return 'Skipped: the author is not allowed to start Yak';
         case 'yak_authored_self_review_off':
-            return 'Skipped: Yak-authored, self-review off';
+            return 'Skipped: Yak opened it and does not check its own';
         default:
             return `Skipped: ${reason}`;
     }
@@ -65,8 +65,8 @@ export function skipText(code: string, reason: string): string {
 
 /** The words a screen reader gets for the chip of a pull request button or a list row. */
 export function glyphLabel(glyph: ReviewGlyph): string {
-    const review = glyph.tone === null ? null : glyph.mustFix === 0 ? 'Yak review: nothing to fix' : `Yak review: ${glyph.mustFix} to fix`;
-    const activity = glyph.activity === 'running' ? 'Yak is reviewing' : glyph.activity === 'held' ? 'the deep review waits for the account' : glyph.activity === 'limit' ? 'the review stopped on the usage limit' : null;
+    const review = glyph.tone === null ? null : glyph.mustFix === 0 ? 'Yak check: nothing to fix' : `Yak check: ${glyph.mustFix} to fix`;
+    const activity = glyph.activity === 'running' ? 'Yak is checking' : glyph.activity === 'held' ? 'the deep check waits for the account' : glyph.activity === 'limit' ? 'the check stopped on the usage limit' : null;
 
     return [review, activity].filter((part): part is string => part !== null).join(', ');
 }

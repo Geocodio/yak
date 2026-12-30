@@ -16,26 +16,26 @@ function read(fields, withNumber = true) {
 }
 
 const aboutThePullRequest = {
-    'Checks passed · your review': '#854, ready for your review',
+    'CI passed · your review': '#854, ready for your review',
     'Review requested': '#854, waits for your review',
     'To review': '#854, ready for review',
     'You approved': '#854, ready to merge',
     'You approved · 2 optional failed': '#854, ready to merge, 2 optional failed',
     'Changes requested': '#854, changes requested',
     Conflicts: '#854, merge conflicts',
-    'Checks failed': '#854, checks failed',
-    'Review findings open': '#854, review findings open',
+    'CI failed': '#854, CI failed',
+    'Yak found problems': '#854, Yak found problems',
     'Branch behind': '#854, behind its base branch',
-    'Draft · checks passed': '#854, a draft, checks passed',
+    'Draft · CI passed': '#854, a draft, CI passed',
     'Checking with GitHub': '#854, checking with GitHub',
-    'Checks running': '#854, checks are running',
-    'Checks running · Yak reviewing': '#854, checks are running',
-    'Yak reviewing': '#854, Yak is reviewing',
+    'CI is running': '#854, CI is running',
+    'CI is running · Yak is checking': '#854, CI is running',
+    'Yak is checking': '#854, Yak is checking',
     'Needs another approval': '#854, needs another approval',
     'Review by sam-lee': '#854, waits for sam-lee',
     'Review by sam-lee and 2 more': '#854, waits for sam-lee and 2 more',
     'Fixing merge conflicts': '#854, fixing merge conflicts',
-    'Fixing review feedback': '#854, fixing review feedback',
+    'Fixing feedback': '#854, fixing feedback',
 };
 
 for (const [stateLine, words] of Object.entries(aboutThePullRequest)) {
@@ -43,15 +43,15 @@ for (const [stateLine, words] of Object.entries(aboutThePullRequest)) {
 }
 
 test('without one pull request to name, the line starts with a capital', () => {
-    const stateLine = 'Checks running';
+    const stateLine = 'CI is running';
 
-    assert.equal(read({ stateLine }), 'Checks are running');
-    assert.equal(read({ stateLine, pullRequests: [pullRequest(), pullRequest({ number: 855 })] }), 'Checks are running');
-    assert.equal(read({ stateLine, pullRequests: [pullRequest()] }, false), 'Checks are running');
+    assert.equal(read({ stateLine }), 'CI is running');
+    assert.equal(read({ stateLine, pullRequests: [pullRequest(), pullRequest({ number: 855 })] }), 'CI is running');
+    assert.equal(read({ stateLine, pullRequests: [pullRequest()] }, false), 'CI is running');
 });
 
 test('a second review checks the fixes', () => {
-    assert.equal(read({ stateLine: 'Yak reviewing', pullRequests: [pullRequest({ review: { tone: 'warn', mustFix: 0, activity: 'running' } })] }), '#854, Yak checks the fixes');
+    assert.equal(read({ stateLine: 'Yak is checking', pullRequests: [pullRequest({ review: { tone: 'warn', mustFix: 0, activity: 'running' } })] }), '#854, Yak checks the fixes');
 });
 
 test('a line that no pull request explains stays as the server wrote it', () => {
@@ -125,7 +125,7 @@ test('the state that a main thread takes from its sub-threads counts them', () =
     assert.equal(family('1 of 3 sub-threads · your turn'), '1 sub-thread waits for you');
     assert.equal(family('2 of 3 sub-threads · your turn'), '2 sub-threads wait for you');
     assert.equal(family('2 of 3 sub-threads · working'), '2 sub-threads working');
-    assert.equal(family('2 of 3 sub-threads · checks running'), 'Checks run on 2 sub-threads');
+    assert.equal(family('2 of 3 sub-threads · CI is running'), 'CI runs on 2 sub-threads');
     assert.equal(family('1 of 3 sub-threads · waiting on others'), '1 sub-thread waiting');
 });
 
@@ -174,4 +174,5 @@ test('a merged or closed thread needs no line, only its pull requests at the end
 test('an idea counts its builds in the words of a build', () => {
     assert.equal(threadLine(row({ viewerState: 'your_turn', stateLine: '1 of 2 builds · your turn' })).text, '1 build waits for you');
     assert.equal(threadLine(row({ viewerState: 'ready_to_merge', stateLine: '2 of 3 builds · ready to merge' })).text, '2 builds ready to merge');
+    assert.equal(threadLine(row({ viewerState: 'checks_running', stateLine: '1 of 1 builds · CI is running' })).text, 'CI runs on 1 build');
 });

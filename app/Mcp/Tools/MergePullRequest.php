@@ -24,7 +24,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('merge_pull_request')]
-#[Description('Merge a pull request for the person of this turn, with their GitHub account, once its checks pass. Without `number` it is the pull request of this thread. With `number`, and `repo` as owner/name when it is not in the repository of this thread, it is any pull request that person may merge on GitHub: of a sub-thread, of another thread, or of none. Call it once for each pull request. Call it only when that person asked in their own message to merge that pull request. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn (only for a pull request of this thread). It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` too when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person\'s usual one. `cancel: true` cancels a waiting merge.')]
+#[Description('Merge a pull request for the person of this turn, with their GitHub account, once its CI passes. Without `number` it is the pull request of this thread. With `number`, and `repo` as owner/name when it is not in the repository of this thread, it is any pull request that person may merge on GitHub: of a sub-thread, of another thread, or of none. Call it once for each pull request. Call it only when that person asked in their own message to merge that pull request. Yak merges the current head commit, or with `after_push` the commit you push at the end of this turn (only for a pull request of this thread). It does not merge when a new comment, review or commit comes in first, or when a check fails, changes are requested, a required approval is missing or the branch conflicts: it stops and asks the person. It never bypasses a branch rule, also not when the person is an admin. Name `repo` too when the thread has more than one open pull request. `method` is squash, merge or rebase; leave it out for the person\'s usual one. `cancel: true` cancels a waiting merge.')]
 class MergePullRequest extends YakTool
 {
     /**
@@ -64,7 +64,7 @@ class MergePullRequest extends YakTool
         $person = $identity->person;
 
         if ($identity->kind === 'read') {
-            throw new ToolRefused("Yak merges with {$person->name}'s GitHub account, and they have not connected one. Call request_github_link with the reason `merge the pull request once its checks pass`.");
+            throw new ToolRefused("Yak merges with {$person->name}'s GitHub account, and they have not connected one. Call request_github_link with the reason `merge the pull request once its CI passes`.");
         }
 
         $number = $request->get('number');
@@ -104,7 +104,7 @@ class MergePullRequest extends YakTool
             default => 'commit ' . substr($headSha, 0, 7),
         };
 
-        return Response::text("Armed: {$data['methodLabel']} for {$label} as {$person->name}, on {$commit}, once its checks pass and if GitHub lets them merge it. The thread shows a card with Cancel. If a comment, review or commit comes in first, or a check fails, Yak stops and asks {$person->name}. Tell them, in one sentence.");
+        return Response::text("Armed: {$data['methodLabel']} for {$label} as {$person->name}, on {$commit}, once its CI passes and if GitHub lets them merge it. The thread shows a card with Cancel. If a comment, review or commit comes in first, or CI fails, Yak stops and asks {$person->name}. Tell them, in one sentence.");
     }
 
     private function row(Thread $thread, mixed $repo): ThreadRepository

@@ -53,7 +53,7 @@ it('does not call a pull request ready when its checks never answered', function
 
     $body = $panel();
     expect($body['state'])->toBe('no_answer')
-        ->and($body['banner'])->toBe(['title' => 'No answer from CI', 'body' => 'No check answered for the last commit in acme/web. Look at CI before you merge.', 'tone' => 'danger'])
+        ->and($body['banner'])->toBe(['title' => 'No answer from CI', 'body' => 'CI did not answer for the last commit in acme/web. Look at CI before you merge.', 'tone' => 'danger'])
         ->and(array_column($body['pullRequests'], 'hasUnansweredChecks'))->toBe([false, true])
         ->and($body['pullRequests'][1]['ci'])->toBeNull();
 

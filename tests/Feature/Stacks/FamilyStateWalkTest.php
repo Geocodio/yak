@@ -184,7 +184,7 @@ it('a family says the same in every place after each step', function () {
     $sync = app(ThreadPullRequestSync::class);
     $sync->recordPrimaryCiStatus($website->tasks()->first(), 'failing');
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'failed', 'Checks failed', 'done');
+    expectEverywhere($parent, $website, $jane, 'failed', 'CI failed', 'done');
     expect($counts()['readyCount'])->toBe(0)
         ->and(PullRequestLinkData::forFamily($parent->fresh(), $jane)[0]['ciStatus'])->toBe('failing');
 

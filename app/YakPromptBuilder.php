@@ -634,7 +634,7 @@ class YakPromptBuilder
             'previousSummary' => (string) ($task->result_summary ?? ''),
             'failureOutput' => $failureOutput,
             'otherRepositories' => self::otherRepositories($task),
-        ]) . ($fixedElsewhere === null ? '' : "\n\n## Checks that another thread fixes\n\n{$fixedElsewhere}") . self::answeredRoundsSection($task, includesAwaitingResume: true);
+        ]) . ($fixedElsewhere === null ? '' : "\n\n## CI that another thread fixes\n\n{$fixedElsewhere}") . self::answeredRoundsSection($task, includesAwaitingResume: true);
     }
 
     /**

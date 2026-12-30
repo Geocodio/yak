@@ -31,7 +31,7 @@ export function roundLine(round: AddressRound): string {
         `${round.fixed} fixed`,
         round.skipped > 0 ? `${round.skipped} handled` : null,
         round.open > 0 ? `${round.open} left` : null,
-        round.state === 'skipped' ? 'no new review round needed' : 'follow-up review requested',
+        round.state === 'skipped' ? 'no new check needed' : 'follow-up check requested',
     ].filter((part) => part !== null).join(' · ');
 }
 
@@ -45,5 +45,5 @@ export function reviewStateOf(review: { isReviewed: boolean; openFindings: numbe
         return { label: `${review.mustFix} must fix`, tone: 'fail' };
     }
 
-    return review.openFindings > 0 ? { label: `${review.openFindings} open ${review.openFindings === 1 ? 'finding' : 'findings'}`, tone: 'warn' } : { label: 'Reviewed, nothing open', tone: 'ok' };
+    return review.openFindings > 0 ? { label: `${review.openFindings} open ${review.openFindings === 1 ? 'finding' : 'findings'}`, tone: 'warn' } : { label: 'Checked, nothing open', tone: 'ok' };
 }

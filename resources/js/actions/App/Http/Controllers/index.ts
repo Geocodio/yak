@@ -18,8 +18,8 @@ import AnalyticsController from './AnalyticsController'
 import Repositories from './Repositories'
 import Settings from './Settings'
 import ObservationController from './ObservationController'
-import Ideas from './Ideas'
 import ErrorFixController from './ErrorFixController'
+import Ideas from './Ideas'
 import YakUpdateController from './YakUpdateController'
 import ChangelogController from './ChangelogController'
 import HealthController from './HealthController'
@@ -70,8 +70,8 @@ const Controllers = {
     Repositories: Object.assign(Repositories, Repositories),
     Settings: Object.assign(Settings, Settings),
     ObservationController: Object.assign(ObservationController, ObservationController),
-    Ideas: Object.assign(Ideas, Ideas),
     ErrorFixController: Object.assign(ErrorFixController, ErrorFixController),
+    Ideas: Object.assign(Ideas, Ideas),
     YakUpdateController: Object.assign(YakUpdateController, YakUpdateController),
     ChangelogController: Object.assign(ChangelogController, ChangelogController),
     HealthController: Object.assign(HealthController, HealthController),

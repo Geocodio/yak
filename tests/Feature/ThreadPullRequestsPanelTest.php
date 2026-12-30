@@ -20,7 +20,7 @@ it('names the other repositories in the blocked banner', function () {
     ThreadRepository::factory()->for($thread)->changes()->withPullRequest(2)->create(['repo' => 'acme/web', 'ci_status' => 'failing', 'merge_position' => 2]);
 
     expect(panelFor($thread)['banner']['body'])->toBe(
-        'Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves the web and the api out of step.'
+        'Fix it before merging in order. The other pull request does not depend on this CI job, but merging half of a change leaves the web and the api out of step.'
     );
 });
 

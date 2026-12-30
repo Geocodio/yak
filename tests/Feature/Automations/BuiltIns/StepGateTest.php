@@ -98,7 +98,7 @@ it('starts the agent only when the steps find something', function (): void {
 
             $result = app(AutomationStepGate::class)->run($automation, 'acme/api', false);
 
-            expect($result)->shouldRun->toBeTrue()->say->toBe('The steps found 1 item.')->payload->toContain('Tune PR reviews');
+            expect($result)->shouldRun->toBeTrue()->say->toBe('The steps found 1 item.')->payload->toContain('Tune Yak checks');
         }],
 
         'runs a check step as the person the automation acts for, whatever the card says' => [function (): void {

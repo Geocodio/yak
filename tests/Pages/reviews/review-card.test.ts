@@ -46,7 +46,7 @@ test('a reviewed pull request says what is missing, and has no Merge button', as
     await yak.open('thread/reviews/state-reviewed', waitsForCi);
     const { title, checks, merge } = parts(page);
 
-    await expect(title).toHaveText('Yak reviewed #214');
+    await expect(title).toHaveText('Yak checked #214');
     await expect(checks).toHaveText(['Yak: done', 'CI: running', 'Priya: waiting']);
     await expect.poll(() => threadOf(page)).toEqual(['done', 'running', 'waiting']);
     await expect(merge).toHaveCount(0);
@@ -165,7 +165,7 @@ test('a review that comes in while the page is open draws its thread once', asyn
     await yak.open('thread/reviews/state-reviewing', ({ reviews }) => {
         reviews.events = [];
     });
-    await expect(page.getByTestId('review-bar-title')).toHaveText('Reviewing');
+    await expect(page.getByTestId('review-bar-title')).toHaveText('Yak is checking it');
     const { card, title, merge, thread } = parts(page);
     await expect(card).toHaveCount(0);
     await watchThread(page);

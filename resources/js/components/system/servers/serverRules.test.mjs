@@ -35,7 +35,7 @@ test('the line of a server says what its state means', () => {
     assert.equal(listLine(server({})), '1 of 2 sandboxes awake');
     assert.deepEqual(
         [0, 1, 3].map((reviews) => listLine(server({ name: 'runner-1', reviews }))),
-        ['1 of 2 sandboxes awake, no PR reviews running', '1 of 2 sandboxes awake, 1 PR review running', '1 of 2 sandboxes awake, 3 PR reviews running'],
+        ['1 of 2 sandboxes awake, no Yak checks running', '1 of 2 sandboxes awake, 1 Yak check running', '1 of 2 sandboxes awake, 3 Yak checks running'],
     );
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 0, total: 0 } })), 'There are no templates yet.');
     assert.equal(listLine(server({ state: 'preparing', templates: { ready: 1, total: 3 } })), '1 of 3 templates are ready');
@@ -60,24 +60,24 @@ test('a copy says since when, and a failed one when it is tried again', () => {
 
 test('a drain has its own badge and line', () => {
     assert.deepEqual(['draining', 'empty'].map((state) => stateBadge({ state, problemCount: 0 }).label), ['Draining', 'Empty']);
-    assert.equal(listLine(server({ state: 'draining', name: 'runner-1', reviews: 1 })), '1 of 2 sandboxes awake, 1 PR review running');
+    assert.equal(listLine(server({ state: 'draining', name: 'runner-1', reviews: 1 })), '1 of 2 sandboxes awake, 1 Yak check running');
     assert.equal(listLine(server({ state: 'empty' })), 'No sandboxes are left. You can restart or remove it.');
 });
 
 test('the question before a drain counts the sandboxes', () => {
     assert.match(drainQuestion(5), /work of 5 sandboxes and deletes them\. Each thread gets/);
     assert.match(drainQuestion(1), /work of 1 sandbox and deletes it\. Its thread gets/);
-    assert.equal(drainQuestion(0), 'Running turns and PR reviews finish first. There are no sandboxes to save here now.');
+    assert.equal(drainQuestion(0), 'Running turns and Yak checks finish first. There are no sandboxes to save here now.');
 });
 
 test('a drain says what it waits for, and nothing that is zero', () => {
-    assert.deepEqual(drainParts({ working: 2, reviews: 1, idle: 5, held: [] }), ['2 turns still run', '1 PR review still runs', 'Yak saves and deletes 5 idle sandboxes']);
-    assert.deepEqual(drainParts({ working: 1, reviews: 2, idle: 1, held: [] }), ['1 turn still runs', '2 PR reviews still run', 'Yak saves and deletes 1 idle sandbox']);
+    assert.deepEqual(drainParts({ working: 2, reviews: 1, idle: 5, held: [] }), ['2 turns still run', '1 Yak check still runs', 'Yak saves and deletes 5 idle sandboxes']);
+    assert.deepEqual(drainParts({ working: 1, reviews: 2, idle: 1, held: [] }), ['1 turn still runs', '2 Yak checks still run', 'Yak saves and deletes 1 idle sandbox']);
     assert.deepEqual(drainParts({ working: 0, reviews: 0, idle: 0, held: [] }), []);
 });
 
 test('the heading of a server on the awake card says when it takes no threads', () => {
     assert.equal(awakeGroupLabel({ name: 'local', takesThreads: true, reviews: 0 }), 'Main server');
-    assert.equal(awakeGroupLabel({ name: 'runner-1', takesThreads: true, reviews: 1 }), 'runner-1 · 1 PR review');
+    assert.equal(awakeGroupLabel({ name: 'runner-1', takesThreads: true, reviews: 1 }), 'runner-1 · 1 Yak check');
     assert.equal(awakeGroupLabel({ name: 'runner-2', takesThreads: false, reviews: 0 }), 'runner-2 · takes no new threads');
 });
