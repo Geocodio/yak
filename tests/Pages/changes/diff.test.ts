@@ -205,3 +205,29 @@ test('the file tree and its filter stay in place while the view slides open', as
     await expect(page.getByLabel('Filter files')).toBeVisible();
     await expect(page.locator('body')).not.toHaveAttribute('data-filter-removed');
 });
+
+test('the Overview stays at the right edge while a view slides open and shut', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1900, height: 900 });
+    await yak.open('thread/shell-stack');
+    const overview = page.getByTestId('thread-sidebar');
+    const dock = page.getByTestId('thread-dock');
+    await overview.evaluate((element) => {
+        const places = new Set<number>();
+        const record = () => {
+            places.add(Math.round(element.getBoundingClientRect().left));
+            document.body.dataset.overviewPlaces = [...places].join(' ');
+            requestAnimationFrame(record);
+        };
+        record();
+    });
+    const place = String(Math.round((await overview.boundingBox())!.x));
+
+    await page.getByTestId('thread-dock-toggle-preview').click();
+    await expect(dock).toHaveAttribute('data-open', 'true');
+    await dock.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+    await expect(page.locator('body')).toHaveAttribute('data-overview-places', place);
+
+    await page.getByTestId('thread-dock-toggle-preview').click();
+    await expect(dock).toHaveCount(0);
+    await expect(page.locator('body')).toHaveAttribute('data-overview-places', place);
+});

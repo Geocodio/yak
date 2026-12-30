@@ -1052,6 +1052,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     className={cn(
                         'w-full shrink-0 flex-col bg-app',
                         phoneTab === 'overview' ? 'flex' : 'hidden',
+                        // An opening view starts to grow after the conversation starts to shrink; the margin takes the room in between, so the rail stays at the edge.
+                        'lg:ml-auto',
                         'lg:flex lg:overflow-hidden lg:transition-[width,opacity,transform,box-shadow] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none',
                         isOverlayRail
                             ? 'lg:absolute lg:inset-y-0 lg:right-0 lg:z-20 lg:w-[312px]'
