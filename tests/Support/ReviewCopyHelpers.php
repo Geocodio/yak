@@ -61,7 +61,7 @@ function reviewWorld(object $test, array $pullRequest = []): void
 
         foreach ($test->commandAnswers as $part => $output) {
             if (str_contains($command, $part)) {
-                return $output instanceof Closure ? $output($command) : Process::result($output);
+                return $output instanceof Closure ? $output($command, $process) : Process::result($output);
             }
         }
 

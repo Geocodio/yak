@@ -26,6 +26,7 @@ use App\Models\YakTask;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -125,6 +126,26 @@ test('a command never runs on until the worker stops the job', function (): void
 
     expect($set->error)->toBe('The time for this work is over.')
         ->and(implode("\n", $this->ran))->toContain("incus delete task-{$set->yak_task_id} --force")->not->toContain('git checkout --force');
+});
+
+test('a command gets no more time than the job has left', function (): void {
+    $timeouts = [];
+    $this->commandAnswers['start-the-app'] = function (string $command, PendingProcess $process) use (&$timeouts): ProcessResult {
+        $timeouts[] = $process->timeout;
+        $this->travel(3450)->seconds();
+
+        return Process::result('');
+    };
+    $this->commandAnswers['git checkout --force'] = function (string $command, PendingProcess $process) use (&$timeouts): ProcessResult {
+        $timeouts[] = $process->timeout;
+
+        return Process::result('');
+    };
+
+    pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
+
+    // 3600 seconds for the job, 3450 are gone and 120 stay for the sandbox.
+    expect($timeouts[0])->toBeGreaterThan(30)->and($timeouts[1])->toBeLessThanOrEqual(30);
 });
 
 test('a command has the answer of the old code next to the new one', function (): void {
@@ -366,7 +387,7 @@ test('a case that the person chooses while the copy starts is set up after it', 
     runReviewCopyJob($copy, 'start');
 
     expect($copy->status)->toBe(DeploymentStatus::Running);
-    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'case');
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'case' && $job->caseRun !== null && $job->caseRun === $copy->review_state['case']['run']);
 });
 
 test('a video of a pull request from outside Yak shows only in Yak', function (): void {
