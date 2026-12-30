@@ -41,6 +41,10 @@ class ThreadSharing
                 throw new AuthorizationException('Only the owner can share a thread.');
             }
 
+            if ($mode !== ThreadShareMode::Everyone && $root->project_id !== null) {
+                throw ValidationException::withMessages(['mode' => 'A project is for the whole team, and so are its threads. Take this thread out of its project first.']);
+            }
+
             $wanted = $mode === ThreadShareMode::People
                 ? array_values(User::query()->whereKey($userIds)->whereKeyNot($actor->id)->pluck('id')->all())
                 : [];
@@ -152,7 +156,7 @@ class ThreadSharing
      * Closes the open access requests of everyone who can see the thread now, however they got access, and emails
      * each of them once. A mail that cannot be queued is reported and does not undo the sharing change.
      */
-    private function settleAccessRequests(Thread $root, User $actor): void
+    public function settleAccessRequests(Thread $root, User $actor): void
     {
         $answered = ThreadAccessRequest::query()
             ->where('thread_id', $root->id)
