@@ -11,6 +11,7 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadSession;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\TeleportThreadCreator;
 
@@ -265,3 +266,35 @@ it('gives a teleported thread the visual capture instructions', function () {
     $thread = Thread::withoutGlobalScopes()->findOrFail($response->json('thread.id'));
     expect($thread->append_system_prompt)->toContain('VISUAL CAPTURE');
 });
+
+it('answers 404 for a session of a thread the caller may not see', function (bool $isClosed) {
+    $factory = Thread::factory()->private(User::factory()->create());
+    $thread = ($isClosed ? $factory->closed() : $factory)->create(['repo' => 'acme/widgets']);
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => BEGIN_SESSION]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))
+        ->assertStatus(404)->assertJsonPath('error', 'thread_not_found');
+    expect(Teleport::query()->count())->toBe(0)
+        ->and(Thread::withoutGlobalScopes()->count())->toBe(1);
+})->with(['an open thread' => [false], 'a closed thread' => [true]]);
+
+it('does not start beside an open teleport of the same session', function () {
+    [$other] = makeDevice($this->device->user);
+    Teleport::factory()->up()->create(['device_id' => $other->id, 'session_id' => BEGIN_SESSION]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))
+        ->assertStatus(409)->assertJsonPath('error', 'teleport_in_progress');
+    expect(Teleport::query()->count())->toBe(1);
+});
+
+it('resumes only an up of the same session', function (string $direction, string $session) {
+    $thread = Thread::factory()->create(['owner_user_id' => $this->device->user_id, 'owner_side' => 'device', 'owner_device_id' => $this->device->id, 'repo' => 'acme/widgets']);
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => BEGIN_SESSION]);
+    Teleport::factory()->{$direction}()->create(['thread_id' => $thread->id, 'device_id' => $this->device->id, 'session_id' => $session]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))
+        ->assertStatus(409)->assertJsonPath('error', 'teleport_in_progress');
+})->with([
+    'an up of another session' => ['up', 'd5d5d5d5-0000-4000-8000-000000000005'],
+    'a down' => ['down', BEGIN_SESSION],
+]);

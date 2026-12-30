@@ -60,20 +60,13 @@ it('answers turn_running when a turn runs and no choice was given', function () 
     expect(Teleport::query()->count())->toBe(0);
 });
 
-it('sets waiting_for_turn when the person chose to wait', function () {
+it('records the choice about a running turn and queues the job', function (string $choice, string $state) {
     runningTurnOn($this->thread);
 
-    $response = beginDown($this, ['running_turn' => 'wait', 'visibility' => 'keep'])->assertOk()->assertJsonPath('teleport.state', 'waiting_for_turn');
-    expect(Teleport::query()->find($response->json('teleport_id')))->running_turn->toBe('wait');
+    $response = beginDown($this, ['running_turn' => $choice, 'visibility' => 'keep'])->assertOk()->assertJsonPath('teleport.state', $state);
+    expect(Teleport::query()->find($response->json('teleport_id')))->running_turn->toBe($choice);
     Queue::assertPushed(PrepareTeleportDownJob::class);
-});
-
-it('dispatches the job in preparing state when the person chose stop', function () {
-    runningTurnOn($this->thread);
-
-    beginDown($this, ['running_turn' => 'stop', 'visibility' => 'keep'])->assertOk()->assertJsonPath('teleport.state', 'preparing');
-    Queue::assertPushed(PrepareTeleportDownJob::class);
-});
+})->with([['wait', 'waiting_for_turn'], ['stop', 'preparing']]);
 
 it('needs a visibility choice for a team thread', function () {
     beginDown($this)->assertStatus(409)->assertJsonPath('error', 'visibility_choice_required')->assertJsonPath('details.current', 'team');
@@ -148,12 +141,31 @@ it('refuses a second device while a teleport is open', function () {
     beginDown($this, ['visibility' => 'keep'], $otherToken)->assertStatus(409)->assertJsonPath('error', 'teleport_in_progress');
 });
 
-it('answers 404 for a private thread the caller may not see', function () {
+it('answers 404 for a thread the caller may not see or that does not exist', function (bool $exists) {
     $this->thread = Thread::factory()->private(User::factory()->create())->create(['repo' => 'acme/widgets']);
+    $overrides = $exists ? [] : ['thread_id' => 999999];
 
-    beginDown($this, ['visibility' => 'keep'])->assertStatus(404)->assertJsonPath('error', 'thread_not_found');
-});
+    beginDown($this, [...$overrides, 'visibility' => 'keep'])->assertStatus(404)->assertJsonPath('error', 'thread_not_found');
+    expect(Teleport::query()->count())->toBe(0);
+})->with(['another person\'s private thread' => [true], 'a missing thread' => [false]]);
 
-it('answers 404 for a missing thread', function () {
-    beginDown($this, ['thread_id' => 999999, 'visibility' => 'keep'])->assertStatus(404)->assertJsonPath('error', 'thread_not_found');
+it('does not treat a finished up, or an older down, as a repeat on this computer', function (array $teleports) {
+    $this->thread->update(['owner_side' => 'device', 'owner_device_id' => $this->device->id]);
+
+    foreach ($teleports as [$direction, $state]) {
+        Teleport::factory()->{$direction}()->inState($state)->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id]);
+        $this->travel(1)->seconds();
+    }
+
+    beginDown($this, ['visibility' => 'keep'])->assertStatus(409)->assertJsonPath('error', 'already_on_this_device');
+})->with([
+    'a finished up' => [[['up', TeleportState::Completed]]],
+    'a finished down, then a finished up' => [[['down', TeleportState::Completed], ['up', TeleportState::Completed]]],
+    'a cancelled down' => [[['down', TeleportState::Cancelled]]],
+]);
+
+it('does not resume an up of the same device as a down', function () {
+    Teleport::factory()->up()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id]);
+
+    beginDown($this, ['visibility' => 'keep'])->assertStatus(409)->assertJsonPath('error', 'teleport_in_progress');
 });
