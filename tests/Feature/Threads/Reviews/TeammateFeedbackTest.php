@@ -364,6 +364,29 @@ it('settles a comment that got a follow-up with the reply a person sends, also w
     'after the same words' => ['handled', 'posted', 1, 'Because.'],
 ]);
 
+it('keeps a follow-up open that GitHub had and Yak did not know when a person decided', function (bool $hasDraft, string $action): void {
+    Queue::fake();
+    connectGitHub($this->jane);
+    Http::fake(['api.github.com/repos/acme/app/pulls/214/comments/71/replies' => Http::response(['id' => 900], 201)]);
+    $line = fn (int $id, string $body, int $minutes): array => ['id' => $id, 'author' => 'sam', 'authorId' => 2, 'authorType' => 'User', 'authorPermitted' => true, 'body' => $body, 'url' => null, 'createdAt' => now()->subMinutes($minutes)->toIso8601String()];
+    $comment = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question, ['github_comment_id' => 71, 'comments' => [$line(71, 'Why?', 60)]]);
+
+    if ($hasDraft) {
+        ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$comment->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'An old answer.', 'reply_status' => 'ready', 'created_at' => now()->subMinutes(30)]);
+    }
+
+    if ($action === 'reply') {
+        sendReply($this, "thread:{$comment->id}", 'Because.');
+    } else {
+        $this->actingAs($this->jane)->post(route('threads.review-items', $this->thread), ['repo' => 'acme/app', 'number' => 214, 'key' => "thread:{$comment->id}", 'action' => 'dismiss'])->assertSessionMissing('error')->assertSessionHasNoErrors();
+    }
+
+    expect(itemsForYak($this))->toBe([]);
+
+    $comment->update(['comments' => [...$comment->comments, $line(72, 'Then rename it as well', 1)]]);
+    expect(itemsForYak($this))->toBe(["thread:{$comment->id}"]);
+})->with(['over a draft of Yak' => [true], 'with no draft' => [false]])->with(['reply', 'dismiss']);
+
 it('takes a comment from Yak before it starts on it, and refuses while Yak works on it', function (): void {
     Queue::fake();
     $comment = saidOnLine('sam', 2, 'Rename it', FeedbackIntent::Request);

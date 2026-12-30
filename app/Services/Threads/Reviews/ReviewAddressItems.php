@@ -422,6 +422,8 @@ class ReviewAddressItems
 
             $this->waitingRequest($thread, $key)?->delete();
             $draft?->update(['reply_status' => 'withdrawn']);
+            $subject = $this->feedback->find($prUrl, (string) ($open['pr']['repo'] ?? $prior?->repo), $key);
+            $seenAt = ($subject === null ? null : TeammateFeedback::lastSaidAt($subject)) ?? now();
 
             // The fix stands; only the reply under it goes.
             if ($open === null && $draft->status === 'fixed') {
@@ -432,7 +434,7 @@ class ReviewAddressItems
 
             if ($open === null) {
                 $item = $draft->replicate(['task_run_id', 'request', 'reply_body', 'reply_status', 'reply_github_id', 'reply_error', 'reply_decided_by_user_id', 'released_text']);
-                $item->fill(['status' => 'wont_fix', 'why' => "Dismissed by {$person->name}.", 'requested_by_user_id' => $person->id])->save();
+                $item->fill(['status' => 'wont_fix', 'why' => "Dismissed by {$person->name}.", 'requested_by_user_id' => $person->id, 'created_at' => $seenAt])->save();
                 ThreadPageRevision::bump($thread->id);
 
                 return $item;
@@ -456,6 +458,7 @@ class ReviewAddressItems
                 'status' => 'wont_fix',
                 'why' => "Dismissed by {$person->name}.",
                 'requested_by_user_id' => $person->id,
+                'created_at' => $seenAt,
             ]);
             ThreadPageRevision::bump($thread->id);
 

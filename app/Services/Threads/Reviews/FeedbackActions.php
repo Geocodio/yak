@@ -75,8 +75,8 @@ class FeedbackActions
 
             if ($isDraft) {
                 $item = $last;
-                // The person answers everything said so far, also what came after the draft.
-                $item->forceFill(['created_at' => now(), ...(in_array($item->status, TeammateFeedback::SETTLED, true) ? [] : ['status' => 'handled', 'why' => "Answered by {$person->name}."])]);
+                // The person answers everything they saw, also what came after the draft.
+                $item->forceFill(['created_at' => TeammateFeedback::lastSaidAt($subject) ?? now(), ...(in_array($item->status, TeammateFeedback::SETTLED, true) ? [] : ['status' => 'handled', 'why' => "Answered by {$person->name}."])]);
             } else {
                 // A reply under a fix leaves it fixed.
                 $isFixed = $subject['isSettled'] && $last?->status === 'fixed';
@@ -219,6 +219,7 @@ class FeedbackActions
             'file_path' => $subject['file'],
             'line_number' => $subject['line'],
             'summary' => Str::limit(TeammateFeedback::summary($subject), 290),
+            'created_at' => TeammateFeedback::lastSaidAt($subject) ?? now(),
             ...$attributes,
         ]);
     }

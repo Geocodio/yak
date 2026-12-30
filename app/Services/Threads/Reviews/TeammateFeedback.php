@@ -308,13 +308,20 @@ class TeammateFeedback
      */
     private static function hasNewComment(array $subject, Carbon $since): bool
     {
-        if ($subject['kind'] !== ReviewAddressItem::KIND_TEAMMATE_THREAD) {
-            return false;
-        }
+        return $subject['kind'] === ReviewAddressItem::KIND_TEAMMATE_THREAD && self::lastSaidAt($subject)?->greaterThan($since) === true;
+    }
 
-        $lastCommentAt = collect($subject['comments'])->filter(fn (array $comment): bool => $comment['isPermitted'] && ! $comment['isOwnReply'])->pluck('createdAt')->filter()->max();
+    /**
+     * When the newest comment that Yak stored was written. A decision of a person counts up to there: a comment that GitHub
+     * has and Yak does not know yet is one they did not see.
+     *
+     * @param  FeedbackSubject  $subject
+     */
+    public static function lastSaidAt(array $subject): ?Carbon
+    {
+        $at = collect($subject['comments'])->filter(fn (array $comment): bool => $comment['isPermitted'] && ! $comment['isOwnReply'])->pluck('createdAt')->filter()->max();
 
-        return $lastCommentAt !== null && Carbon::parse($lastCommentAt)->greaterThan($since);
+        return $at === null ? null : Carbon::parse($at);
     }
 
     /**
