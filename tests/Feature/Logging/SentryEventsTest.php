@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskStatus;
 use Illuminate\Support\Facades\Log;
 use Sentry\Breadcrumb;
 use Sentry\ClientBuilder;
@@ -142,4 +143,49 @@ it('keeps the public properties of a logged exception out of the event and its b
         ->and($this->transport->sent[1]->getBreadcrumbs())->not->toBeEmpty()
         ->and($serializer->serialize($this->transport->sent[0]))->not->toContain($token)
         ->and($serializer->serialize($this->transport->sent[1]))->not->toContain($token);
+});
+
+it('keeps an event small when an error carries a huge value', function (Closure $sendError) {
+    $ignoreArguments = ini_set('zend.exception_ignore_args', '0');
+    $sendError();
+    ini_set('zend.exception_ignore_args', (string) $ignoreArguments);
+
+    $payload = (new PayloadSerializer(app(HubInterface::class)->getClient()->getOptions()))->serialize($this->transport->sent[0]);
+
+    expect($this->transport->sent)->toHaveCount(1)
+        ->and(strlen($payload))->toBeLessThan(1_000_000)
+        ->and($payload)->toContain('[cut]');
+})->with([
+    'exception message' => fn () => report(new RuntimeException(str_repeat('x', 3_000_000))),
+    'log message' => fn () => Log::error(str_repeat('x', 3_000_000)),
+    'log context text' => fn () => Log::error('Step failed', ['error' => str_repeat('x', 3_000_000)]),
+    'log context list' => fn () => Log::error('Step failed', ['rows' => array_fill(0, 100_000, ['id' => 1, 'name' => 'a row'])]),
+    'breadcrumb' => function () {
+        app(HubInterface::class)->addBreadcrumb(new Breadcrumb(Breadcrumb::LEVEL_INFO, Breadcrumb::TYPE_DEFAULT, 'log.info', str_repeat('x', 3_000_000), ['output' => str_repeat('x', 3_000_000)]));
+        Log::error('Step failed');
+    },
+    'stack trace argument' => function () {
+        $fail = fn (array $rows) => throw new RuntimeException('failed');
+
+        try {
+            $fail(array_fill(0, 100, array_fill(0, 100, str_repeat('x', 1_000))));
+        } catch (RuntimeException $exception) {
+            report($exception);
+        }
+    },
+]);
+
+it('names an object in the log context by its class and keeps dates and enums', function () {
+    Log::error('Step failed', [
+        'nested' => ['object' => (object) ['rows' => ['private row']]],
+        'at' => new DateTimeImmutable('2026-01-02 03:04:05'),
+        'status' => TaskStatus::Pending,
+    ]);
+
+    $payload = (new PayloadSerializer(app(HubInterface::class)->getClient()->getOptions()))->serialize($this->transport->sent[0]);
+
+    expect($payload)->toContain('"object":"stdClass"')
+        ->toContain('2026-01-02 03:04:05')
+        ->toContain('"status":"' . TaskStatus::Pending->value . '"')
+        ->not->toContain('private row');
 });
