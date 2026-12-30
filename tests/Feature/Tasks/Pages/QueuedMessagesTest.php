@@ -4,6 +4,7 @@ use App\Enums\SteeringMode;
 use App\Enums\TaskStatus;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
+use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -71,7 +72,7 @@ it('withdraws a message together with its files, from any run of the conversatio
 });
 
 it('says Yak already has a message that is gone', function (bool $hasTask) {
-    $thread = $hasTask ? YakTask::factory()->create()->thread : App\Models\Thread::factory()->create();
+    $thread = $hasTask ? YakTask::factory()->create()->thread : Thread::factory()->create();
 
     $this->delete(route('threads.queued-messages.destroy', [$thread, 999]))->assertSessionHas('error', 'Yak already has that message.');
     $this->patch(route('threads.queued-messages.update', [$thread, 999]), ['mode' => 'steer'])->assertSessionHas('error', 'Yak already has that message.');
