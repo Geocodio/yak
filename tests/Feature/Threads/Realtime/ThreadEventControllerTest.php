@@ -52,6 +52,18 @@ it('falls back to the database when the window is older than after', function ()
         ->and(array_column($response->json('events'), 'type'))->not->toContain('delta');
 });
 
+it('leaves out the events from before on, from the window and from the database', function () {
+    [$thread] = threadWithEvents();
+    $sequences = fn (): array => array_column($this->actingAs(User::factory()->create())->getJson(route('threads.events.index', ['thread' => $thread, 'after' => 0, 'before' => 3]))->assertOk()->json('events'), 'sequence');
+
+    expect($sequences())->toBe([1, 2]);
+
+    $this->travel(11)->minutes();
+    app(ThreadEventPublisher::class)->append($thread->id, 'entry', ['role' => 'user', 'text' => 'four']);
+
+    expect($sequences())->toBe([1]);
+});
+
 it('returns the full stored event for a pointer', function () {
     $thread = Thread::factory()->create();
     $text = str_repeat('x', 9000);

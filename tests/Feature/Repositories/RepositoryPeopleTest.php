@@ -16,7 +16,9 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ThreadAccess;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
@@ -108,6 +110,21 @@ test('one hidden repository hides the whole family of threads', function () {
     expect(seesThread($this->priya, $root))->toBeFalse()
         ->and(seesThread($this->priya, $child))->toBeFalse()
         ->and(seesThread($this->jane, $root))->toBeTrue();
+});
+
+test('one page looks for the hidden families once, however many of its queries leave them out', function () {
+    Thread::factory()->create(['repo' => 'acme/janes-notes', 'owner_user_id' => $this->jane->id]);
+    $this->actingAs($this->priya);
+    $searches = 0;
+    DB::listen(function (QueryExecuted $query) use (&$searches): void {
+        $searches += str_contains($query->sql, 'repository_root') ? 1 : 0;
+    });
+
+    foreach (range(1, 3) as $ignored) {
+        expect(Thread::query()->count())->toBe(0)->and(YakTask::query()->count())->toBe(0);
+    }
+
+    expect($searches)->toBe(1);
 });
 
 test('the threads of a repository that Yak no longer has stay with their owner', function () {

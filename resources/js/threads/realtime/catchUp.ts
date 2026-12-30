@@ -12,13 +12,14 @@ function getJson<T>(url: string, fetchImpl: typeof fetch): Promise<T> {
     return fetchJsonWithRetry<T>(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS), fetcher: fetchImpl });
 }
 
-/** Events after `after` (the Redis window when it covers the request, else stored entries only). */
+/** Events after `after`, and before `before` when it is given (the Redis window when it covers the request, else stored entries only). */
 export function fetchEventsAfter(
     threadId: string,
     after: number,
+    before?: number,
     fetchImpl: typeof fetch = fetch,
 ): Promise<{ events: ThreadEventEnvelope[]; latestSequence: number }> {
-    return getJson(`/threads/${threadId}/events?after=${after}&limit=${EVENTS_PER_PAGE}`, fetchImpl);
+    return getJson(`/threads/${threadId}/events?after=${after}&limit=${EVENTS_PER_PAGE}${before === undefined ? '' : `&before=${before}`}`, fetchImpl);
 }
 
 /** The full stored event behind a broadcast pointer. */

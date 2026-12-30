@@ -33,11 +33,11 @@ export function loadFeedAhead(threadId: string): void {
     loading.set(threadId, { after, page });
 }
 
-/** The events after `after`. A page of them that still loads ahead is waited for, not asked for again. */
-export async function fetchOpenThreadEvents(threadId: string, after: number): Promise<EventPage> {
+/** The events after `after`, and before `before` when it is given. A page of them that still loads ahead is waited for, not asked for again. */
+export async function fetchOpenThreadEvents(threadId: string, after: number, before?: number): Promise<EventPage> {
     const ahead = loading.get(threadId);
     const page = ahead?.after === after ? await ahead.page : null;
 
     // The answer may be older than the live connection of the page, so it never counts as the last page.
-    return page !== null && page.events.length > 0 ? { events: page.events, latestSequence: Infinity } : fetchEventsAfter(threadId, after);
+    return page !== null && page.events.length > 0 ? { events: page.events, latestSequence: Infinity } : fetchEventsAfter(threadId, after, before);
 }
