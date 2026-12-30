@@ -103,7 +103,7 @@ See [Architecture](architecture.md) for how a turn moves through these parts.
 vendor/bin/pest --parallel --processes=4 --exclude-group=contract,browser
 
 # One file, one test
-php artisan test --compact tests/Feature/Threads/FakeSandboxManagerTest.php
+php artisan test --compact tests/Feature/ThreadWiring/FakeSandboxManagerTest.php
 php artisan test --compact --filter="creates a task when a valid Sentry webhook arrives"
 ```
 
