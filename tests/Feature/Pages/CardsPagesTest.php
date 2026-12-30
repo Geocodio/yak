@@ -14,6 +14,7 @@ use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
@@ -205,6 +206,23 @@ it('saves a thread whose last request failed after the work was done', function 
     SavedPage::thread('thread/cards/later-request-failed', $thread);
 });
 
+it('saves a thread that waits because the API of Claude does not answer', function (): void {
+    cardsRepository();
+    [$thread, $task] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running', ['pr_url' => null, 'started_by_user_id' => test()->jane->id]);
+    TaskRun::factory()->create([
+        'yak_task_id' => $task->id,
+        'thread_id' => $thread->id,
+        'turn_state' => TurnState::Running,
+        'started_at' => now()->subMinutes(4),
+        'finished_at' => null,
+        'claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinute()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(4)->toIso8601String()],
+    ]);
+
+    $thread->forceFill(['runner_restart_at' => now()->addMinutes(4)])->save();
+
+    SavedPage::thread('thread/cards/claude-wait', $thread);
+});
+
 it('saves connection requests that wait on a person', function (): void {
     [$thread] = savedCardsThread(['owner_user_id' => test()->jane->id], 'running');
     $analytics = Connection::factory()->sensitive()->create(['name' => 'Analytics', 'slug' => 'analytics']);
@@ -308,6 +326,18 @@ $notices = [
         TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'tracker_state' => json_encode(['rate_limit_resets_at' => now()->addHour()->toIso8601String()])]);
 
         return $thread;
+    },
+    'usage-limit-switch' => function () {
+        $account = fn (string $name, float $used): ClaudeAccount => tap(
+            ClaudeAccount::factory()->create(['name' => $name, 'owner_user_id' => test()->jane->id, 'validated_at' => now()]),
+            fn (ClaudeAccount $account) => ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => 'five_hour', 'utilisation' => $used, 'resets_at' => now()->addHours(2)]),
+        );
+        $personal = $account('Personal', 0.5);
+        $personal->update(['usage_limit_resets_at' => now()->addHour()]);
+        $account('Side projects', 0.08);
+        ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now(), 'usage_limit_resets_at' => now()->addHours(3)]);
+
+        return savedBlockedThread(ThreadBlockReason::UsageLimit, ['claude_account_id' => $personal->id]);
     },
     'push-failed' => fn () => savedCardsThread(['unpushed_commits_error' => 'WIP push failed (exit 128): could not reach GitHub', 'unpushed_commits_attempts' => 1], 'running')[0],
     'sandbox-deleted' => fn () => savedCardsThread(['sandbox_deleted_unchecked_reason' => 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.'], 'running')[0],

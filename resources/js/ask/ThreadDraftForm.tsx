@@ -1,6 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { Check, ChevronDown, Plus, TriangleAlert, X } from 'lucide-react';
+import { Check, ChevronDown, Paperclip, Plus, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { PromptButton, PromptKeys } from '@/components/start/PromptParts';
 import { CHIP_TRIGGER } from '@/components/threads/start/chipStyles';
@@ -15,7 +15,8 @@ import type { AskSetup } from '@/types/ask';
 import { Trail } from './AskLandscape';
 import { changeDraft, type ThreadDraft } from './askStore';
 import { isCalm, SOFT_SPRING } from './motion';
-import { PictureThumb } from './Picture';
+import { isTyping } from './page';
+import { PictureThumb, Thumb } from './Picture';
 
 const KINDS = [{ value: 'fix' as const, ...WORK_TYPES.change }, { value: 'research' as const, ...WORK_TYPES.research }];
 
@@ -50,12 +51,17 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
     }, []);
 
     useEffect(() => {
+        // A form that Yak prepared opens by itself, also while the person writes the next question.
+        if (isTyping()) {
+            return;
+        }
         title.current?.focus({ preventScroll: true });
         title.current?.setSelectionRange(title.current.value.length, title.current.value.length);
     }, []);
 
-    // When it opens, and when a line about a problem makes it taller, its button stays in view.
-    useEffect(() => {
+    // When it opens, and when a line about a problem makes it taller, its button stays in view. Before paint, so that a conversation
+    // which opens at another question moves there last.
+    useLayoutEffect(() => {
         form.current?.scrollIntoView({ block: 'nearest', behavior: isCalm() ? 'auto' : 'smooth' });
     }, [draft.error]);
 
@@ -138,7 +144,8 @@ export function ThreadDraftForm({ id, draft, setup, sensitiveConnections = [], o
                         >
                             <span className="ask-tick mt-[2.5px] grid size-4 shrink-0 place-items-center rounded-[5px] border-[1.5px] border-hair-strong" aria-hidden="true"><Check size={11} strokeWidth={3.2} /></span>
                             {fact.picture !== undefined && <PictureThumb picture={fact.picture} />}
-                            <span className={cn('min-w-0 [overflow-wrap:anywhere]', fact.picture !== undefined && 'self-center')}><span className="ask-words">{fact.text}</span></span>
+                            {fact.file !== undefined && (fact.file.isImage ? <Thumb url={fact.file.url} /> : <Paperclip size={14} className="mt-[3.5px] shrink-0 text-muted" aria-hidden="true" />)}
+                            <span className={cn('min-w-0 [overflow-wrap:anywhere]', (fact.picture !== undefined || fact.file?.isImage) && 'self-center')}><span className="ask-words">{fact.text}</span></span>
                         </button>
                     ))}
                     <label className="flex items-start gap-2.5 px-2 py-[5px] text-muted max-lg:py-[9px]" data-rise>

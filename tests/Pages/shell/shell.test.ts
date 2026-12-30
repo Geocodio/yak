@@ -62,13 +62,21 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('sidebar-version')).toHaveCount(0);
     });
 
+    test('the rail marks Home on home, and Threads elsewhere', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current');
+    });
+
     test('the rail switches between the thread list and the settings', async ({ yak, page }) => {
         await yak.open('shell/repositories');
 
         await expect(page.getByTestId('icon-rail')).toBeVisible();
         await expect(page.getByTestId('rail-threads')).toBeVisible();
         await expect(page.getByTestId('rail-settings')).toHaveAttribute('aria-current', 'true');
-        await expect(page.getByTestId('app-brand')).toBeVisible();
+        await expect(page.getByTestId('ask-yak')).toBeVisible();
+        await expect(page.getByTestId('rail-home')).toHaveAttribute('href', /\/$/);
         await expect(page.getByTestId('mobile-nav-trigger')).toBeHidden();
 
         const panel = page.getByTestId('section-panel-settings');
@@ -249,18 +257,19 @@ test.describe('on a wide screen', () => {
         await expect(page.getByTestId('automation-describe')).toBeVisible();
     });
 
-    test('Observations has its own place in the rail below Automations and needs no section panel', async ({ yak, page }) => {
+    test('Observations has its own place in the rail below Automations and keeps the thread list', async ({ yak, page }) => {
         await yak.open('observations/timeline');
 
         await expect(page.getByTestId('rail-observations')).toHaveAttribute('aria-current', 'page');
-        await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current', 'true');
+        await expect(page.getByTestId('sidebar-panel')).not.toHaveAttribute('aria-hidden', 'true');
 
         const order = await page.getByTestId('icon-rail').locator('a[data-testid^="rail-"], button[data-testid^="rail-"]').evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-testid')));
-        expect(order.slice(0, 6)).toEqual(['rail-threads', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
+        expect(order.slice(0, 8)).toEqual(['rail-home', 'rail-threads', 'rail-reviews', 'rail-ideas', 'rail-automations', 'rail-observations', 'rail-changelog', 'rail-settings']);
 
         await page.getByTestId('rail-settings').click();
         await expect(page.getByTestId('section-panel-settings')).toBeVisible();
-        await expect(page.getByTestId('section-panel-settings').locator('a[href="/observations"]')).toHaveCount(0);
+        await expect(page.getByTestId('section-panel-settings').locator('a[href^="/observations"]')).toHaveCount(0);
     });
 
     test('the sidebar button opens the new thread dialog and keeps the page', async ({ yak, page }) => {
@@ -467,6 +476,29 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('mobile-nav')).toHaveCount(0);
         await expect(page.getByTestId('mobile-tab-tasks')).not.toHaveAttribute('aria-current', 'page');
         expect(new URL(page.url()).pathname).toBe('/repos');
+    });
+
+    test('the drawer leads to the Linear tickets only for a person who has a list', async ({ yak, page }) => {
+        await yak.open('shell/repositories');
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-changelog')).toBeVisible();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveCount(0);
+
+        await yak.open('shell/repositories', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        await page.getByTestId('mobile-nav-trigger').click();
+        await expect(page.getByTestId('mobile-nav-linear')).toHaveAttribute('href', /\/threads\/new#linear-tickets$/);
+
+        // The second tap does not change the address, so the tap itself has to close the drawer.
+        await yak.open('threads/new', (props) => {
+            props.nav = { ...(props.nav as object), hasLinearTickets: true };
+        });
+        for (const tap of ['first', 'second']) {
+            await page.getByTestId('mobile-nav-trigger').click();
+            await page.getByTestId('mobile-nav-linear').click();
+            await expect(page.getByTestId('mobile-nav'), `${tap} tap`).toHaveCount(0);
+        }
     });
 
     test('the first Escape in the settings search clears it, and the next one closes the drawer', async ({ yak, page }) => {

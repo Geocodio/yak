@@ -16,7 +16,7 @@ function ChoiceContent({ entry }: { entry: MenuChoice }) {
         <>
             <span className={cn('min-w-0 flex-1 truncate', entry.isMono && 'font-mono text-[12px]', entry.isPicked && 'font-medium')}>{entry.label}</span>
             {entry.isWorking && <span role="img" aria-label="Threads working now" title="Threads working now" className="size-1.5 shrink-0 rounded-full bg-info" data-testid={entry.testId && `${entry.testId}-working`} />}
-            {entry.note !== undefined && <span className="text-[12px] text-muted">{entry.note}</span>}
+            {entry.note !== undefined && <span className="max-w-[60%] truncate text-[12px] text-muted" title={entry.note}>{entry.note}</span>}
             {entry.count !== undefined && <span className="tnum text-[12px] text-muted" data-testid={entry.testId && `${entry.testId}-count`}>{entry.count}</span>}
             <span className="flex size-3.5 shrink-0 text-accent-text">{entry.isPicked && <Check size={14} aria-hidden />}</span>
         </>

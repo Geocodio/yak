@@ -167,7 +167,7 @@ it('reports a review without telemetry as unavailable', function () {
 
     $this->artisan('yak:approval-replay', ['slug' => $repository->slug])
         ->expectsTable(['PR', 'Title', 'Candidate', 'Change kind', 'Touched concerns', 'First reason'], [
-            ['#1', '-', 'UNAVAILABLE', '-', '-', 'Stored review is missing its base commit or telemetry.'],
+            ['#1', '-', 'UNAVAILABLE', '-', '-', 'Stored check is missing its base commit or telemetry.'],
         ])->assertSuccessful();
 });
 

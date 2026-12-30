@@ -7,6 +7,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\Concerns\HasCommitChecks;
 use App\Models\Concerns\RecordsThreadStates;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\StackProgress;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadShowChanged;
@@ -42,6 +43,8 @@ use Illuminate\Support\Str;
  * @property Carbon|null $previous_pull_request_ended_at when the pull request before the current one was merged or closed
  * @property bool $pull_request_is_draft
  * @property bool|null $merge_keeps_open what the person who merged it in Yak chose for the thread; null leaves it to `threads.remaining_work`
+ * @property int|null $merged_by_user_id who merged it, or whose waiting merge chose what happens to the thread
+ * @property bool $merge_waits_for_message the person who merged it chose to close the thread, and work that the agent named later keeps it open: that work never starts by itself
  * @property array<string, array{state: string, commitSha: string|null}>|null $pull_request_reviews
  * @property list<string>|null $pull_request_requested_reviewers lower-cased logins of the people asked to review
  * @property string|null $pull_request_review_decision what GitHub says of approvals: review_required, approved, changes_requested, or none when it asks for none; null until it was read
@@ -126,7 +129,12 @@ class ThreadRepository extends Model
             }
         });
 
+        static::deleted(fn () => app(RepositoryPeople::class)->forgetFamilies());
         static::saved(function (self $row): void {
+            if ($row->wasRecentlyCreated || $row->wasChanged(['repo', 'thread_id'])) {
+                app(RepositoryPeople::class)->forgetFamilies();
+            }
+
             if ($row->wasChanged(['pull_request_state', 'pull_request_number', 'pull_request_url', 'ci_status', 'last_pushed_sha'])) {
                 DB::afterCommit(fn () => rescue(fn () => app(StackProgress::class)->check($row->thread_id)));
             }
@@ -166,6 +174,7 @@ class ThreadRepository extends Model
             'is_context_by_person' => 'boolean',
             'pull_request_is_draft' => 'boolean',
             'merge_keeps_open' => 'boolean',
+            'merge_waits_for_message' => 'boolean',
             'pull_request_opened_by_yak' => 'boolean',
             'pull_request_reviews' => 'array',
             'pull_request_requested_reviewers' => 'array',
@@ -287,6 +296,8 @@ class ThreadRepository extends Model
             'previous_pull_request_ended_at' => $this->pull_request_closed_at ?? now(),
             'pull_request_closed_at' => null,
             'merge_keeps_open' => null,
+            'merged_by_user_id' => null,
+            'merge_waits_for_message' => false,
             'pull_request_opened_at' => null,
             'pull_request_reviews' => null,
             'pull_request_mergeable_state' => null,

@@ -14,7 +14,7 @@ const types: Record<string, string> = {
 const origin = 'http://yak.test';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Json = any;
+export type Json = any;
 export type SavedPage = { component: string; url: string; savedAt: string; props: Json; answers?: Record<string, Json>; [key: string]: Json };
 /** The props of a saved page: typed for a thread, so that a change which the app no longer knows fails the type check. */
 export type PropsOf<Name extends string> = Name extends `thread/${string}` ? SharedProps & ThreadPageData : SharedProps & Json;
@@ -71,8 +71,6 @@ export const priya = { id: 2, name: 'Priya Shah', initials: 'PS' };
  */
 export class Yak {
     readonly sent: SentRequest[] = [];
-    /** The videos that the page loaded. */
-    readonly clips: string[] = [];
     /** Set by a test whose page throws on purpose: errors that match do not fail it. */
     expectedErrors: RegExp | null = null;
     private readonly pages = new Map<string, SavedPage>();
@@ -152,15 +150,6 @@ export class Yak {
         const address = url.origin === origin ? url.pathname : url.origin + url.pathname;
         const file = url.origin === origin ? publicFile(url.pathname) : null;
 
-        if (/\.(webm|mp4)$/.test(url.pathname)) {
-            this.clips.push(url.pathname);
-            const refused = this.customAnswers.find((candidate) => candidate.path.test(address))?.answer;
-
-            if (typeof refused === 'object') {
-                return route.fulfill({ status: refused.status, body: refused.body });
-            }
-        }
-
         if (file !== null) {
             return route.fulfill({ body: file, contentType: types[extname(url.pathname)] ?? 'application/octet-stream' });
         }
@@ -196,6 +185,12 @@ export class Yak {
         }
 
         const isInertia = headers['x-inertia'] === 'true';
+        // What the page asks for with another method when it opens, saved as `POST /address`.
+        const changed = this.answers[`${method} ${url.pathname}`];
+
+        if (changed !== undefined) {
+            return route.fulfill({ json: changed });
+        }
 
         // A saved form: the server redirects back, and the browser gets the page as it is now.
         if (method !== 'GET' && isInertia) {

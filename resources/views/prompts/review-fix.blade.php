@@ -1,14 +1,15 @@
-Fix the review feedback on pull request #{{ $number }} ({{ $repo }}). Yak started this turn by itself: nobody wrote this message, and the pull request is not clean until its items are settled.
+Fix the feedback on pull request #{{ $number }} ({{ $repo }}). Yak started this turn by itself: nobody wrote this message, and the pull request is not clean until its items are settled.
 
 Call review_items first. It lists these items and puts them on the plan card people watch:
 
 @foreach ($items as $item)
 - {{ $item['key'] }} [{{ implode(', ', array_filter([$item['severity'], $item['isQuestion'] ? 'question' : null, $item['source'] === 'teammate' ? "teammate {$item['author']}" : $item['source']])) }}] {{ $item['file'] === null ? 'review body' : "{$item['file']}:{$item['line']}" }}
   {!! trim($item['summary']) !!}
+@include('prompts.partials.earlier-fixes', ['fixes' => $earlierFixes[$item['key']] ?? []])
 @endforeach
 
 @if ($requests->isNotEmpty())
-A person pressed these on the Review tab. They are on the plan card too; call review_items, then do what each says:
+A person pressed these on the Feedback tab. They are on the plan card too; call review_items, then do what each says:
 
 @foreach ($requests as $request)
 @if ($request->request === 'revert')
@@ -20,6 +21,7 @@ A person pressed these on the Review tab. They are on the plan card too; call re
 @else
 - {{ $request->item_key }} [{{ $request->file_path === null ? 'review body' : "{$request->file_path}:{$request->line_number}" }}] {!! trim($request->summary) !!}
   Fix it now, also if you left it earlier.
+@include('prompts.partials.earlier-fixes', ['fixes' => $earlierFixes[$request->item_key] ?? []])
 @endif
 @endforeach
 

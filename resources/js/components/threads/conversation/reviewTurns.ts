@@ -6,7 +6,7 @@ export type ReviewTurnStep = { text: string; isRunning: boolean };
 export type ReviewTurn = { number: number; round: number; /** What a finished turn did: "5 fixed, 3 already fixed". */ result: string | null; steps: ReviewTurnStep[]; /** The plan and the finished round this turn already tells, so the history does not say them twice. */ claims: string[] };
 
 /** The message Yak starts a fix turn with; a person who asks for the same thing writes their own. */
-const FIX_TURN = /^Fix the review feedback on #(\d+)$/;
+const FIX_TURN = /^Fix the (?:review )?feedback on #(\d+)$/;
 
 type Message = Pick<ThreadMessage, 'id' | 'text' | 'intent' | 'authorName' | 'sentAt'>;
 

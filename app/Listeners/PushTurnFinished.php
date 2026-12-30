@@ -43,7 +43,7 @@ class PushTurnFinished
     {
         $run = $event->run;
 
-        if ($run->thread_id === null || $run->thread === null || $run->thread->isChild() || TurnRequester::isAutomationTurn($run) || $this->isQuiet($run)) {
+        if ($event->isContinued || $run->thread_id === null || $run->thread === null || $run->thread->isChild() || TurnRequester::isAutomationTurn($run) || $this->isQuiet($run)) {
             return;
         }
 

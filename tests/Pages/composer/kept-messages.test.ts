@@ -181,7 +181,7 @@ test.describe('a message that is refused while the person is on another page', (
         });
         await send(page);
         await yak.waitForSent('POST', messages);
-        await page.getByTestId('app-brand').click();
+        await page.getByTestId('thread-view-close').click();
         await expect(page.getByTestId('thread-composer')).toHaveCount(0);
 
         return release;

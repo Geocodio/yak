@@ -8,41 +8,48 @@ import type { ThreadListRow, ViewerState } from '@/types/shell';
 /** The second line of a row. `number` is the pull request that the words are about; they start with a capital without one. */
 export type ThreadLine = { number: number | null; text: string; tone: 'accent' | 'fail' | null };
 
+/** The parts of a row that its line is made of. */
+export type ThreadLineRow = Pick<ThreadListRow, 'status' | 'viewerState' | 'stateLine' | 'needsYouReason' | 'needsYouLabel' | 'needsYouDetail' | 'step' | 'isFailed' | 'isQueued' | 'isPausedForUpdate' | 'isDusty' | 'snoozedUntil' | 'lastActivityAt' | 'pullRequests'> & {
+    children: Pick<ThreadListRow, 'state' | 'stateText'>[];
+};
+
 /** About as many characters as the line has room for. */
 const ROOM = 40;
 
 /** What the server says about a pull request, as the words that follow its number. */
 const PULL_REQUEST_WORDS: Record<string, string> = {
-    'Checks passed · your review': 'ready for your review',
+    'CI passed · your review': 'ready for your review',
     'Review requested': 'waits for your review',
     'To review': 'ready for review',
     'You approved': 'ready to merge',
     'Changes requested': 'changes requested',
     Conflicts: 'merge conflicts',
-    'Checks failed': 'checks failed',
-    'Review findings open': 'review findings open',
+    'CI failed': 'CI failed',
+    'Yak found problems': 'Yak found problems',
     'Branch behind': 'behind its base branch',
-    'Draft · checks passed': 'a draft, checks passed',
+    'Draft · CI passed': 'a draft, CI passed',
     'Checking with GitHub': 'checking with GitHub',
-    'Checks running': 'checks are running',
-    'Checks running · Yak reviewing': 'checks are running',
-    'Yak reviewing': 'Yak is reviewing',
+    'CI is running': 'CI is running',
+    'CI is running · Yak is checking': 'CI is running',
+    'Yak is checking': 'Yak is checking',
     'Needs another approval': 'needs another approval',
     'Fixing merge conflicts': 'fixing merge conflicts',
-    'Fixing review feedback': 'fixing review feedback',
+    'Fixing feedback': 'fixing feedback',
 };
 
-const FAMILY_WORDS: Record<string, (count: number) => string> = {
-    'needs you': (count) => `${plural(count, 'sub-thread')} ${count === 1 ? 'needs' : 'need'} you`,
-    'review for you': (count) => `${plural(count, 'sub-thread')} to review`,
-    'your turn': (count) => `${plural(count, 'sub-thread')} ${count === 1 ? 'waits' : 'wait'} for you`,
-    working: (count) => `${plural(count, 'sub-thread')} working`,
-    'checks running': (count) => `Checks run on ${plural(count, 'sub-thread')}`,
-    'waiting on others': (count) => `${plural(count, 'sub-thread')} waiting`,
+/** `one` is what the line counts: a sub-thread, or a build of an idea. */
+const FAMILY_WORDS: Record<string, (count: number, one: string) => string> = {
+    'needs you': (count, one) => `${plural(count, one)} ${count === 1 ? 'needs' : 'need'} you`,
+    'review for you': (count, one) => `${plural(count, one)} to review`,
+    'ready to merge': (count, one) => `${plural(count, one)} ready to merge`,
+    'your turn': (count, one) => `${plural(count, one)} ${count === 1 ? 'waits' : 'wait'} for you`,
+    working: (count, one) => `${plural(count, one)} working`,
+    'CI is running': (count, one) => `CI runs on ${plural(count, one)}`,
+    'waiting on others': (count, one) => `${plural(count, one)} waiting`,
 };
 
 function pullRequestWords(line: string, isSecondReview: boolean): string | null {
-    if (line === 'Yak reviewing' && isSecondReview) {
+    if (line === 'Yak is checking' && isSecondReview) {
         return 'Yak checks the fixes';
     }
     if (line.startsWith('You approved · ')) {
@@ -54,10 +61,10 @@ function pullRequestWords(line: string, isSecondReview: boolean): string | null 
 
 /** What the server says about the thread itself. The reason that a person has to act stands there in its own words. */
 function threadWords(line: string, detail: string | null): string {
-    const [, count, state] = line.match(/^(\d+) of \d+ sub-threads · (.+)$/) ?? [];
+    const [, count, one, state] = line.match(/^(\d+) of \d+ (sub-thread|build)s · (.+)$/) ?? [];
 
     if (state in FAMILY_WORDS) {
-        return FAMILY_WORDS[state](Number(count));
+        return FAMILY_WORDS[state](Number(count), one);
     }
     if (detail && ['Asked you a question', 'Asks a question', 'Blocked'].includes(line)) {
         return detail;
@@ -78,7 +85,7 @@ function shortStep(step: string): string {
 }
 
 /** What a row says that the server gave no line: what works in it, or how it ended. */
-function ownWords(row: ThreadListRow): Pick<ThreadLine, 'text' | 'tone'> {
+function ownWords(row: ThreadLineRow): Pick<ThreadLine, 'text' | 'tone'> {
     const state = stateOf(row);
 
     if (row.isFailed) {
@@ -110,7 +117,7 @@ function ownWords(row: ThreadListRow): Pick<ThreadLine, 'text' | 'tone'> {
 }
 
 /** The line of a thread that goes on: about its pull request while there is one, or else about the thread itself. */
-function currentLine(row: ThreadListRow, state: ViewerState): ThreadLine {
+function currentLine(row: ThreadLineRow, state: ViewerState): ThreadLine {
     const line = row.stateLine || row.needsYouLabel;
     const live = row.pullRequests.filter(isPullRequestLive);
 
@@ -135,7 +142,7 @@ function currentLine(row: ThreadListRow, state: ViewerState): ThreadLine {
  * What a main row says under its title: what happens now, or what it asks of the person. Null for a thread that ended,
  * whose icon says it all, unless a person can claim it. The tooltip has the words of the server.
  */
-export function threadLine(row: ThreadListRow, withNumber = true, isClaimable = false): ThreadLine | null {
+export function threadLine(row: ThreadLineRow, withNumber = true, isClaimable = false): ThreadLine | null {
     const state = stateOf(row);
 
     if (row.snoozedUntil !== undefined) {

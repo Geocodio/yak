@@ -43,6 +43,54 @@
                 "state": "unreachable",
                 "items": []
             },
+            "errorFixes": [
+                {
+                    "id": "vxc3sf0k",
+                    "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
+                    "repo": "a-repository-with-a-deliberately-long-slug-name",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": "flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                        "url": "https://sentry.example.com/organizations/acme/issues/7012345678/"
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
             "views": []
         },
         "nav": {
@@ -112,7 +160,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -150,9 +198,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -176,6 +225,7 @@
                 "tasks7d": 2,
                 "prReviewEnabled": false,
                 "prReviews30d": 0,
+                "needsDatasetApproval": false,
                 "approvalLevel": 1,
                 "approvalMode": "off"
             }
@@ -187,7 +237,7 @@
         }
     },
     "url": "/repos",
-    "version": "6a9f09b9871aa1794065a5d485de46bb",
+    "version": "db4f9a26053727be33129224104db222",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -201,6 +251,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

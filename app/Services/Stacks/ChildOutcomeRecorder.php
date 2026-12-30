@@ -159,6 +159,7 @@ class ChildOutcomeRecorder
             $usageLimit => 'hit its Claude usage limit',
             $run->turn_state === TurnState::StoppedByGuard => 'was stopped by the runaway guard',
             $run->turn_state === TurnState::Completed => 'stopped with an error: ' . Str::limit(rtrim($this->errorTextOf($child, $run), '. '), 300),
+            filled($run->runner_failure['summary'] ?? null) => 'failed before finishing: ' . SecretRedactor::redact(rtrim($run->runner_failure['summary'], '. ')),
             default => 'failed before finishing; its runner stopped or crashed',
         };
         if (! $usageLimit && $this->startsAgain($child, $run)) {

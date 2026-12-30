@@ -11,11 +11,12 @@ type HeaderState = {
     reviews: ReviewStatusKey[];
 };
 
-/** The views with a tab in the thread's header: Preview always, Files and Review once there is something in them. The others open from the menu. */
+/** The views with a tab in the thread's header: Preview and Terminal always, Files and Review once there is something in them. The others open from the menu. */
 export function headerViews<T extends { id: string }>(views: T[], { openId, changedFiles, reviews }: HeaderState): { tabs: T[]; others: T[] } {
     const isFilled: Record<string, boolean> = {
         preview: true,
         files: changedFiles > 0,
+        terminal: true,
         review: reviews.some((key) => !QUIET_REVIEWS.includes(key)),
     };
     const hasTab = ({ id }: T): boolean => id === openId || isFilled[id] === true;

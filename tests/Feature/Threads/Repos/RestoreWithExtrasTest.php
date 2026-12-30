@@ -33,13 +33,6 @@ function restoreStepStatuses(Thread $thread): array
     return $thread->restoreSteps()->get()->mapWithKeys(fn ($step) => [$step->step->value => $step->status])->all();
 }
 
-test('the extras step runs after refresh triggers and before session files', function () {
-    $names = array_map(fn (RestoreStepName $name): string => $name->value, RestoreStepName::cases());
-
-    expect(array_search('set_up_extra_repositories', $names))->toBe(array_search('run_refresh_triggers', $names) + 1)
-        ->and(array_search('restore_session_files', $names))->toBe(array_search('set_up_extra_repositories', $names) + 1);
-});
-
 test('a restore with extras rebuilds them and resets their setup status', function () {
     $thread = restorableThread();
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app']);
@@ -60,6 +53,11 @@ test('a restore with extras rebuilds them and resets their setup status', functi
         ->and($changes->fresh()->setup_error)->toBeNull()
         ->and($context->fresh()->setup_status)->toBe(RepositorySetupStatus::Ready)
         ->and($changes->fresh()->branch)->toBe('yak/thread-branch');
+
+    // Extras come after the refresh triggers and before the session files.
+    $names = array_map(fn (RestoreStepName $name): string => $name->value, RestoreStepName::cases());
+    $position = array_search('set_up_extra_repositories', $names);
+    expect(array_slice($names, $position - 1, 3))->toBe(['run_refresh_triggers', 'set_up_extra_repositories', 'restore_session_files']);
 
     $clones = collect($sandbox->calls)->where('operation', 'exec')->pluck('arguments.stdin')->filter(fn ($stdin) => str_contains((string) $stdin, 'git clone'))->first();
     expect($clones)->toContain('acme/lib')->toContain('acme/docs')->not->toContain('acme/app');

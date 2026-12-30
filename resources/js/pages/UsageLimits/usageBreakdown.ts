@@ -6,8 +6,8 @@ export const PAGE_SIZE = 10;
 export const MAX_ITEMS = 200;
 
 export const GROUPS: { key: UsageGroup; label: string; color: string; item: string }[] = [
-    { key: 'deep', label: 'Deep reviews', color: 'var(--brand)', item: 'Pull request' },
-    { key: 'fast', label: 'Fast reviews', color: 'color-mix(in oklab, var(--brand) 45%, var(--panel))', item: 'Pull request' },
+    { key: 'deep', label: 'Deep checks', color: 'var(--brand)', item: 'Pull request' },
+    { key: 'fast', label: 'First checks', color: 'color-mix(in oklab, var(--brand) 45%, var(--panel))', item: 'Pull request' },
     { key: 'thread', label: 'Thread work', color: 'var(--accent)', item: 'Thread' },
     { key: 'setup', label: 'Setup', color: 'var(--text-3)', item: 'Repository setup' },
     { key: 'ask', label: 'Ask Yak', color: 'var(--ask)', item: 'Only yours are listed' },
@@ -30,7 +30,7 @@ export function breakdownFor(periods: UsagePeriod[], accountId: number, days: nu
         const { runs, costUsd } = period?.groups[group.key] ?? { runs: 0, costUsd: 0 };
 
         return { key: group.key, label: group.label, color: group.color, runs, costUsd, perRun: runs > 0 ? costUsd / runs : null, percent: total > 0 ? Math.round((costUsd / total) * 100) : 0 };
-    }).filter((row) => row.key !== 'ask' || row.runs > 0); // Nobody asks while Ask Yak is off.
+    }).filter((row) => row.key !== 'ask' || row.runs > 0); // Hidden until somebody asked.
 
     return { total, runs: rows.reduce((sum, row) => sum + row.runs, 0), rows };
 }

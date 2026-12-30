@@ -113,12 +113,12 @@ test.describe('the routing of Claude accounts', () => {
         await cell.click();
         await page.getByRole('menuitem', { name: /^Work/ }).or(page.getByRole('menuitemradio', { name: /^Work/ })).or(page.getByRole('menuitemcheckbox', { name: /^Work/ })).click();
 
-        await expect(cell).toHaveAccessibleName('acme/web, Reviews: Work');
+        await expect(cell).toHaveAccessibleName('acme/web, Yak checks: Work');
         expect((await yak.waitForSent('PUT', routesUrl)).body).toEqual({ routes: [{ repo: 'acme/web', work: 'reviews', claude_account_id: WORK }] });
 
         await page.getByRole('button', { name: 'Undo' }).click();
         expect((await yak.waitForSent('PUT', routesUrl, 2)).body).toEqual({ routes: [{ repo: 'acme/web', work: 'reviews', claude_account_id: null }] });
-        await expect(cell).toHaveAccessibleName('acme/web, Reviews: Yak Acme');
+        await expect(cell).toHaveAccessibleName('acme/web, Yak checks: Yak Acme');
     });
 
     test('places an account with a click on its card and then on the work', async ({ yak, page }) => {
@@ -161,16 +161,16 @@ test.describe('the routing of Claude accounts', () => {
         });
 
         await expect(banner).toContainText('Personal reached its weekly limit');
-        await expect(banner).toContainText('acme/app · 2 reviews stopped · resets');
-        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+        await expect(banner).toContainText('acme/app · 2 Yak checks stopped · resets');
+        await expect(banner.getByRole('button', { name: 'Run 2 Yak checks' })).toHaveCount(0);
 
         await banner.getByRole('button', { name: 'Use Yak Acme until the reset' }).click();
         await expect(banner).toContainText('Yak Acme runs the team work of Personal until');
-        await expect(page.getByTestId('route-acme/app-reviews')).toHaveAccessibleName(/Reviews: Yak Acme, Until/);
+        await expect(page.getByTestId('route-acme/app-reviews')).toHaveAccessibleName(/Yak checks: Yak Acme, Until/);
 
-        await banner.getByRole('button', { name: 'Run 2 reviews' }).click();
+        await banner.getByRole('button', { name: 'Run 2 Yak checks' }).click();
         await yak.waitForSent('POST', `${accountsUrl}/${PERSONAL}/stopped-reviews`);
-        await expect(banner.getByRole('button', { name: 'Run 2 reviews' })).toHaveCount(0);
+        await expect(banner.getByRole('button', { name: 'Run 2 Yak checks' })).toHaveCount(0);
     });
 
     test('moves every stopped route to another account in one step', async ({ yak, page }) => {
@@ -312,4 +312,26 @@ test.describe('the fallback Claude account', () => {
         await page.getByTestId('fallback-add-account').click();
         await expect(page.getByTestId('account-secret')).toBeVisible();
     });
+});
+
+test('an arrow key takes the focus to the next effort before the account is saved', async ({ yak, page }) => {
+    await yak.open('settings/claude-accounts');
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    yak.answer('PATCH', /^\/settings\/claude-accounts\/\d+$/, async () => held);
+    await page.getByTestId(/^account-row-model-\d+$/).first().click();
+    const checked = page.getByRole('radio', { checked: true });
+    await checked.focus();
+    const start = await checked.getAttribute('data-testid');
+    await page.keyboard.press('ArrowRight');
+
+    await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/);
+    await expect(checked).toHaveAttribute('data-testid', start!);
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"]`)).toBeFocused();
+
+    // A second press goes on from there, not from the level that is still saved.
+    await page.keyboard.press('ArrowRight');
+    await expect(page.locator(`[data-testid="${start}"] + [role="radio"] + [role="radio"]`)).toBeFocused();
+    expect((await yak.waitForSent('PATCH', /^\/settings\/claude-accounts\/\d+$/, 2)).body).toMatchObject({ default_effort: 'medium' });
+    release();
 });

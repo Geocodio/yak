@@ -12,6 +12,7 @@ use App\Models\Connection;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Closure;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -22,7 +23,10 @@ class AskConversation
 {
     public function __construct(private readonly BrokerStreams $streams) {}
 
-    public function ask(User $person, string $question, ?string $pagePath = null, ?string $pageTitle = null, ?int $insteadOf = null, ?string $sendKey = null): AskMessage
+    /**
+     * @param  (Closure(AskMessage): mixed)|null  $attach  Stores the files of a new question, before Claude can get it.
+     */
+    public function ask(User $person, string $question, ?string $pagePath = null, ?string $pageTitle = null, ?int $insteadOf = null, ?string $sendKey = null, ?Closure $attach = null): AskMessage
     {
         $known = $sendKey === null ? null : $person->askMessages()->where('send_key', $sendKey)->first();
 
@@ -30,7 +34,7 @@ class AskConversation
             return $known;
         }
 
-        $message = DB::transaction(function () use ($person, $question, $pagePath, $pageTitle, $insteadOf, $sendKey): AskMessage {
+        $message = DB::transaction(function () use ($person, $question, $pagePath, $pageTitle, $insteadOf, $sendKey, $attach): AskMessage {
             $replaced = $insteadOf === null ? null : $person->askMessages()->whereIn('state', [AskMessageState::Failed, AskMessageState::Stopped])->lockForUpdate()->find($insteadOf);
 
             // Of two tries at the same moment, the second one gets the question of the first.
@@ -42,7 +46,12 @@ class AskConversation
                 'asked_at_ms' => AskMessage::nowInMilliseconds(),
             ]);
             $message->addSensitiveConnections($replaced->sensitive_connection_ids ?? []);
+            $replaced?->attachments()->update(['ask_message_id' => $message->id]);
             $replaced?->delete();
+
+            if ($attach !== null && $message->wasRecentlyCreated) {
+                $attach($message);
+            }
 
             return $message;
         });
@@ -68,7 +77,7 @@ class AskConversation
             'asked_at_ms' => AskMessage::nowInMilliseconds(),
             'finished_at' => now(),
         ]);
-        $message->update(['thread_id' => $thread->id, 'seen_at' => now()]);
+        $message->update(['thread_id' => $thread->id, 'thread_draft' => null, 'seen_at' => now()]);
         AskMessageChanged::dispatch($message);
 
         return $message;

@@ -59,8 +59,13 @@ export function actionSentence(action: Action): string {
             return 'closed this thread';
         case 'thread.renamed':
             return `renamed this thread from “${action.from ?? ''}” to “${action.text ?? ''}”`;
+        case 'account.switched':
+            // A person's own accounts read alike here, because only their owner sees the names.
+            return action.from === action.text ? 'switched this thread to another of their Claude accounts' : `switched this thread from ${action.from ?? 'its account'} to ${action.text ?? 'another account'}`;
+        case 'account.started_over':
+            return `started a new conversation on ${action.text ?? 'the new account'} with a copy of the last messages, because Claude could not open the earlier one there. The files and the branch are unchanged`;
         case 'review.requested':
-            return 'asked for a review';
+            return 'asked for a check';
         case 'walkthrough.requested':
             return 'asked for a walkthrough';
         case 'preview.requested':
@@ -73,6 +78,8 @@ export function actionSentence(action: Action): string {
             return `found merge conflicts with ${action.text ?? 'the base branch'}`;
         case 'conflicts.none_left':
             return `found no conflicts left with ${action.text ?? 'the base branch'}`;
+        case 'merge.continued':
+            return `continues after the merge${action.text === null ? '' : `: ${action.text}`}`;
         case 'refresh.requested':
             return 'asked for a refresh';
         case 'automation.run':

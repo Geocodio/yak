@@ -8,6 +8,7 @@ use App\Models\PrReviewFinding;
 use App\Models\PrReviewRating;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewQuestionCard;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -110,7 +111,8 @@ final class ThreadReviewTabData
         $steps = self::stepsByItem([$thread->id, ...array_diff(array_column($rows, 'threadId'), [$thread->id])]);
         $holders = Thread::query()->withoutGlobalScopes()->whereIn('id', array_column($rows, 'threadId'))->get();
         $threads = $holders->whereNotIn('id', [$thread->id])->pluck('public_id', 'id')->all();
-        $activeRunIds = $holders->mapWithKeys(fn (Thread $holder): array => [$holder->id => ThreadTurns::activeTurn($holder)?->id]);
+        // The last one of a thread wins, as in ThreadTurns::activeTurn().
+        $activeRunIds = TaskRun::query()->whereIn('thread_id', $holders->modelKeys())->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->orderBy('id')->pluck('id', 'thread_id');
         $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
@@ -154,11 +156,14 @@ final class ThreadReviewTabData
         $roundOf = $reviews->values()->mapWithKeys(fn (PrReview $review, int $index): array => [$review->id => $index + 1]);
 
         $repeats = $findings->whereNotNull('repeats_finding_id')->mapWithKeys(fn (PrReviewFinding $finding): array => [$finding->id => (int) $finding->repeats_finding_id])->all();
-        // What a later open finding raises again is the same problem, so the list has it once.
-        $raisedAgain = array_merge(...$live->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen())->map(fn (PrReviewFinding $finding): array => PrReviewFinding::earlierIds($finding->id, $repeats))->values()->all());
+        // What a later finding raises again is the same problem, so the list has it once while both are open or both dismissed.
+        $isDismissed = fn (PrReviewFinding $finding): bool => $finding->resolution_status === PrReviewFinding::STATUS_WONT_FIX;
+        $earlierOf = fn (Collection $later): array => array_merge(...$later->map(fn (PrReviewFinding $finding): array => PrReviewFinding::earlierIds($finding->id, $repeats))->values()->all());
+        $raisedAgain = $earlierOf($live->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen()));
+        $dismissedAgain = $earlierOf($live->filter($isDismissed));
         $items = [];
 
-        foreach ($live->reject(fn (PrReviewFinding $finding): bool => $finding->isOpen() && in_array($finding->id, $raisedAgain, true)) as $finding) {
+        foreach ($live->reject(fn (PrReviewFinding $finding): bool => in_array($finding->id, $finding->isOpen() ? $raisedAgain : ($isDismissed($finding) ? $dismissedAgain : []), true)) as $finding) {
             $key = "finding:{$finding->id}";
             $earlierIds = PrReviewFinding::earlierIds($finding->id, $repeats);
             $earlierKeys = array_map(fn (int $id): string => "finding:{$id}", $earlierIds);

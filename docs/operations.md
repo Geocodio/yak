@@ -70,11 +70,11 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 
 | Queue | Program | Processes | Timeout | Tries | Runs |
 |---|---|---|---|---|---|
-| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 4 | 3600s | 3 | Turn starts, finishers after a turn; setup and PR review runs on `yak-one-shots`. |
-| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so reviews and setup never take every worker a thread needs. |
+| `yak-claude`, `yak-one-shots` | `yak-claude-worker` | 8 | 3600s | 3 | Turn starts, finishers after a turn; setup, PR check runs and the start of a reviewer's running copy on `yak-one-shots`. A start of a copy can run for 58 minutes, so at most 4 run at once. |
+| `yak-claude` | `yak-thread-worker` | 2 | 3600s | 3 | Thread work only, so PR checks and setup never take every worker a thread needs. |
 | `default` | `default-worker` | 3 | 30s | 3 | Webhooks, PR creation, CI results, notifications, follow-up batches. |
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
-| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. |
+| `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Sleep and removal of running copies. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
 | `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
 | `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
@@ -85,9 +85,20 @@ Every worker gets the stop signal at the same moment and finishes its current jo
 
 The image can also run as two containers: `web` (nginx, php-fpm, Reverb, the scheduler, thread drivers, credential socket) and `worker` (every queue worker), with `migrate` as a one-off command before they start. With no command it runs everything, migrating first.
 
-The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so four workers do not cap the number of live threads. The caps below do.
+The workers on `yak-claude` only start and finish turns. The turn itself runs in the sandbox, so eight workers do not cap the number of live threads. The caps below do.
 
 Queue depth, throughput and worker state show on the System page.
+
+## PR checks and setups
+
+Each PR check and repository setup keeps one `yak-claude-worker` until it ends. The main server runs at most 4 of them together (`YAK_ONE_SHOT_PLACES`). The others wait and start by themselves within about 30 seconds of a free place. Waiting checks have no fixed order, but a setup that waits gets the next free place before any check. At most 2 repositories are set up at once, and PR checks use the free places meanwhile. Deep checks have a limit of their own per Claude account (2 by default, see [Claude accounts](claude-accounts.md#turn-limit-per-account)).
+
+With [runner servers](setup.md#add-a-sandbox-server), a PR check goes to the least loaded runner that has a current template of the repository and room for it, and to the main server when none has. Setups stay on the main server. **System > Servers** shows the PR checks that run on each runner.
+
+- **A runner is lost.** When it gives no answer for 120 seconds (`YAK_SANDBOX_SERVER_LOST_SECONDS`), the check starts again on another server. The same happens when its sandbox cannot be made or used there. A shorter gap changes nothing. A check that is already posted is not posted again. A check tries each runner at most once, and then waits for the main server. The Claude usage of a run that was cut off is spent, but the daily cost does not count it.
+- **Incus on a runner does not respond.** An Incus command that reaches its time limit, or a sandbox that Incus could not make, pauses the runner for 5 minutes. It gets no new checks and no template copies, and the Servers page and Health say so. A sandbox that Incus does not delete there goes with the hourly cleanup.
+- **A worker crashes.** Its check or setup holds its place until `yak:reap-orphaned-tasks` cleans it up, after 15 to 20 minutes.
+- **Take a runner out of use.** Remove it from the inventory and run the full playbook (see [Change or remove a runner](setup.md#change-or-remove-a-runner)). A check that still runs there ends first, or starts again on another server when the runner stops answering.
 
 ## Scheduled Commands
 
@@ -107,6 +118,7 @@ Queue depth, throughput and worker state show on the System page.
 | `yak:video:sweep-lost-renders` | every 10 minutes | Hand a render its dead worker held back to the queue; queue again, once, a walkthrough render no job will finish, and report it as failed if it is lost again. |
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
+| `review-copies:sweep` | every minute | Put idle running copies of reviewers to sleep, remove unused ones, start the ones that wait for a place, and fail starts whose job was lost. |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). Look again at branches that wait for the default branch to pass, and end a wait after 24 hours. |
 | `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
@@ -182,7 +194,9 @@ When a thread needs a sandbox and a cap is reached, Yak stops the oldest paused,
 | Setting | Default | Env var | Config key |
 |---|---|---|---|
 | Concurrent turns per Claude account | 16 (set per account, 1 to 64) | Settings > Claude accounts | none |
-| Deep reviews at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
+| PR checks and setups at once on the main server | 4 | `YAK_ONE_SHOT_PLACES` | `sandbox.one_shot_places` |
+| Seconds without an answer before a check leaves a runner | 120 | `YAK_SANDBOX_SERVER_LOST_SECONDS` | `sandbox.server_lost_seconds` |
+| Deep checks at once per Claude account | 2 (set per account, 1 to 64) | Settings > Claude accounts | none |
 | Runaway guard: assistant steps in one turn | 300 | `YAK_MAX_TURNS` | `max_turns` |
 | Runaway guard: wall clock per turn, minutes | 240 | `YAK_THREADS_TURN_WALL_CLOCK_MINUTES` | `threads.turn_wall_clock_minutes` |
 | Daily spend ceiling in USD for new work | 50 | `YAK_DAILY_BUDGET_USD` | `daily_budget_usd` |
@@ -207,27 +221,37 @@ How the runaway guard stops a turn is described in [Threads](threads.md). Accoun
 | Branch deployments running at once | 6 | `YAK_DEPLOYMENTS_RUNNING_CAP` | `deployments.running_cap` |
 | Minutes idle before a branch deployment hibernates | 15 | `YAK_DEPLOYMENTS_IDLE_MINUTES` | `deployments.idle_minutes` |
 | Days before an unused branch deployment is destroyed | 7 | `YAK_DEPLOYMENTS_DESTROY_DAYS` | `deployments.destroy_days` |
+| Running copies awake at once | 6 | `YAK_REVIEW_APP_RUNNING_CAP` | `review_app.running_cap` |
+| Pull requests one person has awake at once | 2 | `YAK_REVIEW_APP_PER_PERSON_CAP` | `review_app.per_person_cap` |
+| Minutes idle before a running copy sleeps | 15 | `YAK_REVIEW_APP_IDLE_MINUTES` | `review_app.idle_minutes` |
+| Minutes idle before a running copy can lose its place to another person | 3 | `YAK_REVIEW_APP_GRACE_MINUTES` | `review_app.grace_minutes` |
+| Hours before an unused running copy is removed | 24 | `YAK_REVIEW_APP_REMOVE_HOURS` | `review_app.remove_hours` |
+| Memory of one running copy in MB | 4096 | `YAK_REVIEW_APP_MEMORY_MB` | `review_app.memory_mb` |
+| Web workers of one running copy | 2 | `YAK_REVIEW_APP_WEB_WORKERS` | `review_app.web_workers` |
+| Seconds one step of a case may take | 180 | `YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS` | `review_app.case_timeout_seconds` |
 
 ## Datasets
 
-A dataset is large read-only data, such as a database fixture. A repository declares one in the `data:` section of `.yak/config.yml` (see [Repository config](repo-config.md#datasets)). Yak downloads it into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
+This section is for the operator of the server. [Datasets](datasets.md) explains the feature: how to set one up, approve it, manage logins and read its status.
+
+Yak downloads a dataset into a data sandbox and keeps it in one Incus volume for the repository. Each thread and preview sandbox of that repository gets a copy-on-write clone, attached as device `data` at `mount_path`. A repository without data costs no Incus call.
 
 ### What starts an update
 
 A thread or a preview never starts a download. An update starts when all of these hold:
 
-- An admin turned the dataset on. Two ways exist, and both queue an update. The first is a request from an admin, `POST repos/{repository}/dataset/enable`, with the login names and the size the admin saw (`secret_names`, `size_gb`). It refuses with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app`, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. A member gets 403 from the three requests. There is no admin page for them yet.
+- An admin turned the dataset on. Two ways exist, and both queue an update. The first is **Approve and download** on the **Dataset** section of the repository's settings, which shows the login names and the size. It refuses with "The settings changed. Check them again." when the repository's config no longer asks for exactly those. The second is `php artisan yak:dataset-fetch acme/app` on the server, which approves what the config asks for now. A change to the logins or a larger size needs a new yes. Only an admin of Yak who can open the repository can approve, turn off or start an update.
 - The dataset is due. `data.check_every_hours` (default 24) sets how often Yak checks. A failed update is tried again after 10 minutes, then after 1 hour, then at the normal interval.
 - The storage pool is below its watermark (`YAK_THREADS_POOL_WATERMARK_PERCENT`, 80). Above it, an update does not start and a running one stops. Yak waits 30 minutes and tries again.
-- The repository is not public when the data needs a login (see below).
+- The repository is not public when the data needs a login (see [Public repositories](datasets.md#public-repositories)).
 
-`yak:dataset-updates` runs every minute and queues one step at a time. `POST repos/{repository}/dataset/disable` turns updates off and keeps the data. `POST repos/{repository}/dataset/retry` starts an update now, only after a failure, and two in a row start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
+`yak:dataset-updates` runs every minute and queues one step at a time. On the **Dataset** section, **Turn off** stops updates and keeps the data, and **Update now** (**Retry now** after a failure) starts an update at once. Two clicks start one update. `yak:dataset-fetch acme/app` also starts one now. An update that ends with the same files as the current version adds no version.
 
-### Logins
+### Logins in the server's environment
 
-The command of a dataset may need logins, named in `data.secrets`. Yak reads them from the server's environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. A repository can only ask for names with that prefix, so it cannot read other settings of the server. Every repository of the install can ask for every such name: an admin's approval of the dataset, which lists the names, is the only check. Approve a name only for a repository that should have that login. In the Ansible install, set them in the `yak_dataset_secrets` dictionary. The value must not contain a line break. The output of the command is redacted before Yak stores it. When the server has no value for a name, the update waits. `yak:dataset-fetch acme/app --status` shows which name is missing.
+Admins save the logins of datasets in the dashboard (see [Logins](datasets.md#logins)). Yak encrypts them in the database with `APP_KEY`. It also reads logins from the environment as `YAK_DATASET_SECRET_<NAME>`: `DATA_PASSWORD` in the config is the variable `YAK_DATASET_SECRET_DATA_PASSWORD`. In the Ansible install, they come from the `yak_dataset_secrets` dictionary. Yak uses a variable only while no login with that name is saved, so existing installs keep working. To move one, choose **Move into Yak** on the **Dataset logins** page, then remove it from `yak_dataset_secrets` and deploy. Yak copies the value itself. If you remove a saved login while its variable is still there, Yak uses the variable again.
 
-Data downloaded with a login is never given to the sandboxes of a public repository. A public repository cannot declare a login. When a repository becomes public after a download with a login, the admin sees: "This repository is public and its data was downloaded with a login, so sandboxes get none of it. Yak keeps the data; make the repository private to use it again."
+After a change of `APP_KEY` without the old key in `APP_PREVIOUS_KEYS`, Yak cannot read the saved logins, and updates wait as if they had no value. Save them again.
 
 ### S3 form
 
@@ -263,7 +287,7 @@ A sandbox does not change data while it runs. A thread start or a preview start 
 
 ### Failures
 
-When the first download fails, every admin hears about it once, by Slack direct message (when they allow it) and by email. The message names the repository and shows the last line of output with logins removed. It says how to retry. No page shows datasets yet. Read the newest update on the server: `docker exec yak php artisan yak:dataset-fetch acme/app --status`. Yak sends no second message until an update succeeds and a later one fails. The same rule applies when a dataset has had no successful check for 7 days.
+[When a download fails](datasets.md#when-a-download-fails) lists the reasons and what to do. On the server, `docker exec yak php artisan yak:dataset-fetch acme/app --status` shows the status, the error and the last line of output, with logins removed.
 
 ## Session Store
 
@@ -289,11 +313,11 @@ A deploy replaces the web container and starts a new worker container, and the `
 
 1. Pulls the new image.
 2. Waits up to 40 minutes (`yak_worker_address_wait_retries`, 240 tries, one every 10 seconds) for a free worker address. There are two (`yak_worker_addresses`), and a stopped worker container keeps its address until its last job ends. A worker container of this same release that was already told to stop, or has exited, counts as an old one too, and the deploy starts a new container. If an earlier deploy was cut off and left two releases' workers running, the newer one is told to stop first. The current workers keep taking jobs meanwhile. If no address comes free, the deploy fails and the current workers keep working.
-3. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (reviews and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
+3. Drains, but only when the existing `yak` container still runs every process (the one-time move from the all-in-one container) or the run passes `-e yak_drain_before_deploy=true`. A full run passes that flag when you want a drain. `yak:drain --wait=300 --max-wait=2100` sets a flag so workers stop picking up new one-shot jobs (PR checks and repository setup), then waits for one-shot tasks in Running or Retrying to finish. A task that has been silent for 15 minutes and for at least `--wait` seconds is force-failed. At `--max-wait` (`yak_drain_max_wait_seconds`, 2100) every one-shot task still in flight is force-failed. Thread work keeps starting meanwhile: a thread's turn runs on its sandbox runner, outside the Yak container. Last, the drain holds every job for up to 300 seconds while workers finish the jobs they hold. Drain is best-effort: if it fails, the deploy goes ahead. A normal deploy skips it, because the previous release's worker container finishes its jobs on its own.
 4. Runs `php artisan migrate --force` in a one-off container (`yak-migrate`) from the new image. The deploy fails if the migration fails, before any new container starts.
 5. Starts this release's worker container, `yak-workers-<first 12 characters of the image tag>`, with the command `worker`, and waits up to five minutes until its queue workers run. If they do not, the deploy fails: the new container is told to stop and the workers of the earlier release keep working. The new workers take no job yet, because a job they queue could have a class that the earlier release does not know.
 6. Retires the worker containers of earlier releases: sets their restart policy to `no` and sends SIGTERM. Each worker takes no new job, finishes the one it runs (up to 3600 seconds) and its container exits. The deploy does not wait for them. Then the new workers start to take jobs. If a deploy dies before this step, they start on their own 15 minutes after their container started.
-7. Replaces the web container `yak` (command `web`, 60 second stop timeout).
+7. Replaces the web container `yak` (command `web`, 60 second stop timeout). The file `/run/yak-updating` is there from just before the replacement until Yak answers `/up`, for at most about three minutes, or about eight when requests hang instead of failing. While it is there and Yak does not answer, Caddy answers 503 with the header `X-Yak-Updating`: open pages show the "Yak is updating" card, and a page load gets `/etc/caddy/yak/updating.html`, which opens Yak by itself when it is back. Without the file, a Yak that does not answer is a plain 502. The Caddy part comes from the `ssl` role, so run the playbook once with `--tags ssl` after an upgrade that changes it.
 8. Runs `yak:resume` to clear the drain flag, `yak:queue:move-database-jobs` to move leftover rows from the old database queue to Redis, and `yak:resume-interrupted-tasks` to requeue the tasks the drain failed. Then it removes exited worker containers and old images.
 
 On the move from the all-in-one container, the web container replaces it first (step 7 before step 5), so the new worker container starts only after the old workers are gone. `yak:queue:requeue-orphans` hands every job a killed worker still held back to its queue. The all-in-one container runs it on start. For a worker container the deploy runs it, just before the new workers start to take jobs: after that move, or when no other worker container was found. Otherwise it would take jobs a retiring worker still holds and run them twice.

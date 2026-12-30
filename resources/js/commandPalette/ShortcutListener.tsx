@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { openNewThread } from '@/components/Sidebar';
-import { createSequenceMatcher, isTypingTarget, modifierShortcut } from './shortcuts';
+import { createSequenceMatcher, isTypingTarget, modifierShortcut, reviewModifierShortcut } from './shortcuts';
 import { findActionByShortcut } from './store';
 
 const SEQUENCE_TIMEOUT_MILLISECONDS = 1000;
@@ -24,11 +24,11 @@ export const isConversationOpen = (): boolean => document.querySelector('[data-a
 /** The one global keydown listener for app shortcuts. Mounted once, by `AppCommandPalette`. */
 export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
     useEffect(() => {
-        const match = createSequenceMatcher(SEQUENCE_TIMEOUT_MILLISECONDS);
+        const match = createSequenceMatcher(SEQUENCE_TIMEOUT_MILLISECONDS, (id) => findActionByShortcut(id) !== null);
 
         const onKeyDown = (event: KeyboardEvent) => {
             const modified = modifierShortcut(event);
-            // While Ask Yak is off the key stays with the browser.
+            // On a page without Ask Yak the key stays with the browser.
             if (modified !== null && (modified !== 'askYak' || hasAsk)) {
                 event.preventDefault();
                 if (event.repeat) {
@@ -49,6 +49,21 @@ export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
                 }
 
                 return;
+            }
+            const ofReview = reviewModifierShortcut(event);
+            const reviewAction = ofReview === null ? null : findActionByShortcut(ofReview);
+            if (reviewAction !== null) {
+                const isTyping = isTypingTarget(event.target as HTMLElement | null);
+                // Mod+B is bold in a text field, and Alt+E can write a letter. Sending works from the open panel too.
+                const isQuiet = ofReview === 'sendReview' ? document.querySelector(`[${PALETTE_ATTRIBUTE}]`) !== null : isPageBlocked() || (isTyping && ofReview !== 'findChangedFile');
+                if (!isQuiet && !isConversationOpen()) {
+                    event.preventDefault();
+                    if (!event.repeat && reviewAction.unavailable === undefined) {
+                        window.dispatchEvent(new CustomEvent('yak:run-palette-action', { detail: reviewAction }));
+                    }
+
+                    return;
+                }
             }
             if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || event.key.length !== 1 || isTypingTarget(event.target as HTMLElement | null) || isPageBlocked() || isConversationOpen()) {
                 return;

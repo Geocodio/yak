@@ -69,6 +69,7 @@ use InvalidArgumentException;
  * @property CarbonImmutable|null $config_read_at
  * @property CarbonImmutable|null $approval_checked_at
  * @property CarbonImmutable|null $people_read_at when Yak last read from GitHub who can open the repository
+ * @property CarbonImmutable|null $pull_requests_synced_at when Yak last read all open pull requests of the repository
  * @property CarbonImmutable|null $co_owner_gate_enforced_at
  * @property int $approval_level
  * @property string $approval_mode
@@ -192,6 +193,8 @@ class Repository extends Model
 
         static::deleted(function (self $repository): void {
             ClaudeAccountRoute::query()->where('repo', $repository->slug)->delete();
+            // A copy of GitHub's facts, and another repository may take the slug.
+            PullRequest::query()->withoutGlobalScopes()->where('repo', $repository->slug)->delete();
 
             $dataset = $repository->dataset;
 
@@ -239,6 +242,7 @@ class Repository extends Model
             'github_installation_id' => 'integer',
             'approval_checked_at' => 'immutable_datetime',
             'people_read_at' => 'immutable_datetime',
+            'pull_requests_synced_at' => 'immutable_datetime',
             'github_visibility' => GitHubVisibility::class,
             'is_default' => 'boolean',
             'automation_pr_budget' => 'integer',
@@ -496,6 +500,12 @@ class Repository extends Model
         }
 
         return $this->github_visibility === null || $this->github_visibility === GitHubVisibility::Public;
+    }
+
+    /** Whether GitHub said that the repository is public. An unknown repository or visibility is not enough. */
+    public static function isKnownPublic(string $slug): bool
+    {
+        return self::query()->where('slug', $slug)->first()?->github_visibility === GitHubVisibility::Public;
     }
 
     /**

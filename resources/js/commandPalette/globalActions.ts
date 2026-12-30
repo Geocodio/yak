@@ -3,7 +3,7 @@ import { toast } from '@geocodio/console-ui';
 import { useMemo } from 'react';
 import { NAV_ITEMS, SECONDARY_NAV_ITEMS, SETTINGS_ITEM, openNewThread } from '@/components/Sidebar';
 import { settingsSectionsFor } from '@/components/shell/settingsSections';
-import { home } from '@/routes';
+import { changelog, home } from '@/routes';
 import { linear, look } from '@/routes/settings';
 import { THEMES } from '@/look/look';
 import { pickTheme, resetFromPalette } from '@/look/lookStore';
@@ -17,6 +17,9 @@ export const NEW_THREAD_KEYWORDS = ['create', 'new', 'start', 'spawn', 'task'];
 
 /** Pages that "Go to" already offers by the same address. */
 const GO_TO_URLS = [...NAV_ITEMS, ...SECONDARY_NAV_ITEMS].map((item) => item.url);
+
+/** The list of pull requests that wait for a review. */
+export const REVIEWS_URL = '/reviews';
 
 const slugify = (label: string): string => label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
@@ -70,7 +73,12 @@ export function useGlobalActions(): void {
                 },
             },
             { ...goTo('go-home', 'Home', home.url(), ['dashboard']), shortcut: 'goHome' },
-            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => goTo(`go-${slugify(item.label)}`, item.label, item.url)),
+            { ...goTo('go-changelog', "What's new", changelog.url(), ['changelog', 'updates']), shortcut: 'goChangelog' },
+            ...[...NAV_ITEMS, ...SECONDARY_NAV_ITEMS, SETTINGS_ITEM].map((item) => ({
+                ...goTo(`go-${slugify(item.label)}`, item.label, item.url, item.url === REVIEWS_URL ? ['pull request', 'pr', 'github'] : []),
+                shortcut: item.shortcut,
+                ...(item.url === REVIEWS_URL ? { otherShortcut: 'openReviews' as const } : {}),
+            })),
         ];
     }, [nextThreadId, nextQuestionId]);
 

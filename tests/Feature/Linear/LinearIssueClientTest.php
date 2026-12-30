@@ -80,6 +80,24 @@ it('adds and removes a thread attachment', function () {
         ->and($client->removeAttachment('attachment-1'))->toBeTrue();
 });
 
+it('takes a pull request off one ticket and leaves it on the others', function () {
+    $url = 'https://github.com/acme/api/pull/7';
+    Http::fake(['api.linear.app/graphql' => Http::sequence()
+        ->push(['data' => ['attachmentsForURL' => ['nodes' => [['id' => 'attachment-1', 'issue' => ['id' => 'issue-1']], ['id' => 'attachment-2', 'issue' => ['id' => 'issue-2']]]]]])
+        ->push(['data' => ['attachmentDelete' => ['success' => true]]])
+        ->push(['data' => ['attachmentsForURL' => ['nodes' => []]]])
+        ->push(['errors' => [['message' => 'Down']]]),
+    ]);
+    $client = app(LinearIssueClient::class);
+
+    expect($client->detachPullRequest($url, 'issue-1'))->toBeTrue();
+    Http::assertSentCount(2);
+    Http::assertSent(fn (Request $request): bool => $request['variables'] === ['id' => 'attachment-1']);
+    // Already gone counts as done, no answer does not.
+    expect($client->detachPullRequest($url, 'issue-1'))->toBeTrue()
+        ->and($client->detachPullRequest($url, 'issue-1'))->toBeFalse();
+});
+
 it('sets the state and the assignee by email', function () {
     Http::fake(['api.linear.app/graphql' => Http::sequence()
         ->push(['data' => ['issueUpdate' => ['success' => true]]])

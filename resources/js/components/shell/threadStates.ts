@@ -11,7 +11,7 @@ export const STATE_LABELS: Record<ViewerState, string> = {
     your_turn: 'Your turn',
     teleported: 'Teleported',
     working: 'Working',
-    checks_running: 'Checks running',
+    checks_running: 'CI is running',
     waiting_on_others: 'Waiting on others',
     merged: 'Merged',
     closed: 'Closed',
@@ -108,7 +108,7 @@ export type ListGroup = {
 };
 
 /** A row's state, also for a row an older server sent without one. */
-export function stateOf(row: ThreadListRow): ViewerState {
+export function stateOf(row: Pick<ThreadListRow, 'viewerState' | 'needsYouReason' | 'status'>): ViewerState {
     if (row.viewerState !== undefined) {
         return row.viewerState;
     }

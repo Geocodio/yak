@@ -235,8 +235,12 @@ return [
         'servers' => env('YAK_SANDBOX_SERVERS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
+        // How long a review waits for a runner server that gives no reading before it runs again on another server.
+        'server_lost_seconds' => (int) (env('YAK_SANDBOX_SERVER_LOST_SECONDS') ?: 120),
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
+        // How many PR reviews and repository setups run on the main server at the same time.
+        'one_shot_places' => max(1, (int) (env('YAK_ONE_SHOT_PLACES', 4) === '' ? 4 : env('YAK_ONE_SHOT_PLACES', 4))),
     ],
 
     /*
@@ -619,6 +623,28 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Running copies for reviewers
+    |--------------------------------------------------------------------------
+    |
+    | Each person who reviews a pull request gets their own copy of the app. The
+    | copies have their own places next to the previews and the thread sandboxes.
+    |
+    */
+
+    'review_app' => [
+        'running_cap' => (int) env('YAK_REVIEW_APP_RUNNING_CAP', 6),
+        'per_person_cap' => (int) env('YAK_REVIEW_APP_PER_PERSON_CAP', 2),
+        'idle_minutes' => (int) env('YAK_REVIEW_APP_IDLE_MINUTES', 15),
+        // A copy that nobody opened for this long can give its place to another person.
+        'grace_minutes' => (int) env('YAK_REVIEW_APP_GRACE_MINUTES', 3),
+        'remove_hours' => (int) env('YAK_REVIEW_APP_REMOVE_HOURS', 24),
+        'memory_mb' => (int) env('YAK_REVIEW_APP_MEMORY_MB', 4096),
+        'web_workers' => (int) env('YAK_REVIEW_APP_WEB_WORKERS', 2),
+        'case_timeout_seconds' => (int) env('YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS', 180),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Follow-Up Configuration
     |--------------------------------------------------------------------------
     */
@@ -952,7 +978,6 @@ return [
     */
 
     'ask' => [
-        'enabled' => (bool) env('YAK_ASK_ENABLED', false),
         // A family alias, resolved to the newest model of that family when a session starts.
         'model' => env('YAK_ASK_MODEL', 'sonnet'),
         'keep_days' => 7,

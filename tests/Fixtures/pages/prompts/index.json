@@ -150,9 +150,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -229,16 +230,16 @@
                     },
                     {
                         "slug": "tasks-review",
-                        "label": "PR Review",
+                        "label": "Pull request check",
                         "type": "task",
-                        "description": "Sent when Yak reviews a pull request, either the full diff or an incremental review of changes since the last pass. Gives Claude the PR metadata and diff context, plus prior unresolved findings to re-triage on incremental reviews.",
+                        "description": "Sent when Yak checks a pull request, either the full diff or only the changes since the last pass. Gives Claude the PR metadata and diff context, plus prior unresolved findings to re-triage on later passes.",
                         "customized": false
                     },
                     {
                         "slug": "tasks-review-deep",
-                        "label": "PR Deep Review",
+                        "label": "Deep check",
                         "type": "task",
-                        "description": "Sent to the lead agent of the second, deeper pull request review. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.",
+                        "description": "Sent to the lead agent of the second, deeper check of a pull request. Tells it to dispatch read-only specialist reviewers in parallel, merge their candidate findings, prove each one by running code in the sandbox, and return a JSON result as its final reply.",
                         "customized": false
                     }
                 ]
@@ -255,9 +256,9 @@
                     },
                     {
                         "slug": "tasks-tune-pr-reviews",
-                        "label": "Tune PR reviews",
+                        "label": "Tune Yak checks",
                         "type": "task",
-                        "description": "Sent once a week to a research task that reads the last four weeks of review feedback (ratings, \"don't fix\" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the review prompts, the deep review settings and the path filters for admins to apply or dismiss.",
+                        "description": "Sent once a week to a research task that reads the last four weeks of feedback (ratings, \"don't fix\" answers, withdrawn findings, missed issues) from a file in the sandbox and suggests changes to the check prompts, the deep review settings and the path filters for admins to apply or dismiss.",
                         "customized": false
                     },
                     {
@@ -278,7 +279,7 @@
                         "slug": "tasks-retry",
                         "label": "Retry",
                         "type": "task",
-                        "description": "Sent when a task is re-run after its CI checks failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Yak adds a note after this prompt when another thread already fixes one of the failing checks.",
+                        "description": "Sent when a task is re-run after its CI failed. Gives Claude the original task description, the previous attempt's summary, and the CI failure output so it can diagnose and fix the regression on the same branch. Yak adds a note after this prompt when another thread already fixes one of the failing checks.",
                         "customized": false
                     },
                     {
@@ -300,6 +301,20 @@
                         "label": "Record walkthrough",
                         "type": "task",
                         "description": "Sent when someone chooses \"Record walkthrough\" on a thread. Tells Claude to record the walkthrough and screenshots of the change already on the branch, following the visual capture rules, without changing code.",
+                        "customized": false
+                    },
+                    {
+                        "slug": "tasks-review-cases",
+                        "label": "Review cases",
+                        "type": "task",
+                        "description": "Sent when Yak picks the cases that a reviewer opens in their own running copy of a pull request, after a check, after new commits, and when a reviewer asks for a case in words. Yak runs each case twice itself and drops the wrong ones.",
+                        "customized": false
+                    },
+                    {
+                        "slug": "tasks-review-video",
+                        "label": "Review video",
+                        "type": "task",
+                        "description": "Sent when a reviewer asks for a video of a pull request that was made outside Yak. Tells Claude to film the change with the visual capture rules, without changing code.",
                         "customized": false
                     },
                     {
@@ -486,7 +501,7 @@
         "versions": []
     },
     "url": "/prompts/tasks-risk-profile",
-    "version": "b80457fe6e41ff6fefdae255f9c0c821",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -500,6 +515,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

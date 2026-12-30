@@ -1,10 +1,10 @@
 import { Button, Checkbox, cn } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
 import { ChevronRight } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationCard } from '@/types/redesign';
-import { switchAutomation, turnOnProposal } from './automationActions';
+import { turnOnFromCard } from './automationActions';
 import { evidenceRef, proposalRows, wantedWrites, type ProposalItem } from './proposalRows';
 import { TriggerTile } from './TriggerTile';
 import { WhoIsItFor } from './WhoIsItFor';
@@ -30,34 +30,42 @@ function Item({ item }: { item: ProposalItem }) {
  * under a fold, and the tools it wants to change things with are unticked: only a person allows one. A draft from before the
  * reasons existed shows as it always did.
  */
-export function DraftCard({ card }: { card: Draft }) {
+export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: { card: Draft; onAskForChanges: (() => void) | null; onFailedChange: (hasFailed: boolean) => void; onCallUrl: (url: string) => void }) {
     const { isDesktopSession } = usePage<{ isDesktopSession?: boolean }>().props;
     const proposal = card.proposal;
     const wanted = wantedWrites(proposal, card.writeTools);
     const [allowed, setAllowed] = useState<string[]>(() => card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name));
     const [isTurningOn, setIsTurningOn] = useState(false);
+    const [failure, setFailure] = useState<string | null>(null);
     const [isPrivate, setIsPrivate] = useState(card.isPrivate);
     const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
     const evidence = proposal?.evidence?.value ?? [];
     const rows = proposalRows(card);
-    // A call automation shows its secret address once, on its own page, so it is turned on there.
-    const isCall = card.trigger === 'call';
-    const isRefusedHere = isDesktopSession === true && isCall;
+    // The secret address of a call automation would keep working after the Mac is removed.
+    const isRefusedHere = isDesktopSession === true && card.trigger === 'call';
 
     const turnOn = () => {
+        // Yak can draw the draft again without a tool that was ticked: only what the card shows is allowed.
+        const shownWrites = (proposal === null ? card.writeTools : wanted).map((tool) => tool.name);
         setIsTurningOn(true);
-        const extra = { revision: card.revision, allowedWrites: allowed, isPrivate };
-        const done = () => setIsTurningOn(false);
-
-        if (proposal === null) {
-            switchAutomation(card.id, true, { revision: card.revision, allowedWrites: allowed, ...(card.isDraft ? { isPrivate } : {}) }, done);
-        } else {
-            turnOnProposal(card.id, extra, done);
-        }
+        setFailure(null);
+        turnOnFromCard(
+            { id: card.id, hasProposal: proposal !== null },
+            { revision: card.revision, allowedWrites: allowed.filter((name) => shownWrites.includes(name)), ...(proposal !== null || card.isDraft ? { isPrivate } : {}) },
+            { onDone: () => setIsTurningOn(false), onFailed: setFailure, onCallUrl },
+        );
     };
 
+    // The reason was about the draft before. One that arrives together with a new draft is set after this, so it stays.
+    // The revision leaves out what the setup run proposed. Text, because every reload makes new objects of the same draft.
+    const draftText = JSON.stringify([card.revision, proposal]);
+    useEffect(() => setFailure(null), [draftText]);
+
+    const hasFailed = failure !== null;
+    useEffect(() => onFailedChange(hasFailed), [hasFailed, onFailedChange]);
+
     return (
-        <section aria-label={`Proposed automation: ${card.name}`} className="row-enter overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="thread-automation-card">
+        <section aria-label={`Proposed automation: ${card.name}`} tabIndex={-1} className="row-enter outline-none overflow-hidden rounded-card border border-hair bg-panel shadow-card" data-testid="thread-automation-card">
             <div className="flex items-start gap-2.5 px-3.5 pt-3.5">
                 <TriggerTile trigger={card.trigger} />
                 <div className="min-w-0 flex-1">
@@ -95,7 +103,7 @@ export function DraftCard({ card }: { card: Draft }) {
                 </div>
             )}
 
-            {!isCall && wanted.length > 0 && (
+            {wanted.length > 0 && (
                 <div className="mx-3.5 mt-3 border-t border-hair pt-2.5" data-testid="draft-wanted-writes">
                     <p className="mb-1.5 text-[12.5px] font-semibold text-body">It asks to change things</p>
                     <ul className="grid gap-2">
@@ -116,14 +124,14 @@ export function DraftCard({ card }: { card: Draft }) {
                 </div>
             )}
 
-            {!isCall && proposal === null && card.writeTools.length > 0 && (
+            {proposal === null && card.writeTools.length > 0 && (
                 <div className="mx-3.5 mt-3 min-w-0">
                     <p className="mb-1 text-[12.5px] font-semibold text-body">What it may change without asking</p>
                     <WritePicker tools={card.writeTools} allowed={allowed} onChange={setAllowed} disabled={isTurningOn} />
                 </div>
             )}
 
-            {!isCall && card.isDraft && (
+            {card.isDraft && (
                 <div className="mx-3.5 mt-3" data-testid="thread-automation-who">
                     <p className="mb-1 text-[12.5px] font-semibold text-body">Who is it for?</p>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -133,15 +141,17 @@ export function DraftCard({ card }: { card: Draft }) {
                 </div>
             )}
 
+            {failure !== null && <p role="alert" className="mt-3.5 -mb-3.5 border-t border-hair bg-fail-soft px-3.5 py-2 text-[12.5px] text-fail" data-testid="thread-automation-error">{failure}</p>}
+
             <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-hair bg-panel-2/40 px-3.5 py-2.5">
-                {isCall ? (
-                    <Link href={card.url} className="inline-flex h-8 items-center rounded-lg bg-accent px-3 text-[13px] font-medium text-accent-ink hover:brightness-[1.07]" data-testid="thread-automation-open">Turn it on on its page</Link>
-                ) : isRefusedHere ? (
+                {isRefusedHere ? (
                     <p className="text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
                 ) : (
                     <Button variant="primary" pending={isTurningOn} pendingLabel="Turning on" onClick={turnOn} data-testid="thread-automation-turn-on">Turn on</Button>
                 )}
-                <Link href={card.url} className="text-[13px] text-muted hover:text-body hover:underline">Change it first</Link>
+                {/* A draft has no page yet: it belongs to nobody until it is on. Yak draws it again when asked in the thread. */}
+                {!card.isDraft && <Link href={card.url} className="text-[13px] text-muted hover:text-body hover:underline">Change it first</Link>}
+                {card.isDraft && onAskForChanges !== null && <Button variant="tertiary" onClick={onAskForChanges} data-testid="thread-automation-ask">Ask for changes</Button>}
             </div>
         </section>
     );

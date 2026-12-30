@@ -351,6 +351,7 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
         'context' => json_encode(['pr_number' => 7]),
         'pr_body_update' => 'stale description',
         'review_replies' => ['abc' => 'stale reply'],
+        'sandbox_host' => 'local',
     ]);
 
     Http::fake([
@@ -371,9 +372,20 @@ test('rerun review dispatches RunYakReviewJob for a review task', function () {
 
     Queue::assertPushed(RunYakReviewJob::class);
     expect($task->fresh()->status)->toBe(TaskStatus::Pending);
+    expect($task->fresh()->sandbox_host)->toBeNull();
     expect($task->fresh()->pr_body_update)->toBeNull();
     expect($task->fresh()->review_replies)->toBeNull();
 });
+
+test('a retried review or setup holds no place on a server while it waits', function (TaskMode $mode) {
+    Queue::fake();
+    $task = YakTask::factory()->failed()->create(['mode' => $mode, 'sandbox_host' => 'local']);
+
+    app(TaskActions::class)->retry($task);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Pending)
+        ->and($task->fresh()->sandbox_host)->toBeNull();
+})->with([TaskMode::Review, TaskMode::Setup]);
 
 test('rerun review does nothing for a non-review task', function () {
     Queue::fake();
@@ -620,7 +632,7 @@ test('retry ends its run as failed instead of an error page when the queue refus
         'attempts' => 1,
         'error_log' => 'CI failed',
         'stop_kind' => StopKind::YakStopped,
-        'stop_summary' => 'The automated checks failed.',
+        'stop_summary' => 'The automated CI failed.',
         'completed_at' => now(),
     ]);
     TaskLog::factory()->create(['yak_task_id' => $task->id, 'message' => ProcessCIResultJob::RESULT_LOG_MESSAGE]);
@@ -634,7 +646,7 @@ test('retry ends its run as failed instead of an error page when the queue refus
     expect(ActionRun::query()->where('kind', 'task.retry')->sole())->status->toBe('failed')->message->not->toContain('redis')
         ->and($task->fresh()->status)->toBe(TaskStatus::Failed)
         ->and($task->fresh()->stop_kind)->toBe(StopKind::YakStopped)
-        ->and($task->fresh()->stop_summary)->toBe('The automated checks failed.');
+        ->and($task->fresh()->stop_summary)->toBe('The automated CI failed.');
 });
 
 test('setup and continue starts setup and marks the task to continue after it', function () {

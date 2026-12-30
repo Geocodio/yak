@@ -63,7 +63,7 @@ The shortest way up and back:
 
 1. In a checkout of a repo that is on Yak, start Claude Code and work as usual. Commit what you want to keep.
 2. Run `/yak:yak teleport` in the session. Yak takes the branch and the session, and the session becomes read-only. The output ends with a link to the thread.
-3. Work with Claude in the thread page. When you want it back, open the thread, select "Teleport to computer" and run the command it shows (`yak teleport <thread>`) in your checkout of that repo.
+3. Work with Claude in the thread page. When you want it back, open the thread, select "Teleport to your computer" in the **…** menu and run the command it shows (`yak teleport <thread>`) in your checkout of that repo.
 4. Claude Code opens the same session with `claude --resume`. Yak runs no turns on the thread until you teleport it up again.
 
 ## Teleport to Yak
@@ -237,7 +237,7 @@ When you teleport up from the dashboard command, the dialog has a checkbox "Send
 
 | Where | Account |
 | --- | --- |
-| Thread on Yak | The thread's fixed Claude account. See [claude-accounts.md](claude-accounts.md). |
+| Thread on Yak | The thread's Claude account. See [claude-accounts.md](claude-accounts.md). |
 | Thread on your computer | Your local Claude Code login. |
 
 The command tells you both ways: "Yak runs it under the <account> Claude account; turns you run here use your local Claude login." and "Turns you run here use your local Claude login, not the <account> account."
