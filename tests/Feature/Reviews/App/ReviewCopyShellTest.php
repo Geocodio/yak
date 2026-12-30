@@ -206,7 +206,6 @@ test('a shell opens as soon as the sandbox runs, before the app in it is ready',
 });
 
 test('no shell opens while the build uses the GitHub token of Yak, and that token is out before the first key goes in', function (): void {
-    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     $this->copy->delete();
     $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'template_version' => 4]);
     $during = null;
@@ -232,9 +231,37 @@ test('no shell opens while the build uses the GitHub token of Yak, and that toke
     $at = fn (string $part): int => array_find_key($this->ran, fn (string $command): bool => str_contains($command, $part)) ?? -1;
     $firstKey = $at('keys.d');
 
-    foreach (['gh-token', 'mcp-config.json', '.docker/config.json', 'environment.NPM_TOKEN'] as $secret) {
+    foreach (['gh-token', 'mcp-config.json', '.docker/config.json'] as $secret) {
         expect($at($secret))->toBeGreaterThanOrEqual(0)->toBeLessThan($firstKey);
     }
+});
+
+test('a sandbox that ran with the variables of the operator restarts once without them before a shell opens', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    $prepare = fn () => app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+    askForCopyShell($this->person)->assertStatus(202);
+    $prepare();
+
+    $at = fn (string $part): int => array_find_key($this->ran, fn (string $command): bool => str_contains($command, $part)) ?? -1;
+    expect($at('environment.NPM_TOKEN'))->toBeGreaterThanOrEqual(0)->toBeLessThan($at("incus stop {$this->copy->container_name}"));
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->action === 'wake');
+    askForCopyShell($this->person)->assertStatus(202);
+
+    runReviewCopyJob($this->copy->refresh(), 'wake');
+    $this->ran = [];
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    expect(implode("\n", $this->ran))->not->toContain('incus stop');
+});
+
+test('a start is not interrupted to take the variables of the operator out', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    $this->copy->delete();
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting, 'review_state' => ['step' => 'data']]);
+
+    app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+
+    expect(implode("\n", $this->ran))->not->toContain('incus stop');
+    askForCopyShell($this->person)->assertStatus(202);
 });
 
 test('a sandbox that keeps the credentials of the build lets nobody in', function (): void {

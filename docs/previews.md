@@ -144,6 +144,19 @@ Running copies need the hostname of your previews (`YAK_DEPLOYMENTS_HOSTNAME_SUF
 
 Yak runs only pull requests from the repository itself, by people who can write to it. It never runs the code of a fork.
 
+### A terminal in your copy
+
+The **Terminal** tab opens shells in your own copy, in the project folder. Up to 4 shells can be open at once.
+
+- **Only you.** Nobody else can open a shell in your copy, not even an admin. A shell ends within a minute when you lose the repository on GitHub, when the copy is removed or when the pull request closes.
+- **What you can do.** You are a user of your own in the sandbox and may use Docker, so `docker compose exec` works. The memory and processor limits of the copy stay the same.
+- **What is not there.** Your GitHub token and your Claude account never go in. Yak also takes out what it needed to build the copy: its GitHub token, the MCP settings, the login of your Docker registry and the variables of `agent_extra_env`. A private image that is not in the sandbox yet can therefore not be pulled after a shell opened. When `agent_extra_env` is set, the first shell restarts the copy once, because a running app keeps its variables.
+- **When it opens.** After the checkout and the install, before the app is ready, and also when the app did not start.
+- **Nothing is saved to the pull request.** What you change stays in your copy until you pick a case, update the copy or start it again. The page says so there.
+- **Sleep.** An open shell keeps the copy awake. After 30 minutes without typing the shell closes, also when a command still runs. The page says so 5 minutes before, and **Keep it open** starts the 30 minutes again. After a sleep, a new shell opens.
+
+`yak ssh` does not reach a running copy.
+
 ### Cases
 
 Yak picks up to 5 cases when it has reviewed the pull request, and again after new commits. A case is a page, an API request, a command, an email or a test run, with the commands that make its data. Yak runs every case twice in a row and shows only the ones that were right both times. Before each case, the data goes back to how it was when the copy started, so a case also works after you changed things by hand. If you used the app before Yak had any case ready, the copy starts over once, at the first case you pick.

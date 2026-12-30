@@ -120,6 +120,7 @@ class RunReviewCopyJob implements ShouldQueue
             $copy->putState(['code' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'builds' => $commit !== null]);
 
             if ($commit !== null) {
+                $copy->putState(['variables_out' => null]);
                 $containers->createFromTemplate($copy);
                 $this->limit($copy);
                 $copy->putState(['step' => 'start']);

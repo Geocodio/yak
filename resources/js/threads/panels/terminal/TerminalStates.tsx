@@ -258,13 +258,18 @@ export function LostBanner({ isIdle, onReconnect }: { isIdle: boolean; onReconne
     );
 }
 
-/** Before the host closes a shell in a running copy. After that, nothing keeps the copy awake. */
+/**
+ * Before the host closes a shell in a running copy. After that, nothing keeps the copy awake. It lies over the terminal: a
+ * terminal that changes its size tells the host, and the host counts that as use.
+ */
 export function IdleBanner({ onKeep }: { onKeep: () => void }) {
     return (
-        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hair bg-warn-soft px-3 py-2 text-[12.5px] text-body" role="status" data-testid="terminal-closes-soon">
-            <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
-            <span className="min-w-48 flex-1">Nobody typed here for 25 minutes. This shell closes in 5 minutes, also when a command still runs. Your copy goes to sleep when nobody uses it after that.</span>
-            <Button variant="secondary" className="h-7" onClick={onKeep}>Keep it open</Button>
+        <div className="absolute inset-x-2.5 top-2.5 z-10 rounded-card bg-panel text-[12.5px] text-body shadow-overlay" role="status" data-testid="terminal-closes-soon">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-hair bg-warn-soft px-3 py-2">
+                <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
+                <span className="min-w-48 flex-1">Nobody typed here for 25 minutes. This shell closes in 5 minutes, also when a command still runs. Your copy goes to sleep when nobody uses it after that.</span>
+                <Button variant="secondary" className="h-7" onClick={onKeep}>Keep it open</Button>
+            </div>
         </div>
     );
 }

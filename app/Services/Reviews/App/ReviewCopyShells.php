@@ -172,9 +172,17 @@ class ReviewCopyShells
 
         // The person can use Docker, so nothing in the sandbox is hidden from them. What Yak or its team put there for the
         // build goes before the first key: it can open more than this person may see. No later step puts it back.
-        // shortcut: a process that runs since before this keeps the operator's variables in its environment until the copy
-        // sleeps, drop them before the start when no repository needs them to build.
         $this->sandbox->removePrivateAccess($copy->container_name);
+
+        if ($this->mustRestart($copy)) {
+            // Not in the middle of a start: the page asks again when that is over.
+            if ($copy->status !== DeploymentStatus::Starting && $this->copies->sleep($copy)) {
+                $copy->putState(['variables_out' => true]);
+                $this->copies->wake($copy);
+            }
+
+            return;
+        }
 
         if ($this->sandbox->run($copy->container_name, IncusSandboxManager::CLEAR_CREDENTIALS, timeout: 30)->failed()) {
             throw new RuntimeException('Taking the GitHub credentials out of a running copy failed.');
@@ -189,6 +197,14 @@ class ReviewCopyShells
         }
 
         Cache::put($this->readyKey($copy), true, SandboxShellUser::READY_SECONDS);
+    }
+
+    /** A process that runs keeps the operator's variables it started with, and root can read them. A restart ends that. */
+    private function mustRestart(ReviewCopy $copy): bool
+    {
+        return IncusSandboxManager::passthroughNames() !== []
+            && ! isset($copy->review_state['variables_out'])
+            && Repository::query()->withoutGlobalScopes()->find($copy->repository_id)?->isPublicOnGitHub() !== true;
     }
 
     /**

@@ -58,11 +58,25 @@ function SideShells({ app, copy, side, isShown, userId, onLeave }: { app: Review
     return (
         <div className={cn('min-h-0 flex-1 flex-col', isShown ? 'flex' : 'hidden')} data-keeps-keys={copy !== null && canHaveShell(copy) ? '' : undefined}>
             {copy !== null && canHaveShell(copy)
-                ? <Shells place={place} isOnline={app.isOnline} onLeave={onLeave} onOpenCount={countShells} />
+                ? <><AppNews copy={copy} /><Shells place={place} isOnline={app.isOnline} onLeave={onLeave} onOpenCount={countShells} /></>
                 : side === 'base' && (copy === null || copy.state === 'asleep')
                   ? <BaseIsAway app={app} isRemoved={copy === null} />
                   : <CopyState app={app} copy={copy} isBase={side === 'base'} subtitle={copy?.hadShell === true ? 'The shells you had open ended. A new one opens by itself.' : 'The shell opens after the checkout and the install, before the app is ready.'} />}
         </div>
+    );
+}
+
+/** The shell is there before the app, and also without it. */
+function AppNews({ copy }: { copy: ReviewCopy }) {
+    if (copy.state === 'running') {
+        return null;
+    }
+
+    return (
+        <p className="m-0 flex shrink-0 items-center gap-2 border-b border-hair bg-panel px-3 py-2 text-[12.5px] text-body" role="status">
+            <span className={cn('size-2 shrink-0 rounded-pill', copy.state === 'failed' ? 'bg-fail' : 'bg-warn')} aria-hidden />
+            {copy.state === 'failed' ? 'The app in this copy did not start. The reason is under App, and you can look for the cause here.' : 'The app in this copy still starts.'}
+        </p>
     );
 }
 

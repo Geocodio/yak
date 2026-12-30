@@ -98,11 +98,11 @@ function ShellBody({ place, sandboxState, personAwakeCap, isOnline, onLeave, act
     return (
         <div className={active ? 'flex min-h-0 flex-1 flex-col' : 'hidden'}>
             {state === 'lost' && isOnline && <LostBanner isIdle={isIdleClosed} onReconnect={connect} />}
-            {closesSoon && <IdleBanner onKeep={() => { keepOpen(); setClosesSoon(false); controls.current?.focus(); }} />}
             <div className="relative min-h-0 flex-1 bg-panel-2">
                 <Suspense fallback={null}>
                     <TerminalView onInput={onInput} onResize={resize} subscribe={onData} controls={controls} label="Terminal" onLeave={onLeave} />
                 </Suspense>
+                {closesSoon && <IdleBanner onKeep={() => { keepOpen(); setClosesSoon(false); controls.current?.focus(); }} />}
                 {state !== 'connected' && state !== 'idle' && state !== 'lost' && (
                     <div className="absolute inset-0 bg-sidebar">
                         <SessionState kind={place.kind} state={state} phase={phase} limit={limit} restoring={restoring} reason={reason} sandboxState={sandboxState} personAwakeCap={personAwakeCap} onReconnect={connect} />
