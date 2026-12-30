@@ -120,7 +120,7 @@ it('records nothing for a run from a fork, from an outsider event or on a tag', 
     'tag' => [['isTag' => true], null],
 ]);
 
-it('opens a fix task with context, claim and observation for a red default branch, without a GitHub call under the lock', function (): void {
+it('opens a fix task with context, claim and observation for a red default branch', function (): void {
     $underLock = tasksG3FailureGitHub(['author' => 'Jane Dev']);
     CiFailureClaim::factory()->create(['job_name' => 'Other Job', 'fix_merge_sha' => 'fixsha']);
 
@@ -163,8 +163,9 @@ it('keeps one failure row for a redelivered job and records no job that never ra
         ->and(Observation::count())->toBe(0);
 });
 
-it('opens one task when ten branches fail', function (): void {
-    tasksG3FailureGitHub();
+it('opens one task when ten branches fail, without a GitHub call under the lock', function (): void {
+    $underLock = tasksG3FailureGitHub();
+    CiFailureClaim::factory()->create(['job_name' => 'Other Job', 'fix_merge_sha' => 'fixsha']);
 
     foreach (range(1, 10) as $number) {
         tasksG3RunFailure(['head_branch' => "feature/{$number}"]);
@@ -173,7 +174,10 @@ it('opens one task when ten branches fail', function (): void {
     expect(tasksG3Opened())->toBe(1)
         ->and(CiJobFailure::count())->toBe(10)
         ->and(YakTask::sole()->description)->toBe('Fix CI: Static Analysis failing on 2 branches')
-        ->and(Observation::where('kind', 'ci_failure.already_claimed')->count())->toBe(1);
+        ->and(Observation::where('kind', 'ci_failure.already_claimed')->count())->toBe(1)
+        ->and(Observation::where('kind', 'ci_failure.already_claimed')->sole()->metadata)->toMatchArray(['branch' => 'feature/3', 'failed_step' => 'Run phpstan'])
+        ->and(CiFailureClaim::where('yak_task_id', YakTask::sole()->id)->sole()->created_at)->not->toBeNull()
+        ->and($underLock->getArrayCopy())->toBe([]);
 });
 
 it('names the advisories of the logs', function (): void {

@@ -70,6 +70,11 @@ it('keeps the context under the column limit for large logs, dropping the oldest
     expect(strlen($task->context))->toBeLessThan(60000)
         ->and($failures)->toHaveCount(11)
         ->and(array_map(fn (array $failure): bool => $failure['log_excerpt'] !== null, array_slice($failures, 0, 5)))->toBe([true, true, true, false, false]);
+
+    $short = tasksG3Create($repository, $evidence, ['excerpts' => array_fill_keys(range(9001, 9011), 'short')]);
+
+    expect(array_filter(array_column(json_decode($short->context, true)['failures'], 'log_excerpt')))->toHaveCount(4)
+        ->and($short->description)->toBe('Fix CI: Test (Main) failing on 11 branches');
 });
 
 it('makes the linked pull request author responsible, else the repository default', function (): void {
