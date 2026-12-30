@@ -86,3 +86,11 @@ it('opens without a call to GitHub, and lets only an admin of Yak approve', func
         ->component('Repositories/Settings/Dataset')->where('dataset.state', 'queued')->where('canApprove', $isAdmin));
     $this->get(route('repos'))->assertInertia(fn (AssertableInertia $page) => $page->where('repositories.0.needsDatasetApproval', false));
 })->with([true, false]);
+
+it('marks a dataset that waits for approval in the repository list and in the settings, for an admin only', function (bool $isAdmin): void {
+    $this->dataset->update(['enabled_at' => null]);
+    $this->actingAs(User::factory()->create(['is_admin' => $isAdmin]));
+
+    $this->get(route('repos'))->assertInertia(fn (AssertableInertia $page) => $page->where('repositories.0.needsDatasetApproval', $isAdmin));
+    $this->get(route('repos.edit', $this->repository))->assertInertia(fn (AssertableInertia $page) => $page->where('header.needsDatasetApproval', $isAdmin));
+})->with([true, false]);
