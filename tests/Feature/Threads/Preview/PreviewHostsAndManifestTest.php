@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
 use App\Models\BranchDeployment;
@@ -138,4 +139,16 @@ it('tells Claude to link preview pages with the preview scheme, and keeps such a
 
     expect(YakPromptBuilder::threadSystemPrompt($task, $thread))->toContain('PREVIEW PAGES')->toContain('(preview:/pricing)')
         ->and(Markdown::toHtml('Check [/pricing.md](preview:/pricing.md) first.'))->toContain('<a href="preview:/pricing.md">/pricing.md</a>');
+});
+
+it('writes declared apps back without their default values', function () {
+    $manifest = PreviewManifest::fromArray(['port' => 3000, 'health_probe_path' => '/up', 'apps' => [
+        ['name' => 'web', 'default' => true],
+        ['name' => 'admin', 'port' => 3001, 'path' => '/admin'],
+    ]]);
+
+    expect($manifest->toArray()['apps'])->toBe([
+        ['name' => 'web', 'default' => true, 'port' => 3000],
+        ['name' => 'admin', 'port' => 3001, 'path' => '/admin'],
+    ]);
 });
