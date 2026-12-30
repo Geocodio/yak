@@ -1,0 +1,196 @@
+<?php
+
+use App\Enums\RunnerState;
+use App\Enums\ThreadSandboxState;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
+use App\Services\Threads\AuthProxyPlaceholders;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
+use Tests\Support\ExtrasGit;
+use Tests\Support\FakeSessionFileSync;
+use Tests\Support\LocalGitSandboxManager;
+
+beforeEach(function () {
+    Sleep::fake(syncWithCarbon: true);
+    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
+    $this->directory = sys_get_temp_dir() . '/yak-removal-' . uniqid();
+    mkdir($this->directory, 0777, true);
+    $this->git = LocalGitSandboxManager::withRepository($this->directory);
+    app()->instance(SandboxManager::class, $this->git);
+});
+
+afterEach(fn () => File::deleteDirectory($this->directory));
+
+function removalThread(LocalGitSandboxManager $git, array $attributes = []): Thread
+{
+    return Thread::factory()->create([
+        'repo' => 'acme/app',
+        'sandbox_container' => 'yak-thread-1',
+        'sandbox_state' => ThreadSandboxState::Running,
+        'runner_state' => RunnerState::None,
+        'branch' => $git->branch,
+        ...$attributes,
+    ]);
+}
+
+/** A thread that the 72 hour sweep destroys. */
+function removalStaleThread(LocalGitSandboxManager $git): Thread
+{
+    return removalThread($git, ['sandbox_state' => ThreadSandboxState::Stopped, 'last_activity_at' => now()->subHours(73)]);
+}
+
+/** A second repository in the sandbox, with an edited and a new file. */
+function removalExtra(Thread $thread, LocalGitSandboxManager $git, string $directory, string $role): string
+{
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+    $bare = ExtrasGit::seedBare($directory, 'lib');
+    $path = "{$directory}/workspace/extras/lib";
+    Process::run(['git', 'clone', $bare, $path])->throw();
+    Process::path($path)->run(['git', 'checkout', '-b', $git->branch])->throw();
+    file_put_contents("{$path}/README.md", "extra edit\n");
+    file_put_contents("{$path}/extra-new.txt", "extra untracked\n");
+    ThreadRepository::factory()->{$role}()->create([
+        'thread_id' => $thread->id,
+        'repo' => 'acme/lib',
+        'branch' => $role === 'changes' ? $git->branch : null,
+        'sandbox_path' => $path,
+    ]);
+
+    return $bare;
+}
+
+/** @return list<string> */
+function removalOperations(LocalGitSandboxManager $git): array
+{
+    return array_values(array_filter(array_column($git->calls, 'operation'), fn (string $operation): bool => $operation !== 'exec'));
+}
+
+test('destroy pushes the work first, revokes the placeholders of every thread in the container and deletes it', function () {
+    $thread = removalThread($this->git);
+    $sharer = removalThread($this->git);
+    $revoked = [];
+    $this->mock(AuthProxyPlaceholders::class)->shouldReceive('revoke')->andReturnUsing(function (Thread $given) use (&$revoked): void {
+        $revoked[] = $given->id;
+    });
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($this->git->git(['show', "{$this->git->branch}:work.txt"]))->toBe('precious')
+        ->and(removalOperations($this->git))->toBe(['destroy'])
+        ->and($revoked)->toBe([$thread->id, $sharer->id])
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($sharer->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
+});
+
+test('destroy without keeping the work, or of a clean sandbox, pushes nothing', function (bool $preserveWork, bool $isDirty) {
+    $thread = removalThread($this->git);
+    if ($isDirty) {
+        file_put_contents("{$this->git->workspace}/work.txt", 'discarded');
+    }
+
+    app(ThreadSandbox::class)->destroy($thread, $preserveWork);
+
+    expect($this->git->git(['branch', '--list', $this->git->branch]))->toBe('')
+        ->and(removalOperations($this->git))->toBe(['destroy'])
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($thread->fresh()->wip_commit_sha)->toBeNull();
+})->with(['discarded' => [false, true], 'clean' => [true, false]]);
+
+test('destroy of a stopped sandbox starts it to keep the work', function () {
+    $thread = removalThread($this->git, ['sandbox_state' => ThreadSandboxState::Stopped]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect(removalOperations($this->git))->toBe(['start', 'destroy'])
+        ->and($this->git->git(['show', "{$this->git->branch}:work.txt"]))->toBe('precious');
+});
+
+test('an eviction stop pushes the work of every changes repository first', function () {
+    $thread = removalThread($this->git);
+    $bare = removalExtra($thread, $this->git, $this->directory, 'changes');
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->stop($thread, true);
+
+    expect($this->git->git(['show', "{$this->git->branch}:work.txt"]))->toBe('precious')
+        ->and(trim(Process::path($bare)->run(['git', 'show', "{$this->git->branch}:extra-new.txt"])->output()))->toBe('extra untracked')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a failed push keeps the sandbox and backs off both stop and destroy for an hour', function () {
+    $thread = removalThread($this->git);
+    $this->git->rejectPushes();
+    file_put_contents("{$this->git->workspace}/work.txt", 'precious');
+
+    app(ThreadSandbox::class)->stop($thread, true);
+    $callsAfterFirstAttempt = count($this->git->calls);
+    app(ThreadSandbox::class)->stop($thread->fresh(), true);
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($this->git->calls)->toHaveCount($callsAfterFirstAttempt);
+
+    $this->travel(61)->minutes();
+    app(ThreadSandbox::class)->destroy($thread->fresh());
+
+    expect(count($this->git->calls))->toBeGreaterThan($callsAfterFirstAttempt)
+        ->and(removalOperations($this->git))->not->toContain('destroy')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+test('uncommitted and untracked work survives the 72 hour destroy and the restore', function () {
+    file_put_contents("{$this->git->workspace}/README.md", "edited but never committed\n");
+    file_put_contents("{$this->git->workspace}/untracked.txt", "brand new\n");
+    $thread = removalStaleThread($this->git);
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and($this->git->git(['show', "{$this->git->branch}:untracked.txt"]))->toBe('brand new');
+
+    // The container is gone: the next one starts from a clean checkout of main.
+    $this->git->git(['reset', '--hard'], $this->git->workspace);
+    $this->git->git(['clean', '-fd'], $this->git->workspace);
+    $this->git->git(['checkout', 'main'], $this->git->workspace);
+    $this->git->git(['branch', '-D', $this->git->branch], $this->git->workspace);
+
+    expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
+        ->and(file_get_contents("{$this->git->workspace}/untracked.txt"))->toBe("brand new\n")
+        ->and(file_get_contents("{$this->git->workspace}/README.md"))->toBe("edited but never committed\n")
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+});
+
+test('the sweep keeps a sandbox whose work cannot be pushed', function (string $where) {
+    $thread = removalStaleThread($this->git);
+    if ($where === 'primary') {
+        file_put_contents("{$this->git->workspace}/untracked.txt", "brand new\n");
+        $this->git->rejectPushes();
+    } else {
+        $bare = removalExtra($thread, $this->git, $this->directory, 'changes');
+        file_put_contents("{$bare}/hooks/pre-receive", "#!/bin/sh\nexit 1\n");
+        chmod("{$bare}/hooks/pre-receive", 0755);
+    }
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect(removalOperations($this->git))->not->toContain('destroy')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+})->with(['primary', 'a changes repository']);
+
+test('the sweep pushes a changes repository and leaves a context repository alone', function (string $role, bool $isPushed) {
+    $thread = removalStaleThread($this->git);
+    $bare = removalExtra($thread, $this->git, $this->directory, $role);
+
+    $this->artisan('yak:thread-sandboxes')->assertSuccessful();
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and(trim(Process::path($bare)->run(['git', 'log', '--all', '--format=%h', '--', 'extra-new.txt'])->output()) !== '')->toBe($isPushed);
+})->with(['changes' => ['changes', true], 'context' => ['context', false]]);

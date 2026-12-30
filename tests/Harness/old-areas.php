@@ -97,8 +97,6 @@ return [
     'Feature/Threads/Realtime',
     'Feature/Threads/Repos',
     'Feature/Threads/Reviews',
-    'Feature/Threads/Sandbox',
-    'Feature/Threads/Stack',
     'Feature/TwoWayFeedback',
     'Feature/Video',
     'Feature/Walkthroughs',
