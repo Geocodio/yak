@@ -3,12 +3,14 @@
 namespace App\Jobs;
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxGone;
 use App\Models\Thread;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Support\Facades\Log;
 
 /**
  * Makes a running sandbox ready for people's shells (a user per person, see {@see SandboxShellUser}) and heals the
@@ -42,7 +44,12 @@ class PrepareShellUserJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
-        SandboxShellUser::ensureReady($sandboxes, $thread);
-        SandboxShellUser::heal($sandboxes, $thread);
+        try {
+            SandboxShellUser::ensureReady($sandboxes, $thread);
+            SandboxShellUser::heal($sandboxes, $thread);
+        } catch (SandboxGone) {
+            // The sandbox of a thread that ends is deleted before its row says so; a new sandbox is prepared when it starts.
+            Log::info('The shell setup stopped because the sandbox was deleted', ['thread' => $thread->id]);
+        }
     }
 }
