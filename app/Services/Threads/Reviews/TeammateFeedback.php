@@ -70,7 +70,7 @@ class TeammateFeedback
                 'url' => $comment['url'] ?? null,
                 'createdAt' => $comment['createdAt'] ?? null,
                 'isPermitted' => $mayStart($comment['authorId'] ?? null, $comment['author'], $comment['authorType'] ?? null, $comment['authorPermitted'] ?? null),
-                'isOwnReply' => $replies->has((int) $comment['id'], $comment['body']),
+                'isOwnReply' => $replies->has((int) $comment['id'], $comment['author'], $comment['body']),
                 'reviewId' => $comment['reviewId'] ?? null,
             ], $thread->comments);
 
@@ -93,7 +93,7 @@ class TeammateFeedback
         }
 
         foreach (PrTeammateComment::query()->where('pr_url', $prUrl)->orderBy('id')->get() as $comment) {
-            if ($replies->has($comment->github_comment_id, $comment->body)) {
+            if ($replies->has($comment->github_comment_id, $comment->author_login, $comment->body)) {
                 continue;
             }
 

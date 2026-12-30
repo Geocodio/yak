@@ -344,6 +344,46 @@ it('does not take the same words in another thread, or of another reply, for the
     expect($tries)->toBe(2)->and(ReviewAddressItem::query()->where('item_key', "thread:{$comment->id}")->sole()->reply_github_id)->toBe(900);
 });
 
+it('knows a reply that comes back from GitHub, and keeps the same words of somebody else', function (?int $storedId): void {
+    Queue::fake();
+    $this->freezeTime();
+    yakReads(['Rename it' => 'request', 'Done' => 'note']);
+    $comment = PrTeammateComment::factory()->create(['pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'sam', 'author_github_id' => 2, 'author_permitted' => true, 'github_comment_id' => 1, 'body' => 'Rename it']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "comment:{$comment->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_COMMENT, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'Done.', 'reply_status' => $storedId === null ? 'posting' : 'posted', 'reply_github_id' => $storedId, 'reply_decided_by_user_id' => $this->jane->id]);
+
+    // Jane's reply comes back, and Kim wrote the same words.
+    syncFeedback(comments: [gitHubComment(1, 'sam', 2, 'Rename it'), gitHubComment(900, 'jane', 1, "@sam Done.\r\n"), gitHubComment(901, 'kim', 3, 'Done.')]);
+
+    expect(PrTeammateComment::query()->orderBy('github_comment_id')->pluck('github_comment_id')->all())->toBe([1, 901]);
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+})->with(['before its id is stored' => null, 'after its id is stored' => 900]);
+
+it('takes the same words that the person writes again on GitHub for a comment of its own', function (): void {
+    Queue::fake();
+    yakReads(['Done' => 'note']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => 'comment:0', 'source' => 'teammate', 'status' => 'handled', 'reply_body' => 'Done.', 'reply_status' => 'posted', 'reply_github_id' => 900, 'reply_decided_by_user_id' => $this->jane->id]);
+
+    syncFeedback(comments: [gitHubComment(900, 'jane', 1, 'Done.'), gitHubComment(902, 'jane', 1, 'Done.')]);
+
+    expect(PrTeammateComment::query()->sole()->github_comment_id)->toBe(902);
+});
+
+it('starts nothing for a reply that comes back in its thread', function (): void {
+    Queue::fake();
+    FeedbackReading::fake();
+    $this->travel(-10)->minutes();
+    $thread = saidOnLine('sam', 2, 'Why?', FeedbackIntent::Question, ['github_comment_id' => 71, 'github_thread_id' => 'T1']);
+    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => FEEDBACK_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => "thread:{$thread->id}", 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'Because.', 'reply_status' => 'posted', 'reply_github_id' => 900, 'reply_decided_by_user_id' => $this->jane->id]);
+    $this->travelBack();
+
+    $node = fn (int $id, string $login, int $userId, string $body): array => ['databaseId' => $id, 'body' => $body, 'url' => null, 'diffHunk' => null, 'createdAt' => now()->toIso8601ZuluString(), 'author' => ['login' => $login, '__typename' => 'User', 'databaseId' => $userId], 'pullRequestReview' => null];
+    syncFeedback(threads: [['id' => 'T1', 'isResolved' => false, 'isOutdated' => false, 'path' => 'app/A.php', 'line' => 3, 'originalLine' => 3, 'resolvedBy' => null, 'comments' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => [[...$node(71, 'sam', 2, 'Why?'), 'createdAt' => now()->subMinutes(20)->toIso8601ZuluString()], $node(900, 'jane', 1, 'Because.')]]]]);
+
+    expect($thread->refresh()->comments)->toHaveCount(2)
+        ->and(feedbackStates($this))->toBe(['Why?' => 'answered'])->and(itemsForYak($this))->toBe([]);
+    FeedbackReading::assertNeverPrompted();
+});
+
 it('changes nothing when two people want different things, until a person chooses', function (): void {
     Queue::fake();
     connectGitHub($this->jane);

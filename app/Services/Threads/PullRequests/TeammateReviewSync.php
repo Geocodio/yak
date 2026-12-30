@@ -231,7 +231,7 @@ class TeammateReviewSync
             $login = (string) data_get($comment, 'user.login', '');
             $body = (string) ($comment['body'] ?? '');
 
-            if ($login === '' || trim($body) === '' || $this->isYak($login, $botLogin) || data_get($comment, 'user.type') === 'Bot' || $this->isCommand($body) || $replies->has((int) $comment['id'], $body)) {
+            if ($login === '' || trim($body) === '' || $this->isYak($login, $botLogin) || data_get($comment, 'user.type') === 'Bot' || $this->isCommand($body) || $replies->has((int) $comment['id'], $login, $body)) {
                 continue;
             }
 
