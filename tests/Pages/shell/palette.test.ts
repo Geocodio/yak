@@ -171,7 +171,7 @@ test.describe('search results', () => {
         await expect(page.getByRole('dialog')).toContainText('Docs');
         await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toContainText('Claude accounts › Usage limits');
         // A link, so that Cmd-click works as everywhere.
-        const url = 'https://geocodio.github.io/yak/troubleshooting/#usage-limit';
+        const url = 'https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit';
         await expect(row).toHaveAttribute('href', url);
 
         await row.click();
