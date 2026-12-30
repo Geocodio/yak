@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { csrfToken } from '@/lib/csrfToken';
-import { store } from '@/routes/threads/terminal-sessions';
-import { MAX_RECONNECT_TRIES, backoffDelay, classifyClose, decodeControl, encodeResize, refusalReason } from './terminalProtocol';
+import { MAX_RECONNECT_TRIES, backoffDelay, classifyClose, decodeControl, encodeResize, refusalReason, type ShellPlace } from './terminalProtocol';
 
 export type TerminalSessionState = 'idle' | 'connecting' | 'connected' | 'lost' | 'denied' | 'waiting' | 'unavailable';
 
@@ -9,7 +8,7 @@ export type TerminalSessionState = 'idle' | 'connecting' | 'connected' | 'lost' 
 export type TerminalPhase = 'sandbox' | 'link' | 'shell';
 
 /** Why Yak queued the sandbox for a slot, as the session endpoint reports it. */
-export type TerminalLimit = 'person_share' | 'global_cap' | 'memory_floor' | 'automation_share';
+export type TerminalLimit = 'person_share' | 'global_cap' | 'memory_floor' | 'automation_share' | 'review_places';
 
 export type TerminalSession = {
     state: TerminalSessionState;
@@ -17,6 +16,12 @@ export type TerminalSession = {
     limit: TerminalLimit | null;
     restoring: boolean;
     reason: string | null;
+    /** The host closed the shell because nobody typed for 30 minutes. It does not open again by itself. */
+    isIdleClosed: boolean;
+    /** When this shell last sent something to the host. */
+    usedAt: MutableRefObject<number>;
+    /** Tells the host that the person still wants this shell. */
+    keepOpen: () => void;
     connect: () => void;
     send: (data: string) => void;
     resize: (cols: number, rows: number) => void;
@@ -36,12 +41,14 @@ function reconnectDelay(attempt: number): number {
 }
 
 /** One terminal shell: asks Yak for a one-time token, opens the bridge socket and reconnects with backoff. */
-export function useTerminalSession(threadId: string): TerminalSession {
+export function useTerminalSession(place: ShellPlace): TerminalSession {
     const [state, setState] = useState<TerminalSessionState>('idle');
     const [reason, setReason] = useState<string | null>(null);
     const [phase, setPhase] = useState<TerminalPhase>('sandbox');
     const [limit, setLimit] = useState<TerminalLimit | null>(null);
     const [restoring, setRestoring] = useState(false);
+    const [isIdleClosed, setIsIdleClosed] = useState(false);
+    const usedAt = useRef(0);
     const socket = useRef<WebSocket | null>(null);
     const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const attempt = useRef(0);
@@ -65,6 +72,7 @@ export function useTerminalSession(threadId: string): TerminalSession {
             const stale = () => generation.current !== mine;
             setState(waitStartedAt === null ? 'connecting' : 'waiting');
             setReason(null);
+            setIsIdleClosed(false);
             setPhase('sandbox');
 
             const scheduleRetry = (message: string) => {
@@ -78,10 +86,11 @@ export function useTerminalSession(threadId: string): TerminalSession {
 
             let response: Response;
             try {
-                response = await fetch(store.url(threadId), {
+                response = await fetch(place.url, {
                     method: 'POST',
-                    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
+                    headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken(), ...place.headers, ...(place.body && { 'Content-Type': 'application/json' }) },
                     credentials: 'same-origin',
+                    body: place.body && JSON.stringify(place.body),
                 });
             } catch {
                 if (!stale()) {
@@ -101,9 +110,10 @@ export function useTerminalSession(threadId: string): TerminalSession {
                     return;
                 }
                 const isRestoring = queued.restoring === true;
-                if (Date.now() - startedAt > (isRestoring ? RESTORE_WAIT_LIMIT_MS : WAIT_LIMIT_MS)) {
+                // The first shell in a copy waits for the setup of its sandbox, which a thread does before somebody asks.
+                if (Date.now() - startedAt > (isRestoring || place.kind === 'copy' ? RESTORE_WAIT_LIMIT_MS : WAIT_LIMIT_MS)) {
                     setState('unavailable');
-                    setReason(isRestoring ? 'The restore is taking longer than expected. Try again in a moment.' : 'No sandbox slot became free. Try again in a moment.');
+                    setReason(isRestoring ? 'The restore is taking longer than expected. Try again in a moment.' : place.kind === 'copy' ? 'The sandbox of your copy is not ready yet. Try again in a moment.' : 'No sandbox slot became free. Try again in a moment.');
 
                     return;
                 }
@@ -121,7 +131,7 @@ export function useTerminalSession(threadId: string): TerminalSession {
                     return;
                 }
                 setState(response.status === 403 ? 'denied' : 'unavailable');
-                setReason(refusalReason(response.status, body.error ?? null));
+                setReason(refusalReason(response.status, body.error ?? null, place.kind));
 
                 return;
             }
@@ -139,6 +149,7 @@ export function useTerminalSession(threadId: string): TerminalSession {
             socket.current = ws;
             ws.onopen = () => {
                 attempt.current = 0;
+                usedAt.current = Date.now();
                 setPhase('shell');
                 if (size.current) {
                     ws.send(encodeResize(size.current.cols, size.current.rows));
@@ -168,16 +179,20 @@ export function useTerminalSession(threadId: string): TerminalSession {
                     setReason('The terminal session was refused. Reconnect to try again.');
                 } else if (outcome === 'too_many') {
                     setState('unavailable');
-                    setReason('Too many shells are open on this thread.');
+                    setReason(place.kind === 'copy' ? 'Too many shells are open in this copy.' : 'Too many shells are open on this thread.');
                 } else if (outcome === 'finished') {
                     setState('lost');
                     setReason('The shell ended.');
+                } else if (outcome === 'idle' && place.kind === 'copy') {
+                    // Another shell would keep the copy awake for a person who left.
+                    setState('lost');
+                    setIsIdleClosed(true);
                 } else {
                     scheduleRetry('The connection dropped.');
                 }
             };
         },
-        [emit, threadId],
+        [emit, place],
     );
 
     const connect = useCallback(() => {
@@ -205,6 +220,7 @@ export function useTerminalSession(threadId: string): TerminalSession {
 
     const send = useCallback((data: string) => {
         if (socket.current?.readyState === WebSocket.OPEN) {
+            usedAt.current = Date.now();
             socket.current.send(new TextEncoder().encode(data));
         }
     }, []);
@@ -212,7 +228,15 @@ export function useTerminalSession(threadId: string): TerminalSession {
     const resize = useCallback((cols: number, rows: number) => {
         size.current = { cols, rows };
         if (socket.current?.readyState === WebSocket.OPEN) {
+            usedAt.current = Date.now();
             socket.current.send(encodeResize(cols, rows));
+        }
+    }, []);
+
+    const keepOpen = useCallback(() => {
+        if (socket.current?.readyState === WebSocket.OPEN) {
+            usedAt.current = Date.now();
+            socket.current.send(JSON.stringify({ type: 'ping' }));
         }
     }, []);
 
@@ -225,5 +249,5 @@ export function useTerminalSession(threadId: string): TerminalSession {
         };
     }, []);
 
-    return { state, phase, limit, restoring, reason, connect, send, resize, onData };
+    return { state, phase, limit, restoring, reason, isIdleClosed, usedAt, keepOpen, connect, send, resize, onData };
 }

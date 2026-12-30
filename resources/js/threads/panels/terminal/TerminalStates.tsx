@@ -1,11 +1,12 @@
 import { Button } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
-import { Check, RefreshCw, WifiOff, X } from 'lucide-react';
+import { Check, Clock, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
 import { TerrainWait } from '@/components/terrain/TerrainWait';
 import type { SharedProps } from '@/types/shared';
 import type { TeleportData, ThreadData } from '@/types/threads';
+import type { ShellPlace } from './terminalProtocol';
 import { type TerminalLimit, type TerminalPhase, type TerminalSessionState } from './useTerminalSession';
 
 function Centered({ testId, title, children }: { testId: string; title: string; children?: ReactNode }) {
@@ -123,20 +124,22 @@ const LIMIT_COPY: Record<TerminalLimit, string> = {
     global_cap: 'Every sandbox slot on this server is in use.',
     memory_floor: 'The server is low on memory.',
     automation_share: 'The sandbox slots set aside for automations are in use.',
+    review_places: 'Every place for a running copy is taken.',
 };
 
 type WaitProps = {
+    kind: ShellPlace['kind'];
     state: 'connecting' | 'waiting';
     phase: TerminalPhase;
     limit: TerminalLimit | null;
     restoring: boolean;
-    personAwakeCap: number;
-    sandboxState: ThreadData['sandboxState'];
+    personAwakeCap?: number;
+    sandboxState?: ThreadData['sandboxState'];
     onReconnect: () => void;
 };
 
 /** The wait before the first bytes: three steps backed by the session request, the socket and the shell output. */
-function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxState, onReconnect }: WaitProps) {
+function WaitingState({ kind, state, phase, limit, restoring, personAwakeCap, sandboxState, onReconnect }: WaitProps) {
     const starts = useRef<Partial<Record<TerminalPhase, number>>>({});
     const [now, setNow] = useState(() => Date.now());
     starts.current[phase] ??= Date.now();
@@ -156,7 +159,7 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
     const activeIndex = STEPS.findIndex((step) => step.phase === phase);
 
     const currentText: Record<TerminalPhase, string> = {
-        sandbox: restoring ? 'Restoring the sandbox' : isWaitingForSlot ? 'Waiting for a free slot' : isSlow ? 'Still waking the sandbox' : isCold ? 'Starting the sandbox' : isWaking ? 'Waking the sandbox' : 'Checking the sandbox',
+        sandbox: restoring ? 'Restoring the sandbox' : kind === 'copy' ? (limit === null ? 'Getting the sandbox ready' : 'Waiting for a free place') : isWaitingForSlot ? 'Waiting for a free slot' : isSlow ? 'Still waking the sandbox' : isCold ? 'Starting the sandbox' : isWaking ? 'Waking the sandbox' : 'Checking the sandbox',
         link: 'Opening a secure connection',
         shell: 'Starting the shell in /workspace',
     };
@@ -192,20 +195,21 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
 }
 
 type Props = {
+    kind: ShellPlace['kind'];
     state: Exclude<TerminalSessionState, 'connected' | 'idle' | 'lost'>;
     phase: TerminalPhase;
     limit: TerminalLimit | null;
     restoring: boolean;
     reason: string | null;
-    sandboxState: ThreadData['sandboxState'];
-    personAwakeCap: number;
+    sandboxState?: ThreadData['sandboxState'];
+    personAwakeCap?: number;
     onReconnect: () => void;
 };
 
 /** Overlay for every session state except a live shell. */
-export function SessionState({ state, phase, limit, restoring, reason, sandboxState, personAwakeCap, onReconnect }: Props) {
+export function SessionState({ kind, state, phase, limit, restoring, reason, sandboxState, personAwakeCap, onReconnect }: Props) {
     if (state === 'connecting' || state === 'waiting') {
-        return <WaitingState state={state} phase={phase} limit={limit} restoring={restoring} personAwakeCap={personAwakeCap} sandboxState={sandboxState} onReconnect={onReconnect} />;
+        return <WaitingState kind={kind} state={state} phase={phase} limit={limit} restoring={restoring} personAwakeCap={personAwakeCap} sandboxState={sandboxState} onReconnect={onReconnect} />;
     }
 
     const failedIndex = STEPS.findIndex((step) => step.phase === phase);
@@ -234,15 +238,15 @@ export function SessionState({ state, phase, limit, restoring, reason, sandboxSt
 }
 
 /** The shell is still drawn below; only the link to it dropped. */
-export function LostBanner({ onReconnect }: { onReconnect: () => void }) {
+export function LostBanner({ isIdle, onReconnect }: { isIdle: boolean; onReconnect: () => void }) {
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
 
     return (
         <div className="m-2.5 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-hair bg-panel-2 px-3 py-2.5" role="alert" data-testid="terminal-lost">
-            <WifiOff size={14} className="shrink-0 text-fail" aria-hidden="true" />
+            {isIdle ? <Clock size={14} className="shrink-0 text-muted" aria-hidden="true" /> : <WifiOff size={14} className="shrink-0 text-fail" aria-hidden="true" />}
             <div className="min-w-0 flex-1 basis-60">
-                <p className="text-[13px] font-medium text-body">The terminal lost its connection</p>
-                <p className="text-[12.5px] text-muted">Reconnect to open a new shell. Anything you typed while disconnected was not sent.</p>
+                <p className="text-[13px] font-medium text-body">{isIdle ? 'This shell closed because nobody typed for 30 minutes' : 'The terminal lost its connection'}</p>
+                <p className="text-[12.5px] text-muted">{isIdle ? 'A command that still ran in it has stopped. Reconnect to open a new shell.' : 'Reconnect to open a new shell. Anything you typed while disconnected was not sent.'}</p>
             </div>
             <Button variant="primary" icon={<RefreshCw size={14} />} onClick={onReconnect} data-testid="terminal-reconnect">
                 Reconnect
@@ -250,6 +254,17 @@ export function LostBanner({ onReconnect }: { onReconnect: () => void }) {
             <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[12.5px] text-accent-text hover:underline">
                 Why this happens
             </a>
+        </div>
+    );
+}
+
+/** Before the host closes a shell in a running copy. After that, nothing keeps the copy awake. */
+export function IdleBanner({ onKeep }: { onKeep: () => void }) {
+    return (
+        <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-hair bg-warn-soft px-3 py-2 text-[12.5px] text-body" role="status" data-testid="terminal-closes-soon">
+            <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
+            <span className="min-w-48 flex-1">Nobody typed here for 25 minutes. This shell closes in 5 minutes, also when a command still runs. Your copy goes to sleep when nobody uses it after that.</span>
+            <Button variant="secondary" className="h-7" onClick={onKeep}>Keep it open</Button>
         </div>
     );
 }

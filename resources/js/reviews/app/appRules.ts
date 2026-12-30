@@ -32,6 +32,18 @@ export function isWithoutApp(state: ReviewAppState | null): boolean {
     return state?.canRun === false || ['closed', 'no_recipe', 'refused'].includes(state?.copies.head?.code ?? '');
 }
 
+/** Whether a terminal can open: the sandbox runs, also when the app in it still starts or did not start. */
+export function canHaveShell(copy: ReviewCopy): boolean {
+    return copy.state === 'running'
+        || (copy.state === 'starting' && (copy.step === 'start' || copy.step === 'data'))
+        || (copy.state === 'failed' && !['closed', 'no_recipe', 'refused'].includes(copy.code ?? ''));
+}
+
+/** A person used a terminal in one of the copies, so a new start takes away what that person did. */
+export function wasChangedByHand(state: ReviewAppState | null): boolean {
+    return state?.copies.head?.hadShell === true || state?.copies.base?.hadShell === true;
+}
+
 /** The case that a copy shows, as long as the case still exists. */
 export function shownCase(state: ReviewAppState, copy: ReviewCopy | null): ReviewCase | null {
     return state.cases.find((row) => row.setId === copy?.shown?.setId && row.key === copy.shown.key) ?? null;

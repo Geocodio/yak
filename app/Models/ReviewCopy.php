@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DeploymentStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\ReviewCopyFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +34,26 @@ class ReviewCopy extends BranchDeployment
     protected function casts(): array
     {
         return [...parent::casts(), 'review_state' => 'array'];
+    }
+
+    /** The copy with this id, whoever owns it. Only for a job or the host, which act for no person. */
+    public static function findAnyones(int $id): ?self
+    {
+        return self::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->find($id);
+    }
+
+    /** The app did not start, but the sandbox runs and has a place, because the person has a terminal in it. */
+    public function runsForShell(): bool
+    {
+        return $this->status === DeploymentStatus::Failed && isset($this->review_state['awake']);
+    }
+
+    /** Whether commands can run in the sandbox, also while the app in it still starts. */
+    public function isSandboxUp(): bool
+    {
+        return $this->status === DeploymentStatus::Running
+            || ($this->status === DeploymentStatus::Starting && in_array($this->review_state['step'] ?? null, ['start', 'data'], true))
+            || $this->runsForShell();
     }
 
     /**

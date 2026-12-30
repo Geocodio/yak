@@ -53,6 +53,7 @@ export const REVIEW_PART_KEYS: { keys: string[]; label: string }[] = [
     { keys: ['shift', 'Click'], label: 'Select several lines' },
     { keys: ['mod', 'Enter'], label: 'Save the comment' },
     { keys: ['mod', 'G'], label: 'Suggest a changed line' },
+    { keys: ['Esc', 'Tab'], label: 'Leave the terminal' },
 ];
 
 /** The keycaps to render for a shortcut, with `mod` and `shift` resolved for the platform. */

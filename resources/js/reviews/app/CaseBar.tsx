@@ -26,6 +26,7 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
     const [showsRan, setShowsRan] = useState(false);
     const [isWriting, setIsWriting] = useState(false);
     const state = app.state!;
+    const copy = state.copies[side];
     const isPicking = state.picking.state === 'picking' || state.picking.state === 'none';
 
     return (
@@ -78,6 +79,11 @@ export function CaseBar({ app, selected, side, hasTrouble, onChoose, onOpenPlace
                 <p className="text-[12.5px] break-words text-body" data-testid="review-cases-failed">
                     Yak found no case that works. <span className="text-muted">{state.picking.error}</span>{' '}
                     <button type="button" className={LINK} disabled={app.pending !== null} onClick={app.pickAgain}>Try again</button>
+                </p>
+            )}
+            {copy?.hadShell === true && state.cases.length > 0 && (
+                <p className="m-0 text-[12.5px] text-muted" data-testid="review-cases-clean-data">
+                    A case starts with clean data, so what you changed in the terminal goes away{copy.startsOver && app.openShells > 0 ? ' and your open shells end' : ''}.
                 </p>
             )}
             {isWriting && <OwnCase app={app} onClose={() => setIsWriting(false)} />}

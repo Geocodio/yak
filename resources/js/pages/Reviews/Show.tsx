@@ -19,6 +19,7 @@ import type { ReviewDraft, ReviewPageProps, ReviewedPull } from '@/types/review-
 import type { SharedProps } from '@/types/shared';
 import { isWithoutApp } from '@/reviews/app/appRules';
 import { ReviewAppPanel } from '@/reviews/app/ReviewAppPanel';
+import { ReviewTerminalPanel } from '@/reviews/app/ReviewTerminalPanel';
 import { ReviewVideoPanel } from '@/reviews/app/ReviewVideoPanel';
 import { useReviewApp } from '@/reviews/app/useReviewApp';
 import { AboutPane, TextSkeleton, useAboutTabs } from '@/reviews/AboutPane';
@@ -363,7 +364,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
     // Where Yak cannot run apps, it cannot film one, so the Video tab is there only for a walkthrough that exists.
     const canRecord = hasRunningCopy && app.state?.canRun !== false;
-    const rightTabs: RightTab[] = [...(hasRunningCopy ? ['app' as const] : []), ...(canRecord || video !== null ? ['video' as const] : []), 'files'];
+    const rightTabs: RightTab[] = [...(hasRunningCopy ? ['app' as const, 'terminal' as const] : []), ...(canRecord || video !== null ? ['video' as const] : []), 'files'];
     const phoneTabs: Tab[] = ['about', ...rightTabs];
     const rightTab: RightTab = rightTabs.find((key) => key === tab) ?? openingTab;
     const shownTab = isPhone ? tab : rightTab;
@@ -371,6 +372,11 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
 
     if (shownTab === 'app' && !wasAppShown) {
         setWasAppShown(true);
+    }
+    const [wasTerminalShown, setWasTerminalShown] = useState(false);
+
+    if (shownTab === 'terminal' && !wasTerminalShown) {
+        setWasTerminalShown(true);
     }
     const hasVideo = (video !== null && video.url !== null) || app.state?.video.state === 'ready';
     const count = draft.comments.length;
@@ -427,7 +433,7 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                         {isPhone && (
                             <div role="tablist" aria-label="Parts of the review" className="flex shrink-0 border-b border-hair bg-panel px-3">
                                 {phoneTabs.map((key) => (
-                                    <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`review-tab-${key}`} className={cn('flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 text-[13.5px]', tab === key ? 'border-accent font-semibold' : 'border-transparent text-muted')}>
+                                    <button key={key} id={`review-tab-${key}`} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} data-testid={`review-tab-${key}`} className={cn('flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 text-[13.5px]', tab === key ? 'border-accent font-semibold' : 'border-transparent text-muted')}>
                                         {key === 'about' ? 'About' : RIGHT_TABS[key].label}
                                         {key === 'files' && <span className="tnum text-[12px] text-muted">{pull.fileCount}</span>}
                                     </button>
@@ -444,6 +450,12 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
                             {wasAppShown && (
                                 <div className={cn('flex min-h-0 min-w-0', shownTab === 'app' ? 'flex-1' : cn('invisible absolute inset-y-0 right-0', isPhone ? 'left-0' : 'left-[clamp(19rem,31%,27rem)]'))}>
                                     <ReviewAppPanel app={app} isShown={shownTab === 'app'} onOpenPlace={showPlace} onReadCode={() => setTab('files')} onWatchVideo={hasVideo ? () => setTab('video') : undefined} />
+                                </div>
+                            )}
+                            {/* The shells keep running while the person looks at the app. */}
+                            {wasTerminalShown && (
+                                <div className={cn('min-h-0 min-w-0 flex-1', shownTab === 'terminal' ? 'flex' : 'hidden')}>
+                                    <ReviewTerminalPanel app={app} userId={userId} onLeave={focusTerminalTab} />
                                 </div>
                             )}
                             {shownTab === 'video' && (video !== null ? <VideoPane video={video} recorder={canRecord && <ReviewVideoPanel app={app} />} /> : <ReviewVideoPanel app={app} />)}
@@ -472,6 +484,8 @@ function ReviewScreen({ live, page, userId }: { live: ReviewedPull; page: Review
         </ReviewProvider>
     );
 }
+
+const focusTerminalTab = () => document.getElementById('review-tab-terminal')?.focus();
 
 const NO_FINDINGS: never[] = [];
 const ALL: Range = { kind: 'all' };

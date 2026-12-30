@@ -101,6 +101,7 @@ use App\Http\Controllers\Reviews\ReviewDraftController;
 use App\Http\Controllers\Reviews\ReviewImageController;
 use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewTerminalController;
 use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\Settings\ConnectionController;
@@ -489,6 +490,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
         Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
         Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::post('app/terminal-sessions', ReviewTerminalController::class)->name('app.terminal-sessions.store');
         Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
         Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
         Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');

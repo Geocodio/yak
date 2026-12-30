@@ -43,6 +43,10 @@ export type ReviewCopy = {
     host: string;
     sha: string | null;
     hasNewCommits: boolean;
+    /** The next case that the person picks replaces the sandbox, and with it every open shell. */
+    startsOver: boolean;
+    /** The person opened a terminal in it, so its data can be changed. */
+    hadShell: boolean;
     shown: ShownCase | null;
 };
 

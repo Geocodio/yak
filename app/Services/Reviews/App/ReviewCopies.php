@@ -127,23 +127,26 @@ class ReviewCopies
 
     /**
      * Takes one of the places for a copy that starts. A full house first puts a copy to sleep that nobody looked at for a
-     * while. False when every other copy is in use, or the server has no memory left.
+     * while. False when every other copy is in use, or the server has no memory left. With `$forShell` the copy stays failed:
+     * only its sandbox starts, for a terminal.
      */
-    public function takePlace(ReviewCopy $copy): bool
+    public function takePlace(ReviewCopy $copy, bool $forShell = false): bool
     {
-        return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy): bool {
+        return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy, $forShell): bool {
             $awake = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')
-                ->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
+                ->where(fn (Builder $query) => $query->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
+                    ->orWhere(fn (Builder $failed) => $failed->where('status', DeploymentStatus::Failed->value)->whereNotNull('review_state->awake')))
                 ->whereKeyNot($copy->id)->oldest('last_accessed_at')->get();
 
             // The person's own review of another pull request goes to sleep first, also when it was used just now.
             $others = $awake->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
 
             if ($others->unique(fn (ReviewCopy $other): string => "{$other->repository_id}:{$other->pr_number}")->count() >= max(1, (int) config('yak.review_app.per_person_cap'))) {
-                $oldest = $others->firstWhere('status', DeploymentStatus::Running);
+                $asleepSoon = $others->filter(fn (ReviewCopy $other): bool => $other->status !== DeploymentStatus::Starting);
+                $oldest = $asleepSoon->first();
 
                 // Both sides of that pull request: with one still awake, the person keeps the place.
-                foreach ($others->where('status', DeploymentStatus::Running)->where('repository_id', $oldest?->repository_id)->where('pr_number', $oldest?->pr_number) as $side) {
+                foreach ($asleepSoon->where('repository_id', $oldest?->repository_id)->where('pr_number', $oldest?->pr_number) as $side) {
                     if ($this->sleep($side)) {
                         $awake = $awake->except([$side->id]);
                     }
@@ -153,7 +156,7 @@ class ReviewCopies
             $graceEnds = now()->subMinutes((int) config('yak.review_app.grace_minutes'));
 
             while ($awake->count() >= max(1, (int) config('yak.review_app.running_cap'))) {
-                $idle = $awake->first(fn (ReviewCopy $other): bool => $other->status === DeploymentStatus::Running && $other->lastUsedAt()->lt($graceEnds));
+                $idle = $awake->first(fn (ReviewCopy $other): bool => $other->status !== DeploymentStatus::Starting && $other->lastUsedAt()->lt($graceEnds));
 
                 if ($idle === null || ! $this->sleep($idle)) {
                     return false;
@@ -166,7 +169,7 @@ class ReviewCopies
                 return false;
             }
 
-            $this->move($copy, DeploymentStatus::Starting);
+            $forShell ? $copy->putState(['awake' => now()->getTimestamp()]) : $this->move($copy, DeploymentStatus::Starting);
 
             return true;
         });
@@ -182,9 +185,20 @@ class ReviewCopies
             return false;
         }
 
-        $this->move($copy, DeploymentStatus::Hibernated);
+        if ($copy->status === DeploymentStatus::Failed) {
+            $copy->putState(['awake' => null]);
+        } else {
+            $this->move($copy, DeploymentStatus::Hibernated);
+        }
 
         return true;
+    }
+
+    /** Whether the sandbox runs and nobody used the copy for a while. */
+    public function isIdle(ReviewCopy $copy): bool
+    {
+        return ($copy->status === DeploymentStatus::Running || $copy->runsForShell())
+            && $copy->lastUsedAt()->lt(now()->subMinutes((int) config('yak.review_app.idle_minutes')));
     }
 
     /** Destroys the sandbox and then the row, so a sandbox that stays behind is still known and tried again. */
@@ -218,7 +232,6 @@ class ReviewCopies
     public function sweep(): void
     {
         $all = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->with(['person', 'repository' => fn ($query) => $query->withoutGlobalScopes()])->get();
-        $sleepsAfter = now()->subMinutes((int) config('yak.review_app.idle_minutes'));
         $goesAfter = now()->subHours((int) config('yak.review_app.remove_hours'));
         $isLostAfter = now()->subMinutes(45);
 
@@ -229,7 +242,7 @@ class ReviewCopies
 
             if ($isOver) {
                 RunReviewCopyJob::dispatch($copy->id, 'remove');
-            } elseif ($copy->status === DeploymentStatus::Running && $copy->lastUsedAt()->lt($sleepsAfter)) {
+            } elseif ($this->isIdle($copy)) {
                 RunReviewCopyJob::dispatch($copy->id, 'sleep');
             } elseif ($copy->status === DeploymentStatus::Pending && ($copy->review_state['code'] ?? null) === 'waiting' && $copy->lastUsedAt()->gt(now()->subMinutes(self::WAITS_FOR_MINUTES))) {
                 RunReviewCopyJob::dispatch($copy->id, $copy->review_state['waits_for'] ?? 'start');
