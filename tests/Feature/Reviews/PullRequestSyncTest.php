@@ -12,6 +12,7 @@ use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 
 beforeEach(function (): void {
     config([
@@ -182,6 +183,15 @@ it('keeps the list and says that GitHub did not answer when a read fails', funct
     expect(PullRequest::query()->sole()->state)->toBe('open')
         ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue()
         ->and($this->repository->refresh()->pull_requests_synced_at)->toBeNull();
+
+    // The command runs every ten minutes, and waits before it asks again.
+    Queue::fake();
+    $this->artisan('yak:sync-pull-requests')->assertSuccessful();
+    Queue::assertNotPushed(SyncRepositoryPullRequestsJob::class);
+
+    $this->travel(61)->minutes();
+    $this->artisan('yak:sync-pull-requests')->assertSuccessful();
+    Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 1);
 });
 
 it('stores a pull request when GitHub does not show one of its reviewers', function (): void {
