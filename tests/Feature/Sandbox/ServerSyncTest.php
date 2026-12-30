@@ -251,18 +251,20 @@ test('at most three copies wait at once, the base image first and then the last 
     Queue::fake();
     syncIncus();
 
+    $now = now();
+
     foreach (['old' => 15, 'never' => null, 'new' => 1, 'threaded' => 20] as $slug => $daysAgo) {
         currentRepository(['slug' => $slug, 'sandbox_snapshot' => "yak-tpl-{$slug}/ready-v2"]);
 
         if ($daysAgo !== null) {
-            $this->travelTo(now()->subDays($daysAgo), fn () => YakTask::factory()->create(['repo' => $slug]));
+            $this->travelTo($now->copy()->subDays($daysAgo), fn () => YakTask::factory()->create(['repo' => $slug]));
         }
     }
 
     // A thread that uses the repository counts as much as a task.
-    $this->travelTo(now()->subDays(10), fn () => ThreadRepository::factory()->create(['repo' => 'threaded']));
-    // Travelling into the past ends the frozen clock, so the runner answers from here.
-    freezeTestClock();
+    $this->travelTo($now->copy()->subDays(10), fn () => ThreadRepository::factory()->create(['repo' => 'threaded']));
+    // Travelling with a callback ends the frozen clock.
+    $this->travelTo($now);
     reachableServer('runner-1');
 
     $queued = fn (): array => SandboxTemplateCopy::query()->whereNotNull('last_attempt_at')->pluck('source')->sort()->values()->all();
@@ -471,7 +473,6 @@ test('each hour a listed copy without a row gets one to delete it by, and nothin
         ['container' => 'yak-base-v3', 'version' => '3', 'status' => 'deleting'],
         ['container' => 'yak-tpl-gone-r99-v1', 'version' => '1', 'status' => 'deleting'],
     ])
-        ->and(SandboxTemplateCopy::query()->where('container', $known[0])->sole()->status)->not->toBe(TemplateCopyStatus::Pending)
         ->and(commandsStarting($ran, 'incus list'))->toBe(['incus list runner-1: --format csv --columns n']);
 
     passMinutes(2);
@@ -538,6 +539,20 @@ test('a failed listing changes no row and is tried again after five minutes', fu
     syncServers();
 
     expect(commandsStarting($ran, 'incus list'))->toHaveCount(2);
+});
+
+test('a ready copy that its server lists stays ready', function (): void {
+    Queue::fake();
+    $copy = readyCopyOf(currentRepository());
+    $copy->update(['ready_at' => now()->subHour()]);
+    $names = [$copy->container];
+    listingIncus($names);
+    reachableServer('runner-1');
+
+    syncServers();
+
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Ready);
+    Queue::assertNotPushed(DeleteTemplateCopyJob::class);
 });
 
 test('a ready copy that its server does not list is copied again', function (): void {

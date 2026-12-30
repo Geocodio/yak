@@ -146,6 +146,17 @@ test('the table starts with the main server and keeps names unique and the looku
         ->and(Schema::hasIndex('sandbox_servers', ['name'], 'unique'))->toBeTrue();
 });
 
+test('a capacity sample and an eviction without a server belong to the main server', function (): void {
+    DB::table('capacity_samples')->insert([
+        'recorded_at' => now(), 'awake_count' => 1, 'awake_cap' => 2,
+        'memory_total_bytes' => 1, 'memory_used_bytes' => 1, 'cpu_used_ratio' => 0.1,
+    ]);
+    DB::table('sandbox_evictions')->insert(['reason' => 'awake_cap', 'created_at' => now()]);
+
+    expect(DB::table('capacity_samples')->value('server'))->toBe('local')
+        ->and(DB::table('sandbox_evictions')->value('server'))->toBe('local');
+});
+
 test('the migration moves a thread with a free host label to the main server', function (): void {
     $thread = Thread::factory()->create(['sandbox_host' => 'my-remote']);
     $other = Thread::factory()->create(['sandbox_host' => null]);
