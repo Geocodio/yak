@@ -146,6 +146,15 @@ it('opens a fix task with context, claim and observation for a red default branc
     Queue::assertPushed(RunYakJob::class, fn (RunYakJob $job): bool => $job->task->is($task));
 });
 
+it('carries the attempt count and outcome of an earlier claim to the claim of the new task', function (): void {
+    tasksG3FailureGitHub();
+    CiFailureClaim::factory()->create(['job_name' => 'Static Analysis', 'last_outcome' => 'cannot_fix', 'attempt_count' => 2, 'blocked_until' => now()->subMinute()]);
+
+    tasksG3RunFailure();
+
+    expect(CiFailureClaim::where('yak_task_id', YakTask::sole()->id)->sole())->attempt_count->toBe(2)->last_outcome->toBe('cannot_fix');
+});
+
 it('keeps one failure row for a redelivered job and records no job that never ran', function (): void {
     tasksG3FailureGitHub();
 
