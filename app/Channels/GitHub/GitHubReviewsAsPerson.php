@@ -37,7 +37,7 @@ use App\Models\User;
  *     commits: list<Commit>,
  *     lastReview: array{sha: ?string, state: string, at: string, url: string}|null,
  *     threads: list<ReviewThread>,
- *     viewed: array<string, 'viewed'|'changed'>,
+ *     viewed: array<string, 'viewed'|'changed'|null>,
  * }
  */
 class GitHubReviewsAsPerson
@@ -93,11 +93,8 @@ class GitHubReviewsAsPerson
         $viewed = [];
 
         foreach ($files as $file) {
-            $state = ['VIEWED' => 'viewed', 'DISMISSED' => 'changed'][$file['viewerViewedState'] ?? ''] ?? null;
-
-            if ($state !== null) {
-                $viewed[(string) $file['path']] = $state;
-            }
+            // Every file is in it, so it also says which files the pull request has.
+            $viewed[(string) $file['path']] = ['VIEWED' => 'viewed', 'DISMISSED' => 'changed'][$file['viewerViewedState'] ?? ''] ?? null;
         }
 
         $mine = $found['mine']['nodes'][0] ?? null;

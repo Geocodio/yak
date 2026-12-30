@@ -352,16 +352,28 @@ it('keeps the marks and says why when GitHub does not take them', function (): v
         ->and(reviewDraft()['draft']['viewed'])->toHaveKey(REVIEWED_FILE);
 });
 
-it('names the mark that GitHub refused among others, and does not send it again', function (): void {
+it('keeps the mark that GitHub refused among others for another try', function (): void {
     $this->github->refusedFiles = [REVIEWED_FILE];
     $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => [REVIEWED_FILE, 'docs/exports.md'], 'is_viewed' => true])->assertOk();
 
     expect($this->github->files)->toMatchArray([REVIEWED_FILE => 'UNVIEWED', 'docs/exports.md' => 'VIEWED'])
-        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => null, 'viewed_error' => 'GitHub refused the mark of ' . REVIEWED_FILE . '.']);
+        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => [REVIEWED_FILE => true], 'viewed_error' => 'GitHub refused the mark of ' . REVIEWED_FILE . '.']);
 
-    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['docs/exports.md'], 'is_viewed' => false])->assertOk();
+    // "Try again" sends every file that the page shows as viewed.
+    $shown = array_keys(array_filter(reviewDraft()['draft']['viewed'], fn (string $state): bool => $state === 'viewed'));
+    expect($shown)->toContain(REVIEWED_FILE);
+    $this->github->refusedFiles = [];
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => $shown, 'is_viewed' => true])->assertOk();
 
-    expect(reviewDraft()['draft'])->toMatchArray(['viewedError' => null]);
+    expect($this->github->files[REVIEWED_FILE])->toBe('VIEWED')->and(reviewDraft()['draft'])->toMatchArray(['viewedError' => null]);
+});
+
+it('forgets a mark that GitHub refused because the file left the pull request', function (): void {
+    $this->github->refusedFiles = ['gone.php'];
+    $this->putJson(route('reviews.viewed', ['acme/api', 7]), ['paths' => ['gone.php', REVIEWED_FILE], 'is_viewed' => true])->assertOk();
+
+    expect($this->github->files[REVIEWED_FILE])->toBe('VIEWED')
+        ->and(ReviewDraft::query()->sole())->toMatchArray(['viewed_changes' => null, 'viewed_error' => null]);
 });
 
 it('asks nothing of GitHub in the request itself', function (): void {
