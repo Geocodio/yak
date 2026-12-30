@@ -14,6 +14,7 @@ use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Schema;
 
 function linearticketsTaskFromLinear(Thread $thread, string $issueId): void
 {
@@ -56,6 +57,9 @@ it('backfills the tickets of open and closed Linear threads once, through the mi
     $migration = require database_path('migrations/2026_12_15_000002_backfill_thread_linear_issues.php');
     $open = Thread::factory()->create();
     linearticketsTaskFromLinear($open, 'issue-open');
+    // The table as it is at the time of the migration, before threads had projects.
+    Schema::dropColumns('thread_linear_issues', ['is_project_unread']);
+    Queue::fake();
 
     $migration->up();
 
@@ -75,6 +79,7 @@ it('backfills the tickets of open and closed Linear threads once, through the mi
     $this->artisan('yak:backfill-thread-linear-issues')->expectsOutputToContain('Linked 0 Linear tickets.')->assertSuccessful();
 
     expect(ThreadLinearIssue::query()->orderBy('id')->pluck('thread_id')->all())->toBe([$open->id, $closed->id]);
+    Queue::assertNothingPushed();
 });
 
 it('queues the Linear sync when the last pull request merges and makes no Linear call itself', function (): void {
