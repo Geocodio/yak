@@ -69,7 +69,7 @@ it('shows no word of an issue of a private team to somebody outside of it, not e
     linearIssueOfTeam('SEC-3', isPrivate: true, teamsOfPerson: ['ENG']);
 
     foreach (range(1, 5) as $visit) {
-        expect(json_encode(reviewProp('issues')))->not->toContain('SEC-3', 'keys');
+        expect(json_encode(reviewProp('issues')))->not->toContain('SEC-3')->not->toContain('keys');
     }
 
     expect(reviewProp('issues'))->toMatchArray(['state' => 'ready', 'items' => []]);
