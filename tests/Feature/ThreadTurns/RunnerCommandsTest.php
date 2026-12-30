@@ -57,29 +57,33 @@ it('sends start_runner with the placeholder of the sandbox address and never a c
     $command = threadTurnsSent($thread)[0];
     $start = $command['start'];
 
+    foreach ([
+        'type' => 'start_auto',
+        'model' => 'claude-opus-5-6',
+        'effort' => 'xhigh',
+        'appendSystemPrompt' => 'Be brief.',
+        'permissionMode' => 'auto',
+        'trustedSkills' => ['3f9c2ab'],
+        'askUserQuestion' => true,
+        'allowStepsWithoutAutoMode' => false,
+        'resume' => 'session-1',
+        'partial' => true,
+        'connections' => [],
+        'settingSources' => ['user', 'project', 'local'],
+        'outputStyle' => null,
+        'claudeConfigDir' => $thread->claude_config_dir,
+        'placeholder' => 'yakph-test',
+        'anthropicBaseUrl' => config('yak.threads.auth_proxy_url'),
+        'disallowedTools' => ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'],
+    ] as $key => $value) {
+        expect($start)->toHaveKey($key)
+            ->and($start[$key])->toBe($value, $key);
+    }
+
     expect($command['type'])->toBe('start_runner')
         ->and($command['container'])->toBe('thread-1')
         ->and($command['uid'])->toBe(1001)
         ->and($command['cwd'])->toBe('/workspace')
-        ->and(array_intersect_key($start, array_flip(['type', 'model', 'effort', 'appendSystemPrompt', 'permissionMode', 'trustedSkills', 'askUserQuestion', 'allowStepsWithoutAutoMode', 'resume', 'partial', 'connections', 'settingSources', 'outputStyle', 'claudeConfigDir', 'placeholder', 'anthropicBaseUrl', 'disallowedTools'])))->toEqual([
-            'type' => 'start_auto',
-            'model' => 'claude-opus-5-6',
-            'effort' => 'xhigh',
-            'appendSystemPrompt' => 'Be brief.',
-            'permissionMode' => 'auto',
-            'trustedSkills' => ['3f9c2ab'],
-            'askUserQuestion' => true,
-            'allowStepsWithoutAutoMode' => false,
-            'resume' => 'session-1',
-            'partial' => true,
-            'connections' => [],
-            'settingSources' => ['user', 'project', 'local'],
-            'outputStyle' => null,
-            'claudeConfigDir' => $thread->claude_config_dir,
-            'placeholder' => 'yakph-test',
-            'anthropicBaseUrl' => config('yak.threads.auth_proxy_url'),
-            'disallowedTools' => ['ScheduleWakeup', 'CronCreate', 'CronDelete', 'CronList', 'TodoWrite', 'TaskCreate', 'TaskUpdate', 'TaskGet', 'TaskList', 'EnterPlanMode', 'ExitPlanMode'],
-        ])
         ->and(array_column($start['yakTools'], 'name'))->toContain('find_threads', 'propose_plan')->not->toContain('finish_run')->not->toContain('request_details')
         ->and(array_keys($start['yakTools'][0]))->toBe(['name', 'description', 'inputSchema', 'alwaysLoad'])
         // A runner that kept an older list reads the hidden names instead.

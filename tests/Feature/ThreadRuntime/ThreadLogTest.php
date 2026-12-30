@@ -95,13 +95,14 @@ it('filters by source, starter, repository and title and counts the facets under
     Thread::factory()->create(['title' => 'B queue', 'source' => 'linear', 'repo' => 'acme/api', 'created_by_user_id' => $ada->id]);
     Thread::factory()->create(['title' => 'C', 'source' => 'linear', 'repo' => 'acme/web']);
     Thread::factory()->create(['title' => 'D', 'source' => 'slack', 'repo' => 'acme/api', 'starter_name' => 'Grace']);
+    Thread::factory()->create(['title' => 'E', 'source' => 'sentry', 'repo' => 'acme/api', 'created_by_user_id' => null, 'starter_name' => null]);
     Thread::factory()->create(['title' => str_repeat('a', 200), 'source' => 'sentry', 'repo' => 'acme/web']);
     Thread::factory()->private(User::factory()->create())->create(['title' => 'Secret', 'source' => 'email', 'repo' => 'acme/secret']);
     $long = str_repeat('a', 200);
 
     foreach ([
-        'sources are alternatives' => [['sources' => ['slack', 'sentry']], ['A 100% cache', 'D', $long]],
-        'starters are alternatives' => [['starters' => ['user:' . $ada->id, 'yak']], ['A 100% cache', 'B queue', 'C', $long]],
+        'sources are alternatives' => [['sources' => ['slack', 'sentry']], ['A 100% cache', 'D', 'E', $long]],
+        'starters are alternatives' => [['starters' => ['user:' . $ada->id, 'yak']], ['A 100% cache', 'B queue', 'C', 'E', $long]],
         'a named starter' => [['starters' => ['name:Grace']], ['D']],
         'both filters must match' => [['sources' => ['slack'], 'starters' => ['user:' . $ada->id]], ['A 100% cache']],
         'unknown source' => [['sources' => ['bogus']], []],
@@ -119,8 +120,8 @@ it('filters by source, starter, repository and title and counts the facets under
 
     $facets = threadRuntimeLog($viewer, ['sources' => ['github'], 'repo' => 'acme/api'])['facets'];
 
-    expect(collect($facets['sources'])->pluck('count', 'key')->all())->toBe(['github' => 0, 'linear' => 1, 'slack' => 2])
-        ->and(collect($facets['starters'])->pluck('count', 'key')->all())->toBe(['user:' . $ada->id => 2, 'name:Grace' => 1])
+    expect(collect($facets['sources'])->pluck('count', 'key')->all())->toBe(['github' => 0, 'linear' => 1, 'sentry' => 1, 'slack' => 2])
+        ->and(collect($facets['starters'])->pluck('count', 'key')->all())->toBe(['user:' . $ada->id => 2, 'name:Grace' => 1, 'yak' => 1])
         ->and(collect($facets['starters'])->firstWhere('key', 'user:' . $ada->id)['name'])->toBe('Ada Lovelace')
         ->and($facets['repos'])->toBe(['acme/api', 'acme/web']);
 });
@@ -162,7 +163,7 @@ it('filters by status and by the pull request of the first repository, the same 
 
     expect($sorted(['status' => ['working']]))->toBe(['Working'])
         ->and($sorted(['status' => ['needs_you', 'closed']]))->toBe(['Asking', 'Closed PR', 'Closed without', 'Merged PR'])
-        ->and($sorted(['status' => ['done']]))->toContain('Done')->not->toContain('Working')
+        ->and($sorted(['status' => ['done']]))->toBe(['Changes only', 'Done', 'Mixed', 'Open PR'])
         ->and($sorted(['pull_request' => 'open']))->toBe(['Mixed', 'Open PR'])
         ->and($sorted(['pull_request' => 'merged']))->toBe(['Changes only', 'Merged PR'])
         ->and($sorted(['pull_request' => 'closed']))->toBe(['Closed PR'])

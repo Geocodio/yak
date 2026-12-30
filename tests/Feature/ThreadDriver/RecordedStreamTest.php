@@ -135,7 +135,8 @@ it('adds no log line and no turn end when a recorded stream is delivered twice',
     app(ThreadDriver::class)->tick();
     $logs = TaskLog::query()->count();
 
-    expect($ends())->toBe(1);
+    expect($ends())->toBe(1)
+        ->and($run->refresh()->turn_state)->toBe($fixture === 'usage-limit' ? TurnState::Failed : TurnState::Completed);
 
     threadDriverPlay($thread, $fixture);
     app(ThreadDriver::class)->tick();

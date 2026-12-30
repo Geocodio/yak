@@ -198,7 +198,7 @@ it('stores a finished block once and ignores a tail that arrives after it', func
         ->and(threadRuntimeCutOff($events))->toHaveCount(0);
 
     $unstreamed = threadRuntimePublish([threadRuntimeStreamLine('content_block_start'), threadRuntimeReply('hi')]);
-    expect(threadRuntimeOfType($unstreamed, 'entry')->sole()->data)->not->toHaveKeys(['blockIndex', 'startedAt']);
+    expect(threadRuntimeOfType($unstreamed, 'entry')->sole()->data)->not->toHaveKey('blockIndex')->not->toHaveKey('startedAt');
 });
 
 it('stores a later block of a message and drops the partial that a stream reset abandoned', function (): void {

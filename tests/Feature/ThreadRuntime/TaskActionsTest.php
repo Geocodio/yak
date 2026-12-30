@@ -118,12 +118,14 @@ it('hides every action of a private thread from a stranger and lets a person it 
     foreach ($actions as [$method, $name, $parameters]) {
         expect($this->{$method}(route($name, $parameters), $data)->status())->not->toBeIn([403, 404, 500], $name);
 
+        if ($name === 'threads.queued-messages.destroy') {
+            expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
+        }
+
         if ($name === 'threads.stop') {
             expect($run->fresh()->turn_state)->toBe(TurnState::Interrupted);
         }
     }
-
-    expect(PendingSteeringMessage::query()->whereKey($message->id)->exists())->toBeFalse();
 });
 
 it('says what there is nothing to do with on a thread without a task', function (): void {

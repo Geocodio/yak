@@ -29,7 +29,7 @@ beforeEach(function (): void {
 
 it('stores who stopped a turn, for whom it ran, and tells a thread that has more than one person', function (): void {
     $asker = User::factory()->create(['name' => 'Jonas Lund']);
-    [$thread, $run] = runningTurnFor(['driver_user_id' => $asker->id]);
+    [$thread, $run] = runningTurnFor(['driver_user_id' => User::factory()->create()->id]);
     ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => TurnMessageState::Sent, 'text' => 'Do it', 'author_user_id' => $asker->id, 'author_name' => $asker->name]);
     app(ThreadParticipants::class)->record($thread, $asker);
 

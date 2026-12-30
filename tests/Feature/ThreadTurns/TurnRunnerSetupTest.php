@@ -161,7 +161,9 @@ it('restarts the live runner when the right to push the default branch changed',
     $forbidden = 'Never push a default branch or a tag, even when asked';
     $allowed = 'may explicitly ask you to push the default branch or a new tag of acme/app';
 
-    foreach (['lost' => [['acme/app'], 'read', $forbidden, $allowed], 'check failed' => [['acme/app'], 'error', $forbidden, $allowed], 'gained' => [[], 'write', $allowed, $forbidden]] as $case => [$startedWith, $access, $said, $unsaid]) {
+    $offered = 'may explicitly ask you';
+
+    foreach (['lost' => [['acme/app'], 'read', $forbidden, $offered], 'check failed' => [['acme/app'], 'error', $forbidden, $offered], 'gained' => [[], 'write', $allowed, $forbidden]] as $case => [$startedWith, $access, $said, $unsaid]) {
         [$task, $sent] = threadTurnsLiveRunner($repository, $startedWith, $access, $isSubThread);
 
         $run = app(ThreadTurns::class)->start($task, 'next', null, null);

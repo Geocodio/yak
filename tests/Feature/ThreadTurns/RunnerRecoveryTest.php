@@ -272,7 +272,7 @@ it('leaves the restart to the backoff when the auth proxy refuses during it', fu
         ->and($run->turn_state)->toBe(TurnState::Running);
 });
 
-it('ends the turn without a restart while a step is held or a typed reply to it is still unsent', function (array $hold) {
+it('ends the turn without a restart while a step is held or a typed reply to it is still unsent', function (array $hold, bool $isStillOpen) {
     [$thread, $run, $commands] = threadTurnsLostRunner();
     StepHold::factory()->create(['thread_id' => $thread->id, ...$hold]);
     $commands->shouldReceive('kill')->once();
@@ -286,10 +286,11 @@ it('ends the turn without a restart while a step is held or a typed reply to it 
     expect($run->refresh()->turn_state)->toBe(TurnState::Interrupted)
         // The caller saves this model, so the state on it is the one that counts.
         ->and($thread->runner_state)->toBe(RunnerState::None)
+        ->and(StepHold::isOpenIn($thread->id))->toBe($isStillOpen)
         ->and(StepHold::query()->where('thread_id', $thread->id)->whereNull('reply_sent_at')->exists())->toBeTrue();
 })->with([
-    'held' => [[]],
-    'typed reply not sent' => [fn () => ['answer' => StepHoldAnswer::Replied, 'answered_at' => now(), 'reply_sent_at' => null]],
+    'held' => [[], true],
+    'typed reply not sent' => [fn () => ['answer' => StepHoldAnswer::Replied, 'answered_at' => now(), 'reply_sent_at' => null], false],
 ]);
 
 it('starts the answer to a held step that a lost runner had not read as the next turn', function () {

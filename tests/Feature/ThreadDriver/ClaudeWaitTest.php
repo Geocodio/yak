@@ -60,6 +60,7 @@ it('keeps the turn open, says why and when, and goes on once the API answers', f
 
     expect($this->thread->refresh()->runner_state)->toBe(RunnerState::None);
 
+    $this->commands->shouldReceive('startRunner')->once()->andReturnUsing(fn (Thread $thread) => $thread->forceFill(['runner_state' => RunnerState::Busy])->save());
     $this->travel(1)->minutes();
     app(RunnerRecovery::class)->recoverDue();
 

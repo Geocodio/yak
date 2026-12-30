@@ -143,7 +143,7 @@ it('neither locks nor writes for a stream line, apart from one activity write a 
     $queries = collect(DB::getQueryLog())->pluck('query')->map(fn (string $query): string => strtolower($query));
     DB::disableQueryLog();
 
-    $this->travel(1600)->milliseconds();
+    $this->travel(600)->milliseconds();
     $driver->handle(threadDriverEntry($thread, 1, 3, threadDriverDelta('!')));
 
     expect($queries->filter(fn (string $query): bool => str_contains($query, 'for update') || str_starts_with($query, 'update') || str_contains($query, 'task_runs')))->toBeEmpty()
