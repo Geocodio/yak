@@ -11,6 +11,7 @@ use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadWalkthrough;
 use App\Models\VideoMetric;
@@ -23,21 +24,19 @@ use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\RenderQaCheck;
 use App\Services\RenderQaFailure;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\VideoRenderer;
 use App\Services\VideoThumbnailer;
 use App\Services\WalkthroughPrSection;
 use App\Support\Tasks\VideoRenderStatus;
-use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Tests\Support\FakeImageRenderer;
+use Tests\Support\ShellSandboxManager;
 
 beforeEach(function (): void {
     Storage::fake('artifacts');
@@ -357,16 +356,10 @@ function mediaCollectScreenshotsOnly(YakTask $task, string $source): void
     File::ensureDirectoryExists("{$source}/.yak-artifacts/screenshots");
     File::put("{$source}/.yak-artifacts/screenshots/new.png", 'png');
 
-    // Runs its commands in a local folder instead of /workspace.
-    app()->instance(SandboxManager::class, new class($source) extends FakeSandboxManager
-    {
-        public function __construct(private readonly string $folder) {}
-
-        public function exec(Thread $thread, array $command, ?string $stdin = null, array $env = [], ?int $timeout = null): ProcessResult
-        {
-            return Process::run(str_replace('/workspace', $this->folder, $command));
-        }
-    });
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'sandbox_path' => $source]);
+    $sandboxes = new ShellSandboxManager;
+    $sandboxes->usesLoginShell = false;
+    app()->instance(SandboxManager::class, $sandboxes);
 
     app(ThreadArtifacts::class)->collect($thread, $run);
 }
