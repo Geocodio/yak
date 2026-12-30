@@ -270,44 +270,69 @@
   ansible.builtin.import_tasks: worker.yml
   when: not yak_is_transition
 
-- name: Run Yak container
-  community.docker.docker_container:
-    name: "{{ yak_container_name }}"
-    image: "geocodio/yak:{{ yak_image_tag | default('latest') }}"
-    command: web
-    state: started
-    restart_policy: unless-stopped
-    shm_size: 256M
-    ports:
-      # Bind to loopback only: Caddy on the host reverse-proxies from
-      # localhost:8080 to the container. Publishing to 0.0.0.0 would
-      # expose the dashboard on the public internet over plain HTTP,
-      # since Docker's iptables rules bypass UFW.
-      - "127.0.0.1:8080:80"
-    volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
-    env_file: /etc/yak/env
-    recreate: true
-    # The web processes stop within seconds; the workers live in their own container.
-    stop_timeout: 60
-    healthcheck: "{{ yak_container_healthcheck }}"
-    networks:
-      - name: yak
-      # Highest gw_priority wins the default route, so egress (including the
-      # auth proxy on the host) leaves from the fixed yak-app address.
-      - name: "{{ yak_app_network_name }}"
-        ipv4_address: "{{ yak_container_address }}"
-        gw_priority: 10
+- name: Replace the Yak container
+  block:
+    # While this file is there, Caddy answers "Yak is updating" for a Yak that does not answer (the ssl role). A reboot clears /run.
+    - name: Mark that Yak is updating
+      ansible.builtin.copy:
+        content: ""
+        dest: /run/yak-updating
+        mode: "0644"
 
-# Wait for php-fpm to be ready inside the fresh container
-# before clearing the drain flag. Artisan runs through Laravel's
-# bootstrap, so the DB cache store must be reachable.
-- name: Wait for Yak container health
-  community.docker.docker_container_info:
-    name: "{{ yak_container_name }}"
-  register: yak_post_start
-  retries: 12
-  delay: 5
-  until: yak_post_start.exists and yak_post_start.container.State.Running | default(false)
+    - name: Run Yak container
+      community.docker.docker_container:
+        name: "{{ yak_container_name }}"
+        image: "geocodio/yak:{{ yak_image_tag | default('latest') }}"
+        command: web
+        state: started
+        restart_policy: unless-stopped
+        shm_size: 256M
+        ports:
+          # Bind to loopback only: Caddy on the host reverse-proxies from
+          # localhost:8080 to the container. Publishing to 0.0.0.0 would
+          # expose the dashboard on the public internet over plain HTTP,
+          # since Docker's iptables rules bypass UFW.
+          - "127.0.0.1:8080:80"
+        volumes: "{{ yak_container_base_volumes + yak_container_apns_volumes }}"
+        env_file: /etc/yak/env
+        recreate: true
+        # The web processes stop within seconds; the workers live in their own container.
+        stop_timeout: 60
+        healthcheck: "{{ yak_container_healthcheck }}"
+        networks:
+          - name: yak
+          # Highest gw_priority wins the default route, so egress (including the
+          # auth proxy on the host) leaves from the fixed yak-app address.
+          - name: "{{ yak_app_network_name }}"
+            ipv4_address: "{{ yak_container_address }}"
+            gw_priority: 10
+
+    # Wait for php-fpm to be ready inside the fresh container
+    # before clearing the drain flag. Artisan runs through Laravel's
+    # bootstrap, so the DB cache store must be reachable.
+    - name: Wait for Yak container health
+      community.docker.docker_container_info:
+        name: "{{ yak_container_name }}"
+      register: yak_post_start
+      retries: 12
+      delay: 5
+      until: yak_post_start.exists and yak_post_start.container.State.Running | default(false)
+
+    # A running container still prepares its caches before nginx starts.
+    - name: Wait until Yak answers requests
+      ansible.builtin.uri:
+        url: http://127.0.0.1:8080/up
+      register: yak_answers
+      until: yak_answers.status == 200
+      retries: 90
+      delay: 2
+      # The deploy goes on as before; from here a Yak that does not answer shows as an error.
+      ignore_errors: true
+  always:
+    - name: Clear the mark that Yak is updating
+      ansible.builtin.file:
+        path: /run/yak-updating
+        state: absent
 
 - name: Assert the Yak container reaches the auth proxy from its yak-app address
   community.docker.docker_container_exec:
