@@ -345,6 +345,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -453,7 +457,7 @@
         },
         "thread": {
             "id": "dream012",
-            "name": "et-optio-ut",
+            "name": "at-quia",
             "title": "Dark invoices",
             "repo": "workspace",
             "kind": "general",
@@ -1010,6 +1014,13 @@
         "secretRequests": [],
         "secrets": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -1316,7 +1327,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-1612473",
+                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1340,7 +1351,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-7699597",
+                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-8008996",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1364,7 +1375,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-8407800",
+                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7889349",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1429,7 +1440,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-1612473"
+                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446"
                         }
                     ],
                     "commits": [],
@@ -1495,7 +1506,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-7699597"
+                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-8008996"
                         }
                     ],
                     "commits": [],
@@ -1561,7 +1572,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-8407800"
+                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7889349"
                         }
                     ],
                     "commits": [],
@@ -1660,7 +1671,7 @@
         }
     },
     "url": "/threads/dream012",
-    "version": "2c0187609797af2d5bec423bba54e8ec",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

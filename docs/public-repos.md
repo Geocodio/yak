@@ -31,6 +31,8 @@ Yak can still find and read other threads, as in a private repo: only threads th
 
 A person can share a key with a thread in a public repo, after a stronger warning when Claude can see the key. See [Keys and logins](keys.md).
 
+A thread in a [project](projects.md) gets the files, instructions and decisions of that project, also when it works in a public repo. Its instructions say that they are private and must not go into commits, branches or pull requests. That is an instruction and not a lock, so read the pull request with that in mind.
+
 Yak can also read the repo, push branches, change files in `.github/workflows` when the GitHub App has the Workflows permission, open pull requests and reach the internet for docs and public packages.
 
 ## What you see

@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "errorFixes": [
                 {
                     "id": "thread01",
@@ -567,6 +571,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -624,12 +629,18 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "secretRequests": [],
         "secrets": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -648,7 +659,7 @@
         "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "db4f9a26053727be33129224104db222",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

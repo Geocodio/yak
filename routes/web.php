@@ -69,6 +69,13 @@ use App\Http\Controllers\Internal\ThreadPreviewWakeController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\ObservationController;
 use App\Http\Controllers\PaletteSearchController;
+use App\Http\Controllers\Projects\ProjectController;
+use App\Http\Controllers\Projects\ProjectDecisionController;
+use App\Http\Controllers\Projects\ProjectFileController;
+use App\Http\Controllers\Projects\ProjectLinearController;
+use App\Http\Controllers\Projects\ProjectRoadmapController;
+use App\Http\Controllers\Projects\ProjectStateController;
+use App\Http\Controllers\Projects\ThreadProjectController;
 use App\Http\Controllers\PromptController;
 use App\Http\Controllers\PromptPreviewController;
 use App\Http\Controllers\PromptVersionController;
@@ -650,6 +657,40 @@ Route::middleware(['auth'])->group(function () {
     Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
     Route::get('threads/{thread}', [ThreadController::class, 'show'])
         ->name('threads.show');
+
+    // Projects: threads that belong together.
+    Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::get('projects/list', [ProjectController::class, 'list'])->name('projects.list');
+    Route::post('projects', [ProjectController::class, 'store'])->name('projects.store');
+    Route::post('projects/linear', [ProjectLinearController::class, 'use'])->name('projects.linear.use');
+    Route::post('projects/linear/retry', [ProjectLinearController::class, 'retry'])->middleware('throttle:10,1')->name('projects.linear.retry');
+    Route::post('projects/moves/{move}/undo', [ThreadProjectController::class, 'undo'])->name('projects.moves.undo');
+    Route::post('projects/moves/{move}/answer', [ThreadProjectController::class, 'answer'])->name('projects.moves.answer');
+    Route::post('projects/move-batches/{batch}/undo', [ThreadProjectController::class, 'undoBatch'])->whereUuid('batch')->name('projects.moves.undo-batch');
+    Route::get('projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
+    Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
+    Route::post('projects/{project}/close', [ProjectStateController::class, 'close'])->name('projects.close');
+    Route::post('projects/{project}/open', [ProjectStateController::class, 'open'])->name('projects.open');
+    Route::post('projects/{project}/open/undo', [ProjectStateController::class, 'undoOpen'])->name('projects.open.undo');
+    Route::put('projects/{project}/pin', [ProjectStateController::class, 'pin'])->name('projects.pin');
+    Route::delete('projects/{project}/pin', [ProjectStateController::class, 'unpin'])->name('projects.unpin');
+    Route::put('projects/{project}/linear', [ProjectLinearController::class, 'link'])->name('projects.linear.link');
+    Route::delete('projects/{project}/linear', [ProjectLinearController::class, 'unlink'])->name('projects.linear.unlink');
+    Route::post('projects/{project}/roadmap', ProjectRoadmapController::class)->name('projects.roadmap');
+    Route::post('projects/{project}/files', [ProjectFileController::class, 'store'])->name('projects.files.store');
+    Route::post('projects/{project}/decisions', [ProjectDecisionController::class, 'store'])->name('projects.decisions.store');
+    Route::get('projects/{project}/files/{file}', [ProjectFileController::class, 'show'])->name('projects.files.show');
+    Route::delete('projects/{project}/files/{file}', [ProjectFileController::class, 'destroy'])->name('projects.files.destroy');
+    Route::post('projects/{project}/files/{file}/restore', [ProjectFileController::class, 'restore'])->name('projects.files.restore');
+    Route::delete('projects/{project}/decisions/{decision}', [ProjectDecisionController::class, 'destroy'])->name('projects.decisions.destroy');
+    Route::post('projects/{project}/decisions/{decision}/undo', [ProjectDecisionController::class, 'undo'])->name('projects.decisions.undo');
+    Route::post('projects/{project}/decisions/{decision}/restore', [ProjectDecisionController::class, 'restore'])->name('projects.decisions.restore');
+    Route::middleware('thread.drive')->group(function (): void {
+        Route::put('threads/{thread}/project', [ThreadProjectController::class, 'update'])->name('threads.project.update');
+        Route::post('threads/{thread}/project', [ThreadProjectController::class, 'make'])->name('threads.project.make');
+        Route::post('threads/{thread}/project/linear', [ThreadProjectController::class, 'useLinear'])->name('threads.project.linear');
+        Route::post('threads/{thread}/project/files/retry', [ThreadProjectController::class, 'deliverFiles'])->name('threads.project.files.retry');
+    });
 
     // Claude accounts.
     Route::put('repos/{repository}/claude-account', [RepositoryClaudeAccountController::class, 'updateMine'])->name('repos.claude-account.update');

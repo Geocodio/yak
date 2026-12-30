@@ -538,6 +538,13 @@
         "secretRequests": [],
         "secrets": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": 32,
         "familyPullRequests": [],

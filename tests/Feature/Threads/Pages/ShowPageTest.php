@@ -240,7 +240,7 @@ it('sends the thread page exactly these props', function () {
             'userActionRuns', 'isExpiredCoOwnerStop', 'queuedMessages', 'queue', 'runs', 'recap', 'repositoryAccess', 'agents',
             'slashCommands', 'openLog', 'board', 'steps', 'checklist', 'openQuestions', 'waitingForPlace', 'sendRun', 'settingsStop',
             'claudeWait', 'closedInfo', 'connectionRequests', 'secretRequests', 'secrets', 'automationCard', 'listTab', 'lastReadSequence', 'familyPullRequests', 'reviewPages',
-            'familyLinearIssues', 'linearIssueCheck', 'isWithoutRepository',
+            'familyLinearIssues', 'linearIssueCheck', 'isWithoutRepository', 'project',
         ]);
     });
 });

@@ -210,7 +210,7 @@ it('reads no people for a thread with one person and builds its page in at most 
         ->where('sharedFiles.0.askedBy', []));
     expect($queries->filter(fn (string $sql): bool => str_contains($sql, 'thread_participants')))->toHaveCount(0)
         ->and($queries->filter(fn (string $sql): bool => str_contains($sql, 'from "users" where 0 = 1')))->toHaveCount(0)
-        ->and($queries->count())->toBeLessThanOrEqual(132);
+        ->and($queries->count())->toBeLessThanOrEqual(133);
 });
 
 it('sends the account owner name only once the thread is shared', function () {

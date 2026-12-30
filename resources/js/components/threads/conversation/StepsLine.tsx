@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react';
 import { TerrainMark } from '@/components/terrain/TerrainWait';
 import { Fragment, useId, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
 import { Elapsed } from '@/components/activity/Elapsed';
@@ -86,24 +87,26 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
             >
                 {isLive ? <LiveWords item={item} /> : `${prefix}${item.text}`}
             </FoldLine>
-            {isOpen && (
-                <div id={bodyId} className="mt-1 mb-2 ml-2.5 flex flex-col gap-2.5 border-l border-hair pl-4 *:ml-0!" data-testid="thread-steps-body">
-                    <OpenKeysProvider>
-                        {members.map((member, index) =>
-                            member.kind === 'text' || member.kind === 'thinking' ? (
-                                <div key={member.key} id={`message-${member.key}`} className="rounded-[10px] text-muted" data-testid="thread-steps-words">
-                                    {member.html ? <Prose html={member.html} className="text-[13px] text-muted" /> : <p className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word">{member.text}</p>}
-                                </div>
-                            ) : member.kind === 'tools' ? (
-                                <StepList key={member.key}>{member.steps?.map((step) => (step.running ? <CurrentStep key={step.key} step={step} /> : <StepRow key={step.key} step={step} />))}</StepList>
-                            ) : (
-                                <Fragment key={member.key}>{renderMember(member, index === members.length - 1)}</Fragment>
-                            ),
-                        )}
-                    </OpenKeysProvider>
-                    {children}
-                </div>
-            )}
+            <Fold isOpen={isOpen}>
+                {isOpen && (
+                    <div id={bodyId} className="mt-1 mb-2 ml-2.5 flex flex-col gap-2.5 border-l border-hair pl-4 *:ml-0!" data-testid="thread-steps-body">
+                        <OpenKeysProvider>
+                            {members.map((member, index) =>
+                                member.kind === 'text' || member.kind === 'thinking' ? (
+                                    <div key={member.key} id={`message-${member.key}`} className="rounded-[10px] text-muted" data-testid="thread-steps-words">
+                                        {member.html ? <Prose html={member.html} className="text-[13px] text-muted" /> : <p className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word">{member.text}</p>}
+                                    </div>
+                                ) : member.kind === 'tools' ? (
+                                    <StepList key={member.key}>{member.steps?.map((step) => (step.running ? <CurrentStep key={step.key} step={step} /> : <StepRow key={step.key} step={step} />))}</StepList>
+                                ) : (
+                                    <Fragment key={member.key}>{renderMember(member, index === members.length - 1)}</Fragment>
+                                ),
+                            )}
+                        </OpenKeysProvider>
+                        {children}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

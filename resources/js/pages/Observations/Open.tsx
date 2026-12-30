@@ -10,6 +10,7 @@ import { NO_ERROR_FILTERS, SECTIONS, filterErrors, reposOf, type ErrorFilters } 
 import { ObservationsHeader } from '@/components/observations/ObservationsHeader';
 import { repoNamer } from '@/components/shell/repoNames';
 import { AppLayout } from '@/layouts/AppLayout';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { useRetained } from '@/lib/useRetained';
 import { observations } from '@/routes';
 import type { ErrorFixesPageProps } from '@/types/errorFixes';
@@ -37,6 +38,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
     const [picked, setPicked] = useState<ErrorFilters>(NO_ERROR_FILTERS);
     const userId = usePage<PageProps>().props.auth.user?.id;
     const hasScrolled = useRef(false);
+    const entrance = useContentEntrance(errors === undefined && !hasFailed);
 
     usePoll(15000, { only: ['errorFixes'] });
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['isSentryDown'], isWaiting: isSentryDown });
@@ -99,7 +101,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
                                 />
                             ) : <LoadingErrors />
                         ) : (
-                            <>
+                            <div className={entrance}>
                                 {isCalm ? <EmptyState className="mt-10" icon={<CircleCheck size={28} className="text-ok" aria-hidden />} title="Nothing is open" body="New errors show up here when Yak starts on them. The timeline has what Yak noticed before." action={<Link href={observations.url()} className="text-[13px] text-accent-text hover:underline">Open the timeline</Link>} data-testid="errors-calm" /> : null}
 
                                 {hasNoMatch ? <EmptyState className="mt-10" icon={<FunnelX size={20} aria-hidden />} title="Nothing matches these filters" body="Pick another section, repository or start, or clear the filters." action={<Button variant="secondary" onClick={() => setPicked(NO_ERROR_FILTERS)}>Clear filters</Button>} data-testid="errors-no-match" /> : null}
@@ -118,7 +120,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
                                 })}
 
                                 {quiet.length > 0 ? <QuietErrors quiet={quiet} count={quietCount} /> : null}
-                            </>
+                            </div>
                         )}
                     </div>
                 </div>
