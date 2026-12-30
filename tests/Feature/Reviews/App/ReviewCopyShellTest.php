@@ -291,6 +291,18 @@ test('a running copy keeps its place while it restarts for its first shell', fun
     expect($this->copy->refresh()->review_state['code'])->toBe('waiting');
 });
 
+test('a restart for the first shell that fails before it takes its place leaves a failed copy that a shell can open', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    runReviewCopyJob($this->copy, 'variables');
+    (new RunReviewCopyJob($this->copy->id, 'wake'))->failed(new RuntimeException('The lock is busy.'));
+    expect($this->copy->refresh()->status)->toBe(DeploymentStatus::Failed);
+
+    runReviewCopyJob($this->copy, 'shell');
+
+    expect($this->copy->refresh()->status)->toBe(DeploymentStatus::Failed)
+        ->and($this->copy->runsForShell())->toBeTrue();
+});
+
 test('a copy that failed while a case was chosen also gets its shell without the variables of the operator', function (): void {
     config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
     $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();

@@ -134,7 +134,8 @@ class ReviewCopies
     public function takePlace(ReviewCopy $copy, bool $forShell = false): bool
     {
         return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy, $forShell): bool {
-            if (isset($copy->review_state['keeps_place'])) {
+            // A restart can fail before it gets here. Then the copy has no place to keep any more.
+            if ($copy->status === DeploymentStatus::Pending && isset($copy->review_state['keeps_place'])) {
                 $this->move($copy, DeploymentStatus::Starting);
                 $copy->putState(['keeps_place' => null]);
 
