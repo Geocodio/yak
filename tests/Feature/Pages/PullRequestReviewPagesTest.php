@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\VideoMetric;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Testing\TestResponse;
 use Tests\Support\FakeReviewGitHub;
 use Tests\Support\SavedPage;
 
@@ -70,6 +71,20 @@ function reviewPageAnswers(string $url): array
     ];
 }
 
+/**
+ * The page as it is without a running copy of the app: for a repository that Yak does not work on. Only the page itself is
+ * read that way, because the files behind it need an active one.
+ */
+function pageWithoutCopy(string $url): TestResponse
+{
+    $repository = Repository::query()->where('slug', 'acme/plants-web')->sole();
+    $repository->update(['is_active' => false]);
+    $page = test()->get($url);
+    $repository->update(['is_active' => true]);
+
+    return $page;
+}
+
 beforeEach(function (): void {
     SavedPage::start();
     config(['yak.channels.github.installation_id' => 1]);
@@ -124,11 +139,11 @@ it('saves the review of a pull request of somebody else', function (): void {
     $this->get($url)->assertOk();
     collect(reviewPageAnswers($url))->each(fn (string $address) => $this->getJson($address)->assertOk());
 
-    SavedPage::matches('review-page/change', $this->get($url), reviewPageAnswers($url));
+    SavedPage::matches('review-page/change', pageWithoutCopy($url), reviewPageAnswers($url));
 });
 
 it('saves the review with a running copy of the app', function (): void {
-    config(['yak.review_app.enabled' => true]);
+    config(['yak.deployments.hostname_suffix' => 'yak.test']);
     $repository = Repository::query()->where('slug', 'acme/plants-web')->sole();
     $set = ReviewCaseSet::factory()->for($repository)->ready([
         ['name' => 'A plant that needs water', 'kind' => 'page', 'page' => '/plants/1', 'reason' => 'The issue asks for a switch on this page.', 'source' => ['place' => 'issue:PLANT-12:5', 'quote' => 'with a switch for each plant'], 'setup' => 'php artisan plants:make --due=tomorrow', 'expect' => ['Remind me'], 'stand_ins' => ['The mail server']],
@@ -154,5 +169,5 @@ it('saves the review of the own pull request, in a repository where another pers
     $this->get($url)->assertOk();
     collect(reviewPageAnswers($url))->each(fn (string $address) => $this->getJson($address)->assertOk());
 
-    SavedPage::matches('review-page/own', $this->get($url), reviewPageAnswers($url));
+    SavedPage::matches('review-page/own', pageWithoutCopy($url), reviewPageAnswers($url));
 });

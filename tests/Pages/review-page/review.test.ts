@@ -595,7 +595,16 @@ test('the fixes of a self-review go to the thread of the pull request', async ({
     await page.clock.runFor(31_000);
     await expect(page.getByTestId('review-finish-button')).toContainText('1');
     await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
-    expect((await yak.waitForSent('POST', `${at}/fixes`, 4)).body).toMatchObject({ message: third.message, send_key: expect.not.stringMatching(third.send_key) });
+    const fourth = (await yak.waitForSent('POST', `${at}/fixes`, 4)).body;
+    expect(fourth).toMatchObject({ message: third.message, send_key: expect.not.stringMatching(third.send_key) });
+    await expect(page.getByRole('button', { name: 'Ask Yak to fix this' })).toBeEnabled();
+
+    // The server took the comments into the thread and only its answer got lost: still the same points.
+    yak.props.draft.comments = [];
+    await page.clock.runFor(31_000);
+    await expect(page.getByTestId('review-finish-button')).not.toContainText('1');
+    await page.getByRole('button', { name: 'Ask Yak to fix this' }).click();
+    expect((await yak.waitForSent('POST', `${at}/fixes`, 5)).body).toEqual(fourth);
 });
 
 for (const [name, change, words] of [
@@ -616,7 +625,48 @@ test('a pull request that GitHub did not answer about says that it is from an ea
 
     await expect(page.getByTestId('review-stale')).toContainText('GitHub did not answer');
     await expect(page.getByTestId('review-file')).toHaveCount(8);
-    await expect(page.getByTestId('review-stale').getByRole('button', { name: 'Try again' })).toBeVisible();
+    const { pathname } = new URL(page.url());
+    const reads: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === pathname) {
+            reads.push(new URL(request.url()).search);
+        }
+    });
+    await page.getByTestId('review-stale').getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => reads).toEqual(['?retry=1']);
+
+    // The slow poll reads the address again: `retry` must not have stayed in it.
+    await expect.poll(async () => {
+        await page.clock.runFor(31_000);
+
+        return reads.length;
+    }).toBeGreaterThan(1);
+    expect(reads.slice(1)).not.toContain('?retry=1');
+});
+
+test('trying a Linear issue again keeps `retry` out of the address', async ({ yak, page }) => {
+    await yak.open('review-page/change', (props: Props) => {
+        props.issues.items[0] = { ...props.issues.items[0], state: 'unreachable', data: null };
+    });
+    await page.getByTestId('review-about-tab-PLANT-12').click();
+
+    const { pathname } = new URL(page.url());
+    const reads: string[] = [];
+    page.on('request', (request) => {
+        if (new URL(request.url()).pathname === pathname) {
+            reads.push(new URL(request.url()).search);
+        }
+    });
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => reads).toEqual(['?retry=1']);
+
+    // The slow poll reads the address again.
+    await expect.poll(async () => {
+        await page.clock.runFor(31_000);
+
+        return reads.length;
+    }).toBeGreaterThan(1);
+    expect(reads.slice(1)).not.toContain('?retry=1');
 });
 
 test('the page shows its shape until GitHub answered', async ({ yak, page }) => {

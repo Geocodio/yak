@@ -84,7 +84,10 @@ class AutomationOutcomes
         }
     }
 
-    public function turnFailed(Thread $thread, TaskRun $turn, bool $isRemoval = false): void
+    /**
+     * @param  bool  $isContinued  Yak goes on in a new turn, which gets the saved memory, so the run stays open
+     */
+    public function turnFailed(Thread $thread, TaskRun $turn, bool $isRemoval = false, bool $isContinued = false): void
     {
         $run = $this->runOf($thread, $turn);
 
@@ -94,6 +97,10 @@ class AutomationOutcomes
 
         // What the agent wrote down before the turn failed is still its work.
         $this->memory->readBack($thread, $run);
+
+        if ($isContinued) {
+            return;
+        }
 
         // Settled now, not once the sandbox is gone: without its turn the run would block the next ones.
         if ($isRemoval) {

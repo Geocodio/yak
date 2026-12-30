@@ -24,7 +24,7 @@ use App\Support\SecretRedactor;
  * @phpstan-type Shown array{setId: int, key: string, status: 'failed'|'ready'|'setting', run: string, error: string|null, page: string, steps: list<array<string, mixed>>, expect: list<string>, ran: list<array{command: string, output: string, ok: bool}>, answer: Answer|null}
  * @phpstan-type Copy array{state: 'asleep'|'failed'|'running'|'starting'|'waiting', step: 'copy'|'data'|'start'|null, startedAt: int|null, code: string|null, reason: string|null, host: string, sha: string|null, hasNewCommits: bool, shown: Shown|null}
  * @phpstan-type Video array{state: 'failed'|'none'|'ready'|'recording', step: 'film'|'queue'|'render'|'start'|null, startedAt: int|null, error: string|null, url: string|null, posterUrl: string|null}
- * @phpstan-type Props array{isEnabled: bool, copies: array{head: Copy|null, base: Copy|null}, picking: array{state: 'failed'|'none'|'picking'|'ready', error: string|null, notes: list<string>}, cases: list<CaseRow>, ownRequests: list<array{setId: int, request: string, state: 'failed'|'picking', error: string|null}>, video: Video}
+ * @phpstan-type Props array{canRun: bool, copies: array{head: Copy|null, base: Copy|null}, picking: array{state: 'failed'|'none'|'picking'|'ready', error: string|null, notes: list<string>}, cases: list<CaseRow>, ownRequests: list<array{setId: int, request: string, state: 'failed'|'picking', error: string|null}>, video: Video}
  */
 class ReviewAppData
 {
@@ -47,7 +47,7 @@ class ReviewAppData
         }
 
         return [
-            'isEnabled' => ReviewCopies::isEnabled(),
+            'canRun' => ReviewCopies::hasHostname(),
             'copies' => ['head' => self::copy($head), 'base' => self::copy($copies->find($person, $repository, $number, 'base'))],
             'picking' => ['state' => $team === null ? 'none' : $team->status, 'error' => $team?->error, 'notes' => $team->plan['notes'] ?? []],
             'cases' => [...self::cases($team), ...array_merge(...array_values($own->map(fn (ReviewCaseSet $set): array => self::cases($set))->all()))],

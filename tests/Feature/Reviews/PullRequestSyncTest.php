@@ -146,6 +146,18 @@ it('keeps an approval when a comment on a later commit follows it, and counts ne
     }
 })->with(['APPROVED', 'DISMISSED']);
 
+it('keeps the commit count of an approval when a comment on the approved commit arrives after a push', function (): void {
+    $review = fn (string $state): array => ['state' => $state, 'author' => ['login' => 'robin'], 'commit' => ['oid' => 'first'], 'submittedAt' => null];
+    answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'first', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review('APPROVED')]]]));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+    $approved = PullRequest::query()->sole()->reviewOf('robin')['commits'];
+    answerWithPullRequestNode(githubPullRequestNode(['headRefOid' => 'next', 'reviewRequests' => ['nodes' => []], 'reviews' => ['nodes' => [$review('APPROVED'), $review('COMMENTED')]]]));
+    app(PullRequestSync::class)->sync($this->repository, 7);
+
+    expect($approved)->not->toBeNull()
+        ->and(PullRequest::query()->sole()->reviewOf('robin'))->toMatchArray(['commitSha' => 'first', 'commits' => $approved]);
+});
+
 it('keeps the pull requests of a deactivated repository fresh', function (): void {
     $this->repository->update(['is_active' => false]);
     PullRequest::factory()->create(['repo' => 'api', 'number' => 7, 'github_updated_at' => '2026-01-01T00:00:00Z']);

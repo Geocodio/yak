@@ -88,6 +88,8 @@ type Props = {
     range: Range;
     since: Extract<Range, { kind: 'since' }> | null;
     onRange: (range: Range) => void;
+    /** Goes up with each pick of a range, also from outside the files. */
+    rangePicks: number;
     findings: YakFinding[];
     isFull: boolean;
     onFull: (isFull: boolean) => void;
@@ -98,6 +100,8 @@ type Props = {
     /** Puts "Next file" in the bar at the bottom of a phone. */
     nextRef: { current: (() => void) | null };
 };
+
+const jumped = new WeakSet<object>();
 
 /** Brings a file, or a line of it, into view. A diff gets its height only when it is drawn, so this looks until it stands still. */
 function reveal(scroller: HTMLElement, path: string, line: number | null): () => void {
@@ -121,7 +125,7 @@ function reveal(scroller: HTMLElement, path: string, line: number | null): () =>
     return stop;
 }
 
-export function FilesPane({ isShown, shown, range, since, onRange, findings, isFull, onFull, target, isOnline, onToggleComments, nextRef }: Props) {
+export function FilesPane({ isShown, shown, range, rangePicks, since, onRange, findings, isFull, onFull, target, isOnline, onToggleComments, nextRef }: Props) {
     const { address, pull, draft, headSha, isPhone, areCommentsShown, closeSpot } = useReview();
     const { files } = shown;
     const [paneRef, width] = useElementWidth<HTMLDivElement>();
@@ -244,10 +248,17 @@ export function FilesPane({ isShown, shown, range, since, onRange, findings, isF
             .catch((error: Error) => setOther((now) => (now?.path === path ? { path, patch: null, error: error.message } : now)));
     }, [address, headSha, closeSpot]);
 
+    // A file from outside the changes belongs to no commit, so a pick of what to show closes it. Before the jump
+    // below, which can open such a file after a pick.
+    useEffect(() => setOther(null), [rangePicks]);
+
     useEffect(() => {
-        if (target === null || files === null) {
+        // Each jump happens once: another commit reads the files again, and must not jump back.
+        if (target === null || files === null || jumped.has(target)) {
             return;
         }
+
+        jumped.add(target);
 
         if (files.some(({ path }) => path === target.path)) {
             goTo(target.path, target.line);

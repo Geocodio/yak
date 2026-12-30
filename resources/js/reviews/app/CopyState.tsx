@@ -66,6 +66,6 @@ export function CopyState({ app, copy, isBase = false, isCompact = false }: { ap
     }
 }
 
-export function CopiesOff() {
-    return <PreviewCard testId="review-copies-off" icon={<PowerOff size={16} />} title="Running copies are off" subtitle="An admin can turn them on in the settings of this Yak." />;
+export function CannotRun() {
+    return <PreviewCard testId="review-cannot-run" icon={<PowerOff size={16} />} title="Yak cannot run the app" subtitle="Previews are not set up on this Yak. You can read and review the code as usual." />;
 }

@@ -49,7 +49,7 @@ export type ReviewCopy = {
 export type ReviewVideo = { state: 'failed' | 'none' | 'ready' | 'recording'; step: 'film' | 'queue' | 'render' | 'start' | null; startedAt: number | null; error: string | null; url: string | null; posterUrl: string | null };
 
 export type ReviewAppState = {
-    isEnabled: boolean;
+    canRun: boolean;
     copies: { head: ReviewCopy | null; base: ReviewCopy | null };
     picking: { state: 'failed' | 'none' | 'picking' | 'ready'; error: string | null; notes: string[] };
     cases: ReviewCase[];

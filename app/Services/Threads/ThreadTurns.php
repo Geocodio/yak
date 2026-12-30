@@ -163,7 +163,7 @@ class ThreadTurns
 
     /**
      * A thread that is blocked on its account keeps the new turn pending and
-     * the caller reads blocked_reason; a thread never moves to another account.
+     * the caller reads blocked_reason; a thread moves to another account only when a person switches it.
      *
      * $intent names a request the dashboard made for the person, such as add_preview_manifest.
      * $shownText is what the timeline shows as the person's message when it differs from $prompt.
@@ -532,8 +532,11 @@ class ThreadTurns
         // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
         // A live runner holds the old session, so a thread that must start a new one never reuses it. One that has
-        // not said that it holds steps and checks the settings (an older version of the runner) ends too.
-        if ($thread->runner_state !== RunnerState::None && ($thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
+        // not said that it holds steps and checks the settings (an older version of the runner) ends too, and so does one
+        // that works with the account the thread had before a switch.
+        $hasOtherAccount = $thread->runner_claude_account_id !== null && $thread->runner_claude_account_id !== $run->claude_account_id;
+
+        if ($thread->runner_state !== RunnerState::None && ($hasOtherAccount || $thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
             $this->commands->kill($thread);
             $thread->forceFill(['runner_state' => RunnerState::None]);
         }

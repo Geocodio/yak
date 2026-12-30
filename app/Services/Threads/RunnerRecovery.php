@@ -16,6 +16,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\ClaudeApiError;
+use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -165,8 +166,9 @@ class RunnerRecovery
 
     /**
      * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The first refusal of a
-     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. A second refusal fails
-     * the turn: a fresh placeholder did not help, so more restarts would not either.
+     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. Claude also refuses to
+     * resume a session on an account of another organization, so after a switch the second refusal starts a new session.
+     * Any other second refusal fails the turn: a fresh placeholder did not help, so more restarts would not either.
      *
      * @param  list<object>  $events
      */
@@ -178,10 +180,28 @@ class RunnerRecovery
             return;
         }
 
-        $wasRefusedBefore = in_array(self::REFUSED_CREDENTIALS, array_column($run->runner_errors ?? [], 'error'), true);
+        $earlierRefusals = count(array_keys(array_column($run->runner_errors ?? [], 'error'), self::REFUSED_CREDENTIALS, true));
         $this->failures->record($run, self::REFUSED_CREDENTIALS);
 
-        if ($wasRefusedBefore) {
+        if ($earlierRefusals === 1 && $this->isFirstTurnOnAccount($run)) {
+            $wasPending = $thread->fresh_session_pending;
+            $thread->forceFill(['fresh_session_pending' => true]);
+            $this->recover($thread, $events);
+
+            // A turn that ended instead, such as at the restart cap, sent no copy: the next turn must not start without one.
+            // A reset of the settings sets the same flag, and that one stays.
+            if (ThreadTurns::runningTurn($thread) === null) {
+                $thread->forceFill(['fresh_session_pending' => $wasPending]);
+
+                return;
+            }
+
+            app(ThreadActions::class)->recordByYak($thread, 'account.started_over', $run->claudeAccount?->teamName());
+
+            return;
+        }
+
+        if ($earlierRefusals > 0) {
             $this->commands->kill($thread);
             $this->fail($thread, $run, $this->failures->describe($run), $events);
 
@@ -193,6 +213,19 @@ class RunnerRecovery
         }
 
         $this->recover($thread, $events);
+    }
+
+    /**
+     * Whether Claude has not worked yet on this account since the thread left another one, so its session may belong to
+     * another organization. A turn that Claude only refused also counts messages, so only a turn that ended well shows
+     * that the account can open the session. An earlier turn without an account ran on one that was deleted.
+     */
+    private function isFirstTurnOnAccount(TaskRun $run): bool
+    {
+        $last = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->where('assistant_turns', '>', 0)->latest('id')->lazy(50)
+            ->first(fn (TaskRun $earlier): bool => $earlier->claude_account_id !== $run->claude_account_id || ($earlier->turn_state === TurnState::Completed && ! $earlier->endedInError()));
+
+        return $last !== null && $last->claude_account_id !== $run->claude_account_id;
     }
 
     /**
@@ -476,8 +509,15 @@ class RunnerRecovery
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->uuid === $promptUuid);
         $promptNeverStarted = $prompt !== null && in_array($prompt->state, [TurnMessageState::Sent, TurnMessageState::Queued], true);
 
+        $startsOver = $thread->fresh_session_pending;
+
+        if ($startsOver) {
+            app(EndedAllowances::class)->endFor($thread);
+        }
+
         $this->commands->kill($thread);
-        $this->commands->startRunner($thread, $account, $thread->activeSession()?->session_id, YakPromptBuilder::refreshThreadSystemPrompt($thread));
+        $this->commands->startRunner($thread, $account, $startsOver ? null : $thread->activeSession()?->session_id, YakPromptBuilder::refreshThreadSystemPrompt($thread));
+        $thread->forceFill(['fresh_session_pending' => false]);
 
         $messages
             ->filter(fn (ThreadTurnMessage $message): bool => $message->state === TurnMessageState::Started)
@@ -494,9 +534,9 @@ class RunnerRecovery
         ThreadTurns::abandonStarted($run);
 
         if ($promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true)) {
-            $this->commands->turn($thread, $promptUuid, (string) $run->getAttribute('prompt'));
+            $this->commands->turn($thread, $promptUuid, $startsOver ? ConversationCopy::before($run) : (string) $run->getAttribute('prompt'));
         } else {
-            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));
+            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $startsOver ? ConversationCopy::before($run) : ($note ?? self::CONTINUATION_TEXT)));
         }
 
         $this->backOff($thread, $run, $countsTowardCap);

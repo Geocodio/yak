@@ -1400,6 +1400,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1743,6 +1745,11 @@
                         "deletesBranchOnMerge": false
                     },
                     "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": false,
+                        "waitsFor": null,
+                        "mergesAfter": []
+                    },
                     "armedMerge": null
                 }
             ],

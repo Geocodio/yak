@@ -128,7 +128,7 @@ order.put = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 export const fix = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -143,7 +143,7 @@ fix.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.url = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions) => {
@@ -171,7 +171,7 @@ fix.url = (args: { thread: string | { public_id: string }, repository: string | 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.post = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
