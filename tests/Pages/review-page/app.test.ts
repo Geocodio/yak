@@ -444,7 +444,7 @@ test('a long start says that a person can leave, and a failed one keeps its outp
     await page.clock.fastForward('06:00');
     await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is still building');
 
-    Object.assign(start.state.copies.head, { state: 'failed', code: 'too_slow', note: 'Yak waits 56 minutes for a start of this repository. “Build this branch” was still busy.' });
+    Object.assign(start.state.copies.head, { state: 'failed', code: 'too_slow', note: 'Yak waits 48 minutes for a start of this repository. “Build this branch” was still busy.' });
     await nextPoll(page);
     const failedCard = page.getByTestId('review-copy-failed');
     await expect(failedCard).toContainText('Yak stopped waiting');

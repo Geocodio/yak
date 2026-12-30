@@ -16,8 +16,11 @@ final class ReviewStartLimit
     /** The sweep calls a start lost only when its lock is gone. */
     public const int LOST_SECONDS = self::LOCK_SECONDS + 300;
 
-    /** The longest time Yak waits. The job keeps the rest to stop the sandbox and to write what happened. */
-    public const int MAX_SECONDS = self::JOB_SECONDS - 120;
+    /**
+     * The longest time Yak waits for the app. The job keeps the rest for the case, whose save and prepare commands may
+     * each take `case_timeout_seconds`, and to stop the sandbox and write what happened.
+     */
+    public const int MAX_SECONDS = self::JOB_SECONDS - 600;
 
     /** Room for the copy of the sandbox and for the case. */
     private const int ROOM_SECONDS = 300;

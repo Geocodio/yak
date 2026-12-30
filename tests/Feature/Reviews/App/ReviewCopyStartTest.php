@@ -45,7 +45,8 @@ test('a start has room for its whole recipe, and no second start runs while it c
         ->and($lock->expiresAfter)->toBeGreaterThan($start->timeout)
         ->and($start->retryUntil()->getTimestamp())->toBeGreaterThan(now()->addSeconds($lock->expiresAfter)->getTimestamp())
         ->and(ReviewStartLimit::LOST_SECONDS)->toBeGreaterThan($lock->expiresAfter)
-        ->and($case->timeout)->toBe(900);
+        ->and($case->timeout)->toBe(900)
+        ->and($start->timeout - ReviewStartLimit::MAX_SECONDS)->toBeGreaterThan(2 * (int) config('yak.review_app.case_timeout_seconds') + 120);
 
     $limits = [];
     $this->commandAnswers = ['make build' => function (string $command, $process) use (&$limits) {
@@ -79,9 +80,9 @@ test('the whole start stops at the longest time Yak waits, and the page says tha
     $copy = runReviewCopyJob($this->copy, 'start');
 
     expect($copy->review_state['code'])->toBe('too_slow')
-        ->and($copy->failure_reason)->toBe('Yak waits 56 minutes for a start of this repository. “Wait for the app to answer” was still busy.');
+        ->and($copy->failure_reason)->toBe('Yak waits 48 minutes for a start of this repository. “Wait for the app to answer” was still busy.');
     $this->actingAs($this->person)->getJson('/reviews/acme/widgets/7/app')
-        ->assertJsonPath('copies.head.limitNote', 'This recipe allows 76 minutes for a start. Yak waits 56 minutes at most.');
+        ->assertJsonPath('copies.head.limitNote', 'This recipe allows 76 minutes for a start. Yak waits 48 minutes at most.');
 });
 
 test('a command that would start after the limit does not start', function (): void {
