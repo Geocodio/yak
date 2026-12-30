@@ -206,6 +206,17 @@ it('posts the reason in a private repository, to Yak\'s own threads and to a tea
     expect(ReviewAddressItem::query()->where('kind', ReviewAddressItem::KIND_TEAMMATE_THREAD)->where('status', 'wont_fix')->sole()->reply_status)->toBe('ready');
 });
 
+it('never posts as Yak what a person wrote under a fix', function (string $replyStatus): void {
+    Queue::fake([FinishAddressRoundJob::class]);
+    $item = fn (string $key, array $attributes) => ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'task_run_id' => $this->run->id, 'pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214, 'item_key' => $key, 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'status' => 'fixed', 'reply_status' => $replyStatus, ...$attributes]);
+    $threads = PrTeammateReviewThread::factory()->count(2)->sequence(['github_comment_id' => 8001], ['github_comment_id' => 8002])->create(['pr_url' => $this->review->pr_url, 'repo' => 'acme/app', 'pr_number' => 214]);
+    $item("thread:{$threads[0]->id}", ['reply_body' => 'Renamed it.']);
+    $personal = $item("thread:{$threads[1]->id}", ['reply_body' => 'Jane wrote this.', 'reply_decided_by_user_id' => $this->jane->id]);
+
+    expect(sentReplies($this, finishRound($this)))->toBe([8001 => 'Renamed it.'])
+        ->and($personal->refresh()->reply_status)->toBe($replyStatus);
+})->with(['ready', 'failed']);
+
 it('fails the finishing run on a GitHub error instead of reading the pull request as closed', function (): void {
     Queue::fake([FinishAddressRoundJob::class]);
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => Http::response(['message' => 'boom'], 500)]);

@@ -54,8 +54,9 @@ class FinishAddressRoundJob extends ThreadActionJob
             ->where('pr_url', $round->pr_url)
             ->where(fn ($query) => $query
                 ->where(fn ($finding) => $finding->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', ['fixed', 'wont_fix']))
-                // A teammate hears a fix by itself; a "won't fix" waits for a person.
-                ->orWhere(fn ($teammate) => $teammate->where('kind', '!=', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')))
+                // A teammate hears a fix by itself; a "won't fix" waits for a person. The words of a person go out under
+                // their own name or not at all.
+                ->orWhere(fn ($teammate) => $teammate->where('kind', '!=', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')->whereNull('reply_decided_by_user_id')))
             ->where(fn ($query) => $query->whereNull('reply_status')->orWhereIn('reply_status', ['ready', 'failed']))
             ->get();
 
