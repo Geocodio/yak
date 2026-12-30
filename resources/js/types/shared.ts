@@ -23,7 +23,7 @@ export type SetupProps = {
 
 export type SharedProps = {
     auth: { user: { id: number; name: string; email: string; initials: string; isAdmin: boolean } | null };
-    flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedRunId?: number; claudeAccountRunKind?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
+    flash: { success?: string | null; error?: string | null; link?: { label: string; href: string } | null; id?: string | null; startedRunId?: number; /** The secret address of a call automation that was just turned on. */ callUrl?: string; claudeAccountRunKind?: string | null; connectedAccount?: { name: string; kind: string; defaultModel: string | null; defaultEffort: string | null; expiresAt: string | null } | null };
     /** The signed-in person's recent settings actions by kind; absent while there are none. */
     userActionRuns?: Record<string, ActionRun> | null;
     /** Set while the phone's web view shows the page: the shell around the content is left out. */
@@ -34,6 +34,8 @@ export type SharedProps = {
     hasMacApp?: true;
     nav: { activeTaskCount: number; needsYouCount: number; attentionCount?: number; hasLinearTickets?: true } | null;
     threadList: ThreadListData | null;
+    /** How many pull requests wait for the person's review; 0 in the phone's web view. */
+    reviewCount?: number;
     /** Present only while the person's look is not the default. */
     look?: LookView;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'> & { /** Whether the start screen has Linear tickets to start from. */ hasLinear?: boolean };

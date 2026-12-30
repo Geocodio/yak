@@ -9,66 +9,57 @@ use App\Models\YakTask;
 use App\Services\Threads\ThreadBusy;
 use App\Services\Threads\ThreadTurns;
 
-function guardStoppedThread(TurnState $state = TurnState::StoppedByGuard): array
+/** @return array{Thread, YakTask, User} */
+function threadWithEndedTurn(TurnState $state = TurnState::StoppedByGuard, array $threadState = []): array
 {
-    $thread = Thread::factory()->create();
+    $thread = Thread::factory()->create($threadState);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => $state]);
 
     return [$thread, $task, User::factory()->create()];
 }
 
-it('starts a new turn after a guard stop', function () {
-    [$thread, $task, $user] = guardStoppedThread();
+it('starts a new turn after a guard stop and shows the continue prompt as its message', function () {
+    [$thread, $task, $user] = threadWithEndedTurn();
     $this->mock(ThreadTurns::class)->shouldReceive('start')->once()
-        ->withArgs(fn ($t, $prompt, $driver, $model) => $t->is($task) && $prompt === 'Continue.' && $driver->is($user) && $model === null)
+        ->withArgs(fn (...$arguments) => $arguments[0]->is($task) && $arguments[1] === 'Continue.' && $arguments[2]->is($user) && $arguments[3] === null && $arguments[5] === 'Continue.')
         ->andReturn(new TaskRun);
 
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('success');
+    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('success', 'Continuing.');
 });
 
-it('shows the continue prompt as the message of the new turn', function () {
-    [$thread, $task, $user] = guardStoppedThread();
-    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()
-        ->withArgs(fn (...$arguments) => ($arguments['shownText'] ?? $arguments[5] ?? null) === 'Continue.')
-        ->andReturn(new TaskRun);
-
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('success');
-});
-
-it('does nothing and flashes an error when the last turn did not stop by the guard', function () {
-    [$thread, , $user] = guardStoppedThread(TurnState::Completed);
+it('refuses to continue and starts nothing', function (TurnState $turnState, array $threadState, string $sentence) {
+    if (isset($threadState['owner_side'])) {
+        $threadState['owner_device_id'] = Device::factory()->create()->id;
+    }
+    [$thread, , $user] = threadWithEndedTurn($turnState, $threadState);
     $this->mock(ThreadTurns::class)->shouldNotReceive('start');
 
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error');
+    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error', $sentence)->assertSessionMissing('success');
+})->with([
+    'the last turn completed' => [TurnState::Completed, [], 'There is nothing to continue.'],
+    'a closed thread' => [TurnState::StoppedByGuard, ['status' => 'closed'], 'This thread is closed.'],
+    'a computer owns the thread' => [TurnState::StoppedByGuard, ['owner_side' => 'device'], 'Your computer is working on this thread. Hand it back to Yak before continuing.'],
+]);
+
+it('refuses a double click while a turn runs', function () {
+    [$thread, , $user] = threadWithEndedTurn();
+    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+
+    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error', 'This thread is already working. Give it a moment.');
 });
 
-it('404s for a hidden private thread', function () {
+it('does not continue a private thread of somebody else', function () {
     $thread = Thread::factory()->private()->create();
     $this->mock(ThreadTurns::class)->shouldNotReceive('start');
 
     $this->actingAs(User::factory()->create())->post(route('threads.continue', $thread))->assertNotFound();
 });
 
-it('refuses a double click while a turn runs', function () {
-    [$thread, , $user] = guardStoppedThread();
-    $this->mock(ThreadTurns::class)->shouldReceive('start')->once()->andThrow(new ThreadBusy('busy'));
+it('sends a guest to the login page from every thread write route', function () {
+    $thread = Thread::factory()->create();
 
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error');
-});
-
-it('refuses on a closed thread', function () {
-    [$thread, , $user] = guardStoppedThread();
-    $thread->forceFill(['status' => 'closed', 'closed_at' => now()])->save();
-    $this->mock(ThreadTurns::class)->shouldNotReceive('start');
-
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error');
-});
-
-it('refuses while a computer owns the thread', function () {
-    [$thread, , $user] = guardStoppedThread();
-    $thread->forceFill(['owner_side' => 'device', 'owner_device_id' => Device::factory()->create()->id])->save();
-    $this->mock(ThreadTurns::class)->shouldNotReceive('start');
-
-    $this->actingAs($user)->post(route('threads.continue', $thread))->assertSessionHas('error');
+    foreach (['threads.continue', 'threads.restore.retry', 'threads.messages.store', 'threads.stop', 'threads.store'] as $route) {
+        $this->post(route($route, $thread))->assertRedirect(route('login'));
+    }
 });

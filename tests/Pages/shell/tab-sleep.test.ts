@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { appOrigin, openSharedFile, previewTab, serveFrames } from '../files/helpers.ts';
 import { expect, test } from '../support/yak.ts';
-import { openFromMenu, openPalette } from './helpers.ts';
+import { openPalette } from './helpers.ts';
 
 /** The Mac app's bridge, which a browser does not have. */
 async function openInMacApp(page: Page): Promise<void> {
@@ -158,7 +158,7 @@ test('an open terminal keeps the tab awake', async ({ yak, page }) => {
     await expect(page.getByTestId('thread-dock-toggles')).toBeVisible();
     expect(await canSleep(page)).toBe(true);
 
-    await openFromMenu(page, 'terminal');
+    await page.getByTestId('thread-dock-toggle-terminal').click();
     await expect(page.locator('.xterm')).toBeVisible();
     expect(await canSleep(page)).toBe(false);
 });

@@ -142,7 +142,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -803,6 +803,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -820,7 +821,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "6a9f09b9871aa1794065a5d485de46bb",
@@ -1439,8 +1441,12 @@
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": "Leopoldo McGlynn",
-                "isShared": true
+                "isShared": true,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

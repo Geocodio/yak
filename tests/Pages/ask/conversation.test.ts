@@ -9,7 +9,7 @@ const editing = (change: (messages: AskMessage[]) => void) => (saved: SavedPage)
 const open = (yak: Yak, change: (messages: AskMessage[]) => void = () => undefined, name: 'ask/home' | 'ask/thread' = 'ask/home') => yak.open(name, undefined, undefined, editing(change));
 
 function question(text: string, change: Partial<AskMessage> = {}): AskMessage {
-    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
+    return { id: 90, state: 'waiting', activity: null, failure: null, isAccountProblem: false, retryAt: null, question: text, answer: null, answerHtml: null, isNew: false, seconds: null, thread: null, pictures: [], attachments: [], pagePath: '/', pageTitle: 'Threads', pageRepository: null, threadDraft: null, sensitiveConnections: [], askedAt: '2026-03-02T09:30:00Z', ...change };
 }
 
 /** The server keeps each question it takes. */
@@ -129,8 +129,8 @@ test('keys of the page do nothing while the conversation covers it', async ({ ya
     await expect(page.getByTestId('shortcuts-dialog')).toBeVisible();
 });
 
-test('a visit to another page closes the conversation', async ({ yak, page }) => {
-    await open(yak);
+test('without a Claude account a link leads to the accounts, and the visit closes the conversation', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => { saved.answers![MESSAGES].setup.accountName = null; });
     yak.serve('ask/claude-accounts');
     await page.keyboard.press('Control+j');
     await page.getByTestId('ask-account').click();
@@ -145,6 +145,7 @@ test('the first visit explains itself, in the palette and in the conversation', 
     await expect(page.getByTestId('palette-ask-tip')).toBeVisible();
     await page.getByTestId('palette-conversation').click();
     await expect(page.getByTestId('ask-first-time')).toContainText('Ask something small.');
+    await expect(page.getByTestId('ask-account')).toHaveCount(0);
     await expect(page.getByTestId('ask-field')).toBeFocused();
 });
 
@@ -157,11 +158,12 @@ test('the conversation says that it loads, that it did not load, and loads again
         return { status: 422, json: {} };
     });
     await open(yak);
+    // The live connection and the opening each ask for a read. During the held read, the two become one read after it.
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
     await page.keyboard.press('Control+j');
     await expect(page.getByTestId('ask-loading')).toBeVisible();
     release();
     await expect(page.getByTestId('ask-load-failed')).toBeVisible();
-    // The live connection reads once more when it is there.
     await yak.waitForSent('GET', MESSAGES, 2);
     yak.answer('GET', MESSAGES, () => ({ json: yak.answers[MESSAGES] }));
     await page.getByRole('button', { name: 'Try again' }).click();
@@ -334,7 +336,7 @@ test('a question whose answer got lost is sent again with the same key and shows
     });
     await askFromPalette(yak, 'Does this wait?', 'Control+Enter');
     await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
-    await page.clock.runFor(16_000);
+    await page.clock.fastForward(16_000);
     await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
     await expect(page.locator('article', { hasText: 'Does this wait?' })).toHaveCount(2);
     const [first, second] = yak.sentTo('POST', MESSAGES);

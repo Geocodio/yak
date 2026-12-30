@@ -23,7 +23,7 @@ class ReviewFeedbackStep implements CodeStep
 
     public function label(): string
     {
-        return 'Review feedback of the last 4 weeks';
+        return 'Feedback of the last 4 weeks';
     }
 
     public function defaults(): array
@@ -36,11 +36,11 @@ class ReviewFeedbackStep implements CodeStep
         $end = CarbonImmutable::now();
 
         if (! $this->input->hasFeedback($this->input->build($end))) {
-            $say('There was no feedback on the reviews in the last four weeks.');
+            $say('There was no feedback on Yak checks in the last four weeks.');
 
             return [];
         }
 
-        return [new WorkItem('tune-pr-reviews-' . $end->format('o-\WW'), 'Tune PR reviews', null, ['tune_pr_reviews' => true, 'window_end' => $end->toIso8601String(), 'weeks' => ReviewTuningMetrics::WEEKS])];
+        return [new WorkItem('tune-pr-reviews-' . $end->format('o-\WW'), 'Tune Yak checks', null, ['tune_pr_reviews' => true, 'window_end' => $end->toIso8601String(), 'weeks' => ReviewTuningMetrics::WEEKS])];
     }
 }

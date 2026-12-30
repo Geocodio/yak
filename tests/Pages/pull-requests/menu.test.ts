@@ -17,7 +17,14 @@ const menuData = (yak: Yak) => yak.answers[MENU];
 
 /** Opens a saved page after the change to the answer of the menu's own request. */
 function openWith(yak: Yak, name: string, edit: (data: any) => void): Promise<unknown> {
-    return yak.open(name, undefined, undefined, (saved) => edit(saved.answers![MENU]));
+    return yak.open(name, undefined, undefined, (saved) => {
+        const data = saved.answers![MENU];
+        edit(data);
+
+        for (const row of data.pullRequests) {
+            row.mergeAll = { isIncluded: row.merge.isMergeable, waitsFor: null, mergesAfter: row.mergeAll?.mergesAfter ?? [] };
+        }
+    });
 }
 
 /** The server starts a run: it answers 202 with the run the saved page already holds for that action. */
@@ -39,7 +46,7 @@ test.describe('one pull request', () => {
         await expect(popup).toContainText('acme/api · yak/change-418');
         await expect(page.getByTestId('status-checks')).toContainText('2 of 2 required');
         await expect(page.getByTestId('status-optional-coverage')).toContainText('Optional');
-        await expect(page.getByTestId('status-approval')).toContainText('Approved by ana');
+        await expect(page.getByTestId('status-approval')).toContainText('ana approved it');
         await expect(page.getByTestId('status-conflicts')).toContainText('No conflicts');
         await expect(page.getByTestId('merge-button')).toContainText('Squash and merge');
         await shot(page, 'menu-one-pr');
@@ -58,7 +65,7 @@ test.describe('one pull request', () => {
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('pull-request-popup')).toHaveCount(0);
         await page.getByTestId('view-pull-request-menu').press('Enter');
-        await expect(page.getByTestId('merge-button')).toBeFocused();
+        await expect(page.getByTestId('review-page')).toBeFocused();
     });
 
     test('lists the methods and says which one the repository turns off', async ({ yak, page }) => {
@@ -402,7 +409,7 @@ test.describe('several pull requests', () => {
         await page.getByTestId('thread-header-pull-requests').click();
 
         await expect(page.getByTestId('pull-requests-heading')).toHaveText('3 pull requests');
-        await expect(page.getByTestId('pull-request-line-418')).toContainText('You approved');
+        await expect(page.getByTestId('pull-request-line-418')).toContainText('You did your self-review');
         await expect(page.getByTestId('merge-row-418')).toHaveText('Merge');
         await expect(page.getByTestId('pull-request-line-419')).toContainText('1 optional failed');
         await expect(page.getByTestId('pull-request-line-420')).toContainText('Draft');

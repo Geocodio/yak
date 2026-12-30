@@ -41,7 +41,7 @@ test.describe('a thread on a phone that folds', () => {
         expect(arrow.x).toBeGreaterThanOrEqual((await boxOf(dock)).x - 1);
 
         const toggles = page.getByTestId('thread-dock-toggles').getByRole('button');
-        await expect(toggles).toHaveText(['Preview', 'Files1']);
+        await expect(toggles).toHaveText(['Preview', 'Files1', 'Terminal']);
         for (const toggle of await toggles.all()) {
             if (await toggle.getAttribute('aria-pressed') === 'false') {
                 await toggle.click();

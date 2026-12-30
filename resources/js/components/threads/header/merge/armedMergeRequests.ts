@@ -1,4 +1,5 @@
 import { csrfToken } from '@/lib/csrfToken';
+import { again, destroy as destroyOutside } from '@/routes/threads/armed-merges';
 import { address, destroy, store } from '@/routes/threads/pull-requests/armed-merge';
 import type { ArmedMerge, MergeMethod } from '@/types/thread-pull-requests';
 
@@ -31,4 +32,14 @@ export function cancelArmedMerge(threadId: string, rowId: number): Promise<Armed
 /** Asks Yak to address what stopped the merge, and arms it again for the commit Yak pushes next. */
 export function addressArmedMerge(threadId: string, rowId: number): Promise<ArmedMerge> {
     return send(address.url({ thread: threadId, row: rowId }), 'POST', {});
+}
+
+/** Cancels the merge of a pull request outside the thread. */
+export function cancelOutsideMerge(threadId: string, armedMergeId: number): Promise<ArmedMerge> {
+    return send(destroyOutside.url({ thread: threadId, armedMerge: armedMergeId }), 'DELETE', {});
+}
+
+/** Merges a pull request outside the thread after all, at the commit the card showed. */
+export function mergeOutsideAnyway(threadId: string, armedMergeId: number, headSha: string): Promise<ArmedMerge> {
+    return send(again.url({ thread: threadId, armedMerge: armedMergeId }), 'POST', { head_sha: headSha });
 }

@@ -60,7 +60,7 @@ it('takes a job with four parts from the email to the follow-up thread', functio
     $this->actingAs($this->jane)->post(route('threads.messages.store', $export), ['message' => 'Monthly'])->assertSessionHasNoErrors();
     $world->settle();
 
-    // site works in its second run.
+    // site goes on after its wait for the API.
     $world->claude('site', function (Thread $thread, string $text, WholeJobWorld $world): string {
         $world->sandboxes->commit($thread, 'page.html', 'Add the page');
 

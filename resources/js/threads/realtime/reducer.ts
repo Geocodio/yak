@@ -29,6 +29,7 @@ export function initialEventState(): ThreadEventState {
         separateThreads: [],
         endedAllowances: [],
         autoModeOff: [],
+        claudeBack: [],
         setup: [],
         repositories: {},
         apiRequestCards: {},
@@ -51,6 +52,50 @@ export function findGap(
     return incoming.sequence > state.lastSequence + 1 ? { fromAfter: state.lastSequence } : null;
 }
 
+/**
+ * What one call of `reduceEvents` made itself. It may add to its own lists in place, so a long history does not copy the
+ * whole list for every event. `blocks` holds the place of each block among the entries, read when first needed.
+ */
+type Batch = { lists: Set<unknown>; blocks: Map<string, number> | null; onAppend?: (event: ThreadEventEnvelope) => void };
+
+function append<T>(list: T[], item: T, batch: Batch): T[] {
+    if (batch.lists.has(list)) {
+        list.push(item);
+
+        return list;
+    }
+
+    const copy = [...list, item];
+    batch.lists.add(copy);
+
+    return copy;
+}
+
+function blockPlaces(entries: TranscriptEntry[], batch: Batch): Map<string, number> {
+    if (batch.blocks === null) {
+        batch.blocks = new Map();
+        entries.forEach((entry, index) => rememberBlock(entry, index, batch));
+    }
+
+    return batch.blocks;
+}
+
+/** The first entry of a block keeps its place. */
+function rememberBlock(entry: TranscriptEntry, index: number, batch: Batch): void {
+    const key = entry.role === 'assistant' ? blockKeyOf(entry) : null;
+
+    if (key !== null && batch.blocks !== null && !batch.blocks.has(key)) {
+        batch.blocks.set(key, index);
+    }
+}
+
+function appendEntry(state: ThreadEventState, entry: TranscriptEntry, event: ThreadEventEnvelope, batch: Batch): TranscriptEntry[] {
+    rememberBlock(entry, state.entries.length, batch);
+    batch.onAppend?.(event);
+
+    return append(state.entries, entry, batch);
+}
+
 function blockKeyOf(entry: Extract<TranscriptEntry, { role: 'assistant' }>): string | null {
     return entry.blockIndex === undefined ? null : `${entry.messageId}:${entry.blockIndex}`;
 }
@@ -60,14 +105,14 @@ function markBlocksUnseen(state: ThreadEventState): ThreadEventState {
     return { ...state, streamingBlocks: Object.fromEntries(Object.entries(state.streamingBlocks).map(([key, block]) => [key, { ...block, seen: false }])) };
 }
 
-function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): ThreadEventState {
+function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope, batch: Batch): ThreadEventState {
     const next = { ...state, lastSequence: event.sequence };
 
     switch (event.type) {
         case 'delta': {
             const data = event.data as ThreadEventEnvelope<'delta'>['data'];
             // A tail the runner held back can follow the block's final entry; the entry already holds it.
-            if (state.entries.some((entry) => entry.role === 'assistant' && blockKeyOf(entry) === data.blockKey)) {
+            if (blockPlaces(state.entries, batch).has(data.blockKey)) {
                 return next;
             }
 
@@ -85,23 +130,24 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             if (entry.agentId !== undefined) {
                 const known = state.agentEntries[entry.agentId] ?? [];
 
-                return { ...next, agentEntries: { ...state.agentEntries, [entry.agentId]: [...known, { sequence: event.sequence, at: event.createdAt, entry }] } };
+                return { ...next, agentEntries: { ...state.agentEntries, [entry.agentId]: append(known, { sequence: event.sequence, at: event.createdAt, entry }, batch) } };
             }
 
             if (entry.role !== 'assistant') {
-                return { ...next, entries: [...state.entries, entry] };
+                return { ...next, entries: appendEntry(state, entry, event, batch) };
             }
 
             // An entry with a block index closes only its own block; a later block of the message keeps streaming.
             const closes = (key: string): boolean => (entry.blockIndex === undefined ? key.startsWith(entry.messageId + ':') : key === `${entry.messageId}:${entry.blockIndex}`);
             const streamingBlocks = Object.fromEntries(Object.entries(state.streamingBlocks).filter(([key]) => !closes(key)));
-            const replaced = entry.blockIndex === undefined ? -1 : state.entries.findIndex((known) => known.role === 'assistant' && blockKeyOf(known) === blockKeyOf(entry));
+            const key = blockKeyOf(entry);
+            const replaced = key === null ? -1 : (blockPlaces(state.entries, batch).get(key) ?? -1);
             // A cut-off copy never replaces a finished entry of the same block.
             if (replaced !== -1 && entry.cutOff === true && (state.entries[replaced] as typeof entry).cutOff !== true) {
                 return { ...next, streamingBlocks };
             }
 
-            const entries = replaced === -1 ? [...state.entries, entry] : state.entries.map((known, index) => (index === replaced ? entry : known));
+            const entries = replaced === -1 ? appendEntry(state, entry, event, batch) : state.entries.map((known, index) => (index === replaced ? entry : known));
 
             return { ...next, entries, streamingBlocks };
         }
@@ -182,6 +228,8 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
             return { ...next, holdVersion: state.holdVersion + 1, endedAllowances: [...state.endedAllowances, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'allowances.ended'>['data'] }] };
         case 'auto_mode.off':
             return { ...next, autoModeOff: [...state.autoModeOff, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'auto_mode.off'>['data'] }] };
+        case 'claude.back':
+            return { ...next, claudeBack: [...state.claudeBack, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'claude.back'>['data'] }] };
         case 'action':
             return { ...next, actions: [...state.actions, { sequence: event.sequence, at: event.createdAt, data: event.data as ThreadEventEnvelope<'action'>['data'] }] };
         case 'comment': {
@@ -230,14 +278,16 @@ function applyEvent(state: ThreadEventState, event: ThreadEventEnvelope): Thread
     }
 }
 
-export function reduceEvents(state: ThreadEventState, action: EventAction): ThreadEventState {
+/** `onAppend` hears of each event that added an entry to the transcript. */
+export function reduceEvents(state: ThreadEventState, action: EventAction, onAppend?: (event: ThreadEventEnvelope) => void): ThreadEventState {
     switch (action.kind) {
         case 'events': {
+            const batch: Batch = { lists: new Set(), blocks: null, onAppend };
             let next = state;
 
             for (const event of action.events) {
                 if (event.sequence > next.lastSequence) {
-                    next = applyEvent(event.sequence > next.lastSequence + 1 ? markBlocksUnseen(next) : next, event);
+                    next = applyEvent(event.sequence > next.lastSequence + 1 ? markBlocksUnseen(next) : next, event, batch);
                 }
             }
 

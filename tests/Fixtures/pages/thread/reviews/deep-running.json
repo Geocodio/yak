@@ -80,7 +80,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -221,7 +221,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -627,6 +627,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -690,11 +691,11 @@
                         "reasons": [
                             {
                                 "code": "deep_review",
-                                "text": "A deep review was called for."
+                                "text": "A deep check was called for."
                             },
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             },
                             {
                                 "code": "high_risk",
@@ -1173,7 +1174,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
     "version": "f5280eb752be18e3ee3b48a70b1d37de",
@@ -1258,6 +1262,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

@@ -1,0 +1,677 @@
+{
+    "component": "Reviews/Show",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [],
+                "starters": [],
+                "repos": []
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0,
+            "hasLinearTickets": true
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": false,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": true,
+            "opensPullRequestsAsYou": true,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": "jane-cooper",
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "repository": {
+            "slug": "acme/plants-web",
+            "name": "plants-web",
+            "fullName": "acme/plants-web",
+            "isPublic": false
+        },
+        "number": 41,
+        "url": "https://github.com/acme/plants-web/pull/41",
+        "pull": {
+            "state": "ready",
+            "data": {
+                "access": "ready",
+                "pull": {
+                    "number": 41,
+                    "title": "PLANT-12: Remind people before a plant needs water",
+                    "url": "https://github.com/acme/plants-web/pull/41",
+                    "state": "open",
+                    "isDraft": false,
+                    "author": {
+                        "login": "noor-sand",
+                        "name": "Noor Sand",
+                        "avatarUrl": null,
+                        "isBot": false
+                    },
+                    "isAuthor": false,
+                    "createdAt": "2026-02-24T09:00:00Z",
+                    "baseBranch": "main",
+                    "headBranch": "plant-12-remind-people",
+                    "headSha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                    "additions": 59,
+                    "deletions": 1,
+                    "fileCount": 8,
+                    "checks": [
+                        {
+                            "name": "Browser tests",
+                            "state": "passing",
+                            "url": null
+                        }
+                    ],
+                    "reviewers": [
+                        {
+                            "person": {
+                                "login": "jane-cooper",
+                                "name": "Jane Cooper",
+                                "avatarUrl": null,
+                                "isBot": false
+                            },
+                            "state": "waiting"
+                        }
+                    ],
+                    "needsApproval": true,
+                    "commits": [
+                        {
+                            "sha": "a1d0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                            "title": "Add the reminder",
+                            "at": "2026-02-24T09:00:00Z",
+                            "author": "Noor Sand",
+                            "parentSha": "0000000000000000000000000000000000000000"
+                        },
+                        {
+                            "sha": "b2e0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                            "title": "Show the next watering",
+                            "at": "2026-02-25T09:00:00Z",
+                            "author": "Noor Sand",
+                            "parentSha": "a1d0a1b2c3d4e5f60718293a4b5c6d7e8f901234"
+                        },
+                        {
+                            "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                            "title": "Compare the days",
+                            "at": "2026-03-01T09:00:00Z",
+                            "author": "Noor Sand",
+                            "parentSha": "b2e0a1b2c3d4e5f60718293a4b5c6d7e8f901234"
+                        }
+                    ],
+                    "lastReview": null,
+                    "threads": [],
+                    "titleHtml": "PLANT-12: Remind people before a plant needs water",
+                    "bodyHtml": "<p data-line=\"1\">People can now get a reminder the evening before a plant needs water. It is off by default.</p>\n<ul>\n<li data-line=\"3\"><strong>Daily command:</strong> <code>plants:send-reminders</code> runs at 18:00.</li>\n<li data-line=\"4\"><strong>One switch per plant</strong> on the page of the plant.</li>\n</ul>\n<h2 data-line=\"6\">Not in this change</h2>\n<p data-line=\"8\">Text messages.</p>\n"
+                }
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "draft": {
+            "comments": [],
+            "viewed": [],
+            "viewedError": null,
+            "selfReview": null
+        },
+        "issues": {
+            "canLink": true,
+            "state": "ready",
+            "items": [
+                {
+                    "identifier": "PLANT-12",
+                    "origin": "text",
+                    "state": "ready",
+                    "data": {
+                        "identifier": "PLANT-12",
+                        "ticket": {
+                            "identifier": "PLANT-12",
+                            "title": "Remind people before a plant needs water",
+                            "url": "https://linear.app/acme/issue/PLANT-12",
+                            "teamKey": "PLANT",
+                            "isTeamPrivate": false,
+                            "stateName": "In Review",
+                            "stateColor": "#2f9e5a",
+                            "stateType": "started",
+                            "stateProgress": 0.67,
+                            "priority": 2,
+                            "estimate": 3,
+                            "labels": [
+                                {
+                                    "name": "Area: Reminders",
+                                    "color": "#4cb782"
+                                },
+                                {
+                                    "name": "Feature",
+                                    "color": "#bb87fc"
+                                }
+                            ]
+                        },
+                        "bodyHtml": "<p data-line=\"1\">People forget to water their plants, and then ask us why the app did not tell them.</p>\n<h3 data-line=\"3\">What we want</h3>\n<ul>\n<li data-line=\"5\">A reminder the evening before a plant needs water.</li>\n<li data-line=\"6\">Off by default, with a switch for each plant.</li>\n<li data-line=\"7\">The evening is the evening of the person, not of the server.</li>\n</ul>\n",
+                        "assigneeName": "Noor Sand",
+                        "takenBy": "Noor Sand",
+                        "parent": null,
+                        "children": [],
+                        "relations": [],
+                        "comments": [
+                            {
+                                "author": "Noor Sand",
+                                "html": "<p>18:00 is a good time to start with.</p>\n",
+                                "createdAt": "2026-02-23T09:00:00Z"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "yakReview": {
+            "summaryHtml": "<ul>\n<li>The command and the switch do what the issue asks.</li>\n<li>The time of day is fixed at 18:00 in the time zone of the server.</li>\n</ul>\n",
+            "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+            "submittedAt": "2026-03-02T08:30:00+00:00",
+            "url": "/pr-reviews/for/acme/plants-web/41",
+            "findings": [
+                {
+                    "id": 1,
+                    "severity": "should_fix",
+                    "isQuestion": false,
+                    "file": "app/Services/WateringSchedule.php",
+                    "line": 17,
+                    "startLine": null,
+                    "restHtml": "<p>The day is compared in the time zone of the server.</p>\n",
+                    "change": null,
+                    "isOpen": true,
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                    "title": "People in another time zone get it on the wrong day.",
+                    "titleHtml": "People in another time zone get it on the wrong day."
+                }
+            ]
+        },
+        "video": {
+            "url": "/walkthroughs/7hab15ze/video",
+            "posterUrl": null,
+            "durationSeconds": 22,
+            "chapters": [],
+            "screenshots": [
+                {
+                    "url": "/artifacts/7hab15ze/plant.png?expires=1773050400&signature=ef4ed4a98b17c8ba11c874f457c7bbb94cfd4503e47625ecba58d38c726df6de",
+                    "caption": "The page with the switch"
+                }
+            ]
+        },
+        "hasRunningCopy": true,
+        "reviewers": [
+            {
+                "login": "ida-berg",
+                "name": "Ida Berg",
+                "avatarUrl": "https://github.com/ida-berg.png?size=96",
+                "recentCommits": 12,
+                "waitingReviews": 0
+            }
+        ],
+        "next": null,
+        "threadUrl": null,
+        "actionRuns": []
+    },
+    "url": "/reviews/acme/plants-web/41",
+    "version": "0bbcd1eb1479f1506840507b705e9fe2",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/reviews/acme/plants-web/41/files": {
+            "state": "ready",
+            "data": {
+                "files": [
+                    {
+                        "path": "app/Console/Commands/SendWateringRemindersCommand.php",
+                        "oldPath": null,
+                        "status": "added",
+                        "additions": 20,
+                        "deletions": 0,
+                        "patch": "@@ -0,0 +1,20 @@\n+<?php\n+\n+namespace App\\Console\\Commands;\n+\n+use App\\Models\\Plant;\n+use App\\Services\\WateringSchedule;\n+use Illuminate\\Console\\Command;\n+\n+class SendWateringRemindersCommand extends Command\n+{\n+    protected $signature = 'plants:send-reminders {--dry-run : List them without sending}';\n+\n+    public function handle(WateringSchedule $schedule): int\n+    {\n+        foreach (Plant::query()->with('owner')->lazy() as $plant) {\n+            $this->line(\"{$plant->owner->name}: {$plant->name}\");\n+        }\n+\n+        return self::SUCCESS;\n+    }"
+                    },
+                    {
+                        "path": "app/Models/Plant.php",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 1,
+                        "deletions": 0,
+                        "patch": "@@ -21,6 +21,7 @@ class Plant extends Model\n     protected function casts(): array\n     {\n         return [\n+            'reminders_enabled' => 'boolean',\n             'watered_at' => 'immutable_datetime',\n         ];\n     }"
+                    },
+                    {
+                        "path": "app/Services/WateringSchedule.php",
+                        "oldPath": null,
+                        "status": "added",
+                        "additions": 19,
+                        "deletions": 0,
+                        "patch": "@@ -0,0 +1,19 @@\n+<?php\n+\n+namespace App\\Services;\n+\n+use App\\Models\\Plant;\n+use Carbon\\CarbonImmutable;\n+\n+class WateringSchedule\n+{\n+    public function nextWatering(Plant $plant): CarbonImmutable\n+    {\n+        return $plant->watered_at->addDays($plant->water_every_days);\n+    }\n+\n+    public function isDueTomorrow(Plant $plant): bool\n+    {\n+        return $this->nextWatering($plant)->isSameDay(now()->addDay());\n+    }\n+}"
+                    },
+                    {
+                        "path": "database/migrations/2026_01_20_100000_add_reminders_enabled_to_plants.php",
+                        "oldPath": null,
+                        "status": "added",
+                        "additions": 3,
+                        "deletions": 0,
+                        "patch": "@@ -0,0 +1,3 @@\n+Schema::table('plants', function (Blueprint $table): void {\n+    $table->boolean('reminders_enabled')->default(false);\n+});"
+                    },
+                    {
+                        "path": "docs/reminders.md",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 2,
+                        "deletions": 0,
+                        "patch": "@@ -1 +1,3 @@\n # Plants\n+\n+People get a reminder at 18:00 on the day before a plant needs water."
+                    },
+                    {
+                        "path": "public/images/plant.png",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 0,
+                        "deletions": 0,
+                        "patch": null
+                    },
+                    {
+                        "path": "resources/js/pages/Plants/Show.tsx",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 6,
+                        "deletions": 1,
+                        "patch": "@@ -34,3 +34,8 @@ export default function Show\n             <Heading>{plant.name}</Heading>\n-            <p>Water every {plant.waterEveryDays} days</p>\n+            <NextWatering plant={plant} />\n+            <Toggle\n+                label=\"Remind me the evening before\"\n+                checked={plant.remindersEnabled}\n+                onChange={saveReminders}\n+            />\n         </Page>"
+                    },
+                    {
+                        "path": "tests/Feature/SendWateringRemindersTest.php",
+                        "oldPath": null,
+                        "status": "added",
+                        "additions": 8,
+                        "deletions": 0,
+                        "patch": "@@ -0,0 +1,8 @@\n+it('reminds the owner the evening before', function (): void {\n+    Notification::fake();\n+    $plant = Plant::factory()->dueTomorrow()->create();\n+\n+    $this->artisan('plants:send-reminders')->assertSuccessful();\n+\n+    Notification::assertSentTo($plant->owner, PlantNeedsWater::class);\n+});"
+                    }
+                ],
+                "isRewritten": false,
+                "isTruncated": false
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "/reviews/acme/plants-web/41/range": {
+            "state": "ready",
+            "data": {
+                "files": [
+                    {
+                        "path": "app/Services/WateringSchedule.php",
+                        "oldPath": null,
+                        "status": "modified",
+                        "additions": 1,
+                        "deletions": 1,
+                        "patch": "@@ -14,6 +14,6 @@ class WateringSchedule\n \n     public function isDueTomorrow(Plant $plant): bool\n     {\n-        return $this->nextWatering($plant)->isTomorrow();\n+        return $this->nextWatering($plant)->isSameDay(now()->addDay());\n     }\n }"
+                    }
+                ],
+                "isRewritten": false,
+                "isTruncated": false
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "/reviews/acme/plants-web/41/tree": {
+            "state": "ready",
+            "data": {
+                "paths": [
+                    "README.md",
+                    "app/Models/Owner.php",
+                    "app/Console/Commands/SendWateringRemindersCommand.php",
+                    "app/Models/Plant.php",
+                    "app/Services/WateringSchedule.php",
+                    "database/migrations/2026_01_20_100000_add_reminders_enabled_to_plants.php",
+                    "docs/reminders.md",
+                    "public/images/plant.png",
+                    "resources/js/pages/Plants/Show.tsx",
+                    "tests/Feature/SendWateringRemindersTest.php"
+                ]
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "/reviews/acme/plants-web/41/content": {
+            "state": "ready",
+            "data": {
+                "content": "// line 1\n// line 2\n// line 3\n// line 4\n// line 5\n// line 6\n// line 7\n// line 8\n// line 9\n// line 10\n// line 11\n// line 12\n// line 13\n// line 14\n// line 15\n// line 16\n// line 17\n// line 18\n// line 19\n// line 20\n// line 21\n// line 22\n// line 23\n// line 24\n// line 25\n// line 26\n// line 27\n// line 28\n// line 29\n// line 30\n// line 31\n// line 32\n// line 33\n// line 34\n// line 35\n// line 36\n// line 37\n// line 38\n// line 39\n// line 40\n// line 41\n// line 42\n// line 43\n// line 44\n// line 45\n// line 46\n// line 47\n// line 48\n// line 49\n// line 50\n// line 51\n// line 52\n// line 53\n// line 54\n// line 55\n// line 56\n// line 57\n// line 58\n// line 59\n// line 60\n"
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "/reviews/acme/plants-web/41/questions": {
+            "questions": []
+        },
+        "POST /reviews/acme/plants-web/41/app": {
+            "canRun": true,
+            "copies": {
+                "head": {
+                    "state": "running",
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
+                    "startedAt": null,
+                    "code": null,
+                    "reason": null,
+                    "host": "t-plants.yak.example.com",
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                    "hasNewCommits": false,
+                    "shown": null
+                },
+                "base": null
+            },
+            "picking": {
+                "state": "ready",
+                "error": null,
+                "notes": [
+                    "The time of 18:00 is not checked."
+                ]
+            },
+            "cases": [
+                {
+                    "setId": 1,
+                    "key": "case-1",
+                    "name": "A plant that needs water",
+                    "kind": "page",
+                    "reason": "The issue asks for a switch on this page.",
+                    "source": {
+                        "place": "issue:PLANT-12:5",
+                        "quote": "with a switch for each plant"
+                    },
+                    "isOwn": false,
+                    "setup": "php artisan plants:make --due=tomorrow",
+                    "command": null,
+                    "page": "/plants/1",
+                    "runs": 1,
+                    "standIns": [
+                        "The mail server"
+                    ],
+                    "before": null,
+                    "after": null
+                },
+                {
+                    "setId": 1,
+                    "key": "case-2",
+                    "name": "The daily command",
+                    "kind": "command",
+                    "reason": "It sends the reminders.",
+                    "source": null,
+                    "isOwn": false,
+                    "setup": "",
+                    "command": "php artisan plants:send-reminders",
+                    "page": null,
+                    "runs": 1,
+                    "standIns": [],
+                    "before": null,
+                    "after": null
+                }
+            ],
+            "ownRequests": [],
+            "video": {
+                "state": "none",
+                "step": null,
+                "startedAt": null,
+                "error": null,
+                "url": null,
+                "posterUrl": null
+            }
+        },
+        "/reviews/acme/plants-web/41/app": {
+            "canRun": true,
+            "copies": {
+                "head": {
+                    "state": "running",
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
+                    "startedAt": null,
+                    "code": null,
+                    "reason": null,
+                    "host": "t-plants.yak.example.com",
+                    "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
+                    "hasNewCommits": false,
+                    "shown": null
+                },
+                "base": null
+            },
+            "picking": {
+                "state": "ready",
+                "error": null,
+                "notes": [
+                    "The time of 18:00 is not checked."
+                ]
+            },
+            "cases": [
+                {
+                    "setId": 1,
+                    "key": "case-1",
+                    "name": "A plant that needs water",
+                    "kind": "page",
+                    "reason": "The issue asks for a switch on this page.",
+                    "source": {
+                        "place": "issue:PLANT-12:5",
+                        "quote": "with a switch for each plant"
+                    },
+                    "isOwn": false,
+                    "setup": "php artisan plants:make --due=tomorrow",
+                    "command": null,
+                    "page": "/plants/1",
+                    "runs": 1,
+                    "standIns": [
+                        "The mail server"
+                    ],
+                    "before": null,
+                    "after": null
+                },
+                {
+                    "setId": 1,
+                    "key": "case-2",
+                    "name": "The daily command",
+                    "kind": "command",
+                    "reason": "It sends the reminders.",
+                    "source": null,
+                    "isOwn": false,
+                    "setup": "",
+                    "command": "php artisan plants:send-reminders",
+                    "page": null,
+                    "runs": 1,
+                    "standIns": [],
+                    "before": null,
+                    "after": null
+                }
+            ],
+            "ownRequests": [],
+            "video": {
+                "state": "none",
+                "step": null,
+                "startedAt": null,
+                "error": null,
+                "url": null,
+                "posterUrl": null
+            }
+        },
+        "/reviews/acme/plants-web/41/app/frame": {
+            "questions": []
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

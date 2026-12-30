@@ -31,7 +31,7 @@ class RepositoryConfigParser
     private const RELATIVE_PATH = '#^(?!/)(?!(?:.*/)?\.\.(?:/|$))[^\x00-\x1f\x7f]+$#D';
 
     /** Upper-case names, without the ones that change how the command runs. */
-    private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
+    public const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
 
     /** A file inside the repository, or a path the running app serves when it starts with a slash. */
     private const OPENAPI_PATH = '#^(?!.*\.\.)/?[A-Za-z0-9_./-]+$#D';

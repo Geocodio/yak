@@ -161,7 +161,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "xhvjz9bx",
@@ -225,13 +225,13 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         }
                     ],
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -382,7 +382,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -930,6 +930,7 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -1007,7 +1008,7 @@
                         "reasons": [
                             {
                                 "code": "deep_review",
-                                "text": "A deep review was called for."
+                                "text": "A deep check was called for."
                             },
                             {
                                 "code": "high_risk",
@@ -1438,7 +1439,12 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214",
+            "https://github.com/acme/mobile/pull/41": "/reviews/acme/mobile/41",
+            "https://github.com/acme/website/pull/77": "/reviews/acme/website/77"
+        }
     },
     "url": "/threads/thread01",
     "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
@@ -1579,6 +1585,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

@@ -9,6 +9,7 @@ import {
     DollarSign,
     ExternalLink,
     Gauge,
+    GitPullRequest,
     Eye,
     Heart,
     Inbox,
@@ -23,31 +24,35 @@ import {
     Zap,
 } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { analytics, channels, costs, deployments, health, ideas, observations, prReviews, prompts, repos, skills, system, usage } from '@/routes';
+import { analytics, channels, costs, deployments, health, ideas, prReviews, prompts, repos, reviews, skills, system, usage } from '@/routes';
 import { index as automationsIndex } from '@/routes/automations';
+import { open as openObservations } from '@/routes/observations';
 import { index as connectionsIndex } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
 import { log as threadLog } from '@/routes/threads';
+import type { ShortcutId } from '@/commandPalette/shortcuts';
 import { ShellSidebar } from '@/components/shell/ShellSidebar';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
-import type { SharedFile } from '@/types/threads';
+import type { IdeaStart } from '@/types/threads';
 
 export type NavItem = {
     label: string;
     icon: ComponentType<{ size?: number; className?: string }>;
     url: string;
+    shortcut?: ShortcutId;
 };
 
 export const NAV_ITEMS: NavItem[] = [
     { label: 'Thread log', icon: ClipboardList, url: threadLog.url() },
-    { label: 'Ideas', icon: Lightbulb, url: ideas.url() },
-    { label: 'Observations', icon: Eye, url: observations.url() },
-    { label: 'Automations', icon: Zap, url: automationsIndex.url() },
+    { label: 'Reviews', icon: GitPullRequest, url: reviews.url(), shortcut: 'goReviews' },
+    { label: 'Ideas', icon: Lightbulb, url: ideas.url(), shortcut: 'goIdeas' },
+    { label: 'Observations', icon: Eye, url: openObservations.url(), shortcut: 'goObservations' },
+    { label: 'Automations', icon: Zap, url: automationsIndex.url(), shortcut: 'goAutomations' },
     { label: 'Repositories', icon: Code2, url: repos.url() },
     { label: 'Deployments', icon: Rocket, url: deployments.url() },
-    { label: 'PR reviews', icon: MessageSquare, url: prReviews.url() },
+    { label: "Yak's comments", icon: MessageSquare, url: prReviews.url() },
     { label: 'Prompts', icon: Type, url: prompts.url() },
     { label: 'Costs', icon: DollarSign, url: costs.url() },
     { label: 'Usage', icon: Gauge, url: usage.url() },
@@ -65,7 +70,7 @@ export const SECONDARY_NAV_ITEMS: NavItem[] = [{ label: 'Channels', icon: Inbox,
 
 export const SETTINGS_ITEM: NavItem = { label: 'Settings', icon: SettingsIcon, url: profileEdit.url() };
 
-export function openNewThread(options: { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea. */ idea?: { isPrivate: boolean; files: SharedFile[] } } = {}): void {
+export function openNewThread(options: { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; /** The prompt is the text of an idea. */ idea?: IdeaStart } = {}): void {
     window.dispatchEvent(new CustomEvent('yak:open-new-thread', { detail: options }));
 }
 

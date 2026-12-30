@@ -15,6 +15,8 @@ use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
+use App\Services\ClaudeAccounts\ClaudeApiError;
+use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
@@ -35,6 +37,9 @@ class RunnerRecovery
     /** The intent of a message Yak re-sends to a restarted runner; the conversation does not show it as a request. */
     public const INTENT = 'recovery';
 
+    /** How long a turn waits before each new try while Claude's API does not answer. After the last one the turn fails. */
+    private const array CLAUDE_WAIT_MINUTES = [5, 10, 20];
+
     private const OUT_OF_MEMORY_RESTART_SECONDS = 300;
 
     public const CONTINUATION_TEXT = 'Yak restarted while you were working. Continue the task from where you left off.';
@@ -42,8 +47,18 @@ class RunnerRecovery
     /** The runner error recorded when Yak's auth proxy refuses the sandbox's placeholder. */
     public const REFUSED_CREDENTIALS = "Yak's auth proxy refused the sandbox's Claude credentials";
 
+    /** The cause of a `claude_wait` that was no outage: Yak gave the session a new connection to Claude. */
+    public const RECONNECTED = 'reconnected';
+
     /** The runner error recorded when a restart needs the default branch's settings file and GitHub does not answer. */
     public const NO_BASELINE = 'The settings could not be read from GitHub';
+
+    /** The runner error recorded when the sandbox stopped in the middle of a turn and did not start again. */
+    public const SANDBOX_STOPPED = 'The sandbox stopped and could not be started again';
+
+    private const START_SERVICES_AGAIN = 'Because the sandbox restarted, start again any services or containers you need, for example with docker compose.';
+
+    private const SANDBOX_STOPPED_TEXT = 'The sandbox stopped while you were working, which ended every process in it. Yak started it again and resumed your session. ' . self::START_SERVICES_AGAIN . ' Then continue the task from where you left off.';
 
     public function __construct(
         private readonly ThreadCommands $commands,
@@ -76,12 +91,14 @@ class RunnerRecovery
         // The runner that held the agents is replaced, and a new one cannot report them.
         app(ThreadAgents::class)->failRunning($thread, $events);
 
-        // The restart after an out-of-memory kill is under way outside this lock.
+        // The restart of the sandbox is under way outside this lock.
         if ($thread->oom_restart !== null) {
             return;
         }
 
-        $isOverCap = (int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap');
+        // The runner did not break, so the restart after a wait for Claude neither needs nor uses one of the turn's restarts.
+        $isAfterWait = ($run->claude_wait['retryAt'] ?? null) !== null;
+        $isOverCap = ! $isAfterWait && (int) $run->getAttribute('restart_count') >= (int) config('yak.threads.runner_restart_cap');
 
         if ($isOverCap) {
             $kill = $this->memory->newOutOfMemoryKill($thread);
@@ -109,6 +126,13 @@ class RunnerRecovery
             return;
         }
 
+        if ($isAfterWait) {
+            // The wait was silent, and `yak:reap-orphaned-tasks` must count from the new start.
+            $run->task?->touch();
+            $run->forceFill(['claude_wait' => [...(array) $run->claude_wait, 'retryAt' => null]])->save();
+            $events[] = fn () => ThreadPageRevision::bump($thread->id);
+        }
+
         $kill = $this->memory->newOutOfMemoryKill($thread);
 
         if ($kill !== null) {
@@ -117,13 +141,34 @@ class RunnerRecovery
             return;
         }
 
-        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: true);
+        // No runner can start in a sandbox that stopped as a whole, for example when its host restarted it.
+        if ($this->sandbox->hasStopped($thread)) {
+            $this->requestSandboxRestart($thread, ['memory_limit' => null, 'note' => self::SANDBOX_STOPPED_TEXT, 'occurrence' => 0, 'stopped' => true], $events);
+
+            return;
+        }
+
+        $this->restartRunner($thread, $run, $account, null, $events, countsTowardCap: ! $isAfterWait);
+    }
+
+    /**
+     * Only the decision is recorded under the thread lock. The restart takes a minute, so a job does it and takes the
+     * lock again to start the runner; the marker keeps every other restart path away until then.
+     *
+     * @param  array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}  $restart
+     * @param  list<object>  $events
+     */
+    private function requestSandboxRestart(Thread $thread, array $restart, array &$events): void
+    {
+        $thread->forceFill(['oom_restart' => $restart, 'runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS)]);
+        $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($thread->id);
     }
 
     /**
      * Yak's auth proxy refused the runner's placeholder, so the runner can make no more calls. The first refusal of a
-     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. A second refusal fails
-     * the turn: a fresh placeholder did not help, so more restarts would not either.
+     * turn restarts the runner, which issues a fresh placeholder and tells Claude to carry on. Claude also refuses to
+     * resume a session on an account of another organization, so after a switch the second refusal starts a new session.
+     * Any other second refusal fails the turn: a fresh placeholder did not help, so more restarts would not either.
      *
      * @param  list<object>  $events
      */
@@ -135,17 +180,132 @@ class RunnerRecovery
             return;
         }
 
-        $wasRefusedBefore = in_array(self::REFUSED_CREDENTIALS, array_column($run->runner_errors ?? [], 'error'), true);
+        $earlierRefusals = count(array_keys(array_column($run->runner_errors ?? [], 'error'), self::REFUSED_CREDENTIALS, true));
         $this->failures->record($run, self::REFUSED_CREDENTIALS);
 
-        if ($wasRefusedBefore) {
+        if ($earlierRefusals === 1 && $this->isFirstTurnOnAccount($run)) {
+            $wasPending = $thread->fresh_session_pending;
+            $thread->forceFill(['fresh_session_pending' => true]);
+            $this->recover($thread, $events);
+
+            // A turn that ended instead, such as at the restart cap, sent no copy: the next turn must not start without one.
+            // A reset of the settings sets the same flag, and that one stays.
+            if (ThreadTurns::runningTurn($thread) === null) {
+                $thread->forceFill(['fresh_session_pending' => $wasPending]);
+
+                return;
+            }
+
+            app(ThreadActions::class)->recordByYak($thread, 'account.started_over', $run->claudeAccount?->teamName());
+
+            return;
+        }
+
+        if ($earlierRefusals > 0) {
             $this->commands->kill($thread);
             $this->fail($thread, $run, $this->failures->describe($run), $events);
 
             return;
         }
 
+        if ($run->claude_wait === null) {
+            $run->forceFill(['claude_wait' => ['cause' => self::RECONNECTED, 'since' => now()->toIso8601String(), 'waits' => 0, 'retryAt' => null]])->save();
+        }
+
         $this->recover($thread, $events);
+    }
+
+    /**
+     * Whether Claude has not worked yet on this account since the thread left another one, so its session may belong to
+     * another organization. A turn that Claude only refused also counts messages, so only a turn that ended well shows
+     * that the account can open the session. An earlier turn without an account ran on one that was deleted.
+     */
+    private function isFirstTurnOnAccount(TaskRun $run): bool
+    {
+        $last = TaskRun::query()->where('thread_id', $run->thread_id)->where('id', '<', $run->id)->where('assistant_turns', '>', 0)->latest('id')->lazy(50)
+            ->first(fn (TaskRun $earlier): bool => $earlier->claude_account_id !== $run->claude_account_id || ($earlier->turn_state === TurnState::Completed && ! $earlier->endedInError()));
+
+        return $last !== null && $last->claude_account_id !== $run->claude_account_id;
+    }
+
+    /**
+     * Claude's API did not answer, also not after the tries Claude Code makes by itself. The turn stays open without a
+     * runner, and recoverDue() resumes its session after the wait. After the last wait the turn fails.
+     *
+     * @param  list<object>  $events
+     */
+    public function waitForClaude(Thread $thread, TaskRun $run, ClaudeApiError $error, array &$events): void
+    {
+        $this->commands->kill($thread);
+        $wait = $run->claude_wait;
+        $isSameOutage = $wait !== null && $wait['cause'] !== self::RECONNECTED;
+        $since = $isSameOutage ? $wait['since'] : now()->toIso8601String();
+        $waits = $isSameOutage ? $wait['waits'] : 0;
+        $minutes = self::CLAUDE_WAIT_MINUTES[$waits] ?? null;
+
+        if ($minutes === null) {
+            $duration = self::minutes((int) CarbonImmutable::parse($since)->diffInMinutes(now(), true));
+            $this->fail($thread, $run, [
+                'category' => 'claude_unavailable',
+                'summary' => "{$error->pastProblem()} for {$duration}, and Yak tried again {$waits} times. {$error->whoseFault()}",
+                'detail' => is_string($run->last_result_event['result'] ?? null) ? $run->last_result_event['result'] : $error->problem(),
+            ], $events);
+
+            return;
+        }
+
+        // The turn keeps its place on the account during the wait, but no runner is left that needs the key.
+        $this->commands->revokePlaceholder($thread);
+        $retryAt = now()->addMinutes($minutes);
+        $run->forceFill(['claude_wait' => ['cause' => $error->value, 'since' => $since, 'waits' => $waits + 1, 'retryAt' => $retryAt->toIso8601String()]])->save();
+        $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => $retryAt]);
+        app(ThreadAgents::class)->failRunning($thread, $events);
+        $events[] = fn () => ThreadPageRevision::bump($thread->id);
+    }
+
+    /**
+     * Claude writes again after a wait or a new connection: the thread says so once, where the pause was.
+     *
+     * @param  list<object>  $events
+     */
+    public function claudeIsBack(Thread $thread, TaskRun $run, array &$events): void
+    {
+        $wait = $run->claude_wait;
+
+        if ($wait === null) {
+            return;
+        }
+
+        $run->forceFill(['claude_wait' => null])->save();
+        $payload = ['cause' => $wait['cause'], 'seconds' => (int) CarbonImmutable::parse($wait['since'])->diffInSeconds(now(), true)];
+        $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'claude.back', $payload);
+    }
+
+    /** Ends the wait of a turn now; the driver starts the runner at its next tick. False when nothing waits. */
+    public function tryClaudeNow(Thread $thread): bool
+    {
+        return DB::transaction(function () use ($thread): bool {
+            $locked = Thread::query()->lockForUpdate()->findOrFail($thread->id);
+            $run = ThreadTurns::runningTurn($locked);
+
+            $wait = $run?->claude_wait;
+
+            // A second click finds the try already due.
+            if ($run === null || ($wait['retryAt'] ?? null) === null || ! CarbonImmutable::parse($wait['retryAt'])->isFuture()) {
+                return false;
+            }
+
+            // A try that a person asked for uses none of the automatic waits: when it fails too, the wait it cut short comes again.
+            $run->forceFill(['claude_wait' => [...$wait, 'waits' => max(0, $wait['waits'] - 1), 'retryAt' => now()->toIso8601String()]])->save();
+            $locked->forceFill(['runner_restart_at' => now()])->save();
+
+            return true;
+        });
+    }
+
+    private static function minutes(int $minutes): string
+    {
+        return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 
     /**
@@ -191,21 +351,15 @@ class RunnerRecovery
         $note = $action === 'raised'
             ? "The sandbox ran out of memory again at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox with a larger limit of {$biggerLimit}, which ended every process left running, and resumed your session. "
             : "The sandbox ran out of memory at its {$limit} limit and Claude Code was killed.{$processes} Yak restarted the sandbox, which ended every process left running, and resumed your session. ";
-        $note .= 'Because the sandbox restarted, start again any services or containers you need, for example with docker compose. Stop the processes you start when you are done with them, and do not leave test runs, browsers or servers running in the background.';
+        $note .= self::START_SERVICES_AGAIN . ' Stop the processes you start when you are done with them, and do not leave test runs, browsers or servers running in the background.';
 
-        // Only the decision is recorded under the thread lock. The restart takes a minute, so a job does it
-        // and takes the lock again to start the runner; the marker keeps every other restart path away until then.
-        $thread->forceFill([
-            'oom_restart' => ['memory_limit' => $action === 'raised' ? $biggerLimit : null, 'note' => $note, 'occurrence' => $occurrence],
-            'runner_restart_at' => now()->addSeconds(self::OUT_OF_MEMORY_RESTART_SECONDS),
-        ]);
-        $events[] = fn () => RestartSandboxAfterOutOfMemoryJob::dispatch($thread->id);
+        $this->requestSandboxRestart($thread, ['memory_limit' => $action === 'raised' ? $biggerLimit : null, 'note' => $note, 'occurrence' => $occurrence], $events);
     }
 
     /**
-     * Finishes the restart that handleOutOfMemory decided on: restarts the sandbox outside any lock, then starts
-     * the runner with the note. A restart that fails ends the turn with the out-of-memory stop. Safe to call twice:
-     * the first call clears the marker.
+     * Finishes the restart that requestSandboxRestart recorded: restarts the sandbox outside any lock, then starts
+     * the runner with the note. A restart that fails ends the turn with the out-of-memory stop, or is tried again up
+     * to the restart cap when the sandbox had stopped by itself. Safe to call twice: the first call clears the marker.
      */
     public function finishOutOfMemoryRestart(int $threadId): void
     {
@@ -243,11 +397,15 @@ class RunnerRecovery
                 $thread->forceFill(['oom_restart' => null]);
                 $run = ThreadTurns::runningTurn($thread);
                 $account = $run === null ? null : ($run->claudeAccount ?? $thread->claudeAccount);
+                $hadStopped = $pending['stopped'] ?? false;
 
                 if ($run !== null && $this->endIfRepositoryBecamePublic($thread, $run, $events)) {
                     // Nothing restarts for a thread that lost its private access.
                 } elseif ($run !== null && ($restarted && $account !== null)) {
-                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: false);
+                    $this->restartRunner($thread, $run, $account, $pending['note'], $events, countsTowardCap: $hadStopped);
+                } elseif ($run !== null && $hadStopped) {
+                    $this->failures->record($run, self::SANDBOX_STOPPED);
+                    $this->backOff($thread, $run, countsTowardCap: true);
                 } elseif ($run !== null) {
                     $this->failOutOfMemory($thread, $run, $events);
                 }
@@ -351,8 +509,15 @@ class RunnerRecovery
         $prompt = $messages->first(fn (ThreadTurnMessage $message): bool => $message->uuid === $promptUuid);
         $promptNeverStarted = $prompt !== null && in_array($prompt->state, [TurnMessageState::Sent, TurnMessageState::Queued], true);
 
+        $startsOver = $thread->fresh_session_pending;
+
+        if ($startsOver) {
+            app(EndedAllowances::class)->endFor($thread);
+        }
+
         $this->commands->kill($thread);
-        $this->commands->startRunner($thread, $account, $thread->activeSession()?->session_id, YakPromptBuilder::refreshThreadSystemPrompt($thread));
+        $this->commands->startRunner($thread, $account, $startsOver ? null : $thread->activeSession()?->session_id, YakPromptBuilder::refreshThreadSystemPrompt($thread));
+        $thread->forceFill(['fresh_session_pending' => false]);
 
         $messages
             ->filter(fn (ThreadTurnMessage $message): bool => $message->state === TurnMessageState::Started)
@@ -368,10 +533,10 @@ class RunnerRecovery
 
         ThreadTurns::abandonStarted($run);
 
-        if ($promptNeverStarted && $note === null) {
-            $this->commands->turn($thread, $promptUuid, (string) $run->getAttribute('prompt'));
+        if ($promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true)) {
+            $this->commands->turn($thread, $promptUuid, $startsOver ? ConversationCopy::before($run) : (string) $run->getAttribute('prompt'));
         } else {
-            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $note ?? self::CONTINUATION_TEXT));
+            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $startsOver ? ConversationCopy::before($run) : ($note ?? self::CONTINUATION_TEXT)));
         }
 
         $this->backOff($thread, $run, $countsTowardCap);

@@ -2,14 +2,20 @@
 
 This is how the animated yak is built, and how to make a new one that belongs to the same family. `yak-studio.html` shows everything here in pictures and lets you pose it.
 
-The brand kit in the Yak repository (`docs/brand`) stays the source for the logo, the flat mark, the 3D renders and the prints. This yak uses the same proportions, horns and colours, and adds light and movement. Use it inside the product. Keep the flat mark for the favicon, the logo and print.
+This is the only yak of the product: the favicon, the app icons, the avatars, the logo, the pages, email, pull requests and the docs. The 3D models and renders in `docs/brand` stay for 3D prints. The one-colour marks stay for print in one ink.
 
 ## Two yaks for two jobs
 
-- **The quiet one is for the interface.** It is only the head, as in the logo. It has no eyes, no arms and no gestures. Its hair moves in a wave while Yak works. At rest a breeze goes through it every 6 to 13 seconds, and a tap makes it swing. That is all. Use it where the yak stays on screen: `new Yak(svg, {quiet: true})`.
+- **The quiet one is for the interface.** It is only the head, as in the logo. It has no eyes, no arms and no gestures. Its hair moves in a wave while Yak works. At rest a breeze goes through it every 6 to 13 seconds, and a tap makes it swing. That is all. Use it where the yak stays on screen: `new Yak(svg, {quiet: true})`. Add `still: true` beside text: then no breeze goes through it, and it moves only when you call `play`. The review card in a thread uses this one, as the clasp of a thread of wool.
 - **The full one is for pictures.** Empty states, the changelog, a finished job, stickers. It may wave and wear a hat.
 
 Do not put the full one in a corner of the screen where it watches people work. It then feels like an office assistant from 1997.
+
+In the product, also when it is the full one:
+
+- Its eyes stay under the fringe. It never looks at a person, waves or smiles. The sunglasses of the sign-in page and the shaved half of the yak that improves Yak are the only exceptions.
+- It moves only when something happened or when somebody points at it, and once. Then it stands still. The blow-dry goes on for as long as Yak is updating: there it is the loading indicator.
+- What people see many times a day tells them something, and takes less than half a second.
 
 ## Never redraw the yak
 
@@ -139,7 +145,9 @@ Do not use an image generator for the final drawing. It makes a slightly differe
 | --- | --- |
 | `yak.js` | The yak: drawing, joints, springs, moods and moves. No dependencies |
 | `variations.js` | Poses and things |
+| `blowDry.js` | The move of the `blow-dry` variation, for as long as Yak itself is updating. The card on open pages and the update page that Caddy serves both use it |
 | `draw.mjs` | Draws SVG files and checks the rules. Needs only Node |
+| `assets.mjs` | Draws every picture that the product uses, from this one drawing: icons, avatars, logos, share cards, the sign-in video, the sleeping loop, the artwork of the macOS and iOS apps, and `markArtwork.ts` |
 | `reference/` | The seven moods as they must look. The check compares against them |
 | `yak-studio.html` | Pose, dress and download the yak. It reads `yak.js` and `variations.js` |
 
@@ -152,6 +160,14 @@ yak.play('hop');                     // hop, shake, gulp
 yak.look(2, -1);
 yak.dress(YAK_VARIATIONS['hard-hat'].parts);
 ```
+
+After a change of `yak.js` or of a variation that a picture uses, draw them all again from the root of the repository and commit the result:
+
+```sh
+node docs/brand/character/assets.mjs
+```
+
+The automations page needs no pictures: it draws its yaks live from `variations.js`. Their moves are in `resources/js/components/automations/herdMoves.ts`.
 
 ## How the first ones were made
 

@@ -304,7 +304,7 @@ final class ReviewStatusData
 
         foreach ($row->ci_checks ?? [] as $check) {
             // Yak's own review has a status of its own.
-            if ($check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME) {
+            if ($check['state'] === 'failing' && ! ReviewWording::isCheckName($check['name'])) {
                 $blocker = ['kind' => 'checks', 'name' => $check['name'], 'url' => $check['url'] ?? "{$row->pull_request_url}/checks"];
                 $fix = $fixes[$check['name']] ?? null;
                 $blockers[] = $fix === null ? $blocker : [...$blocker, 'fix' => $fix];

@@ -59,7 +59,7 @@ store.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::retry
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:101
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:102
 * @route '/threads/{thread}/messages/retry'
 */
 export const retry = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -74,7 +74,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::retry
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:101
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:102
 * @route '/threads/{thread}/messages/retry'
 */
 retry.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -107,7 +107,7 @@ retry.url = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::retry
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:101
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:102
 * @route '/threads/{thread}/messages/retry'
 */
 retry.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -117,7 +117,7 @@ retry.post = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::discard
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:120
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:121
 * @route '/threads/{thread}/messages/discard'
 */
 export const discard = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +132,7 @@ discard.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::discard
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:120
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:121
 * @route '/threads/{thread}/messages/discard'
 */
 discard.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -165,7 +165,7 @@ discard.url = (args: { thread: string | { public_id: string } } | [thread: strin
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::discard
-* @see app/Http/Controllers/Threads/ThreadMessageController.php:120
+* @see app/Http/Controllers/Threads/ThreadMessageController.php:121
 * @route '/threads/{thread}/messages/discard'
 */
 discard.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -317,7 +317,7 @@ it('the report about checks that stay red goes on in the name of the person whos
 
     app(ChildOutcomeRecorder::class)->recordStopped($child->refresh(), TaskStop::ciStillFailing(3, ['tests'], 'CI is still failing.'));
 
-    expect((string) ThreadTurns::activeTurn($this->parent)?->prompt)->toContain('still fails the automated checks')
+    expect((string) ThreadTurns::activeTurn($this->parent)?->prompt)->toContain('still fails CI')
         ->and(worksInTheNameOf($this->parent))->toBe(WRITERS[$writer]);
 })->with(['the owner', 'a co-worker', 'a person without an account']);
 

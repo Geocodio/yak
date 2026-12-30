@@ -23,6 +23,7 @@ import ClaudeAccountRouteController from './ClaudeAccountRouteController'
 import AskAccountController from './AskAccountController'
 import DeviceController from './DeviceController'
 import DevicePairingCodeController from './DevicePairingCodeController'
+import DatasetLoginController from './DatasetLoginController'
 import LimitsController from './LimitsController'
 import PeopleController from './PeopleController'
 import SshKeyController from './SshKeyController'
@@ -53,6 +54,7 @@ const Settings = {
     AskAccountController: Object.assign(AskAccountController, AskAccountController),
     DeviceController: Object.assign(DeviceController, DeviceController),
     DevicePairingCodeController: Object.assign(DevicePairingCodeController, DevicePairingCodeController),
+    DatasetLoginController: Object.assign(DatasetLoginController, DatasetLoginController),
     LimitsController: Object.assign(LimitsController, LimitsController),
     PeopleController: Object.assign(PeopleController, PeopleController),
     SshKeyController: Object.assign(SshKeyController, SshKeyController),

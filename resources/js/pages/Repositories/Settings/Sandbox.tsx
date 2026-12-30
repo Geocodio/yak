@@ -57,11 +57,11 @@ export default function Sandbox({ header, repository, sandbox, setupHistory, sta
                         Run setup again
                     </Button>
                 </SettingRow>
-                <SettingRow label="Activity" description="Tasks and reviews for this repository.">
+                <SettingRow label="Activity" description="Tasks and Yak checks for this repository.">
                     <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-faint" data-testid="repository-stats">
                         <span><span className="tnum text-muted">{stats.tasks}</span> tasks</span>
                         <span><span className="tnum text-muted">{stats.tasks7d}</span> in 7d</span>
-                        <span><span className="tnum text-muted">{stats.reviews30d}</span> reviews in 30d</span>
+                        <span><span className="tnum text-muted">{stats.reviews30d}</span> Yak checks in 30d</span>
                     </span>
                 </SettingRow>
             </SettingsCard>

@@ -1,6 +1,7 @@
 import ThreadController from './ThreadController'
 import ThreadMessageController from './ThreadMessageController'
 import ThreadAgentController from './ThreadAgentController'
+import TryClaudeNowController from './TryClaudeNowController'
 import ThreadPeopleController from './ThreadPeopleController'
 import ThreadCommentController from './ThreadCommentController'
 import ThreadNoteController from './ThreadNoteController'
@@ -21,6 +22,7 @@ import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadSettingsResetController from './ThreadSettingsResetController'
 import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadUsageLimitCheckController from './ThreadUsageLimitCheckController'
+import ThreadAccountController from './ThreadAccountController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import StepHoldAnswerController from './StepHoldAnswerController'
@@ -78,6 +80,7 @@ const Threads = {
     ThreadController: Object.assign(ThreadController, ThreadController),
     ThreadMessageController: Object.assign(ThreadMessageController, ThreadMessageController),
     ThreadAgentController: Object.assign(ThreadAgentController, ThreadAgentController),
+    TryClaudeNowController: Object.assign(TryClaudeNowController, TryClaudeNowController),
     ThreadPeopleController: Object.assign(ThreadPeopleController, ThreadPeopleController),
     ThreadCommentController: Object.assign(ThreadCommentController, ThreadCommentController),
     ThreadNoteController: Object.assign(ThreadNoteController, ThreadNoteController),
@@ -98,6 +101,7 @@ const Threads = {
     ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
     ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadUsageLimitCheckController: Object.assign(ThreadUsageLimitCheckController, ThreadUsageLimitCheckController),
+    ThreadAccountController: Object.assign(ThreadAccountController, ThreadAccountController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),

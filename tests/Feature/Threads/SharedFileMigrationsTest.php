@@ -1,50 +1,33 @@
 <?php
 
+use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\YakTask;
-use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
-const KEPT_FROM_VERSION_MIGRATION = '2026_12_27_000001_add_kept_from_version_to_artifacts_table.php';
+it('adds the column for the first kept version, leaves it empty on existing rows and can run again or roll back', function () {
+    $migration = require database_path('migrations/2026_12_27_000001_add_kept_from_version_to_artifacts_table.php');
 
-function keptFromVersionMigration(): object
-{
-    return require database_path('migrations/' . KEPT_FROM_VERSION_MIGRATION);
-}
-
-it('adds the column that says where the kept versions start', function () {
-    expect(Schema::hasColumn('artifacts', 'kept_from_version'))->toBeTrue();
-});
-
-it('runs again after the column exists', function () {
-    keptFromVersionMigration()->up();
-    keptFromVersionMigration()->up();
-
-    expect(Schema::hasColumn('artifacts', 'kept_from_version'))->toBeTrue();
-});
-
-it('rolls back and forward', function () {
-    $migration = keptFromVersionMigration();
-
+    $migration->down();
     $migration->down();
     expect(Schema::hasColumn('artifacts', 'kept_from_version'))->toBeFalse();
 
-    $migration->down();
+    $task = YakTask::factory()->create();
+    $id = DB::table('artifacts')->insertGetId(['yak_task_id' => $task->id, 'type' => 'file', 'filename' => 'a.csv', 'disk_path' => 'x/a.csv', 'role' => 'shared']);
+
     $migration->up();
-    expect(Schema::hasColumn('artifacts', 'kept_from_version'))->toBeTrue();
+    $migration->up();
+
+    expect(Schema::hasColumn('artifacts', 'kept_from_version'))->toBeTrue()
+        ->and(DB::table('artifacts')->where('id', $id)->value('kept_from_version'))->toBeNull();
+
+    // A schema change ends the test transaction on MariaDB, so the rows are removed by hand.
+    Artifact::query()->whereKey($id)->delete();
+    $task->delete();
 });
 
-it('keeps the rows that exist when the column is added', function () {
-    Schema::table('artifacts', fn (Blueprint $table) => $table->dropColumn('kept_from_version'));
-    $id = DB::table('artifacts')->insertGetId(['yak_task_id' => YakTask::factory()->create()->id, 'type' => 'file', 'filename' => 'a.csv', 'disk_path' => 'x/a.csv', 'role' => 'shared']);
-
-    keptFromVersionMigration()->up();
-
-    expect(DB::table('artifacts')->where('id', $id)->value('kept_from_version'))->toBeNull();
-});
-
-it('the redeliver migration clears the delivery time on open threads only', function () {
+it('clears the delivery time of the standing instructions on open threads only', function () {
     $open = Thread::factory()->create(['standing_instructions_delivered_at' => now()->subDay()]);
     $closed = Thread::factory()->closed()->create(['standing_instructions_delivered_at' => now()->subDay()]);
 

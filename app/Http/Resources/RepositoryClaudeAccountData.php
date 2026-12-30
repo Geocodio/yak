@@ -17,7 +17,7 @@ final class RepositoryClaudeAccountData
 {
     /**
      * @return array{
-     *     accounts: list<array{id: int, name: string, kind: string, icon: string, color: string, isSystem: bool, isDefault: bool, defaultModel: ?string, defaultEffort: ?string, usable: bool, status: string}>,
+     *     accounts: list<array{id: int, name: string, kind: string, icon: string, color: string, isSystem: bool, isDefault: bool, defaultModel: ?string, defaultEffort: ?string, usable: bool, status: string, fiveHour: ?array{percent: int, resetsAt: string}, weekly: ?array{percent: int, resetsAt: string}}>,
      *     mySetting: array{accountId: int|null, model: string|null, effort: string|null},
      *     routing: Routing,
      *     globalSystemAccountId: int|null,

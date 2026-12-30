@@ -352,7 +352,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                                 <span>Repository</span>
                                                 <span className="hidden sm:block">Last push</span>
                                                 <span className="hidden sm:block">CI</span>
-                                                <span className="hidden sm:block">Review PRs</span>
+                                                <span className="hidden sm:block">Check PRs</span>
                                                 <span />
                                             </div>
                                             {shown.length === 0 ? (
@@ -391,7 +391,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                 <div className="rounded-card border border-hair bg-panel p-4">
                                     <h2 className="mb-3 text-[13px] font-semibold">For every repository you add</h2>
                                     <div className="flex flex-col gap-4">
-                                        <Checkbox label="Review the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
+                                        <Checkbox label="Check the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
                                         <Field label="Responsible person">
                                             <Select options={[...options.users, { value: '', label: 'Nobody' }]} value={responsibleUserId} onChange={(value) => setResponsibleUserId(value ?? '')} />
                                         </Field>

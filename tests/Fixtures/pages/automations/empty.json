@@ -153,7 +153,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -266,12 +266,12 @@
             },
             {
                 "id": "tune-pr-reviews",
-                "name": "Tune PR reviews",
-                "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
+                "name": "Tune Yak checks",
+                "description": "Reads the last four weeks of ratings, won't-fix answers, withdrawn findings and the issues teammates raised that a check missed, and suggests changes to the check prompts, the deep check settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.",
                 "trigger": "time",
-                "triggerText": "Mondays at 8:00 AM, from the last four weeks of reviews",
+                "triggerText": "Mondays at 8:00 AM, from the last four weeks of Yak checks",
                 "may": [
-                    "Read the code and a file of the last four weeks of review feedback",
+                    "Read the code and a file of the last four weeks of feedback",
                     "Write suggestions for the admins to apply or dismiss",
                     "Tell the admins once a week when there are new suggestions"
                 ],

@@ -25,8 +25,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "t8tzk5rs",
-                    "title": "Impedit aut repudiandae natus.",
+                    "id": "emctb7fc",
+                    "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
                     "step": null,
@@ -216,10 +216,10 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/",
-            "addServer": "https://geocodio.github.io/yak/setup/#add-a-sandbox-server",
-            "serverTrouble": "https://geocodio.github.io/yak/troubleshooting/#a-sandbox-server-does-not-work",
-            "telemetry": "https://geocodio.github.io/yak/dashboard/#system"
+            "baseUrl": "https://geocodio.github.io/yak/docs/",
+            "addServer": "https://geocodio.github.io/yak/docs/setup/#add-a-sandbox-server",
+            "serverTrouble": "https://geocodio.github.io/yak/docs/troubleshooting/#a-sandbox-server-does-not-work",
+            "telemetry": "https://geocodio.github.io/yak/docs/dashboard/#system"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -252,7 +252,7 @@
                 "templates": null,
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": true
+                "reviews": 0
             },
             {
                 "name": "runner-1",
@@ -279,7 +279,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             },
             {
                 "name": "runner-2",
@@ -306,7 +306,7 @@
                 },
                 "problem": null,
                 "problemCount": 0,
-                "placesSandboxes": false
+                "reviews": 0
             }
         ],
         "selected": null,
@@ -330,7 +330,7 @@
         "copies": null
     },
     "url": "/system/servers",
-    "version": "565749c3ac6025b615c712ccd8278d10",
+    "version": "e1648f45ff42e7894103e7a28ab7fa55",
     "sharedProps": [
         "errors",
         "userActionRuns",

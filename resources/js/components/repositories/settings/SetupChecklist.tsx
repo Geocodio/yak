@@ -39,7 +39,7 @@ export function SetupChecklist({
             state: hasConfigFile ? 'done' : configPullRequest ? 'waiting' : 'todo',
             link: !hasConfigFile && configPullRequest ? { href: configPullRequest.url, label: `Review PR #${configPullRequest.number}` } : undefined,
         },
-        { key: 'review', label: 'PR review on', state: header.prReviewEnabled ? 'done' : 'todo' },
+        { key: 'review', label: 'Yak checks on', state: header.prReviewEnabled ? 'done' : 'todo' },
         {
             key: 'concerns',
             label: 'Protected assets file merged',
