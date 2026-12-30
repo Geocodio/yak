@@ -33,7 +33,7 @@ use Illuminate\Support\Str;
  */
 final class ErrorFixes
 {
-    /** shortcut: the group and the page look at the newest errors that still ask for something; page them once a team has this many. */
+    /** shortcut: the sidebar count and the page look at the newest errors that still ask for something; page them once a team has this many. */
     public const int LIMIT = 100;
 
     /** shortcut: the page lists the newest threads with nothing to merge; closing them brings up the older ones. */
@@ -130,14 +130,6 @@ final class ErrorFixes
             ThreadSource::PreviewRepair => 'preview',
             default => 'check',
         };
-    }
-
-    /**
-     * How many open error threads the viewer may see.
-     */
-    public static function openCount(User $viewer): int
-    {
-        return self::open($viewer)->count();
     }
 
     /**
