@@ -153,7 +153,7 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
     if (stats.reviews === 0) {
         return (
             <>
-                <Head title="PR reviews" />
+                <Head title="Yak's comments" />
                 <SettingsLayout slug="pr-reviews">
                     <InProgressStrip rows={inProgress} />
                     <div className="flex flex-col items-center gap-3 px-5 py-16 text-center text-[13px] text-muted">
@@ -197,7 +197,7 @@ export default function Index({ comments, inProgress, stats, reviewerStats, tuni
 
     return (
         <>
-            <Head title="PR reviews" />
+            <Head title="Yak's comments" />
             <SettingsLayout slug="pr-reviews" action={tabs}>
                 {isEmbed && <div className="mb-3" data-testid="embed-toolbar">{tabs}</div>}
 

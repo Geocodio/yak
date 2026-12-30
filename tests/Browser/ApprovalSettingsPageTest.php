@@ -13,6 +13,8 @@ it('loosens the level after confirming, then stands down in one click', function
         'api.github.com/repos/*/rules/branches/*' => Http::response([]),
         'api.github.com/repos/*/branches/*' => Http::response(['protection' => ['enabled' => true, 'required_status_checks' => ['enforcement_level' => 'everyone', 'checks' => [['context' => 'ci']], 'contexts' => ['ci']]]]),
         'api.github.com/repos/*/pulls*' => Http::response([]),
+        // The tab bar loads the Reviews page ahead of time, which reads the open pull requests.
+        'api.github.com/graphql' => Http::response(['data' => ['repository' => ['pullRequests' => ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => []]]]]),
     ]);
     $this->actingAs(User::factory()->admin()->create());
 

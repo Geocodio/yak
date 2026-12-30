@@ -1,9 +1,13 @@
 <?php
 
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadStatus;
 use App\Jobs\Middleware\PausesDuringDrain;
+use App\Jobs\Reviews\PickReviewCasesJob;
+use App\Jobs\Reviews\RecordReviewVideoJob;
 use App\Jobs\RunYakJob;
+use App\Jobs\RunYakReviewJob;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -33,6 +37,21 @@ test('re-dispatches a stale pending task whose dispatched job has vanished', fun
 
     Queue::assertPushed(RunYakJob::class, fn ($job) => $job->task->id === $task->id);
 });
+
+test('re-dispatches lost work of a review as what it was', function (TaskMode $mode, string $jobClass) {
+    Queue::fake();
+    $repository = Repository::factory()->create();
+    YakTask::factory()->pending()->create(['mode' => $mode, 'repo' => $repository->slug, 'dispatched_at' => now()->subMinutes(15), 'queue_job_uuid' => (string) Str::uuid()]);
+
+    $this->artisan('yak:reap-lost-pending', ['--minutes' => 10])->assertSuccessful();
+
+    Queue::assertPushed($jobClass, 1);
+    Queue::assertNotPushed(RunYakJob::class);
+})->with([
+    'the review' => [TaskMode::Review, RunYakReviewJob::class],
+    'its cases' => [TaskMode::ReviewCases, PickReviewCasesJob::class],
+    'its video' => [TaskMode::ReviewVideo, RecordReviewVideoJob::class],
+]);
 
 test('does not touch a recently dispatched pending task', function () {
     Queue::fake();
