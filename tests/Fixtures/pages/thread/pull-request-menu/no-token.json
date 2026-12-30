@@ -226,7 +226,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "quibusdam-itaque-ut-quia",
+            "name": "eligendi-impedit-architecto-ut-amet",
             "title": "Move invoices to cursor pagination",
             "repo": "acme/api",
             "kind": "general",
@@ -793,7 +793,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1130,7 +1130,8 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": true,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": []
                     },
                     "armedMerge": null
                 }

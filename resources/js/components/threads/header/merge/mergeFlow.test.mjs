@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { commonMethods, defaultCommonMethod, blockerCount, blockerProgress, dialogFor, defaultMethod, earlierOpen, holdReason, mergeAllPlan, mergeChoices, newlyMerged, othersOpen, parseIntent, stayReason, stoppedDialog, stoppedReason } from './mergeFlow.ts';
 
 const merge = (overrides = {}) => ({ isMergeable: true, position: 1, methods: [{ method: 'squash', label: 'Squash and merge', isAllowed: true }, { method: 'merge', label: 'Create a merge commit', isAllowed: true }, { method: 'rebase', label: 'Rebase and merge', isAllowed: false }], defaultMethod: 'squash', deletesBranchOnMerge: true, ...overrides });
-const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), mergeAll: { isIncluded: true, waitsFor: null }, reviewStatus: { key: 'ready', blockers: [] }, ...overrides });
-const stays = (overrides = {}, waitsFor = null) => ({ mergeAll: { isIncluded: false, waitsFor }, ...overrides });
+const row = (number, overrides = {}) => ({ rowId: number, number, state: 'open', isDraft: false, hasConflicts: false, mergeableState: 'clean', ci: { status: 'passing' }, requiredChecks: { passed: 2, total: 2 }, approval: { approvedBy: [] }, merge: merge(), mergeAll: { isIncluded: true, waitsFor: null, mergesAfter: [] }, reviewStatus: { key: 'ready', blockers: [] }, ...overrides });
+const stays = (overrides = {}, waitsFor = null) => ({ mergeAll: { isIncluded: false, waitsFor, mergesAfter: [] }, ...overrides });
 
 test('each merge outcome opens its own dialog, and a merge that went through opens none', () => {
     assert.equal(dialogFor({ outcome: 'merged', canBypass: false }), null);
@@ -83,10 +83,11 @@ test('a merge of several that stopped says why in one sentence', () => {
     assert.equal(stoppedReason({ outcome: 'refused', blockers: [], reason: 'Not allowed.' }), 'Not allowed.');
 });
 
-test('out of order means an open pull request earlier in the merge order', () => {
-    const rows = [row(1, { merge: merge({ position: 1 }) }), row(2, { merge: merge({ position: 2 }) }), row(3, { state: 'merged', merge: merge({ position: null }) })];
-    assert.deepEqual(earlierOpen(rows, 2).map(({ rowId }) => rowId), [1]);
-    assert.deepEqual(earlierOpen(rows, 1), []);
+test('out of order means an open pull request that this one builds on', () => {
+    const after = (...mergesAfter) => ({ mergeAll: { isIncluded: true, waitsFor: null, mergesAfter } });
+    const rows = [row(1), row(2), row(3, after(1, 4)), row(4, { state: 'merged', mergeAll: null })];
+    assert.deepEqual(earlierOpen(rows, 3).map(({ rowId }) => rowId), [1]);
+    assert.deepEqual(earlierOpen(rows, 2), []);
 });
 
 test('the button warns about the blockers it can see', () => {

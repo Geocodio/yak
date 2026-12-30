@@ -116,11 +116,11 @@ export function blockerProgress(blockers: MergeBlocker[], row: Facts, baseline: 
     return { cleared, clearedCount, total: blockers.length, isAllCleared: clearedCount === blockers.length };
 }
 
-/** The pull request numbers before this one in the merge order that are still open. */
-export function earlierOpen(rows: Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[], rowId: number): Pick<PullRequestRow, 'rowId' | 'state' | 'merge'>[] {
-    const position = rows.find((row) => row.rowId === rowId)?.merge.position ?? null;
+/** The open pull requests that this one builds on, in merge order. One that merges by itself has none. */
+export function earlierOpen<T extends Pick<PullRequestRow, 'rowId' | 'state' | 'mergeAll'>>(rows: T[], rowId: number): T[] {
+    const after = rows.find((row) => row.rowId === rowId)?.mergeAll?.mergesAfter ?? [];
 
-    return position === null ? [] : rows.filter((row) => row.state === 'open' && row.merge.position !== null && row.merge.position < position);
+    return rows.filter((row) => row.state === 'open' && after.includes(row.rowId));
 }
 
 type MergeRow = Pick<PullRequestRow, 'number' | 'state' | 'isDraft' | 'hasConflicts' | 'mergeableState' | 'merge' | 'ci' | 'mergeAll' | 'reviewStatus'>;

@@ -396,7 +396,7 @@ function NoTokenDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestR
 
 function OutOfOrderDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestRow }) {
     const rows = flow.data?.pullRequests ?? [];
-    const earlier = earlierOpen(rows, row.rowId) as PullRequestRow[];
+    const earlier = earlierOpen(rows, row.rowId);
     const method = flow.dialog?.method ?? defaultMethod(row);
     const keepsOpen = flow.dialog?.keepsOpen;
     const inOrder = [...earlier, row];

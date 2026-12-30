@@ -62,6 +62,7 @@
             "mergeAfter": null,
             "mergeAll": {
                 "isIncluded": false,
+                "mergesAfter": [],
                 "waitsFor": null
             },
             "mergeableState": null,
@@ -159,6 +160,9 @@
             },
             "mergeAll": {
                 "isIncluded": false,
+                "mergesAfter": [
+                    1
+                ],
                 "waitsFor": null
             },
             "mergeableState": null,

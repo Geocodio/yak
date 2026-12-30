@@ -1011,7 +1011,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1563,7 +1563,8 @@
                     },
                     "mergeAll": {
                         "isIncluded": false,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": []
                     },
                     "armedMerge": null
                 }

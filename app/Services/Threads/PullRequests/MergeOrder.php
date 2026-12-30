@@ -24,7 +24,7 @@ class MergeOrder
      *
      * @return list<int>
      */
-    private function stackThreadIds(Thread $thread): array
+    public function setThreadIds(Thread $thread): array
     {
         $root = $thread->rootThread();
         $repoChildIds = Thread::query()->withoutGlobalScopes()
@@ -43,7 +43,7 @@ class MergeOrder
 
     public function isInSet(Thread $thread, ThreadRepository $row): bool
     {
-        return in_array($row->thread_id, $this->stackThreadIds($thread), true);
+        return in_array($row->thread_id, $this->setThreadIds($thread), true);
     }
 
     /**
@@ -52,7 +52,7 @@ class MergeOrder
     public function forThread(Thread $thread): Collection
     {
         return ThreadRepository::query()
-            ->whereIn('thread_id', $this->stackThreadIds($thread))
+            ->whereIn('thread_id', $this->setThreadIds($thread))
             ->where('role', '!=', 'context')
             ->whereNotNull('pull_request_url')
             ->orderByRaw('merge_position is null, merge_position')

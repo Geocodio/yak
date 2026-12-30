@@ -40,7 +40,7 @@ test('one that is not ready stays, and the bar says how many merge', async ({ ya
     await yak.open(idea, ({ reviews }) => {
         reviews.mergeAll = { numbers: [41, 43], openCount: 3 };
     }, undefined, (saved) => {
-        saved.answers![MENU].pullRequests[1].mergeAll = { isIncluded: false, waitsFor: null };
+        saved.answers![MENU].pullRequests[1].mergeAll = { isIncluded: false, waitsFor: null, mergesAfter: [] };
         saved.answers![MENU].pullRequests[1].reviewStatus.blockers = [{ kind: 'teammate', name: 'Priya' }];
     });
     await expect(page.getByTestId('merge-all-bar-title')).toHaveText('2 of 3 ready to merge');

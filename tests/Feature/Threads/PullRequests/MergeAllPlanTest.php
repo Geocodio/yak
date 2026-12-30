@@ -105,6 +105,13 @@ it('holds back one with a reason for its place in the order when no plan says wh
     expect(mergeAllWords())->toBe([1 => 'stays', 2 => '#1', 3 => 'merges']);
 });
 
+it('says which open pull requests come before one, and none for one that merges by itself', function () {
+    $rows = [mergePart('api', 1), mergePart('table', 2, ['api']), mergePart('page', 3, ['table']), mergePart('docs', 4)];
+    $menu = $this->actingAs($this->person)->getJson(route('threads.pull-requests.show', $this->root))->json('pullRequests');
+
+    expect(array_map(fn (array $row): array => $row['mergeAll']['mergesAfter'], $menu))->toBe([[], [$rows[0]->id], [$rows[1]->id, $rows[0]->id], []]);
+});
+
 it('takes only what passed Yak\'s review, where the repository wants one', function (string $reviewKey, string $word) {
     mergePart('api', 1);
 
@@ -136,7 +143,7 @@ it('merges, arms and lists the pull request of a sub-thread in the same reposito
 
     $this->getJson(route('threads.pull-requests.show', $this->root))->assertOk()
         ->assertJsonPath('pullRequests.*.number', [1, 2])
-        ->assertJsonPath('pullRequests.0.mergeAll', ['isIncluded' => true, 'waitsFor' => null])
+        ->assertJsonPath('pullRequests.0.mergeAll', ['isIncluded' => true, 'waitsFor' => null, 'mergesAfter' => []])
         ->assertJsonPath('afterMerge.otherOpenPullRequests', 0);
     $this->postJson(route('threads.pull-requests.merge', ['thread' => $this->root, 'row' => $first->id]), ['head_sha' => $first->pull_request_head_sha])->assertStatus(202);
     $this->postJson(route('threads.pull-requests.merge-all', $this->root), ['heads' => [(string) $first->id => $first->pull_request_head_sha, (string) $second->id => $second->pull_request_head_sha]])->assertStatus(202);

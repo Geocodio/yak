@@ -453,7 +453,7 @@
         },
         "thread": {
             "id": "dream012",
-            "name": "at-quia",
+            "name": "quod-dicta-velit",
             "title": "Dark invoices",
             "repo": "workspace",
             "kind": "general",
@@ -1314,7 +1314,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446",
+                    "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5493844",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1338,7 +1338,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-8008996",
+                    "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-1362400",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1362,7 +1362,7 @@
                     "verdict": "Looks good",
                     "verdictTone": "ok",
                     "summaryHtml": "<p>Looks good.</p>\n",
-                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7889349",
+                    "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-5732166",
                     "totalFindings": 0,
                     "mustFix": 0,
                     "findings": [],
@@ -1427,7 +1427,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5889446"
+                            "githubUrl": "https://github.com/acme/widgets/pull/41#pullrequestreview-5493844"
                         }
                     ],
                     "commits": [],
@@ -1493,7 +1493,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-8008996"
+                            "githubUrl": "https://github.com/acme/widgets/pull/42#pullrequestreview-1362400"
                         }
                     ],
                     "commits": [],
@@ -1559,7 +1559,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-7889349"
+                            "githubUrl": "https://github.com/acme/widgets/pull/43#pullrequestreview-5732166"
                         }
                     ],
                     "commits": [],
@@ -1653,7 +1653,7 @@
         "openLog": null
     },
     "url": "/threads/dream012",
-    "version": "a84bdb44278ea5f50b35015a5fe86a5d",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -2114,7 +2114,8 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": true,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": []
                     },
                     "armedMerge": null
                 },
@@ -2227,7 +2228,10 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": true,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1
+                        ]
                     },
                     "armedMerge": null
                 },
@@ -2340,7 +2344,11 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": true,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1,
+                            3
+                        ]
                     },
                     "armedMerge": null
                 }

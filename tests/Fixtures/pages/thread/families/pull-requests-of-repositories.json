@@ -872,7 +872,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "56cd67b8ff991e549115e4a7cdb41db4",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1189,7 +1189,8 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": false,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": []
                     },
                     "armedMerge": null
                 },
@@ -1292,7 +1293,10 @@
                     "actionRuns": [],
                     "mergeAll": {
                         "isIncluded": false,
-                        "waitsFor": null
+                        "waitsFor": null,
+                        "mergesAfter": [
+                            1
+                        ]
                     },
                     "armedMerge": null
                 }

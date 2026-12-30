@@ -22,7 +22,7 @@ function openWith(yak: Yak, name: string, edit: (data: any) => void): Promise<un
         edit(data);
 
         for (const row of data.pullRequests) {
-            row.mergeAll = { isIncluded: row.merge.isMergeable, waitsFor: null };
+            row.mergeAll = { isIncluded: row.merge.isMergeable, waitsFor: null, mergesAfter: row.mergeAll?.mergesAfter ?? [] };
         }
     });
 }
