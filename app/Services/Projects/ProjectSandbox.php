@@ -146,7 +146,7 @@ class ProjectSandbox
             $told = $present[$publicId]['told'] ?? [];
 
             foreach ($runners as $runnerId) {
-                $told[$runnerId] ??= $this->knownVersion($runnerId, $root, $use) ?: null;
+                $told[$runnerId] = $this->knownVersion($told[$runnerId] ?? null, $runnerId, $root, $use);
             }
 
             $isDelivered = in_array($publicId, $delivered, true);
@@ -172,7 +172,8 @@ class ProjectSandbox
         $arrived = [];
 
         foreach ($isForMessage ? $present : [] as $publicId => $entry) {
-            $toldVersion = $entry['told'][$thread->id] ?? null;
+            // Another runner can have put the version here that this one made.
+            $toldVersion = $this->knownVersion($entry['told'][$thread->id] ?? null, $thread->id, $root, $uses->get($wanted->get($publicId)?->id));
 
             if (isset($failed[$publicId]) || $toldVersion === $entry['version']) {
                 continue;
@@ -203,14 +204,15 @@ class ProjectSandbox
     }
 
     /**
-     * The version a runner had before the list says so. The uses are kept for the whole family, so a sub-thread counts
-     * only what it gave itself.
+     * The newest version a runner had: the one it was told of or, when the list does not say, the one its sandbox got,
+     * and the one it gave itself. The uses are kept for the whole family, so a delivery counts only for the main thread.
      */
-    private function knownVersion(int $threadId, Thread $root, ?ProjectFileUse $use): int
+    private function knownVersion(?int $toldVersion, int $threadId, Thread $root, ?ProjectFileUse $use): ?int
     {
+        $toldVersion ??= $threadId === $root->id ? $use?->delivered_version : null;
         $isGiver = ($use->artifact->task->thread_id ?? $root->id) === $threadId;
 
-        return max($threadId === $root->id ? (int) $use?->delivered_version : 0, $isGiver ? (int) $use?->given_version : 0);
+        return $isGiver && $use?->given_version !== null ? max((int) $toldVersion, $use->given_version) : $toldVersion;
     }
 
     /**

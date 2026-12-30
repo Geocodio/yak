@@ -288,6 +288,35 @@ it('tells Claude with the next message, once, of a new version that "Try again" 
         ->and($sandbox->bringUpToDate($this->reader))->toBeNull();
 });
 
+it('does not call a version new to the thread that made it from the file it got', function (): void {
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox->bringUpToDate($this->reader);
+    sharedByThread($this->reader, 'plan.md', 'two');
+    givesFile($this->reader, 'plan.md');
+
+    expect($this->project->files()->sole()->current_version)->toBe(2)
+        ->and($sandbox->bringUpToDate($this->reader))->toBeNull()
+        ->and($this->sandboxes->disks[$this->reader->id]['/home/yak/project/plan.md'])->toBe('two');
+});
+
+it('does not call a version new to the research sub-thread that made it, also when its main thread got it first', function (): void {
+    $child = researchInSandboxOf($this->reader);
+    YakTask::factory()->create(['thread_id' => $child->id, 'repo' => 'acme/app']);
+    $sandbox = app(ProjectSandbox::class);
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $sandbox->bringUpToDate($this->reader);
+    $sandbox->bringUpToDate($child);
+    sharedByThread($child, 'plan.md', 'two');
+    givesFile($child, 'plan.md');
+
+    expect($this->project->files()->sole()->current_version)->toBe(2)
+        ->and($sandbox->bringUpToDate($this->reader))->toContain('have a new version')
+        ->and($sandbox->bringUpToDate($child))->toBeNull();
+});
+
 it('tells Claude once that a file that did not open is there now', function (bool $isTriedAgain): void {
     sharedByThread($this->giver, 'plan.md', 'one');
     givesFile($this->giver, 'plan.md');
