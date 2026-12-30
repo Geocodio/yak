@@ -18,11 +18,11 @@ const TONE = { ...STATUS_TEXT, bad: 'text-fail' };
 
 const LINK = 'inline-flex min-h-6 items-center gap-0.5 text-[12.5px] text-accent-text hover:underline max-sm:min-h-11';
 
-/** Whether the first sentence leaves something out that a person has to read. */
-const hasMore = ({ html, sentence }: FeedbackItem): boolean => {
+/** Whether the first sentence leaves something out that a person has to read. A press on what somebody from outside wrote hands all of it to Yak, so that always shows whole. */
+const hasMore = ({ html, sentence, isOutside }: FeedbackItem): boolean => {
     const bare = (text: string) => text.replace(/<[^>]*>/g, ' ').replace(/&\w+;|&#\d+;|[`\s]/g, '').length;
 
-    return /<(img|a|pre|ul|ol|table)\b/.test(html) || bare(html) > bare(sentence.replace(/[&<>"']/g, '')) + 1;
+    return isOutside || /<(img|a|pre|ul|ol|table)\b/.test(html) || bare(html) > bare(sentence.replace(/[&<>"']/g, '')) + 1;
 };
 
 /** The code a comment hangs under. The last line is the one it is about. */

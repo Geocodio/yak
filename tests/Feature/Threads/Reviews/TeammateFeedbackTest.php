@@ -223,6 +223,26 @@ it('answers a question with a text that a person sends, and with no change', fun
     expect(feedbackStates($this))->toBe(['Why not a queue?' => 'answered']);
 });
 
+it('sends the text on the screen of the person, and Yak never swaps a text that a person wrote', function (): void {
+    Queue::fake();
+    connectGitHub($this->jane);
+    $question = saidOnLine('sam', 2, 'Why not a queue?', FeedbackIntent::Question, ['github_comment_id' => 71]);
+    $key = "thread:{$question->id}";
+    $item = ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => FEEDBACK_URL, 'item_key' => $key, 'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'sam', 'status' => 'handled', 'reply_body' => 'Yak wrote this.', 'reply_status' => 'ready']);
+    $post = route('threads.review-items.reply.post', [$this->thread, $item]);
+
+    $this->actingAs($this->jane)->put(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'Jane wrote this.']);
+    expect(fn () => app(ReviewAddressItems::class)->queueReply($this->thread, $key, 'Yak wrote something else.'))->toThrow(ThreadActionRefused::class)
+        ->and(feedbackOf($this)['items'][0]['reply'])->toMatchArray(['body' => 'Jane wrote this.', 'isFromYak' => false]);
+
+    $this->actingAs($this->jane)->post($post, ['body' => 'Jane sees this.'])->assertRedirect();
+    $this->actingAs($this->jane)->post($post, ['body' => 'A second press.'])->assertRedirect();
+    $this->actingAs($this->jane)->putJson(route('threads.review-items.reply.update', [$this->thread, $item]), ['body' => 'Too late.'])->assertUnprocessable();
+
+    Queue::assertPushed(PostReviewReplyJob::class, 1);
+    expect($item->refresh())->reply_body->toBe('Jane sees this.')->reply_status->toBe('posting')->reply_decided_by_user_id->toBe($this->jane->id);
+});
+
 it('sends a reply once when it is pressed twice', function (): void {
     Queue::fake();
     connectGitHub($this->jane);

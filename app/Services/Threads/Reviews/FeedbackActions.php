@@ -142,6 +142,7 @@ class FeedbackActions
                     'requested_by_user_id' => $person->id,
                     'reply_body' => self::reasonFor($login, $reason),
                     'reply_status' => 'ready',
+                    'reply_decided_by_user_id' => $person->id,
                 ]);
             }
         });

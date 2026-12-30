@@ -192,7 +192,7 @@ final class ThreadFeedbackData
             'talk' => self::talk($subject, $authors, $answers, $deciders),
             'reply' => ! $isWaitingReply || $last === null ? null : [
                 'body' => (string) $last->reply_body,
-                'isFromYak' => $last->reply_decided_by_user_id === null && ! ($last->status === 'wont_fix' && $last->requested_by_user_id !== null),
+                'isFromYak' => $last->reply_decided_by_user_id === null,
                 'error' => $state === 'not_posted' ? ($last->reply_error ?? PostReviewReplyJob::NO_ANSWER) : null,
                 'needsGitHub' => $last->reply_status === 'ready' && $last->reply_error !== null,
             ],

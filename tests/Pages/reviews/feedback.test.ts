@@ -107,8 +107,12 @@ test('a choice between two people sends whose way it is and why', async ({ yak, 
 });
 
 test('what somebody from outside wrote waits for a press, which carries the text on the screen', async ({ yak, page }) => {
-    const { props } = await yak.open('thread/feedback/outside');
+    // A second part so short that the first sentence looks complete.
+    const { props } = await yak.open('thread/feedback/outside', (saved) => {
+        Object.assign(feedbackOf(saved).items[0], { sentence: 'Can you accept that too?', html: '<p>Can you accept that too?</p><p>x</p>' });
+    });
     await openTab(page);
+    await expect(page.getByTestId('feedback-detail-comment:1').locator('p', { hasText: /^x$/ })).toBeVisible();
 
     await expect(page.getByTestId('feedback-outside-casey-dev')).toBeVisible();
     await expect(page.locator('[data-testid^="feedback-hint-"]')).toHaveText('casey-dev is not in your team, so Yak does nothing until you say so.');

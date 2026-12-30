@@ -286,9 +286,9 @@ class ReviewAddressItems
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "The reply on {$key} is already posted.", [], 422);
         }
 
-        // The status decides in the same write, so a text that a person just sent is never swapped for another one.
-        if (ReviewAddressItem::query()->whereKey($item->id)->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]) === 0) {
-            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "The reply on {$key} is on its way already.", [], 422);
+        // Decided in the same write, so a text that a person wrote or just sent is never swapped for another one.
+        if (ReviewAddressItem::query()->whereKey($item->id)->whereNull('reply_decided_by_user_id')->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]) === 0) {
+            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "A person took over the reply on {$key}. Leave it as it is.", [], 422);
         }
 
         $item->refresh();

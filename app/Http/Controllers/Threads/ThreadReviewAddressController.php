@@ -32,6 +32,7 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 
@@ -165,9 +166,10 @@ class ThreadReviewAddressController extends Controller
     public function updateReply(UpdateReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
     {
         $this->guard($thread, $item->thread_id);
-        abort_if($item->reply_status === 'posted' || $item->reply_status === 'posting', 422, 'The reply is already posted.');
-
-        $item->update(['reply_body' => (string) $request->validated('body'), 'reply_status' => 'ready', 'reply_error' => null]);
+        $changed = ReviewAddressItem::query()->whereKey($item->id)
+            ->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))
+            ->update(['reply_body' => (string) $request->validated('body'), 'reply_status' => 'ready', 'reply_error' => null, 'reply_decided_by_user_id' => $this->person()->id]);
+        abort_if($changed === 0, 422, 'The reply is already posted.');
         ThreadPageRevision::bump($thread->id);
 
         return back();
@@ -180,8 +182,18 @@ class ThreadReviewAddressController extends Controller
 
         $person = $this->person();
         $asComment = $request->boolean('as_comment');
-        // From here on nobody changes the text that this person sends.
-        $item->update(['reply_status' => 'posting', 'reply_error' => null]);
+        $run = $item->reply_status === 'posting' ? ActionRuns::latest($thread, PostReviewReplyJob::kind($item->id)) : null;
+
+        if ($run?->status === 'pending' && ! $run->isStale()) {
+            return back();
+        }
+
+        // One write takes the reply, with the text on this person's screen. An older page sends none; then the stored one must not change meanwhile.
+        $body = $request->validated('body');
+        $claimed = ReviewAddressItem::query()->whereKey($item->id)->where('reply_status', $item->reply_status)
+            ->when($body === null, fn (Builder $query) => $query->where('reply_body', $item->reply_body))
+            ->update(['reply_body' => $body ?? $item->reply_body, 'reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
+        abort_if($claimed === 0, 422, 'The reply changed. Read it again before you send it.');
         ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
 
         return back();
