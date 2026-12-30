@@ -14,7 +14,8 @@ use Illuminate\Support\Collection;
 
 /**
  * Who waits for an answer on the pull requests of a whole list of threads, in one short line each: "Sam asks you
- * something". One query finds the few pull requests where something can wait, and only those are read in full.
+ * something". One query finds the few pull requests where something can wait, and a fixed number of
+ * queries reads those in full.
  *
  * @phpstan-import-type FeedbackAuthor from ThreadFeedbackData
  *
@@ -30,10 +31,10 @@ final class FeedbackWaits
     {
         $open = $repositories->filter(fn (ThreadRepository $row): bool => $row->pull_request_url !== null && $row->pull_request_state === 'open');
         $repos = $open->mapWithKeys(fn (ThreadRepository $row): array => [(string) $row->pull_request_url => $row->repo])->all();
-        $waits = [];
+        $urls = $repos === [] ? [] : self::urls(array_keys($repos));
+        $found = [];
 
-        foreach ($repos === [] ? [] : self::urls(array_keys($repos)) as $url) {
-            $subjects = app(TeammateFeedback::class)->subjects($url, $repos[$url]);
+        foreach ($urls === [] ? [] : app(TeammateFeedback::class)->subjectsOfEach(array_intersect_key($repos, array_flip($urls))) as $url => $subjects) {
             $first = collect($subjects)
                 ->map(fn (array $subject): array => ['subject' => $subject, 'state' => FeedbackState::of($subject, true, null, [])])
                 ->filter(fn (array $waiting): bool => FeedbackState::urgency($waiting['state']) !== null)
@@ -44,13 +45,18 @@ final class FeedbackWaits
             }
 
             $logins = $first['subject']['clash'] === null ? [$first['subject']['author']] : array_values(array_unique(array_column(array_filter($subjects, fn (array $subject): bool => $subject['clash'] === $first['subject']['clash']), 'author')));
-            $people = array_values(ThreadFeedbackData::authors($logins, $viewer));
+            $found[$url] = ['state' => $first['state'] === 'answer' && FeedbackState::isReply($first['subject']) ? 'reply' : $first['state'], 'logins' => $logins];
+        }
 
-            if ($people === []) {
-                continue;
+        $authors = $found === [] ? [] : ThreadFeedbackData::authors(array_merge(...array_column($found, 'logins')), $viewer);
+        $waits = [];
+
+        foreach ($found as $url => ['state' => $state, 'logins' => $logins]) {
+            $people = array_map(fn (string $login): array => $authors[strtolower($login)], $logins);
+
+            if ($people !== []) {
+                $waits[$url] = ['line' => self::line($state, $people), 'person' => $people[0]];
             }
-
-            $waits[$url] = ['line' => self::line($first['state'] === 'answer' && FeedbackState::isReply($first['subject']) ? 'reply' : $first['state'], $people), 'person' => $people[0]];
         }
 
         return $waits;

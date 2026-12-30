@@ -10,6 +10,7 @@ use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Support\Markdown;
+use Closure;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -59,17 +60,51 @@ class TeammateFeedback
      */
     public function subjects(string $prUrl, string $repo, bool $mayLookUp = false): array
     {
-        $repoFullName = Repository::githubNameFor($repo);
+        return $this->subjectsOfEach([$prUrl => $repo], $mayLookUp)[$prUrl];
+    }
+
+    /**
+     * {@see subjects()} of several pull requests, read with the same few queries as one.
+     *
+     * @param  array<string, string>  $repos  the repository by pull request URL
+     * @return array<string, list<FeedbackSubject>> by pull request URL
+     */
+    public function subjectsOfEach(array $repos, bool $mayLookUp = false): array
+    {
+        $urls = array_keys($repos);
+        $names = Repository::query()->whereIn('slug', array_unique($repos))->pluck('github_full_name', 'slug');
         $verdicts = [];
-        $mayStart = function (?int $githubId, string $login, ?string $type, ?bool $storedVerdict) use ($repoFullName, $mayLookUp, &$verdicts): bool {
-            return $verdicts[(int) $githubId] ??= $this->mayStart($repoFullName, $githubId, $login, $type, $storedVerdict, $mayLookUp);
-        };
-        $replies = PostedReplies::on($prUrl);
+        $replies = PostedReplies::onEach($urls);
+        $threads = PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
+        $reviews = PrTeammateReview::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
+        $comments = PrTeammateComment::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $subjects = [];
 
-        foreach (PrTeammateReviewThread::query()->where('pr_url', $prUrl)->orderBy('id')->get() as $thread) {
+        foreach ($repos as $url => $repo) {
+            $repoFullName = (string) ($names->get($repo) ?: $repo);
+            $mayStart = function (?int $githubId, string $login, ?string $type, ?bool $storedVerdict) use ($repoFullName, $mayLookUp, &$verdicts): bool {
+                return $verdicts["{$repoFullName}:{$githubId}"] ??= $this->mayStart($repoFullName, $githubId, $login, $type, $storedVerdict, $mayLookUp);
+            };
+            $subjects[$url] = self::subjectsIn($threads->get($url, new Collection), $reviews->get($url, new Collection), $comments->get($url, new Collection), $replies[$url], $mayStart);
+        }
+
+        return $this->withDecisions($subjects);
+    }
+
+    /**
+     * @param  Collection<int, PrTeammateReviewThread>  $threads
+     * @param  Collection<int, PrTeammateReview>  $reviews
+     * @param  Collection<int, PrTeammateComment>  $comments
+     * @param  Closure(?int, string, ?string, ?bool): bool  $mayStart
+     * @return list<FeedbackSubject>
+     */
+    private static function subjectsIn(Collection $threads, Collection $reviews, Collection $comments, PostedReplies $replies, Closure $mayStart): array
+    {
+        $subjects = [];
+
+        foreach ($threads as $thread) {
             $isPermitted = $mayStart($thread->author_github_id, $thread->author_login, $thread->comments[0]['authorType'] ?? null, $thread->author_permitted);
-            $comments = array_map(fn (array $comment): array => [
+            $talk = array_map(fn (array $comment): array => [
                 'id' => (int) $comment['id'],
                 'author' => $comment['author'],
                 'body' => $comment['body'],
@@ -80,14 +115,12 @@ class TeammateFeedback
                 'reviewId' => $comment['reviewId'] ?? null,
             ], $thread->comments);
 
-            if ($comments === []) {
+            if ($talk === []) {
                 continue;
             }
 
-            $subjects[] = self::subject("thread:{$thread->id}", ReviewAddressItem::KIND_TEAMMATE_THREAD, $thread, $isPermitted, $thread->github_review_id, $comments, $thread->commented_at, $thread->is_resolved);
+            $subjects[] = self::subject("thread:{$thread->id}", ReviewAddressItem::KIND_TEAMMATE_THREAD, $thread, $isPermitted, $thread->github_review_id, $talk, $thread->commented_at, $thread->is_resolved);
         }
-
-        $reviews = PrTeammateReview::query()->where('pr_url', $prUrl)->orderBy('id')->get();
 
         foreach ($reviews as $review) {
             if (trim((string) $review->body) === '') {
@@ -98,7 +131,7 @@ class TeammateFeedback
             $subjects[] = self::subject("review:{$review->id}", ReviewAddressItem::KIND_TEAMMATE_REVIEW, $review, $isPermitted, $review->github_review_id, [self::onlyComment($review->github_review_id, $review->author_login, (string) $review->body, $review->url, $review->submitted_at, $isPermitted, $review->github_review_id)], $review->submitted_at, self::isSuperseded($review, $reviews));
         }
 
-        foreach (PrTeammateComment::query()->where('pr_url', $prUrl)->orderBy('id')->get() as $comment) {
+        foreach ($comments as $comment) {
             if ($replies->has($comment->github_comment_id, $comment->author_login, $comment->body)) {
                 continue;
             }
@@ -107,7 +140,7 @@ class TeammateFeedback
             $subjects[] = self::subject("comment:{$comment->id}", ReviewAddressItem::KIND_TEAMMATE_COMMENT, $comment, $isPermitted, null, [self::onlyComment($comment->github_comment_id, $comment->author_login, $comment->body, $comment->url, $comment->commented_at, $isPermitted, null)], $comment->commented_at, false);
         }
 
-        return $this->withDecisions($prUrl, $subjects);
+        return $subjects;
     }
 
     /**
@@ -227,13 +260,30 @@ class TeammateFeedback
     /**
      * Adds what the plans and the people decided about each one.
      *
+     * @param  array<string, list<FeedbackSubject>>  $subjectsByUrl
+     * @return array<string, list<FeedbackSubject>>
+     */
+    private function withDecisions(array $subjectsByUrl): array
+    {
+        $items = ReviewAddressItem::query()->whereIn('pr_url', array_keys(array_filter($subjectsByUrl)))->where('source', 'teammate')->lastWordLast()->get()->groupBy('pr_url');
+        $decided = [];
+
+        foreach ($subjectsByUrl as $url => $subjects) {
+            $decided[$url] = self::decided($subjects, $items->get($url, new Collection));
+        }
+
+        return $decided;
+    }
+
+    /**
      * @param  list<FeedbackSubject>  $subjects
+     * @param  Collection<int, ReviewAddressItem>  $items  those of the pull request, the last word last
      * @return list<FeedbackSubject>
      */
-    private function withDecisions(string $prUrl, array $subjects): array
+    private static function decided(array $subjects, Collection $items): array
     {
-        $words = $subjects === [] ? new Collection : ReviewAddressItem::lastWords($prUrl);
-        $settled = $subjects === [] ? new Collection : ReviewAddressItem::query()->where('pr_url', $prUrl)->where('source', 'teammate')->whereIn('status', self::SETTLED)->get()->groupBy('item_key');
+        $words = $items->keyBy('item_key');
+        $settled = $items->whereIn('status', self::SETTLED)->groupBy('item_key');
         $clashing = array_count_values(array_filter(array_map(fn (array $subject): ?string => $subject['isResolved'] ? null : $subject['clash'], $subjects)));
 
         return array_map(function (array $subject) use ($words, $settled, $clashing): array {

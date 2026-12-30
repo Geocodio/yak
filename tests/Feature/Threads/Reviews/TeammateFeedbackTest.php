@@ -18,11 +18,13 @@ use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\PullRequests\TeammateReviewSync;
+use App\Services\Threads\Reviews\FeedbackWaits;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\TeammateFeedback;
 use App\Services\Threads\ThreadList;
@@ -30,6 +32,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -572,6 +575,29 @@ it('says in the thread list who waits, with their picture', function (): void {
 
     $comment->update(['is_resolved' => true]);
     expect($row($this->jane))->not->toHaveKey('statePerson');
+});
+
+it('reads who waits with the same number of queries, however many pull requests wait', function (): void {
+    // The number of queries of the thread list for this many waiting pull requests.
+    $queries = function (int $count): int {
+        while (ThreadRepository::query()->count() < $count) {
+            addressPullRequest(Thread::factory()->create(), 300 + ThreadRepository::query()->count());
+        }
+
+        foreach (ThreadRepository::query()->get() as $row) {
+            PrTeammateReviewThread::query()->where('pr_url', $row->pull_request_url)->existsOr(fn () => saidOnLine('sam', 2, 'Tabs?', FeedbackIntent::Unclear, ['pr_url' => $row->pull_request_url, 'pr_number' => $row->pull_request_number]));
+        }
+        $rows = ThreadRepository::query()->get();
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        expect(FeedbackWaits::for($rows, $this->jane))->toHaveCount($count);
+
+        return count(DB::getQueryLog());
+    };
+
+    $one = $queries(1);
+
+    expect($queries(5))->toBe($one);
 });
 
 it('shows a person who comes back with only what is new', function (): void {
