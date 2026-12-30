@@ -60,7 +60,7 @@ export function FailedChecks({ view, testId }: { view: ReviewView; testId: strin
     const { shown, more } = failedChecks({ blockers: status.blockers.filter((blocker) => !covered.includes(blocker)) });
 
     if (isOneFix && fixes[0].state === 'merged') {
-        return <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid={testId}>{fixes[0].number === null ? 'The fix' : `#${fixes[0].number}`} merged, so the checks run again with the fix</p>;
+        return <p className="m-0 text-[12.5px] leading-[18px] text-muted" data-testid={testId}>{fixes[0].number === null ? 'The fix' : `#${fixes[0].number}`} merged, so CI runs again with the fix</p>;
     }
 
     const links = more === 0 ? shown : [...shown, { name: `${more} more`, url: `${view.review.pullRequest.url}/checks` }];
@@ -189,7 +189,7 @@ export function StatusButton({ threadId, view, isPrimary, onSelect, onRefusal, t
                         router.post(reviewOnceRoute.url([threadId, pullRequest.number]), { repo: pullRequest.repo }, { preserveScroll: true, onFinish: () => setIsPosting(false) });
                     }}
                 >
-                    Review now
+                    Check now
                 </Button>
             );
         case 'merge': {

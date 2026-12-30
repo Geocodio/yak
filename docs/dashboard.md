@@ -1,6 +1,6 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Check rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
 The icon rail on the left has Threads, Reviews, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
@@ -21,7 +21,7 @@ It opens on **For me**, which has two parts:
 - **Asked for your review**: you are a requested reviewer on GitHub. A pull request that Yak opened under its own account with you as the assignee shows here too. After your review it comes back when somebody asks you again, and, unless you approved it, after new commits.
 - **Self-review**: pull requests that you opened on GitHub, also when Yak wrote the code, grouped by the next step.
 
-Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's review, to group and order, and to save the result as a view of your own. A row opens the review page of the pull request.
+Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's check, to group and order, and to save the result as a view of your own. A row opens the review page of the pull request.
 
 The list follows GitHub through its webhooks. Yak reads a repository it has not read yet when you open the page, and every repository once a day. Connect GitHub to see it.
 
@@ -74,13 +74,13 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 
 | Page | Actions |
 | --- | --- |
-| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show subagents**, **Show review**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the main thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
+| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show subagents**, **Show feedback**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the main thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
 | A thread you own | **Share**, which opens the Share dialog, and **Make private (only me)** on a thread the team can see |
 | A thread with sub-threads that failed | **Take over a sub-thread**, **Split a sub-thread**, **Drop a sub-thread**. Each picks the sub-thread first |
 | A repository | **New thread in this repository**, **Open on GitHub**, **Open the concerns** |
 | Repositories | **Add repository** |
 | The review of a pull request | **Find a changed file**, **Mark the file as viewed**, **Next file**, **Pick commits**, **Send the review**, **Ask a reviewer**, **Open this pull request on GitHub** |
-| A PR review | **Open the pull request on GitHub**, **Re-run this review** |
+| A PR check | **Open the pull request on GitHub**, **Re-run this check** |
 | A deployment | **Open the preview**, **Destroy the preview** |
 | SSH keys | **Add SSH key** |
 | Claude accounts | **Add Claude account**, and **Add Yak account** for admins |
@@ -174,15 +174,15 @@ Old links to the task log and to `/tasks/<id>` redirect to the thread log or the
 
 ## Code
 
-The Code group of Settings holds Repositories, Yak's comments, Review rules and Deployments.
+The Code group of Settings holds Repositories, Yak's comments, Check rules and Deployments.
 
 ### Repositories
 
-The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, PR review or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
+The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether the check is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, check or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
 
-### Review rules
+### Check rules
 
-Admins only: when a pull request gets a deep review, and which specialists run it. A repository can override these on its own settings. See [PR review](pr-review.md).
+Admins only: when a pull request gets a deep check, and which specialists run it. A repository can override these on its own settings. See [Pull request checks](pr-review.md).
 
 ### Deployments
 
@@ -190,7 +190,7 @@ Every branch preview: repository, branch, status, last accessed and preview URL.
 
 ### Review a pull request
 
-`/reviews/<owner>/<repository>/<number>` has everything for one review: the description, the Linear issues and Yak's review on the left, the walkthrough and the files on the right. Click a line in the code or in a text to write a comment.
+`/reviews/<owner>/<repository>/<number>` has everything for one review: the description, the Linear issues and Yak's findings on the left, the walkthrough and the files on the right. Click a line in the code or in a text to write a comment.
 
 The page opens on **App**, with [a running copy](previews.md#running-copies-for-a-review): your own copy of the pull request, at a case that shows the change. **Ask in the app** lets you pick a place there, to ask Yak or to comment. Under **Video** you can let Yak record one when the pull request has no walkthrough.
 
@@ -201,7 +201,7 @@ The page opens on **App**, with [a running copy](previews.md#running-copies-for-
 
 ### Yak's comments
 
-Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
+Feedback on the comments Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its checks and **Re-run check**. See [Pull request checks](pr-review.md).
 
 ## Observations
 
@@ -211,7 +211,7 @@ What Yak starts by itself, in two views. **Open** has the threads that Yak start
 
 A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
 
-Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
+Open an entry to see the steps Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
 
 Click **Everything** to filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
@@ -221,7 +221,7 @@ The Insights group of Settings holds Analytics, Costs, Usage, Health, System and
 
 ### Analytics
 
-Charts of how Yak performs over the last 7, 30 or 90 days, filtered by repository and source: funnel, throughput, time to PR, where the time goes, slowest runs, failures, runs by kind, tool usage, feature usage, webhooks, review quality and an event explorer. If the operator turned telemetry off (`YAK_TELEMETRY_ENABLED=false`), a notice says so and most charts stay empty.
+Charts of how Yak performs over the last 7, 30 or 90 days, filtered by repository and source: funnel, throughput, time to PR, where the time goes, slowest runs, failures, runs by kind, tool usage, feature usage, webhooks, check quality and an event explorer. If the operator turned telemetry off (`YAK_TELEMETRY_ENABLED=false`), a notice says so and most charts stay empty.
 
 ### Costs
 

@@ -62,7 +62,7 @@ it('asks the owner to review a green pull request, then calls it ready once they
     $thread = Thread::factory()->create(['created_by_user_id' => $owner->id]);
     $repository = openPullRequest($thread);
 
-    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'Checks passed · your review'])
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'CI passed · your review'])
         ->and(ThreadList::for($owner)['attentionCount'])->toBe(1);
 
     $repository->update(['pull_request_reviewed_marks' => ['alex' => 'abc123']]);
@@ -80,7 +80,7 @@ it('holds the review while Yak still reviews the head commit', function () {
     openPullRequest($thread);
     YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'pr_url' => 'https://github.com/acme/widgets/pull/417', 'context' => json_encode(['head_sha' => 'abc123'])]);
 
-    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak is checking']);
 });
 
 it('is not ready to merge while Yak still works on its review', function (Closure $arrange, string $state, string $line) {
@@ -95,8 +95,8 @@ it('is not ready to merge while Yak still works on its review', function (Closur
 
     expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => $state, 'stateLine' => $line]);
 })->with([
-    'findings wait for the fix turn to start' => [fn (ThreadRepository $repository, PrReview $review) => addressFinding($review), 'working', 'Fixing review feedback'],
-    'the last fix turn is being finished' => [fn (ThreadRepository $repository) => $repository->update(['review_fix_run_id' => 1]), 'checks_running', 'Yak reviewing'],
+    'findings wait for the fix turn to start' => [fn (ThreadRepository $repository, PrReview $review) => addressFinding($review), 'working', 'Fixing feedback'],
+    'the last fix turn is being finished' => [fn (ThreadRepository $repository) => $repository->update(['review_fix_run_id' => 1]), 'checks_running', 'Yak is checking'],
 ]);
 
 it('holds the main thread back while Yak fixes the pull request of a sub-thread', function () {
@@ -108,7 +108,7 @@ it('holds the main thread back while Yak fixes the pull request of a sub-thread'
 
     $row = rowOf($jane, $main);
 
-    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
+    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing feedback'])
         ->and($row['children'][0]['viewerState'])->toBe('working');
 });
 
@@ -118,7 +118,7 @@ it('holds back the ask for your review while Yak fixes its findings', function (
     expect(rowOf($jane, $thread)['viewerState'])->toBe('review_for_you');
 
     $finding = addressFinding($review);
-    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback']);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing feedback']);
 
     $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
     expect(rowOf($jane, $thread)['viewerState'])->toBe('review_for_you');
@@ -136,7 +136,7 @@ it('lets a finished sub-thread run again, and stops its clock, when findings are
 
     $row = ThreadBoardData::for($main->fresh(), $jane)['rows'][0];
 
-    expect($row)->toMatchArray(['state' => 'waiting', 'stateText' => 'Review findings open', 'seconds' => 180])
+    expect($row)->toMatchArray(['state' => 'waiting', 'stateText' => 'Yak found problems', 'seconds' => 180])
         ->and($row['actions'])->toMatchArray(['canRerun' => true, 'canStop' => false])
         ->and(collect($row['spans'])->where('to', null)->all())->toBe([]);
 });
@@ -148,13 +148,13 @@ it('waits for the review of new commits once the thread was quiet, and for a dee
     expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
 
     $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
-    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak is checking']);
 
     $review->update(['commit_sha_reviewed' => 'def456']);
     expect(rowOf($jane, $thread)['viewerState'])->toBe('ready_to_merge');
 
     $review->update(['deep_review' => ['status' => 'pending', 'held' => ['account' => 'Team', 'percent' => 91, 'until' => now()->addHour()->toIso8601String()]]]);
-    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak reviewing']);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'checks_running', 'stateLine' => 'Yak is checking']);
 });
 
 it('shows a fix turn that runs in a sub-thread on the row of its main thread', function () {
@@ -168,7 +168,7 @@ it('shows a fix turn that runs in a sub-thread on the row of its main thread', f
 
     $row = rowOf($jane, $main);
 
-    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing review feedback'])
+    expect($row)->toMatchArray(['viewerState' => 'working', 'stateLine' => 'Fixing feedback'])
         ->and($row['children'][0])->toMatchArray(['viewerState' => 'working', 'state' => 'working']);
 });
 
@@ -273,16 +273,16 @@ it('does not call a sub-thread ready, in the sidebar or on the board, while Yak 
 
     $finding = addressFinding($review);
 
-    expect($states())->toBe([['checks', 'Fixing review feedback'], ['checks', 'Fixing review feedback'], 0]);
+    expect($states())->toBe([['checks', 'Fixing feedback'], ['checks', 'Fixing feedback'], 0]);
 
     $repository->update(['review_stopped_for' => 'person']);
 
-    expect($states())->toBe([['waiting', 'Review findings open'], ['waiting', 'Review findings open'], 0]);
+    expect($states())->toBe([['waiting', 'Yak found problems'], ['waiting', 'Yak found problems'], 0]);
 
     $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
     $repository->update(['review_stopped_for' => null, 'review_fix_run_id' => 1]);
 
-    expect($states())->toBe([['checks', 'Yak reviewing'], ['checks', 'Yak reviewing'], 0]);
+    expect($states())->toBe([['checks', 'Yak is checking'], ['checks', 'Yak is checking'], 0]);
 });
 
 it('is the turn of the owner when Yak stopped and left findings open, until they are settled', function (string $stop) {
@@ -290,7 +290,7 @@ it('is the turn of the owner when Yak stopped and left findings open, until they
     $finding = addressFinding($review);
     $thread->repositories()->whereNotNull('pull_request_url')->sole()->update(['ci_status' => 'passing', 'pull_request_mergeable_state' => 'clean', 'pull_request_reviewed_marks' => ['jane' => $review->commit_sha_reviewed], 'review_stopped_for' => $stop, 'review_rounds' => ReviewLoop::MAX_ROUNDS]);
 
-    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Review findings open']);
+    expect(rowOf($jane, $thread))->toMatchArray(['viewerState' => 'your_turn', 'stateLine' => 'Yak found problems']);
 
     $finding->update(['resolution_status' => PrReviewFinding::STATUS_WONT_FIX]);
 
@@ -304,7 +304,7 @@ it('no longer waits for the walkthrough video before it asks for review', functi
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'branch_name' => 'yak/walkthrough']);
     Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => 'script', 'type' => 'file', 'created_at' => now()->subMinutes(5)]);
 
-    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'Checks passed · your review']);
+    expect(rowOf($owner, $thread))->toMatchArray(['viewerState' => 'review_for_you', 'stateLine' => 'CI passed · your review']);
 });
 
 it('lists a teammate\'s thread that requests the viewer\'s review on Mine', function () {

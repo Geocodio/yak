@@ -216,8 +216,10 @@ class PaletteSearch
             ->limit(self::LIMIT)
             ->get();
 
+        $withReviewPage = Repository::query()->whereIn('slug', $reviews->pluck('repo'))->where('is_workspace', false)->pluck('slug')->all();
+
         foreach ($reviews as $review) {
-            $reviewUrl = route('pr-reviews.for-pr', [$review->repo, $review->pr_number]);
+            $reviewUrl = in_array($review->repo, $withReviewPage, true) ? route('reviews.show', [$review->repo, $review->pr_number]) : null;
 
             $url = (string) $review->pr_url;
 

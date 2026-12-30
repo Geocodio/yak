@@ -521,7 +521,7 @@ it('records why a Yak-authored pull request was not reviewed when self review is
         ->and($skip->pr_number)->toBe(3)
         ->and($skip->head_sha)->toBe('head-3')
         ->and($skip->code)->toBe('yak_authored_self_review_off')
-        ->and($skip->reason)->toBe('Yak-authored, self-review off')
+        ->and($skip->reason)->toBe('Yak-authored, checking its own is off')
         ->and(YakTask::count())->toBe(0);
 });
 

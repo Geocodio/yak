@@ -8,9 +8,9 @@ use Carbon\CarbonImmutable;
 
 final readonly class TaskStop
 {
-    private const string CI_NEVER_REPORTED = "The automated checks on Yak's change didn't report back";
+    private const string CI_NEVER_REPORTED = "CI on Yak's change didn't report back";
 
-    private const string CI_STILL_FAILING = "Yak's change still fails the automated checks";
+    private const string CI_STILL_FAILING = "Yak's change still fails CI";
 
     /** The error a CI retry ends on when it changed nothing and GitHub would not run the failed checks again. */
     private const string CI_RERUN_REFUSED = 'Retry made no changes to the branch, so CI could not run again on it.';
@@ -57,7 +57,7 @@ final readonly class TaskStop
         );
     }
 
-    private const string WAITED_ON_DEFAULT_BRANCH = 'The default branch kept failing the same checks';
+    private const string WAITED_ON_DEFAULT_BRANCH = 'The default branch kept failing the same CI';
 
     /**
      * @param  list<string>  $checks

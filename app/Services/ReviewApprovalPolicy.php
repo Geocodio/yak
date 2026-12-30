@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\Cache;
 class ReviewApprovalPolicy
 {
     /** The approval waits for a review of the new head, so nothing may stand in for that review. */
-    public const CHANGED_SINCE_REVIEW = 'Pull request changed since the review; Yak will review again.';
+    public const CHANGED_SINCE_REVIEW = 'Pull request changed since the check; Yak will check again.';
 
     public const CONCERNS_MISSING = 'No concerns file (.yak/risk-profile.yml) on the default branch.';
 
@@ -199,7 +199,7 @@ class ReviewApprovalPolicy
         }
 
         if (in_array($latestReview->deep_review['status'] ?? null, ['pending', 'running'], true)) {
-            return [...$outcome, 'holds' => ['A deep review is still running.']];
+            return [...$outcome, 'holds' => ['A deep check is still running.']];
         }
 
         $reasons = $this->reviewContentHolds($this->parsedReviewFrom($latestReview), $latestReview->review_scope ?? '', ['review_id' => $latestReview->id, 'review_scope' => $latestReview->review_scope, 'pr_url' => $latestReview->pr_url, 'incremental_base_sha' => $latestReview->incremental_base_sha, 'base_ref' => (string) ($pullRequest['base']['ref'] ?? '')]);
@@ -407,7 +407,7 @@ class ReviewApprovalPolicy
 
         return [
             ...array_map(fn (string $path): string => "Always needs a human: {$path}", $held),
-            ...array_map(fn (string $path): string => "Not reviewed by Yak: {$path}", $unreviewed),
+            ...array_map(fn (string $path): string => "Not checked by Yak: {$path}", $unreviewed),
         ];
     }
 
@@ -419,13 +419,13 @@ class ReviewApprovalPolicy
     {
         $reasons = [];
         if ($review->findings !== []) {
-            $reasons[] = 'Review contains findings.';
+            $reasons[] = 'The check has findings.';
         }
         if ($review->verdict !== 'Approve') {
-            $reasons[] = 'Review verdict is not a clean approval.';
+            $reasons[] = 'The verdict of the check is not a clean approval.';
         }
         if (! app(ReviewCoverage::class)->isWhole((string) ($metadata['pr_url'] ?? ''), $reviewScope, $metadata['incremental_base_sha'] ?? null, (string) ($metadata['base_ref'] ?? ''))) {
-            $reasons[] = 'Yak has not read the whole pull request yet; request another review.';
+            $reasons[] = 'Yak has not read the whole pull request yet; ask it to check again.';
         }
         foreach ($review->priorFindings as $prior) {
             if (in_array($prior->status, [ParsedPriorFinding::STATUS_STILL_OUTSTANDING, ParsedPriorFinding::STATUS_UNTOUCHED], true)) {

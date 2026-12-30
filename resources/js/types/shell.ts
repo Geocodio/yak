@@ -97,7 +97,7 @@ export type ThreadListRow = {
     /** Quiet longer than the viewer's dust setting: the row fades and shows `idleDays`. */
     isDusty?: boolean;
     idleDays?: number | null;
-    /** One short line that says who and why, such as "Checks passed · your review". */
+    /** One short line that says who and why, such as "CI passed · your review". */
     stateLine?: string | null;
     /** The person put the thread aside until then. Absent on any other row. */
     snoozedUntil?: string;

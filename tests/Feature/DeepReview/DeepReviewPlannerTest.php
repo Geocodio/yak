@@ -68,7 +68,7 @@ it('runs when the fast pass asked for it', function () {
     $plan = plannerPlan(agentOutput: "## Deep review\nyes\nMoney logic with retries.");
 
     expect(array_column($plan->reasons, 'code'))->toBe(['fast_pass_asked'])
-        ->and($plan->reasons[0]['text'])->toBe('the first review asked for a closer look')
+        ->and($plan->reasons[0]['text'])->toBe('the first check asked for a closer look')
         ->and($plan->fastPassReason)->toBe('Money logic with retries.');
 });
 
@@ -175,7 +175,7 @@ it('survives toArray and fromArray', function () {
 it('joins the reason texts into one sentence', function () {
     $plan = plannerPlan(plannerReview('must_fix'), "## Deep review\nyes\nMoney logic.", lines: 1500);
 
-    expect($plan->reasonSentence())->toBe('the first review found a problem that blocks the merge, the first review asked for a closer look and the change is large (1500 lines of code)')
+    expect($plan->reasonSentence())->toBe('the first check found a problem that blocks the merge, the first check asked for a closer look and the change is large (1500 lines of code)')
         ->and(count($plan->reasons))->toBe(3)
         ->and($plan->fastPassReason)->toBe('Money logic.');
 });

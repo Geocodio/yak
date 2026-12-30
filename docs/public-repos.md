@@ -4,7 +4,7 @@ Anyone can write issues, comments and code on a public GitHub repo, and Yak read
 
 ## Who can start Yak
 
-The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user who can open that repository on GitHub, or they have write access to the repository. Bots never count as people. A pull request from a bot is not reviewed in a repo that counts as public, and pull requests from forks are not reviewed or previewed. See [Channels](channels.md).
+The limits are about what Yak reads after it starts. Who may start it is a separate rule. A person on GitHub starts or steers Yak only when their GitHub account is linked to a Yak user who can open that repository on GitHub, or they have write access to the repository. Bots never count as people. Yak does not check a pull request from a bot in a repo that counts as public, and does not check or preview pull requests from forks. See [Channels](channels.md).
 
 ## When a repo counts as public
 
@@ -21,9 +21,9 @@ A thread in a public repo:
 - cannot add a repo, start work in another repo or propose automations
 - gets a pull request that Yak builds without the thread link, the channel or ticket, the dashboard links, links to private pull requests, or any person's name except a GitHub login. The branch is named from a public id, not from a ticket. The text the agent writes is only guided by instructions to keep private facts out, so a person reads it
 - gets commits with the name and GitHub noreply address of the person Yak works for, as when they commit on their own computer
-- answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes review feedback by itself there too, but what the agent writes about a fix stays in the thread
+- answers review comments with a fixed text ("Fixed in 1a2b3c4.", "Not fixing this."). Yak fixes feedback by itself there too, but what the agent writes about a fix stays in the thread
 
-Reviews, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
+Yak checks, setup and previews of a public repo get the same limited sandbox, with a git token that only reads. Setup runs `.yak/setup.sh` without build credentials, and a template that was built before the repo counted as public is destroyed and set up again before any thread or preview uses it. A preview that waits for that ends with a message; start it again when setup is done. A preview that was already running when a repo was public before this version is not ended; a person removes it.
 
 A reviewer's running copy of a pull request, its cases and its video have the same limits, and get no dataset and no Linear issue.
 

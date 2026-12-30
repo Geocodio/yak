@@ -74,7 +74,7 @@ export default function Open({ errorFixes: latest, isSentryDown }: PageProps<Err
 
             <div className="flex-1 overflow-auto p-4 sm:p-6">
                 <div className="mx-auto w-full max-w-[820px] pb-10" data-testid="error-fixes-page">
-                    <p className="max-w-[62ch] text-[13.5px] text-muted">Yak starts these by itself when Sentry reports an error, a check fails or a preview does not start. Everyone on the team sees them.</p>
+                    <p className="max-w-[62ch] text-[13.5px] text-muted">Yak starts these by itself when Sentry reports an error, CI fails or a preview does not start. Everyone on the team sees them.</p>
 
                     {isSentryDown ? (
                         <div role="status" className="mt-4 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-4 py-3 text-[13px] text-warn" data-testid="errors-sentry-down">

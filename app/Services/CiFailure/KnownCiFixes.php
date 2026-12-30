@@ -207,9 +207,9 @@ class KnownCiFixes
             $lines[] = '- ' . UntrustedFence::inline((string) $name) . ': ' . ($fix->pullRequestUrl === null ? 'another Yak thread works on it' : "fixed in {$fix->pullRequestUrl}, which is still open");
         }
 
-        return "Yak already fixes these failing checks somewhere else:\n" . implode("\n", $lines)
+        return "Yak already fixes these failing CI jobs somewhere else:\n" . implode("\n", $lines)
             . "\n\nLeave them alone: do not fix, work around or silence them on this branch, and do not ask a person how to handle them."
-            . ' Say in your final message where they are fixed. Fix only the other failing checks.';
+            . ' Say in your final message where they are fixed. Fix only the other failing CI jobs.';
     }
 
     /**
@@ -219,7 +219,7 @@ class KnownCiFixes
     public static function failingNames(array $checks): array
     {
         return array_values(array_unique(array_column(
-            array_filter($checks, fn (array $check): bool => $check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME),
+            array_filter($checks, fn (array $check): bool => $check['state'] === 'failing' && ! ReviewWording::isCheckName($check['name'])),
             'name',
         )));
     }

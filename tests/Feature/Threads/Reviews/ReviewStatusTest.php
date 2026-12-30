@@ -368,7 +368,7 @@ it('queues the check job only when the status key or the head changed, with the 
     Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/check-runs' => Http::response(['id' => 77])]);
     (new UpdateReviewCheckJob($this->url))->handle(app(AppService::class), app(ReviewLoop::class));
 
-    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/check-runs') && $request->data()['name'] === 'Yak review' && $request['conclusion'] === 'success' && $request['head_sha'] === 'a41c9e2000000000000000000000000000000000');
+    Http::assertSent(fn ($request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/check-runs') && $request->data()['name'] === 'Yak check' && $request['conclusion'] === 'success' && $request['head_sha'] === 'a41c9e2000000000000000000000000000000000');
 
     UpdateReviewCheckJob::dispatchWhenChanged(($this->row)());
     Queue::assertPushed(UpdateReviewCheckJob::class, 1);

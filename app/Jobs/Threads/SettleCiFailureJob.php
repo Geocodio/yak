@@ -9,7 +9,7 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Acts on a red CI result that arrived in a web request: whether the failing checks are required is read from GitHub
- * here, never in the request, and the result then goes on as a pass (only optional checks failed) or a failure.
+ * here, never in the request, and the result then goes on as a pass (only optional CI failed) or a failure.
  */
 class SettleCiFailureJob implements ShouldQueue
 {

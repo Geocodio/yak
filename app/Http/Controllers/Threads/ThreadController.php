@@ -16,6 +16,7 @@ use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
+use App\Http\Resources\ReviewPagesData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
@@ -126,6 +127,7 @@ class ThreadController extends Controller
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
             'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
             'reviews' => ThreadReviewsData::for($thread, $viewer),
+            'reviewPages' => (object) ReviewPagesData::for($thread, $viewer),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),

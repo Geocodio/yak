@@ -55,7 +55,8 @@ final class AppSearchData
                 'title' => $pullRequest['title'],
                 'subtitle' => $pullRequest['repo'] . ' #' . $pullRequest['number'],
                 'threadId' => $pullRequest['threadId'],
-                'path' => $pullRequest['reviewUrl'] === null ? null : (parse_url($pullRequest['reviewUrl'], PHP_URL_PATH) ?: null),
+                // The app has no screen for the review page, so it gets the page of Yak's findings.
+                'path' => $pullRequest['reviewUrl'] === null ? null : route('pr-reviews.for-pr', [$pullRequest['repo'], $pullRequest['number']], false),
                 'url' => $pullRequest['url'],
             ];
         }

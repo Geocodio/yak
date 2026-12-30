@@ -319,7 +319,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
             return { left: frame.left - origin.left, right: frame.right - origin.left, top: frame.top - origin.top, bottom: frame.bottom - origin.top, cy: anchor.top + anchor.height / 2 - origin.top, state: element.dataset.state };
         };
 
-        // Merge, Prove and Post deep review line up on the first specialist's first row.
+        // Merge, Prove and Post deep check line up on the first specialist's first row.
         const aligned = Array.from(canvas.querySelectorAll<HTMLElement>('[data-align]'));
         aligned.forEach((element) => (element.style.marginTop = '0px'));
         let origin = canvas.getBoundingClientRect();
@@ -413,14 +413,14 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
             ]
                 .filter(Boolean)
                 .join(' · ');
-    const pill = pipeline.state === 'queued' ? <StatusPill tone="idle" label="Queued" pulse /> : pipeline.state === 'running' ? <StatusPill tone="info" label="Running" pulse /> : pipeline.state === 'failed' ? <StatusPill tone="fail" label={lead.state === 'failed' ? 'Deep review failed' : 'Failed'} /> : <StatusPill tone="ok" label="Done" />;
+    const pill = pipeline.state === 'queued' ? <StatusPill tone="idle" label="Queued" pulse /> : pipeline.state === 'running' ? <StatusPill tone="info" label="Running" pulse /> : pipeline.state === 'failed' ? <StatusPill tone="fail" label={lead.state === 'failed' ? 'Deep check failed' : 'Failed'} /> : <StatusPill tone="ok" label="Done" />;
     const checkLine = ({ running: 'In progress', failed: 'Did not finish', skipped: 'No check', waiting: 'Waiting', done: conclusionLabel(check.conclusion) } as const)[check.state];
 
     return (
         <section className="rounded-card border border-hair bg-panel shadow-card" aria-labelledby="review-pipeline-title" data-testid="review-pipeline">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-hair px-4 py-3">
                 <h2 id="review-pipeline-title" className="text-[13px] font-semibold text-body">
-                    Review pipeline
+                    Check pipeline
                 </h2>
                 <span className="min-w-[240px] flex-1 text-[12.5px] text-muted">{summary(pipeline)}</span>
                 {pill}
@@ -449,22 +449,22 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                     </svg>
                     <div data-grid className="relative z-[2] grid grid-cols-[minmax(115px,124fr)_minmax(112px,121fr)_minmax(140px,150fr)_minmax(96px,104fr)_minmax(146px,158fr)_minmax(132px,142fr)_minmax(143px,154fr)] gap-x-[12px] gap-y-[58px] @[1100px]:gap-x-[22px] @[1200px]:gap-x-[29px]">
                         <div className="col-start-1 row-start-1 flex min-w-0">
-                            <Node id="first" state={first.state} name="First review" title={model(first.model) ?? undefined} line2={first.state === 'waiting' ? 'Waiting' : <ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
+                            <Node id="first" state={first.state} name="First check" title={model(first.model) ?? undefined} line2={first.state === 'waiting' ? 'Waiting' : <ModelBadge label={model(first.model)} />} time={duration(first.startedAt, first.finishedAt, first.state === 'running' ? now : null)} {...select} />
                         </div>
                         <div className="col-start-2 row-start-1 flex min-w-0">
                             <Node
                                 id="decision"
                                 state={decision.state}
-                                name="Deep review?"
+                                name="Deep check?"
                                 line2={<span className={cn('whitespace-normal', decision.result === 'yes' ? 'font-semibold text-body' : 'text-muted')}>{decision.result === null ? 'Waiting' : DECISION_LABEL[decision.result]}</span>}
                                 {...select}
                             />
                         </div>
                         <div className="col-start-3 row-start-1 flex min-w-0">
-                            <Node id="post-first" state={postFirst.state} name="Post first review" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postFirst.state]} time={posted} {...select} />
+                            <Node id="post-first" state={postFirst.state} name="Post first check" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postFirst.state]} time={posted} {...select} />
                         </div>
                         <div className="col-start-7 row-start-1 flex min-w-0">
-                            <Node id="check" state={check.state} name={'"Yak review" check'} line2={checkLine} time={check.state === 'skipped' ? null : duration(first.startedAt, endedAt(pipeline), isLive ? now : null)} {...select} />
+                            <Node id="check" state={check.state} name={'"Yak check" on GitHub'} line2={checkLine} time={check.state === 'skipped' ? null : duration(first.startedAt, endedAt(pipeline), isLive ? now : null)} {...select} />
                         </div>
                         <div className="col-start-3 row-start-2 flex min-w-0 flex-col gap-2.5 self-start" data-specialists>
                             {pipeline.specialists.length === 0 ? (
@@ -480,7 +480,7 @@ export function ReviewPipeline({ pipeline, modelLabels }: { pipeline: PrReviewPi
                             <ProveBlock pipeline={pipeline} showAll={showAll} onToggleAll={() => setShowAll((value) => !value)} {...select} />
                         </div>
                         <div className="col-start-6 row-start-2 min-w-0 self-start" data-align>
-                            <Node id="post-deep" state={postDeep.state} name="Post deep review" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postDeep.state]} {...select} />
+                            <Node id="post-deep" state={postDeep.state} name="Post deep check" line2={({ done: 'Posted', running: 'Posting', waiting: 'Waiting', skipped: 'Not posted', failed: 'Failed' } as const)[postDeep.state]} {...select} />
                         </div>
                     </div>
                 </div>

@@ -6,7 +6,7 @@ import { LEVELS } from './levels';
 export function ShadowLog({ shadow, liveLevel }: { shadow: ApprovalShadow; liveLevel: ApprovalLevel }) {
     const isOff = liveLevel === 1;
     const stats = [
-        { value: `${shadow.wouldApprove} of ${shadow.reviews}`, label: `reviews in ${shadow.days} days would be approved`, note: 'The rest go to a human, as they do today.' },
+        { value: `${shadow.wouldApprove} of ${shadow.reviews}`, label: `checks in ${shadow.days} days would be approved`, note: 'The rest go to a human, as they do today.' },
         { value: String(shadow.heldByConcern), label: 'held for touching a protected asset', note: 'These went to a human whatever the level.' },
         { value: 'Run yak:approval-report', label: 'Changed by a human afterwards', note: 'Needs GitHub, so the command checks it. Read these first.' },
     ];

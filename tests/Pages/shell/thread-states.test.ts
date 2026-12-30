@@ -11,8 +11,8 @@ function withStates(props: { threadList: Json }, change: (list: Json) => void = 
     const set = (id: string, viewerState: string, stateLine: string, extra: Json = {}) => Object.assign(row(id), { viewerState, stateLine, isDusty: false, idleDays: null, ...extra });
 
     set('blocked1', 'needs_you', 'Your token stopped working', { isFailed: true });
-    set('unread01', 'review_for_you', 'Checks passed · your review');
-    set('alone01', 'ready_to_merge', 'You approved · checks passed');
+    set('unread01', 'review_for_you', 'CI passed · your review');
+    set('alone01', 'ready_to_merge', 'You approved · CI passed');
     set('shared01', 'your_turn', 'Yak replied');
     set('parent01', 'working', 'Writing tests');
     set('slack001', 'waiting_on_others', 'Waiting on Ana’s review');

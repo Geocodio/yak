@@ -18,23 +18,23 @@ const ROOM = 40;
 
 /** What the server says about a pull request, as the words that follow its number. */
 const PULL_REQUEST_WORDS: Record<string, string> = {
-    'Checks passed · your review': 'ready for your review',
+    'CI passed · your review': 'ready for your review',
     'Review requested': 'waits for your review',
     'To review': 'ready for review',
     'You approved': 'ready to merge',
     'Changes requested': 'changes requested',
     Conflicts: 'merge conflicts',
-    'Checks failed': 'checks failed',
-    'Review findings open': 'review findings open',
+    'CI failed': 'CI failed',
+    'Yak found problems': 'Yak found problems',
     'Branch behind': 'behind its base branch',
-    'Draft · checks passed': 'a draft, checks passed',
+    'Draft · CI passed': 'a draft, CI passed',
     'Checking with GitHub': 'checking with GitHub',
-    'Checks running': 'checks are running',
-    'Checks running · Yak reviewing': 'checks are running',
-    'Yak reviewing': 'Yak is reviewing',
+    'CI is running': 'CI is running',
+    'CI is running · Yak is checking': 'CI is running',
+    'Yak is checking': 'Yak is checking',
     'Needs another approval': 'needs another approval',
     'Fixing merge conflicts': 'fixing merge conflicts',
-    'Fixing review feedback': 'fixing review feedback',
+    'Fixing feedback': 'fixing feedback',
 };
 
 const FAMILY_WORDS: Record<string, (count: number) => string> = {
@@ -42,12 +42,12 @@ const FAMILY_WORDS: Record<string, (count: number) => string> = {
     'review for you': (count) => `${plural(count, 'sub-thread')} to review`,
     'your turn': (count) => `${plural(count, 'sub-thread')} ${count === 1 ? 'waits' : 'wait'} for you`,
     working: (count) => `${plural(count, 'sub-thread')} working`,
-    'checks running': (count) => `Checks run on ${plural(count, 'sub-thread')}`,
+    'CI is running': (count) => `CI runs on ${plural(count, 'sub-thread')}`,
     'waiting on others': (count) => `${plural(count, 'sub-thread')} waiting`,
 };
 
 function pullRequestWords(line: string, isSecondReview: boolean): string | null {
-    if (line === 'Yak reviewing' && isSecondReview) {
+    if (line === 'Yak is checking' && isSecondReview) {
         return 'Yak checks the fixes';
     }
     if (line.startsWith('You approved · ')) {

@@ -3,13 +3,13 @@ import { cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, CircleMinus, Clock, ExternalLink, GitMerge, GitPullRequestDraft, ListChecks, MoreHorizontal, TriangleAlert, Video, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { formatAgo } from '@/lib/format';
-import { show } from '@/routes/reviews';
 import type { MergeMethod, PullRequestRow } from '@/types/thread-pull-requests';
 import { armedTitle, armLabel, isYakWorking, prefersArming } from './armedMerge';
 import { ArmedMergeBox } from './ArmedMergeBox';
 import { usePullRequestFlow, runOf, type PullRequestFlow } from './PullRequestFlow';
 import { blockerCount, commonMethods, defaultCommonMethod, defaultMethod, holdReason, mergeAllPlan, mergeChoices, methodLabel, othersOpen, type MergeLabels } from './mergeFlow';
-import { rowSummary, statusLines, type StatusLine } from './statusRows';
+import { ReviewPageLink, StatusMarkBy } from './ReviewPageLink';
+import { reviewPageLabel, rowSummary, statusLines, type StatusLine } from './statusRows';
 import { ActionButton, ActionLink, Chip, Spinner } from './ui';
 
 const MENU_LINE = 'mx-1 flex h-[30px] w-[calc(100%-0.5rem)] max-lg:mx-2 max-lg:w-[calc(100%-1rem)] max-lg:px-3 cursor-pointer items-center gap-[9px] rounded-[6px] border-0 bg-transparent px-2.5 text-left text-[12.5px] text-body no-underline hover:bg-panel-2 disabled:cursor-default disabled:opacity-50 max-lg:h-11 max-lg:gap-3 max-lg:text-[15px] [&_svg]:shrink-0 [&_svg]:text-muted max-lg:[&_svg]:size-[18px]';
@@ -42,18 +42,13 @@ const TONE_ICON: Record<StatusLine['tone'], ReactNode> = {
     running: <Spinner size={14} className="text-info" />,
 };
 
-function Stat({ line, row }: { line: StatusLine; row: PullRequestRow }) {
+function Stat({ line }: { line: StatusLine }) {
     return (
         <div className={cn('flex items-start gap-[9px] text-[12.5px] leading-[18px] max-lg:gap-2.5 max-lg:text-[14.5px] max-lg:leading-6', line.tone === 'muted' && 'text-muted')} data-testid={`status-${line.key}`} data-tone={line.tone}>
-            <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{TONE_ICON[line.tone]}</span>
+            <span className="mt-0.5 shrink-0 max-lg:mt-[5px]">{line.by === undefined ? TONE_ICON[line.tone] : <StatusMarkBy by={line.by} />}</span>
             <span className="min-w-0 flex-1">{line.label}</span>
             {line.note !== undefined && <span className="tnum text-[11.5px] text-muted max-lg:text-[13px] max-lg:leading-6">{line.note}</span>}
             {line.chip !== undefined && <span className="flex h-[18px] items-center max-lg:h-6"><Chip tone="muted">{line.chip}</Chip></span>}
-            {line.action === 'self_review' && row.number !== null && (
-                <ActionLink size="sm" className="-my-[3px] max-lg:-my-2" href={show.url({ repoSlug: row.repo, number: row.number })} data-testid="self-review">
-                    Self-review
-                </ActionLink>
-            )}
         </div>
     );
 }
@@ -333,16 +328,20 @@ export function SinglePullRequestMenu({ row, canDrive, onRecordWalkthrough, isRe
                 </div>
             </div>
             {row.state === 'merged' ? (
-                <MergedBlock row={row} flow={flow} />
+                <>
+                    <MergedBlock row={row} flow={flow} />
+                    <ReviewPageLink url={row.url} label={reviewPageLabel(row.state)} className="w-full" wrapperClassName="flex px-3.5 pb-3 max-lg:px-5" />
+                </>
             ) : row.state === 'closed' ? (
                 <div className="px-3.5 max-lg:px-5 py-3 text-[12.5px] text-muted">Closed without merging</div>
             ) : (
                 <>
                     <div className="flex flex-col gap-2 px-3.5 max-lg:px-5 py-3" data-testid="pull-request-status">
                         {lines.map((line) => (
-                            <Stat key={line.key} line={line} row={row} />
+                            <Stat key={line.key} line={line} />
                         ))}
                     </div>
+                    <ReviewPageLink url={row.url} label={reviewPageLabel(row.state, row.approval)} className="w-full" wrapperClassName="flex px-3.5 pb-1.5 max-lg:px-5" />
                     {!canDrive && <p className="m-0 px-3.5 max-lg:px-5 pb-3 text-[12.5px] text-muted max-lg:text-[13.5px]" data-testid="merge-viewer-note">Only people who can work in this thread can merge it from here.</p>}
                     {canDrive && (
                         <div className="px-3.5 max-lg:px-5 pb-3">
@@ -415,6 +414,7 @@ function PullRequestLine({ row, index, flow, canDrive, isFirstMergeable, hasOwnC
                     <span className="font-mono">{showRepository ? row.repo : row.repo.split('/').pop()}</span> · <span className={SUB_TONE[summary.tone]}>{summary.text}</span>
                 </div>
             </div>
+            {row.state !== 'closed' && <ReviewPageLink url={row.url} label="Review" size="sm" className="max-lg:h-11" />}
             {row.state === 'open' && <RowMenu row={row} flow={flow} />}
             {row.state !== 'open' && (
                 <ActionLink variant="ghost" size="sm" href={row.url} target="_blank" rel="noreferrer" aria-label={`Open #${row.number} on GitHub`} data-testid={`row-open-${row.number}`}>

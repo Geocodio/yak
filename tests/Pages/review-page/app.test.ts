@@ -303,7 +303,6 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     const state = await openReview(yak, undefined, (props) => {
         props.video = null;
     });
-    await expect(page.getByRole('button', { name: 'Watch it in the video' })).toHaveCount(0);
     yak.answer('POST', `${address}/video`, () => {
         state.video = { ...state.video, state: 'recording', step: 'film', startedAt: 1772443800 };
 
@@ -322,10 +321,19 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     state.video = { ...state.video, state: 'ready', error: null, url: '/walkthroughs/k72fw102/video' };
     await page.clock.runFor(21_000);
     await expect(page.getByLabel('Video of this pull request')).toBeVisible();
+});
 
-    await tab(page, 'app').click();
-    await page.getByRole('button', { name: 'Watch it in the video' }).click();
-    await expect(tab(page, 'video')).toHaveAttribute('aria-selected', 'true');
+test('the row of links under the cases is there only when there is something to open', async ({ yak }) => {
+    const state = await openReview(yak);
+    const { page } = yak;
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Why these cases?' })).toBeVisible();
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Show what Yak ran' })).toBeVisible();
+
+    state.cases = [];
+    state.picking = { ...state.picking, state: 'picking' };
+    await nextPoll(page);
+    await expect(page.getByTestId('review-cases-picking')).toBeVisible();
+    await expect(page.getByTestId('review-cases-links')).toHaveCount(0);
 });
 
 test('screenshots without a walkthrough stay, and Yak can record the video above them', async ({ yak, page }) => {

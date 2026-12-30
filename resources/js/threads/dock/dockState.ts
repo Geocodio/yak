@@ -7,12 +7,12 @@ const DOCK_TABS: PhoneTab[] = [
     { id: 'files', label: 'Files' },
     { id: 'terminal', label: 'Terminal' },
     { id: 'agents', label: 'Subagents' },
-    { id: 'review', label: 'Review' },
+    { id: 'review', label: 'Feedback' },
 ];
 
 export const DOCK_TAB_IDS = DOCK_TABS.map((tab) => tab.id);
 
-/** Chat and Overview always show, first; Preview, Files, Terminal, Subagents and Review show only when a dock panel with that id is registered. */
+/** Chat and Overview always show, first; Preview, Files, Terminal, Subagents and Feedback show only when a dock panel with that id is registered. */
 export function phoneTabs(registeredDockIds: string[], isIdea = false): PhoneTab[] {
     // An idea is its talk and its picture; what else there is opens from the talk.
     if (isIdea) {

@@ -126,7 +126,7 @@ trait HasCommitChecks
         (new EloquentCollection($rows))->whereNull('ci_status')->whereNotNull('ci_finished_at')->loadMissing('repository.configFiles');
     }
 
-    /** Whether the checks passed after the given moment, which answers a failure of that moment. */
+    /** Whether the CI passed after the given moment, which answers a failure of that moment. */
     public function passedChecksSince(?CarbonInterface $moment): bool
     {
         return $moment !== null && $this->ci_status === 'passing' && $this->ci_finished_at?->greaterThan($moment) === true;

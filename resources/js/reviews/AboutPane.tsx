@@ -121,11 +121,11 @@ function YakReview({ review }: { review: YakReviewData }) {
 
     return (
         <div data-testid="review-yak">
-            <h2 className="m-0 text-[17px] font-semibold">Yak&apos;s review</h2>
+            <h2 className="m-0 text-[17px] font-semibold">Yak&apos;s findings</h2>
             <p className="m-0 mt-1 mb-4 text-[12.5px] text-muted">
                 {review.submittedAt !== null && `${formatAgoLong(review.submittedAt)}. `}
                 {review.sha !== null && review.sha !== headSha && 'There are newer commits. '}
-                <a href={review.url} className="text-accent-text hover:underline">Open the whole review</a>
+                <a href={review.url} className="text-accent-text hover:underline">Open the whole check</a>
             </p>
             {groups[0].findings.length === 0 && <p className="text-[13px] text-muted">Yak found nothing that is still open.</p>}
             {groups.map(({ label, findings }) => findings.length > 0 && (
@@ -220,7 +220,7 @@ export function useAboutTabs({ issues, yakReview, actionRuns, questionCount }: P
             content: <Issue key={issue.identifier} issue={issue} onRetry={retry} />,
         })),
         ...(issues.items.length === 0 && issues.canLink ? [{ key: 'link', icon: <Link2 size={15} aria-hidden />, label: 'Link issue', content: <LinkIssue run={actionRuns['link-issue']} /> }] : []),
-        ...(yakReview === null ? [] : [{ key: 'yak', icon: <YakMarkFace className="size-[18px]" />, label: "Yak's review", count: yakReview.findings.filter(({ isOpen }) => isOpen).length, content: <YakReview review={yakReview} /> }]),
+        ...(yakReview === null ? [] : [{ key: 'yak', icon: <YakMarkFace className="size-[18px]" />, label: "Yak's findings", count: yakReview.findings.filter(({ isOpen }) => isOpen).length, content: <YakReview review={yakReview} /> }]),
         { key: 'questions', icon: <MessageCircleQuestion size={15} aria-hidden />, label: 'Questions', count: questionCount, countWord: 'asked', content: <QuestionsList /> },
     ];
 }
