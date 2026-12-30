@@ -141,7 +141,74 @@ test('the New thread button names its shortcut', async ({ yak, page }) => {
 
     await page.getByTestId('new-thread').first().hover();
 
-    await expect(page.getByText(/^New thread (⌘⇧|Ctrl\+Shift\+)O$/)).toBeVisible();
+    await expect(page.getByRole('tooltip')).toHaveText(/^New thread(⌘⇧|CtrlShift)O$/);
+});
+
+test('every button of the rail shows what it does and its keys, on hover and on focus', async ({ yak, page }) => {
+    await yak.open('home/start');
+    const tips = {
+        'ask-yak': /^Talk to Yak(⌘|Ctrl)J$/,
+        'rail-home': 'Go to homeG then H',
+        'rail-threads': 'Hide threads[',
+        'rail-reviews': 'Go to reviewsG then V',
+        'rail-ideas': 'Go to ideasG then I',
+        'rail-automations': 'Go to automationsG then U',
+        'rail-observations': 'Go to observationsG then B',
+        'rail-changelog': "See what's newG then W",
+        'rail-settings': 'Open settingsG then ,',
+        'rail-user': 'Your account',
+    };
+
+    for (const [id, text] of Object.entries(tips)) {
+        await page.getByTestId(id).hover();
+        await expect(page.getByRole('tooltip').filter({ hasText: text })).toBeVisible();
+    }
+
+    await page.mouse.move(900, 400);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await page.getByTestId('rail-home').focus();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Hide threads[' })).toBeVisible();
+
+    // The menu of the account takes the place of its tooltip.
+    await page.getByTestId('rail-user').click();
+    await expect(page.getByRole('menu')).toBeVisible();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+});
+
+for (const [key, path] of [['v', '/reviews'], ['i', '/ideas'], ['u', '/automations'], ['b', '/observations/open'], ['w', '/changelog']]) {
+    test(`G then ${key.toUpperCase()} goes to ${path}, also from a thread`, async ({ yak, page }) => {
+        await yak.open('thread/shell-stack');
+        const asked = page.waitForRequest((request) => new URL(request.url()).pathname === path);
+
+        await page.keyboard.press('g');
+        await page.keyboard.press(key);
+
+        await asked;
+    });
+}
+
+test('G then L shows the thread list and keeps it, and G then comma shows the settings', async ({ yak, page }) => {
+    await yak.open('thread/shell-stack');
+    const press = async (key: string) => {
+        await page.keyboard.press('g');
+        await page.keyboard.press(key);
+    };
+    await expect(page.getByTestId('thread-list-panel')).toBeVisible();
+
+    await press(',');
+    await expect(page.getByTestId('section-panel-settings')).toBeVisible();
+    await page.getByTestId('rail-threads').hover();
+    await expect(page.getByRole('tooltip')).toHaveText('Go to threadsG then L');
+
+    await press('l');
+    await expect(page.getByTestId('thread-list-panel')).toBeVisible();
+    await page.keyboard.press('[');
+    await expect(page.getByTestId('sidebar-panel')).toHaveAttribute('aria-hidden', 'true');
+    await press('l');
+    await expect(page.getByTestId('sidebar-panel')).not.toHaveAttribute('aria-hidden', 'true');
+    await press('l');
+    await expect(page.getByTestId('sidebar-panel')).not.toHaveAttribute('aria-hidden', 'true');
 });
 
 test('a hotkey does nothing while a menu is open, or on a repeated keydown', async ({ yak, page }) => {
