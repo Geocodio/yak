@@ -3,7 +3,7 @@ import type { PullRequestRow } from '@/types/thread-pull-requests';
 
 export type StatusTone = 'ok' | 'fail' | 'muted' | 'running';
 
-export type StatusLine = { key: string; tone: StatusTone; label: string; note?: string; chip?: 'Optional'; action?: 'mark_reviewed' };
+export type StatusLine = { key: string; tone: StatusTone; label: string; note?: string; chip?: 'Optional'; action?: 'self_review' };
 
 type RowFacts = Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval'> & Partial<Pick<PullRequestRow, 'reviewStatus'>>;
 
@@ -52,7 +52,7 @@ function approvalLine(row: RowFacts): StatusLine {
     }
 
     if (approval.canMarkReviewed) {
-        return { ...missing, action: 'mark_reviewed' };
+        return { ...missing, action: 'self_review' };
     }
 
     return approval.requestedReviewers.length > 0 ? { key: 'approval', tone: 'muted', label: `Waiting for ${names(approval.requestedReviewers)}` } : missing;

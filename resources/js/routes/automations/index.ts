@@ -54,7 +54,7 @@ index.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::store
-* @see app/Http/Controllers/Automations/AutomationController.php:35
+* @see app/Http/Controllers/Automations/AutomationController.php:36
 * @route '/automations'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -69,7 +69,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::store
-* @see app/Http/Controllers/Automations/AutomationController.php:35
+* @see app/Http/Controllers/Automations/AutomationController.php:36
 * @route '/automations'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -78,7 +78,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::store
-* @see app/Http/Controllers/Automations/AutomationController.php:35
+* @see app/Http/Controllers/Automations/AutomationController.php:36
 * @route '/automations'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -88,7 +88,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::update
-* @see app/Http/Controllers/Automations/AutomationController.php:61
+* @see app/Http/Controllers/Automations/AutomationController.php:62
 * @route '/automations/{automation}'
 */
 export const update = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -103,7 +103,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::update
-* @see app/Http/Controllers/Automations/AutomationController.php:61
+* @see app/Http/Controllers/Automations/AutomationController.php:62
 * @route '/automations/{automation}'
 */
 update.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -136,7 +136,7 @@ update.url = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::update
-* @see app/Http/Controllers/Automations/AutomationController.php:61
+* @see app/Http/Controllers/Automations/AutomationController.php:62
 * @route '/automations/{automation}'
 */
 update.patch = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
@@ -146,7 +146,7 @@ update.patch = (args: { automation: string | { public_id: string } } | [automati
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::destroy
-* @see app/Http/Controllers/Automations/AutomationController.php:69
+* @see app/Http/Controllers/Automations/AutomationController.php:70
 * @route '/automations/{automation}'
 */
 export const destroy = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -161,7 +161,7 @@ destroy.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::destroy
-* @see app/Http/Controllers/Automations/AutomationController.php:69
+* @see app/Http/Controllers/Automations/AutomationController.php:70
 * @route '/automations/{automation}'
 */
 destroy.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -194,7 +194,7 @@ destroy.url = (args: { automation: string | { public_id: string } } | [automatio
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::destroy
-* @see app/Http/Controllers/Automations/AutomationController.php:69
+* @see app/Http/Controllers/Automations/AutomationController.php:70
 * @route '/automations/{automation}'
 */
 destroy.delete = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -204,7 +204,7 @@ destroy.delete = (args: { automation: string | { public_id: string } } | [automa
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::toggle
-* @see app/Http/Controllers/Automations/AutomationController.php:77
+* @see app/Http/Controllers/Automations/AutomationController.php:80
 * @route '/automations/{automation}/toggle'
 */
 export const toggle = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -219,7 +219,7 @@ toggle.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::toggle
-* @see app/Http/Controllers/Automations/AutomationController.php:77
+* @see app/Http/Controllers/Automations/AutomationController.php:80
 * @route '/automations/{automation}/toggle'
 */
 toggle.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -252,7 +252,7 @@ toggle.url = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::toggle
-* @see app/Http/Controllers/Automations/AutomationController.php:77
+* @see app/Http/Controllers/Automations/AutomationController.php:80
 * @route '/automations/{automation}/toggle'
 */
 toggle.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -262,7 +262,7 @@ toggle.post = (args: { automation: string | { public_id: string } } | [automatio
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runNow
-* @see app/Http/Controllers/Automations/AutomationController.php:115
+* @see app/Http/Controllers/Automations/AutomationController.php:118
 * @route '/automations/{automation}/run-now'
 */
 export const runNow = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -277,7 +277,7 @@ runNow.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runNow
-* @see app/Http/Controllers/Automations/AutomationController.php:115
+* @see app/Http/Controllers/Automations/AutomationController.php:118
 * @route '/automations/{automation}/run-now'
 */
 runNow.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -310,7 +310,7 @@ runNow.url = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runNow
-* @see app/Http/Controllers/Automations/AutomationController.php:115
+* @see app/Http/Controllers/Automations/AutomationController.php:118
 * @route '/automations/{automation}/run-now'
 */
 runNow.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -320,7 +320,7 @@ runNow.post = (args: { automation: string | { public_id: string } } | [automatio
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runs
-* @see app/Http/Controllers/Automations/AutomationController.php:137
+* @see app/Http/Controllers/Automations/AutomationController.php:140
 * @route '/automations/{automation}/runs'
 */
 export const runs = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -335,7 +335,7 @@ runs.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runs
-* @see app/Http/Controllers/Automations/AutomationController.php:137
+* @see app/Http/Controllers/Automations/AutomationController.php:140
 * @route '/automations/{automation}/runs'
 */
 runs.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -368,7 +368,7 @@ runs.url = (args: { automation: string | { public_id: string } } | [automation: 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runs
-* @see app/Http/Controllers/Automations/AutomationController.php:137
+* @see app/Http/Controllers/Automations/AutomationController.php:140
 * @route '/automations/{automation}/runs'
 */
 runs.get = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -378,7 +378,7 @@ runs.get = (args: { automation: string | { public_id: string } } | [automation: 
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationController::runs
-* @see app/Http/Controllers/Automations/AutomationController.php:137
+* @see app/Http/Controllers/Automations/AutomationController.php:140
 * @route '/automations/{automation}/runs'
 */
 runs.head = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -456,7 +456,7 @@ show.head = (args: { automation: string | { public_id: string } } | [automation:
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:20
 * @route '/automations/{automation}/adopt'
 */
 export const adopt = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -471,7 +471,7 @@ adopt.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:20
 * @route '/automations/{automation}/adopt'
 */
 adopt.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -504,7 +504,7 @@ adopt.url = (args: { automation: string | { public_id: string } } | [automation:
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationAdoptController::__invoke
-* @see app/Http/Controllers/Automations/AutomationAdoptController.php:19
+* @see app/Http/Controllers/Automations/AutomationAdoptController.php:20
 * @route '/automations/{automation}/adopt'
 */
 adopt.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -514,7 +514,7 @@ adopt.post = (args: { automation: string | { public_id: string } } | [automation
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:22
+* @see app/Http/Controllers/Automations/AutomationResetController.php:23
 * @route '/automations/{automation}/reset'
 */
 export const reset = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -529,7 +529,7 @@ reset.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:22
+* @see app/Http/Controllers/Automations/AutomationResetController.php:23
 * @route '/automations/{automation}/reset'
 */
 reset.url = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -562,7 +562,7 @@ reset.url = (args: { automation: string | { public_id: string } } | [automation:
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationResetController::__invoke
-* @see app/Http/Controllers/Automations/AutomationResetController.php:22
+* @see app/Http/Controllers/Automations/AutomationResetController.php:23
 * @route '/automations/{automation}/reset'
 */
 reset.post = (args: { automation: string | { public_id: string } } | [automation: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

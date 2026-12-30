@@ -18,3 +18,8 @@ export function isThreadsSectionUrl(url: string): boolean {
 
     return path === '/' || path === '/threads/new' || threadIdOfUrl(path) !== null;
 }
+
+/** True for the review of one pull request, `/reviews/{owner}/{repository}/{number}`; false for the list of reviews. */
+export function isReviewUrl(url: string): boolean {
+    return /^\/reviews\/.+\/\d+$/.test(pathOf(url));
+}

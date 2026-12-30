@@ -115,6 +115,28 @@ class AskTools
     }
 
     /**
+     * A review question only reads the code of its pull request: no threads, no connections, no forms.
+     *
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, alwaysLoad: bool}>
+     */
+    public function reviewDefinitions(): array
+    {
+        return [[
+            'name' => self::RUN_IN_REPOSITORY,
+            'description' => 'Runs one shell command in a private copy of the repository at the newest commit of the pull request, with no network. Use rg, git diff, git log and sed. The first call takes a few seconds. Output is cut in the middle when it is long.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'command' => ['type' => 'string', 'description' => 'A bash command. It starts in the root of the repository.'],
+                    'timeout_seconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => AskSandboxes::LONGEST_COMMAND_SECONDS, 'description' => 'Default 60.'],
+                ],
+                'required' => ['command'],
+            ],
+            'alwaysLoad' => true,
+        ]];
+    }
+
+    /**
      * The connections this person may use, with the tools that only read.
      *
      * @return list<array{slug: string, name: string, tools: list<array{name: string, description: string, inputSchema: array<string, mixed>|object}>}>
@@ -131,6 +153,12 @@ class AskTools
     {
         // The broker can deliver a line twice; the second one must not run the tool again.
         if (! Cache::add("ask:tool-call:{$session->id}:{$callId}", true, 3600)) {
+            return;
+        }
+
+        if ($message->isAboutReview() && $tool !== self::RUN_IN_REPOSITORY) {
+            $this->answer($session, $callId, "There is no tool {$tool} for a question about a review.", isError: true);
+
             return;
         }
 
