@@ -191,12 +191,13 @@ test('the thread a person starts claims their live warm sandbox of that reposito
     // Newer than the one to claim, so that each of them would win if its filter were gone.
     SandboxWarmup::factory()->expired()->create(['user_id' => $this->person->id, 'repository_id' => $this->repository->id]);
     $warm(['state' => SandboxWarmupState::Failed]);
+    $claimed = $warm(['thread_id' => Thread::factory()->create()->id]);
     $someoneElses = SandboxWarmup::factory()->create(['repository_id' => $this->repository->id]);
     $otherRepository = SandboxWarmup::factory()->create(['user_id' => $this->person->id]);
 
     $thread = app(ThreadStarter::class)->start($this->person, 'acme/widgets', TaskMode::Fix, 'Fix the CSV export', null, null);
 
-    expect(SandboxWarmup::query()->whereNotNull('thread_id')->pluck('thread_id', 'id')->all())->toBe([$mine->id => $thread->id]);
+    expect(SandboxWarmup::query()->whereNotNull('thread_id')->pluck('thread_id', 'id')->all())->toEqual([$mine->id => $thread->id, $claimed->id => $claimed->thread_id]);
 });
 
 test('the sweep deletes ended leases, claims nobody adopted and containers nothing holds', function () {
