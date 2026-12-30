@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\SandboxWake;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -226,6 +227,24 @@ test('the sweep pushes what is due, and leaves early, spent and busy threads fla
         ->and($tooSoon->fresh()->unpushed_commits_error)->toBe('push failed')
         ->and($gaveUp->fresh()->unpushed_commits_error)->toBe('push failed')
         ->and($busy->fresh()->unpushed_commits_error)->toBe('push failed');
+});
+
+test('a refused pause after one push does not stop the pushes of the threads after it', function () {
+    Exceptions::fake();
+    $pushedBranch = Mockery::mock(EnsurePushedBranch::class);
+    $pushedBranch->shouldReceive('pushPrimaryIfBehind')->twice()->andReturnTrue();
+    app()->instance(EnsurePushedBranch::class, $pushedBranch);
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('holdAwake', 'releaseHold');
+    $sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    $sandbox->shouldReceive('pauseIfIdle')->twice()->andThrow(SandboxServerUnreachable::named('runner-1'));
+    app()->instance(ThreadSandbox::class, $sandbox);
+    $flagged = ['unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)];
+    $threads = Thread::factory()->paused()->count(2)->create($flagged);
+
+    app(UnpushedCommits::class)->retryDue();
+
+    expect($threads->map(fn (Thread $thread): ?string => $thread->fresh()->unpushed_commits_error)->all())->toBe([null, null]);
 });
 
 test('a server that does not answer gets no command and holds up no other thread', function () {
