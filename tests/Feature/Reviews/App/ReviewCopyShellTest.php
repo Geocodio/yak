@@ -1,0 +1,334 @@
+<?php
+
+use App\Enums\DeploymentStatus;
+use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadStatus;
+use App\Jobs\PlaceShellGitHubTokenJob;
+use App\Jobs\Reviews\PrepareCopyShellJob;
+use App\Jobs\Reviews\RunReviewCopyJob;
+use App\Models\ReviewCopy;
+use App\Models\Thread;
+use App\Models\User;
+use App\Services\Repositories\RepositoryPeople;
+use App\Services\Reviews\App\ReviewCopies;
+use App\Services\Ssh\SandboxShellUser;
+use App\Services\Ssh\SandboxSshAddress;
+use App\Services\Ssh\TerminalTokens;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+
+require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
+
+const COPY_ORIGIN = 'https://yak.example.test';
+
+beforeEach(function (): void {
+    reviewWorld($this);
+    Queue::fake();
+    config([
+        'app.url' => COPY_ORIGIN,
+        'yak.deployments.internal.ingress_ip_cidr' => '0.0.0.0/0',
+        'yak.ssh.internal_token' => 'secret-token',
+        'yak.ssh.terminal_ws_url' => 'wss://yak.example.test/terminal/ws',
+    ]);
+    $this->copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id]);
+});
+
+function askForCopyShell(User $person, string $side = 'head', string $origin = COPY_ORIGIN): TestResponse
+{
+    return test()->actingAs($person)->withHeader('Origin', $origin)->postJson('/reviews/acme/widgets/7/app/terminal-sessions', ['side' => $side]);
+}
+
+/** The page asks, the job makes the sandbox ready, and the page asks again. */
+function copyShellToken(ReviewCopy $copy): string
+{
+    askForCopyShell($copy->person, $copy->review_side)->assertStatus(202);
+    app()->call([new PrepareCopyShellJob($copy->id), 'handle']);
+
+    return (string) askForCopyShell($copy->person, $copy->review_side)->assertOk()->json('token');
+}
+
+function redeemCopyShell(string $token, string $origin = COPY_ORIGIN): TestResponse
+{
+    $key = 'ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32));
+
+    return test()->withToken('secret-token')->postJson('/internal/ssh/terminal/redeem', ['token' => $token, 'public_key' => $key, 'origin' => $origin]);
+}
+
+function checkCopyShell(ReviewCopy $copy, User $person): TestResponse
+{
+    return test()->withToken('secret-token')->postJson('/internal/ssh/terminal/check', ['thread_id' => -$copy->id, 'user_id' => $person->id]);
+}
+
+function tellHost(string $question, ReviewCopy $copy): TestResponse
+{
+    return test()->withToken('secret-token')->postJson("/internal/ssh/{$question}", ['address' => SandboxSshAddress::for($copy)]);
+}
+
+test('the owner gets a shell as a user of their own, and the request waits for no sandbox', function (): void {
+    askForCopyShell($this->person)->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => null, 'restoring' => false]);
+    expect($this->ran)->toBe([]);
+    Queue::assertPushed(PrepareCopyShellJob::class, 1);
+
+    redeemCopyShell(copyShellToken($this->copy))->assertOk()->assertExactJson([
+        'thread_id' => -$this->copy->id,
+        'user_id' => $this->person->id,
+        'user' => SandboxShellUser::nameFor($this->person),
+        'address' => SandboxSshAddress::for($this->copy),
+        'container' => $this->copy->container_name,
+        'ttl' => 900,
+    ]);
+    $this->getJson('/reviews/acme/widgets/7/app')->assertJsonPath('copies.head.hadShell', true);
+});
+
+test('nobody else gets a shell in a copy, not even an admin', function (): void {
+    $admin = User::factory()->create();
+    config(['claude-accounts.admin_user_ids' => [$admin->id]]);
+
+    foreach ([User::factory()->create(), $admin] as $other) {
+        // The address names no person, so another person can only ever ask for a copy of their own.
+        askForCopyShell($other)->assertStatus(409)->assertExactJson(['error' => 'copy_removed']);
+        $token = app(TerminalTokens::class)->issue($other, $this->copy, COPY_ORIGIN);
+        redeemCopyShell($token)->assertForbidden();
+        checkCopyShell($this->copy, $other)->assertForbidden();
+    }
+});
+
+test('a token works once and only from the page it was made for', function (): void {
+    $token = copyShellToken($this->copy);
+    redeemCopyShell($token)->assertOk();
+    redeemCopyShell($token)->assertForbidden();
+
+    $stolen = (string) askForCopyShell($this->person)->json('token');
+    redeemCopyShell($stolen, 'https://evil.example.test')->assertForbidden();
+    askForCopyShell($this->person, origin: 'https://evil.example.test')->assertForbidden()->assertExactJson(['error' => 'origin_not_allowed']);
+});
+
+test('a token for a copy opens no thread and a token for a thread opens no copy, also with the same number', function (): void {
+    shellsReadyForNewThreads();
+    $thread = Thread::factory()->create(['id' => $this->copy->id, 'owner_user_id' => $this->person->id, 'sandbox_state' => ThreadSandboxState::Running]);
+    copyShellToken($this->copy);
+    $ofCopy = fn (): string => app(TerminalTokens::class)->issue($this->person, $this->copy, COPY_ORIGIN);
+    $ofThread = fn (): string => app(TerminalTokens::class)->issue($this->person, $thread, COPY_ORIGIN);
+
+    redeemCopyShell($ofCopy())->assertJsonPath('thread_id', -$this->copy->id)->assertJsonPath('container', $this->copy->container_name);
+    redeemCopyShell($ofThread())->assertJsonPath('thread_id', $thread->id)->assertJsonPath('address', SandboxSshAddress::for($thread));
+
+    // With one of the two gone, its token does not fall back to the other.
+    $thread->forceFill(['status' => ThreadStatus::Closed])->save();
+    redeemCopyShell($ofThread())->assertForbidden();
+    $thread->forceFill(['status' => ThreadStatus::Open])->save();
+    $this->copy->delete();
+    redeemCopyShell($ofCopy())->assertForbidden();
+    checkCopyShell($this->copy, $this->person)->assertForbidden();
+});
+
+test('a token without a type that Yak knows opens nothing', function (?string $type): void {
+    $token = copyShellToken($this->copy);
+    $key = 'ssh:terminal-token:' . hash('sha256', $token);
+    Cache::put($key, [...Cache::get($key), 'type' => $type], 60);
+
+    redeemCopyShell($token)->assertForbidden();
+})->with([null, 'preview']);
+
+test('an open shell ends when the person loses the repository or the copy goes away', function (Closure $change): void {
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    checkCopyShell($this->copy, $this->person)->assertOk();
+    tellHost('activity', $this->copy)->assertOk();
+
+    $change($this);
+
+    checkCopyShell($this->copy, $this->person)->assertForbidden();
+    tellHost('activity', $this->copy)->assertStatus(410);
+    tellHost('wake', $this->copy)->assertOk()->assertJsonPath('state', 'no_sandbox');
+})->with([
+    'the repository is lost' => [function (object $test): void {
+        app()->instance(RepositoryPeople::class, Mockery::mock(RepositoryPeople::class, fn ($mock) => $mock->shouldReceive('canSee')->andReturnFalse()));
+        app()->forgetInstance(ReviewCopies::class);
+    }],
+    'the copy is on its way out' => [fn (object $test) => $test->copy->forceFill(['status' => DeploymentStatus::Destroying])->save()],
+    'the copy is gone' => [fn (object $test) => $test->copy->delete()],
+    'the pull request closed' => [function (object $test): void {
+        $test->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+        $test->copy->putState(['code' => 'closed', 'awake' => 1]);
+    }],
+]);
+
+test('a copy that is asleep ends its shells but keeps its address', function (): void {
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    app(ReviewCopies::class)->sleep($this->copy);
+
+    checkCopyShell($this->copy, $this->person)->assertForbidden();
+    tellHost('activity', $this->copy)->assertStatus(410);
+    tellHost('wake', $this->copy)->assertJsonPath('state', 'waiting');
+
+    askForCopyShell($this->person)->assertStatus(202);
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->action === 'wake');
+});
+
+test('a pull request that Yak does not run gives no shell', function (string $code, string $error): void {
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => $code]);
+
+    askForCopyShell($this->person)->assertStatus(409)->assertExactJson(['error' => $error]);
+    redeemCopyShell(app(TerminalTokens::class)->issue($this->person, $this->copy, COPY_ORIGIN))->assertForbidden();
+    Queue::assertNothingPushed();
+})->with([['closed', 'copy_closed'], ['refused', 'copy_refused'], ['no_recipe', 'no_sandbox']]);
+
+test('no GitHub token and no Claude account reaches the sandbox when a shell opens', function (): void {
+    $this->person->forceFill(['github_login' => 'sam'])->save();
+    $sent = [];
+    Process::fake(function (PendingProcess $process) use (&$sent) {
+        $sent[] = (is_array($process->command) ? implode(' ', $process->command) : $process->command) . "\n" . $process->input;
+
+        return Process::result('');
+    });
+
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+
+    $all = implode("\n", $sent);
+    expect($all)->toContain('Changes in this copy are not saved to the pull request.')
+        ->toContain('usermod -aG docker ' . SandboxShellUser::nameFor($this->person))
+        ->not->toMatch('/gh[opsu]_|github_pat_|sk-ant|\.credentials\.json|CLAUDE_CODE|GH_TOKEN|GITHUB_TOKEN/');
+    Queue::assertNotPushed(PlaceShellGitHubTokenJob::class);
+});
+
+test('a shell opens as soon as the sandbox runs, before the app in it is ready', function (): void {
+    $this->copy->delete();
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'status' => DeploymentStatus::Starting, 'review_state' => ['step' => 'copy']]);
+    askForCopyShell($this->person)->assertStatus(202);
+    Queue::assertNotPushed(PrepareCopyShellJob::class);
+
+    $this->copy->putState(['step' => 'start']);
+    redeemCopyShell(copyShellToken($this->copy->refresh()))->assertOk();
+});
+
+test('no shell opens while the build uses the GitHub token of Yak, and that token is out before the first key goes in', function (): void {
+    config(['yak.agent_passthrough_env' => 'NPM_TOKEN']);
+    $this->copy->delete();
+    $this->copy = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'review_user_id' => $this->person->id, 'template_version' => 4]);
+    $during = null;
+    $after = null;
+    $this->commandAnswers = [
+        'git checkout --force' => function () use (&$during) {
+            $during = $this->copy->fresh()->isSandboxUp();
+
+            return Process::result('');
+        },
+        'incus list' => function () use (&$after) {
+            $after ??= $this->copy->fresh()->isSandboxUp();
+
+            return Process::result('deploy,10.0.0.5 (eth0)');
+        },
+    ];
+
+    runReviewCopyJob($this->copy, 'start');
+    expect([$during, $after])->toBe([false, true]);
+
+    $this->ran = [];
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    $at = fn (string $part): int => array_find_key($this->ran, fn (string $command): bool => str_contains($command, $part)) ?? -1;
+    $firstKey = $at('keys.d');
+
+    foreach (['gh-token', 'mcp-config.json', '.docker/config.json', 'environment.NPM_TOKEN'] as $secret) {
+        expect($at($secret))->toBeGreaterThanOrEqual(0)->toBeLessThan($firstKey);
+    }
+});
+
+test('a sandbox that keeps the credentials of the build lets nobody in', function (): void {
+    $this->commandFailures = ['gh-token' => 'read-only file system'];
+    $prepare = fn () => app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+
+    expect($prepare)->toThrow(RuntimeException::class);
+    askForCopyShell($this->person)->assertStatus(202);
+});
+
+test('a sandbox that still boots is asked again later', function (): void {
+    $this->commandFailures = ['true' => 'not running'];
+
+    app()->call([new PrepareCopyShellJob($this->copy->id), 'handle']);
+
+    askForCopyShell($this->person)->assertStatus(202);
+});
+
+test('a copy whose app failed gets its sandbox back for a shell, and the app stays failed', function (): void {
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed, 'failure_reason' => 'No answer on port 8000'])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+
+    askForCopyShell($this->person)->assertStatus(202);
+    askForCopyShell($this->person)->assertStatus(202);
+    Queue::assertPushed(RunReviewCopyJob::class, 1);
+    runReviewCopyJob($this->copy, 'shell');
+
+    expect(implode("\n", $this->ran))->toContain("incus start {$this->copy->container_name}")
+        ->and($this->copy->status)->toBe(DeploymentStatus::Failed);
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+});
+
+test('a shell in a failed copy needs a free place like every running copy', function (): void {
+    config(['yak.review_app.running_cap' => 1]);
+    ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+
+    runReviewCopyJob($this->copy, 'shell');
+
+    askForCopyShell($this->person)->assertStatus(202)->assertJsonPath('limit', 'review_places');
+    expect(implode("\n", $this->ran))->not->toContain('incus start');
+});
+
+test('a copy without a sandbox says so', function (): void {
+    $this->copy->forceFill(['status' => DeploymentStatus::Failed])->save();
+    $this->copy->putState(['code' => 'start_failed']);
+    $this->commandFailures = ['incus start' => 'Instance not found'];
+
+    runReviewCopyJob($this->copy, 'shell');
+
+    askForCopyShell($this->person)->assertStatus(409)->assertExactJson(['error' => 'no_sandbox']);
+});
+
+test('an open shell keeps the copy awake, and a copy without one goes to sleep', function (): void {
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    $this->travel(14)->minutes();
+    tellHost('activity', $this->copy)->assertOk();
+    $this->travel(14)->minutes();
+
+    app(ReviewCopies::class)->sweep();
+    Queue::assertNotPushed(RunReviewCopyJob::class);
+
+    $this->travel(2)->minutes();
+    app(ReviewCopies::class)->sweep();
+    Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $this->copy->id && $job->action === 'sleep');
+});
+
+test('the host listens for copies beside the threads, on addresses that never meet', function (): void {
+    $thread = Thread::factory()->paused()->create(['id' => $this->copy->id]);
+    $gone = ReviewCopy::factory()->create(['repository_id' => $this->repository->id, 'status' => DeploymentStatus::Destroyed]);
+
+    $addresses = array_column($this->withToken('secret-token')->getJson('/internal/ssh/listeners')->assertOk()->json('listeners'), 'address');
+
+    expect($addresses)->toContain(SandboxSshAddress::for($thread), SandboxSshAddress::for($this->copy))
+        ->not->toContain(SandboxSshAddress::for($gone))
+        ->and(array_unique($addresses))->toHaveCount(count($addresses))
+        ->and(SandboxSshAddress::threadFor(SandboxSshAddress::for($this->copy)))->toBeNull()
+        ->and(SandboxSshAddress::copyFor(SandboxSshAddress::for($thread)))->toBeNull();
+    tellHost('wake', $this->copy)->assertJsonPath('state', 'ready')->assertJsonPath('container', $this->copy->container_name);
+});
+
+test('the key of a shell leaves the sandbox when its time is over', function (): void {
+    redeemCopyShell(copyShellToken($this->copy))->assertOk();
+    $this->ran = [];
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
+    expect($this->ran)->toBe([]);
+
+    $this->travel(16)->minutes();
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
+    expect($this->ran)->toHaveCount(1);
+});
+
+test('the side is one of the two copies', function (): void {
+    askForCopyShell($this->person, 'other')->assertUnprocessable();
+    askForCopyShell($this->person, 'base')->assertStatus(409)->assertExactJson(['error' => 'copy_removed']);
+});

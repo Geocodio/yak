@@ -117,7 +117,7 @@ class RunReviewCopyJob implements ShouldQueue
                 return;
             }
 
-            $copy->putState(['code' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp()]);
+            $copy->putState(['code' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'builds' => $commit !== null]);
 
             if ($commit !== null) {
                 $containers->createFromTemplate($copy);
@@ -125,7 +125,7 @@ class RunReviewCopyJob implements ShouldQueue
                 $copy->putState(['step' => 'start']);
             }
 
-            $containers->start($copy, $commit);
+            $containers->start($copy, $commit, fn () => $copy->putState(['builds' => false]));
             $copy->putState(['step' => 'data']);
             $cases->afterStart($copy, isNew: $commit !== null);
 
@@ -160,7 +160,7 @@ class RunReviewCopyJob implements ShouldQueue
     private function failStart(ReviewCopy $copy, string $reason, ReviewCopies $copies, ReviewCopyShells $shells): void
     {
         $isKept = $shells->hasOpenShell($copy);
-        $copy->putState(['awake' => $isKept ? now()->getTimestamp() : null]);
+        $copy->putState(['awake' => $isKept ? now()->getTimestamp() : null, 'builds' => false]);
         $copies->fail($copy, $reason);
 
         if (! $isKept) {

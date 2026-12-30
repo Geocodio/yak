@@ -48,11 +48,14 @@ class ReviewCopy extends BranchDeployment
         return $this->status === DeploymentStatus::Failed && isset($this->review_state['awake']);
     }
 
-    /** Whether commands can run in the sandbox, also while the app in it still starts. */
+    /**
+     * Whether a shell can run in the sandbox, also while the app in it still starts. Not during the checkout and the install
+     * of a commit: they use a GitHub token that can reach repositories the person may not open.
+     */
     public function isSandboxUp(): bool
     {
         return $this->status === DeploymentStatus::Running
-            || ($this->status === DeploymentStatus::Starting && in_array($this->review_state['step'] ?? null, ['start', 'data'], true))
+            || ($this->status === DeploymentStatus::Starting && in_array($this->review_state['step'] ?? null, ['start', 'data'], true) && ($this->review_state['builds'] ?? false) !== true)
             || $this->runsForShell();
     }
 

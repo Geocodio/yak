@@ -16,6 +16,7 @@ use App\Services\Datasets\DatasetClones;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\TerminalText;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -144,8 +145,10 @@ class DeploymentContainerManager
      * When a commit is given, the checkout refresh runs before the probe, so
      * the probe checks the stack for that commit and not the template's. The
      * two can serve on different ports when the branch changes its compose file.
+     *
+     * @param  (Closure(): void)|null  $onCheckedOut  runs after the last command that uses the GitHub token in the sandbox
      */
-    public function start(BranchDeployment $deployment, ?string $commitSha = null): string
+    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?Closure $onCheckedOut = null): string
     {
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
@@ -202,6 +205,10 @@ class DeploymentContainerManager
 
         if ($commitSha !== null) {
             $this->applyCheckoutRefresh($deployment, $commitSha);
+        }
+
+        if ($onCheckedOut !== null) {
+            $onCheckedOut();
         }
 
         $ip = $this->resolveContainerIp($deployment->container_name);

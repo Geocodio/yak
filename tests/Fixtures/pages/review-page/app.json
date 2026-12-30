@@ -143,7 +143,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/py4j0hpy/video",
+            "url": "/walkthroughs/651y5t1t/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/py4j0hpy/plant.png?expires=1773050400&signature=135fc2cde6b97de73c7124cb560e3f40a63b4b1f857257f6e16dcaa08565bc52",
+                    "url": "/artifacts/651y5t1t/plant.png?expires=1773050400&signature=d3333a314e61e3b2b581b7830b36226293a370a42aebc4355abae5786086c189",
                     "caption": "The page with the switch"
                 }
             ]
@@ -494,6 +494,8 @@
                     "host": "t-plants.yak.example.com",
                     "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
                     "hasNewCommits": false,
+                    "startsOver": false,
+                    "hadShell": false,
                     "shown": null
                 },
                 "base": null
@@ -566,6 +568,8 @@
                     "host": "t-plants.yak.example.com",
                     "sha": "c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234",
                     "hasNewCommits": false,
+                    "startsOver": false,
+                    "hadShell": false,
                     "shown": null
                 },
                 "base": null

@@ -61,7 +61,7 @@ function SideShells({ app, copy, side, isShown, userId, onLeave }: { app: Review
                 ? <Shells place={place} isOnline={app.isOnline} onLeave={onLeave} onOpenCount={countShells} />
                 : side === 'base' && (copy === null || copy.state === 'asleep')
                   ? <BaseIsAway app={app} isRemoved={copy === null} />
-                  : <CopyState app={app} copy={copy} isBase={side === 'base'} subtitle={copy?.hadShell === true ? 'The shells you had open ended. A new one opens as soon as the sandbox runs.' : 'The shell opens as soon as the sandbox runs, before the app is ready.'} />}
+                  : <CopyState app={app} copy={copy} isBase={side === 'base'} subtitle={copy?.hadShell === true ? 'The shells you had open ended. A new one opens by itself.' : 'The shell opens after the checkout and the install, before the app is ready.'} />}
         </div>
     );
 }

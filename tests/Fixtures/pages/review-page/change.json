@@ -143,7 +143,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -311,13 +311,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/cmgbtqed/video",
+            "url": "/walkthroughs/53hw009h/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/cmgbtqed/plant.png?expires=1773050400&signature=9f2a19475a10ce03336915162858eec06467eaba8a7cd1d63575c0b659166471",
+                    "url": "/artifacts/53hw009h/plant.png?expires=1773050400&signature=a5c1f7c1bc19049416454f491086dbc4b6dd25524819eca4db17716ab5665e06",
                     "caption": "The page with the switch"
                 }
             ]

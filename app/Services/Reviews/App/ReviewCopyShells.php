@@ -26,7 +26,8 @@ use RuntimeException;
 /**
  * A person's terminal in their own running copy. It uses the shell user, the one-time tokens and the host programs of the
  * terminal of a thread. Two things differ. Nobody but the owner of the copy gets in, not even an admin. And the code of the
- * pull request runs beside the shell, so no GitHub token of the person and no Claude account ever goes into the sandbox.
+ * pull request runs beside the shell, so no GitHub token of the person and no Claude account ever goes into the sandbox. The
+ * credentials that Yak used to build the copy leave it before the first shell opens.
  */
 class ReviewCopyShells
 {
@@ -167,6 +168,16 @@ class ReviewCopyShells
     {
         if (! $copy->isSandboxUp() || $this->sandbox->run($copy->container_name, 'true', timeout: 30, asRoot: true)->failed()) {
             return;
+        }
+
+        // The person can use Docker, so nothing in the sandbox is hidden from them. What Yak or its team put there for the
+        // build goes before the first key: it can open more than this person may see. No later step puts it back.
+        // shortcut: a process that runs since before this keeps the operator's variables in its environment until the copy
+        // sleeps, drop them before the start when no repository needs them to build.
+        $this->sandbox->removePrivateAccess($copy->container_name);
+
+        if ($this->sandbox->run($copy->container_name, IncusSandboxManager::CLEAR_CREDENTIALS, timeout: 30)->failed()) {
+            throw new RuntimeException('Taking the GitHub credentials out of a running copy failed.');
         }
 
         foreach ([SandboxShellUser::prepareScript() => 900, SandboxShellUser::healScript() => 600, self::welcomeScript($copy) => 30] as $script => $seconds) {
