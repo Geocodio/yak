@@ -42,22 +42,21 @@ function authorizeVisibilityChannel($test, $user, string $channelName)
     return $test->actingAs($user)->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channelName]);
 }
 
-it('refuses every thread channel of a private thread and its child to a teammate and an admin, like a missing id', function () {
+it('refuses every thread channel of a private thread and its child like a missing id', function (string $stranger): void {
     $world = VisibilityWorld::build();
+    $missingNames = channelNamesFor('zzzzzzzz');
 
-    foreach ([$world->other, $world->admin] as $stranger) {
-        foreach ([$world->thread->public_id, $world->child->public_id] as $threadId) {
-            foreach (channelNamesFor($threadId) as $pattern => $name) {
-                $hidden = authorizeVisibilityChannel($this, $stranger, $name);
-                $missing = authorizeVisibilityChannel($this, $stranger, channelNamesFor('zzzzzzzz')[$pattern]);
+    foreach ([$world->thread->public_id, $world->child->public_id] as $threadId) {
+        foreach (channelNamesFor($threadId) as $pattern => $name) {
+            $hidden = authorizeVisibilityChannel($this, $world->{$stranger}, $name);
+            $missing = authorizeVisibilityChannel($this, $world->{$stranger}, $missingNames[$pattern]);
 
-                expect($hidden->getStatusCode())->toBe(403)
-                    ->and($hidden->getStatusCode())->toBe($missing->getStatusCode())
-                    ->and($hidden->getContent())->toBe($missing->getContent());
-            }
+            expect($hidden->getStatusCode())->toBe(403)
+                ->and($hidden->getStatusCode())->toBe($missing->getStatusCode())
+                ->and($hidden->getContent())->toBe($missing->getContent());
         }
     }
-});
+})->with(['other', 'admin']);
 
 it('authorizes the owner and a shared person on every thread channel, with the member payload on presence', function (): void {
     $world = VisibilityWorld::build();
