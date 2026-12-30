@@ -3,6 +3,8 @@
 use App\DataTransferObjects\ThreadMessageResult;
 use App\Enums\GitHubVisibility;
 use App\Enums\ToolSource;
+use App\Enums\TurnMessageKind;
+use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Threads\CheckArmedMergeJob;
@@ -13,10 +15,13 @@ use App\Mcp\Tools\MergePullRequest;
 use App\Models\ArmedMerge;
 use App\Models\Repository;
 use App\Models\ReviewAddressRound;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\PullRequests\ArmedMerges;
@@ -32,17 +37,17 @@ use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 
 require_once __DIR__ . '/../../Support/ConnectionHelpers.php';
-require_once __DIR__ . '/../../Support/RecapHelpers.php';
 require_once __DIR__ . '/../../Support/ReviewAddressHelpers.php';
 
 /** @return array{0: Thread, 1: User} a thread in acme/api whose running turn Priya asked for */
 function outsideMergeWorld(): array
 {
-    [$thread, $priya] = recapWorld();
-    $thread->forceFill(['repo' => 'acme/api'])->save();
-    $priya->forceFill(['github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_access_token_expires_at' => null, 'github_linked_at' => now()])->save();
+    $priya = User::factory()->create(['name' => 'Priya Nair', 'github_id' => 77, 'github_login' => 'priya', 'github_access_token' => 'ghu_token', 'github_refresh_token' => 'ghr_token', 'github_access_token_expires_at' => null, 'github_linked_at' => now()]);
+    $thread = Thread::factory()->create(['repo' => 'acme/api', 'created_by_user_id' => $priya->id, 'owner_user_id' => $priya->id]);
     ThreadRepository::factory()->for($thread)->withPullRequest(598)->create(['repo' => 'acme/api', 'pull_request_head_sha' => 'abc123def']);
-    startRecapTurn($thread, recapAsk($thread, $priya, 'Merge the others too'));
+    $task = YakTask::factory()->create(['thread_id' => $thread->id]);
+    $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $task->id, 'turn_state' => TurnState::Running, 'agent_finished_at' => null, 'finished_at' => null]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $priya->id, 'source' => 'thread', 'text' => 'Merge the others too']);
 
     foreach (['acme/api', 'acme/web'] as $repo) {
         RemoteRead::put("merge-settings:{$repo}", ['squash' => true, 'merge' => true, 'rebase' => false, 'deletesBranchOnMerge' => false]);

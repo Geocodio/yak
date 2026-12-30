@@ -16,6 +16,39 @@
     handle {
         reverse_proxy localhost:8080
     }
+
+    # The deploy keeps this file there while it replaces the web container. Without it, a Yak that does not answer
+    # stays a plain 502. Only an Inertia visit asks for HTML and still wants the short answer.
+    handle_errors {
+        @updating {
+            expression `{err.status_code} in [502, 503, 504]`
+            file {
+                root /run
+                try_files /yak-updating
+            }
+        }
+        handle @updating {
+            header X-Yak-Updating 1
+            header Retry-After 5
+            header Cache-Control no-store
+
+            @page {
+                header Accept *text/html*
+                not header X-Inertia *
+            }
+            handle @page {
+                root * /etc/caddy/yak
+                rewrite * /updating.html
+                file_server {
+                    status 503
+                }
+            }
+            handle {
+                header Content-Type application/json
+                respond `{"error":"unavailable","message":"Yak is updating. Try again in a moment."}` 503
+            }
+        }
+    }
     tls {
         protocols tls1.2 tls1.3
     }
