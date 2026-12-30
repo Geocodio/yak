@@ -29,6 +29,7 @@ RUN install -m 0755 -d /etc/apt/keyrings \
     sqlite3 \
     chromium \
     ffmpeg \
+    poppler-utils \
     python3-dkim \
     incus-client \
     && rm -rf /var/lib/apt/lists/*

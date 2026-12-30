@@ -152,7 +152,7 @@ describe('a screenshot', function (): void {
 
     test('with too many pixels is refused before it is unpacked', function (): void {
         // Only the head of a PNG: unpacking it would give another reason.
-        $huge = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 5000, 5000) . "\x08\x02\0\0\0" . pack('N', 0);
+        $huge = "\x89PNG\r\n\x1a\n" . pack('N', 13) . 'IHDR' . pack('NN', 5001, 5000) . "\x08\x02\0\0\0" . pack('N', 0);
 
         expect(fn () => app(AskPictures::class)->keepImage($this->message, 'Huge', $huge))->toThrow(PictureRefused::class, 'of a normal size');
     });
