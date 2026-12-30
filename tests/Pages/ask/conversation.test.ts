@@ -336,7 +336,7 @@ test('a question whose answer got lost is sent again with the same key and shows
     });
     await askFromPalette(yak, 'Does this wait?', 'Control+Enter');
     await expect(page.getByTestId('ask-unsent')).toContainText('Waiting for your connection');
-    await page.clock.runFor(16_000);
+    await page.clock.fastForward(16_000);
     await expect(page.getByTestId('ask-unsent')).toHaveCount(0);
     await expect(page.locator('article', { hasText: 'Does this wait?' })).toHaveCount(2);
     const [first, second] = yak.sentTo('POST', MESSAGES);

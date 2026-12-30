@@ -8,7 +8,6 @@ use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Models\Repository;
 use App\Models\ReviewCaseSet;
 use App\Models\ReviewCopy;
-use App\Support\SecretRedactor;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
@@ -146,7 +145,7 @@ class ReviewCopyCases
                 'session' => Crypt::encryptString(json_encode($result['session'], JSON_THROW_ON_ERROR)),
             ]);
         } catch (Throwable $exception) {
-            $this->finish($copy, $chosen, ['status' => 'failed', 'error' => Str::limit(SecretRedactor::redact($exception->getMessage()), 500)]);
+            $this->finish($copy, $chosen, ['status' => 'failed', 'error' => Str::limit(ReviewCopyOutput::redact($exception->getMessage()), 500)]);
         }
     }
 
