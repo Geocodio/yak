@@ -83,7 +83,7 @@ test('a row of a list keeps running CI and a request for changes over what Yak f
 });
 
 test('a needed approval still shows after a push on a self-review', () => {
-    const reviewStatus = { key: 'reviewed', tone: 'idle', counts: {}, blockers: [{ kind: 'approval', name: null }] };
+    const reviewStatus = { key: 'reviewed', tone: 'idle', counts: {}, blockers: [{ kind: 'approval', name: null }], people: { approvedBy: [], replyTo: [], canAssign: false } };
     const lines = statusLines(row({ reviewStatus, approval: { ...row().approval, isOwn: true, selfReview: 'older' } }));
 
     assert.equal(lines.find(({ key }) => key === 'approval').label, 'Approval needed');
