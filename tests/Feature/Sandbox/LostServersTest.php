@@ -422,6 +422,27 @@ describe('when the server answers again', function (): void {
 });
 
 describe('the rebuild on another server', function (): void {
+    test('it tries again while something holds the sandbox, and gives up after 15 minutes', function (): void {
+        [$thread] = busyThreadOn();
+        goesSilent();
+        app(LostServers::class)->sweep();
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), 3600);
+        $lock->get();
+
+        $action = rebuildsElsewhere($thread);
+
+        // The first one is the press itself.
+        Queue::assertPushed(RebuildElsewhereJob::class, 2);
+        expect($action->status)->toBe('pending');
+
+        $this->travel(16)->minutes();
+        app()->call([new RebuildElsewhereJob($action->id), 'handle']);
+
+        Queue::assertPushed(RebuildElsewhereJob::class, 2);
+        expect($action->fresh()->only('status', 'message'))->toBe(['status' => 'failed', 'message' => 'Yak could not leave the lost server. Try again in a minute.'])
+            ->and($thread->fresh()->sandbox_host)->toBe('runner-1');
+    });
+
     test('the thread leaves the server, gets a new sandbox and runs its message once more', function (): void {
         [$thread, $run] = busyThreadOn();
         $oldUuid = $run->prompt_uuid;
