@@ -482,6 +482,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
         Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
         Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::delete('issue', [ReviewActionController::class, 'unlinkIssue'])->name('unlink-issue');
         Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
         Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
         Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');

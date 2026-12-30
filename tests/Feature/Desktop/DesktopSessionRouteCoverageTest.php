@@ -278,6 +278,7 @@ function desktopCoverageAllowed(): array
             'reviews.ask',
             'reviews.merge',
             'reviews.link-issue',
+            'reviews.unlink-issue',
             'reviews.self-review',
             'reviews.fixes',
         ],

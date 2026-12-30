@@ -26,7 +26,7 @@ export function useFollowedRun(run: ActionRun | undefined): FollowedRun {
             sendReviewRequest<ActionRun>(route, userId, body)
                 .then(({ id }) => {
                     setStarted({ id });
-                    router.reload({ only: ['actionRuns', 'pull', 'draft'] });
+                    router.reload({ only: ['actionRuns', 'pull', 'draft', 'issues'] });
                 })
                 .catch((error: Error) => {
                     setStarted(null);
