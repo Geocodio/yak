@@ -1741,6 +1741,11 @@
                         "deletesBranchOnMerge": false
                     },
                     "actionRuns": [],
+                    "mergeAll": {
+                        "isIncluded": false,
+                        "waitsFor": null,
+                        "mergesAfter": []
+                    },
                     "armedMerge": null
                 }
             ],
