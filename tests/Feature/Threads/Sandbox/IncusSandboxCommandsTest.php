@@ -257,14 +257,14 @@ test('a stop that does not end in time forces the container down, and both forms
 })->with(['graceful' => 0, 'forced' => 1]);
 
 test('start and resume record the address, a missed lookup and a destroy clear it', function () {
+    $thread = Thread::factory()->create();
     Process::fake([
         '*incus*list*' => Process::sequence()
-            ->push(Process::result("yak-thread-1,10.0.0.9 (eth0)\n172.17.0.1 (docker0)\n"))
-            ->push(Process::result("yak-thread-1,10.0.0.11 (eth0)\n"))
+            ->push(Process::result("yak-thread-{$thread->id},10.0.0.9 (eth0)\n172.17.0.1 (docker0)\n"))
+            ->push(Process::result("yak-thread-{$thread->id},10.0.0.11 (eth0)\n"))
             ->whenEmpty(Process::result('')),
         '*' => Process::result(),
     ]);
-    $thread = Thread::factory()->create();
 
     incusCommands()->start($thread);
     expect($thread->fresh()->sandbox_ip)->toBe('10.0.0.9');
