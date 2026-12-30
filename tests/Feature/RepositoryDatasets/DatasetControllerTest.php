@@ -109,21 +109,27 @@ it('turns updates off and keeps the data', function (): void {
     expect($dataset->fresh()->isEnabled())->toBeFalse();
 });
 
-it('retries only after a failure, and two retries in a row start one update', function (?int $hoursUntilCheck): void {
-    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'next_check_at' => $hoursUntilCheck === null ? null : now()->addHours($hoursUntilCheck)]);
+it('starts an update now, with or without a failure, and two clicks start one update', function (?int $hoursUntilCheck, array $failure): void {
+    $dataset = Dataset::factory()->command()->enabled()->create(['repository_id' => $this->repository->id, 'next_check_at' => $hoursUntilCheck === null ? null : now()->addHours($hoursUntilCheck), ...$failure]);
 
-    dataSetupPost('retry')->assertStatus(422)->assertJsonPath('errors.retry.0', 'There is no failed update to retry.');
-    Queue::assertNothingPushed();
-
-    $dataset->update(['last_error' => 'The command stopped with an error.', 'failed_attempts' => 1]);
+    dataSetupPost('retry')->assertRedirect();
     dataSetupPost('retry')->assertRedirect();
 
     Queue::assertPushed(AdvanceDatasetJob::class, 1);
     expect($dataset->fresh()->next_check_at->equalTo(now()))->toBeTrue();
+})->with([
+    'a check planned for tomorrow' => [24, []],
+    'no check planned' => [null, []],
+    'after a failure' => [1, ['last_error' => 'The command stopped with an error.', 'failed_attempts' => 1]],
+]);
 
-    dataSetupPost('retry')->assertRedirect();
-    Queue::assertPushed(AdvanceDatasetJob::class, 1);
-})->with(['a check planned for tomorrow' => 24, 'no check planned' => null]);
+it('starts no update of a dataset that is off', function (): void {
+    Dataset::factory()->command()->create(['repository_id' => $this->repository->id]);
+
+    dataSetupPost('retry')->assertStatus(422)->assertJsonPath('errors.retry.0', 'Updates are off for this dataset.');
+
+    Queue::assertNothingPushed();
+});
 
 it('queues no retry while an update runs', function (): void {
     Dataset::factory()->command()->enabled()->running()->create(['repository_id' => $this->repository->id, 'last_error' => 'x']);

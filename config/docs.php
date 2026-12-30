@@ -105,6 +105,10 @@ return [
         'prompting.mcp' => 'prompting/#mcp-servers',
         'connections' => 'connections/',
 
+        // Datasets
+        'datasets' => 'repo-config/#datasets',
+        'datasets.logins' => 'operations/#logins',
+
         // Troubleshooting
         'troubleshooting' => 'troubleshooting/',
         'troubleshooting.stuck' => 'troubleshooting/#a-task-is-stuck-in-running',

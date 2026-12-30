@@ -19,6 +19,7 @@ use App\Services\Repositories\RepositoryRemoteReads;
 use App\Services\RepositoryConfig;
 use App\Support\Docs;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -33,6 +34,7 @@ use Illuminate\Support\Facades\Gate;
  * - review: `{repository: {slug, defaultBranch, prReviewEnabled, pathExcludes}, options, docsLinks, coOwnerGate: Fetched<CoOwnerGateStatus>, requiredChecks: Fetched<{present, names}>}`
  * - previews: `{repository: {slug, deploymentsEnabled, previewRepairEnabled, previewNotesPolicyRewriteEnabled?}, manifest: {port, healthProbePath, coldStart, checkoutRefresh, wakeTimeoutSeconds}, runningPreviews: int, docsLinks}`
  * - sandbox: `{repository: {slug}, sandbox: {snapshot, baseVersion, latestBaseVersion}, setupHistory: list<{status, id, url, startedAgo, duration}>, stats: {tasks, tasks7d, reviews30d}, docsLinks}`
+ * - dataset: `{dataset: {@see RepositoryDatasetData::for()}, canApprove: bool, datasetDocsUrl: string}`
  * - accounts: `{repository: {slug}, claudeAccounts: RepositoryClaudeAccountData}`
  * - danger: `{repository: {slug, name, isActive}, canDelete: bool, deleteBlockedReason: ?string}`
  *
@@ -49,13 +51,14 @@ final class RepositorySettingsData
         'approvals' => 'Auto-approval',
         'previews' => 'Previews',
         'sandbox' => 'Sandbox',
+        'dataset' => 'Dataset',
         'runs' => 'Runs',
         'accounts' => 'Accounts',
         'danger' => 'Danger zone',
     ];
 
     /**
-     * @return array{id: int, slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, canEdit: bool, prReviewEnabled: bool, deploymentsEnabled: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
+     * @return array{id: int, slug: string, name: string, githubUrl: ?string, isPublic: bool, isVisibilityUnknown: bool, isActive: bool, canEdit: bool, prReviewEnabled: bool, deploymentsEnabled: bool, needsDatasetApproval: bool, approval: array{level: int, mode: 'off'|'shadow'|'enforce'}, configDocsUrl: string, sections: array<int, array{slug: string, label: string, url: string}>}
      */
     public static function header(Repository $repository): array
     {
@@ -70,6 +73,7 @@ final class RepositorySettingsData
             'canEdit' => Gate::allows('manageRepository', $repository),
             'prReviewEnabled' => (new RepositorySettings($repository, app(RepositoryConfig::class)->fromStorage($repository)))->reviewEnabled(),
             'deploymentsEnabled' => (bool) $repository->deployments_enabled,
+            'needsDatasetApproval' => RepositoryDatasetData::needsApproval($repository, Auth::user()),
             'approval' => [
                 'level' => $repository->approvalLevel(),
                 'mode' => $repository->approvalMode(),
@@ -155,6 +159,11 @@ final class RepositorySettingsData
                 'setupHistory' => fn () => self::setupHistory($repository),
                 'stats' => fn () => self::stats($repository),
                 'docsLinks' => self::docsLinks(),
+            ],
+            'dataset' => [
+                'dataset' => fn (): array => RepositoryDatasetData::for($repository, $user),
+                'canApprove' => $user?->isAdmin() === true && Gate::allows('manageRepository', $repository),
+                'datasetDocsUrl' => Docs::url('datasets'),
             ],
             'accounts' => [
                 'repository' => fn () => self::repositoryData($repository, ['slug']),

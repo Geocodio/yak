@@ -221,7 +221,7 @@ MariaDB is the store. Tables, grouped:
 | Accounts and users | `claude_accounts`, `user_repository_settings`, `user_email_addresses`, `users` |
 | Session store | `session_files`, `session_file_segments`, `session_entries` |
 | Teleport and devices | `devices`, `device_authorizations`, `teleports`, `held_thread_events`, `ssh_keys`, `github_key_syncs`, `push_subscriptions` |
-| Datasets | `datasets`, `dataset_versions`, `dataset_clones` |
+| Datasets | `datasets`, `dataset_updates`, `dataset_versions`, `dataset_clones`, `dataset_logins` (encrypted values) |
 | Repositories | `repositories`, `repository_config_files`, `co_owner_requests` |
 | Previews | `branch_deployments`, `deployment_logs`, `deployment_log_chunks`, `preview_repairs`, `preview_repair_deployments` |
 | PR review | `pr_reviews`, `pr_review_comments`, `pr_review_comment_reactions` |
