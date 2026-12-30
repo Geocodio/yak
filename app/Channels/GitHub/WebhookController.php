@@ -411,7 +411,7 @@ class WebhookController extends Controller
     /**
      * A review, a review comment, a review thread or a comment on a pull request a thread holds queues a fetch of what
      * people said there. The fetch calls GitHub, so only the queued job makes it. Yak's own events
-     * are left out, and the other handlers run as before.
+     * and pull requests of context repos are left out, and the other handlers run as before.
      */
     private function queueReviewThreadSync(Request $request, string $event): void
     {
@@ -429,7 +429,7 @@ class WebhookController extends Controller
             $botLogin = strtolower(app(AppService::class)->knownAppBotLogin());
             $isYak = $sender !== '' && ($sender === $botLogin || $sender . '[bot]' === $botLogin);
 
-            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->isNotEmpty()) {
+            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->contains(fn (ThreadRepository $row): bool => $row->isChangesRepo())) {
                 SyncPullRequestReviewThreadsJob::dispatch($repoFullName, $number);
             }
         } catch (\Throwable $exception) {
