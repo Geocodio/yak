@@ -88,16 +88,6 @@
                     {
                         "key": "sentry",
                         "label": "Sentry",
-                        "count": 3
-                    },
-                    {
-                        "key": "github",
-                        "label": "GitHub",
-                        "count": 1
-                    },
-                    {
-                        "key": "preview_repair",
-                        "label": "Preview repair",
                         "count": 1
                     }
                 ],
@@ -106,24 +96,13 @@
                         "key": "yak",
                         "name": "Yak",
                         "avatarUrl": null,
-                        "count": 5
-                    },
-                    {
-                        "key": "no_owner",
-                        "name": "No owner",
-                        "avatarUrl": null,
-                        "count": 3
+                        "count": 1
                     }
                 ],
                 "repos": [
                     {
                         "key": "acme/api",
-                        "count": 3,
-                        "workingCount": 1
-                    },
-                    {
-                        "key": "acme/web",
-                        "count": 2,
+                        "count": 1,
                         "workingCount": 0
                     }
                 ]
@@ -401,7 +380,6 @@
                     }
                 }
             ],
-            "quietErrorCount": 4,
             "views": []
         },
         "nav": {

@@ -12,13 +12,6 @@ export const SECTIONS: { key: ErrorFixSection; title: string }[] = [
 
 export const KIND_TITLES: Record<ErrorKind, string> = { preview: 'A preview did not start', check: 'A check failed', alert: 'An alert from Sentry' };
 
-const rank = ({ section }: Pick<ErrorFixRow, 'section'>): number => SECTIONS.findIndex(({ key }) => key === section);
-
-/** In the order of the sections. Rows of one section keep the order they came in, which is the newest first. */
-export function sortErrors<Row extends Pick<ErrorFixRow, 'section'>>(rows: Row[]): Row[] {
-    return [...rows].sort((a, b) => rank(a) - rank(b));
-}
-
 /** "Yours" or "Sam has it"; null while nobody owns it. */
 export function ownerWords(owner: { name: string; isYou: boolean } | null): string | null {
     return owner === null ? null : owner.isYou ? 'Yours' : `${owner.name.split(' ')[0]} has it`;

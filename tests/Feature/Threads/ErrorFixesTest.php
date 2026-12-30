@@ -72,7 +72,7 @@ beforeEach(function (): void {
     $this->priya = User::factory()->create(['name' => 'Priya Shah']);
 });
 
-test('each error stands in one section, and the sidebar counts the ones with nothing to merge', function () {
+test('each error stands in one section, and the sidebar gets the ones that ask for something', function () {
     $expected = [
         errorThread(task: ['status' => TaskStatus::AwaitingClarification])->public_id => 'asks',
         errorThread(task: ['status' => TaskStatus::Failed], turn: TurnState::Failed)->public_id => 'look',
@@ -95,7 +95,6 @@ test('each error stands in one section, and the sidebar counts the ones with not
     expect(errorSections($this->jane))->toEqualCanonicalizing([...$expected, ...$quiet, $merged->public_id => 'done'])
         ->and(ThreadList::errorFixesFor($this->jane)['quietCount'])->toBe(3)
         ->and(array_column($sidebar['errorFixes'], 'section', 'id'))->toEqualCanonicalizing($expected)
-        ->and($sidebar['quietErrorCount'])->toBe(3)
         ->and($sidebar)->not->toHaveKey('needsOwner')
         ->and($sidebar['attentionCount'])->toBe(0);
 });
@@ -104,8 +103,7 @@ test('an error that still waits for somebody after days does not count as nothin
     $thread = errorThread();
     $wait($thread);
 
-    expect(errorSections($this->jane))->toBe([$thread->public_id => 'asks'])
-        ->and(ThreadList::for($this->jane, withSidebarExtras: true)['quietErrorCount'])->toBe(0);
+    expect(errorSections($this->jane))->toBe([$thread->public_id => 'asks']);
 })->with([
     'a co-owner' => [fn (Thread $thread) => CoOwnerRequest::factory()->create(['task_id' => $thread->tasks()->sole()->id])],
     'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id])],
@@ -171,7 +169,7 @@ test('an error is a Sentry alert, a failed check or a preview that did not start
     expect(array_column(ThreadList::errorFixesFor($this->jane)['quiet'], 'kind', 'id'))->toEqualCanonicalizing($errors);
 });
 
-test('a claimed error stays in the group with the name of its owner, and shows in their own list too', function () {
+test('a claimed error stays an error of the team with the name of its owner, and shows in their own list too', function () {
     $asks = errorThread(task: ['status' => TaskStatus::AwaitingClarification]);
     $this->actingAs($this->priya)->post(route('threads.claim', $asks));
 
@@ -195,7 +193,7 @@ test('an error of a teammate that the person worked in keeps its section in both
         ->and(errorSections($this->jane))->toBe([$asks->public_id => 'asks']);
 });
 
-test('the group is only in Mine without a search, and follows its filters', function () {
+test('the errors come only with Mine without a search, and follow its filters', function () {
     $fix = withFix(errorThread(['repo' => 'acme/api']));
     withFix(errorThread(['repo' => 'acme/web']));
 
@@ -223,7 +221,7 @@ test('the list and the page cost the same number of queries for 1 error and for 
     'page' => [fn (User $user) => ThreadList::errorFixesFor($user)],
 ]);
 
-test('with more errors than the group shows, the rest is not counted as nothing to merge', function () {
+test('with more errors than the sidebar reads, the rest is not counted as nothing to merge', function () {
     collect(range(1, ErrorFixes::LIMIT + 2))->each(fn () => withFix(errorThread()));
     errorThread();
     // Those in the person's own list come on top of the limit.
@@ -232,7 +230,6 @@ test('with more errors than the group shows, the rest is not counted as nothing 
     $sidebar = ThreadList::for($this->jane, withSidebarExtras: true);
 
     expect($sidebar['errorFixes'])->toHaveCount(ErrorFixes::LIMIT + 1)
-        ->and($sidebar['quietErrorCount'])->toBe(1)
         ->and(ThreadList::errorFixesFor($this->jane)['quietCount'])->toBe(1);
 });
 
@@ -260,7 +257,15 @@ test('the page says that Sentry does not answer, after a check that ran in the q
     $page($isDown);
 })->with(['an error' => [503, true], 'an answer' => [200, false]]);
 
-test('a snoozed error leaves the group and stands under snoozed only', function () {
+test('the filters count an error only while the list shows it', function () {
+    withFix(errorThread(['repo' => 'acme/api']));
+    $snoozed = withFix(errorThread(['repo' => 'acme/web']));
+    ThreadSnooze::factory()->create(['thread_id' => $snoozed->id, 'user_id' => $this->jane->id, 'snoozed_until' => now()->addDay()]);
+
+    expect(array_column(ThreadList::for($this->jane, withSidebarExtras: true)['facets']['repos'], 'count', 'key'))->toBe(['acme/web' => 1]);
+});
+
+test('a snoozed error leaves the errors and stands under snoozed only', function () {
     $error = withFix(errorThread());
     ThreadSnooze::factory()->create(['thread_id' => $error->id, 'user_id' => $this->jane->id, 'snoozed_until' => now()->addDay()]);
 

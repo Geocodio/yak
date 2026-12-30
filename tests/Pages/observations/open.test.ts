@@ -1,6 +1,6 @@
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
 
-/* The Open view of Observations and its group in the thread list. `observations/open-every-section` has ten errors: three with Jane or Priya as the owner. */
+/* The Open view of Observations and its count in the rail. `observations/open-every-section` has ten errors: three with Jane or Priya as the owner. */
 type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 const everySection = 'observations/open-every-section';
 const isDeferred = (page: Json) => {
@@ -177,7 +177,6 @@ test('says that nothing is open, with a way to the timeline, and that Sentry doe
     await expect(page.getByTestId('errors-sections')).toHaveCount(0);
     await expect(page.getByTestId('rail-observations-badge')).toHaveCount(0);
     await expect(page.getByTestId('errors-sentry-down')).toContainText('Yak cannot reach Sentry');
-    await expect(page.getByTestId('thread-group-error-fixes')).toHaveCount(0);
 });
 
 test('switches between the open work and the timeline, with the thread list beside both', async ({ yak, page }) => {
@@ -212,38 +211,11 @@ test('shows that it loads, and offers another try when that fails', async ({ yak
     await expect(page.getByTestId('errors-asks')).toBeVisible();
 });
 
-test.describe('the group in the sidebar', () => {
-    const open = (yak: Yak, collapsedGroups: string[] = []) => yak.open('threads/new', (props: Json) => {
-        const { errorFixes, quietErrorCount } = savedPage(everySection).props.threadList;
-        Object.assign(props.threadList, { errorFixes, quietErrorCount, collapsedGroups });
-    });
+test('the thread list leaves the errors to the button in the rail', async ({ yak, page }) => {
+    await yak.open('threads/new', (props: Json) => (props.threadList.errorFixes = savedPage(everySection).props.threadList.errorFixes));
 
-    test('is folded at the foot of the list, with its questions, and opens the page', async ({ yak, page }) => {
-        await open(yak);
-        yak.serve(everySection);
-        const group = page.getByTestId('thread-group-error-fixes');
-
-        await expect(group).toBeInViewport();
-        await expect(group.getByTestId('thread-group-count')).toHaveText('5');
-        await expect(group.getByTestId('error-fixes-questions')).toHaveText('1 question');
-        await expect(group.locator('[data-thread-row]')).toHaveCount(0);
-        await group.getByTestId('error-fixes-link').click();
-
-        await expect(page).toHaveURL(/\/observations\/open$/);
-        await expect(group.getByTestId('error-fixes-link')).toHaveAttribute('aria-current', 'page');
-    });
-
-    test('unfolds to rows that a person can claim or that name their owner', async ({ yak, page }) => {
-        await open(yak);
-        const group = page.getByTestId('thread-group-error-fixes');
-
-        await group.getByTestId('thread-group-toggle-error-fixes').click();
-
-        await expect(group.locator('[data-thread-row]')).toHaveCount(5);
-        await expect(group.locator('[data-thread-row="error002"]')).toContainText('Priya has it');
-        await expect(group.locator('[data-thread-row="error003"]')).toContainText('Yours');
-        await expect(group.getByTestId('thread-claim-error001')).toBeVisible();
-        await expect(group.getByTestId('thread-claim-error002')).toHaveCount(0);
-        await expect(group.getByTestId('error-fixes-quiet')).toHaveText('4 with nothing to merge');
-    });
+    await expect(page.getByTestId('rail-observations-badge')).toHaveText('2');
+    await expect(page.getByTestId('thread-list-panel')).toBeVisible();
+    await expect(page.getByTestId('thread-list-panel').getByText('Observations')).toHaveCount(0);
+    await expect(page.locator('[data-thread-row="error001"]')).toHaveCount(0);
 });
