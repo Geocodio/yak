@@ -249,6 +249,7 @@ test('a server that gives no answer or is paused is not contacted and no attempt
 
     runCopyJob($copy, $run);
     runDeleteJob($doomed);
+    expect($copy->refresh()->status)->toBe(TemplateCopyStatus::Pending);
 
     Repository::query()->update(['is_active' => false]);
     runCopyJob($copy);
