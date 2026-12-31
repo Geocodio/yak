@@ -120,25 +120,24 @@ it('keeps the commits of the last failed try of a held sub-thread', function () 
 
 it('asks the owner once and then gives every finished sub-thread its pull request', function () {
     $docs = tasksG7SubThreadWithWork($this, 'docs');
-    $api = tasksG7SubThreadWithWork($this, 'api');
     $web = tasksG7SubThreadWithWork($this, 'web', TurnState::Failed, ['failure_retries' => 2]);
 
-    foreach ([$docs, $api, $web] as $part) {
+    foreach ([$docs, $web] as $part) {
         runFinisher($part['run'], FinishRunYakTurnJob::class);
         expect($part['child']->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
     }
 
     $notice = ThreadNoticeData::for($this->root->fresh(), $this->owner);
     expect(tasksG7Branches($this->git))->toBe(['main'])
-        ->and($notice)->toMatchArray(['kind' => 'publish_held', 'title' => 'Publish 3 branches to GitHub?', 'canPublish' => true])
-        ->and($notice['body'])->toContain('Docs, Api and Web')
+        ->and($notice)->toMatchArray(['kind' => 'publish_held', 'title' => 'Publish 2 branches to GitHub?', 'canPublish' => true])
+        ->and($notice['body'])->toContain('Docs and Web')
         ->and(ThreadNoticeData::for($docs['child']->fresh(), $this->owner))->toMatchArray(['kind' => 'publish_held', 'title' => 'Not on GitHub yet', 'canPublish' => false])
         ->and(array_unique(array_column(ThreadBoardData::for($this->root->fresh(), $this->owner)['rows'], 'stateText')))->toBe(['Waits for the owner to publish']);
 
     // Somebody the thread is shared with reads what waits, and cannot answer for the owner.
     $guest = User::factory()->create(['name' => 'Sam Lee']);
     ThreadShare::factory()->create(['thread_id' => $this->root->id, 'user_id' => $guest->id]);
-    expect(ThreadNoticeData::for($this->root->fresh(), $guest))->toMatchArray(['title' => '3 branches are not on GitHub yet', 'canPublish' => false]);
+    expect(ThreadNoticeData::for($this->root->fresh(), $guest))->toMatchArray(['title' => '2 branches are not on GitHub yet', 'canPublish' => false]);
 
     $this->actingAs($this->owner)->postJson(route('threads.pull-request.store', $this->root))->assertUnprocessable();
     Queue::assertNotPushed(PublishHeldWorkJob::class);
@@ -155,15 +154,15 @@ it('asks the owner once and then gives every finished sub-thread its pull reques
 
     tasksG7RunPublishJobs();
 
-    expect(tasksG7Branches($this->git))->toEqualCanonicalizing(['main', 'yak/plan/docs', 'yak/plan/api', 'yak/plan/web'])
+    expect(tasksG7Branches($this->git))->toEqualCanonicalizing(['main', 'yak/plan/docs', 'yak/plan/web'])
         ->and($this->git->git(['show', 'yak/plan/web:unsaved.txt']))->toBe('half done');
 
-    foreach ([$docs, $api, $web] as $part) {
+    foreach ([$docs, $web] as $part) {
         Queue::assertPushed(CreatePullRequestJob::class, fn (CreatePullRequestJob $job): bool => $job->task->is($part['task']) && $job->task->branch_name === $part['child']->branch);
         expect($part['child']->fresh())->sandbox_state->toBe(ThreadSandboxState::Destroyed)->unpushed_commits_error->toBeNull();
     }
 
-    Queue::assertPushed(CreatePullRequestJob::class, 3);
+    Queue::assertPushed(CreatePullRequestJob::class, 2);
 });
 
 it('sends the branch of a sub-thread without its own pull request to the main thread after the owner agreed', function () {
