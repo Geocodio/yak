@@ -2,6 +2,7 @@ import { router, usePoll } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Clock, ExternalLink, MinusCircle, RefreshCw, Sparkles, TriangleAlert, Wrench, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { FetchedSection } from '@/components/async/FetchedSection';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
@@ -168,19 +169,23 @@ function RunningCard({ ciChecks, isUnreachable = false }: { ciChecks: ThreadCiCh
                 </h2>
                 {link !== null && <a href={link} target="_blank" rel="noreferrer" className="absolute right-3.5 top-1/2 flex -translate-y-1/2 items-center gap-1 whitespace-nowrap text-[12.5px] text-accent-text hover:underline" aria-label={`Pull request #${pullRequestNumber(ciChecks.pullRequestUrl)} CI on GitHub`}>#{pullRequestNumber(ciChecks.pullRequestUrl)}<ExternalLink className="size-3" aria-hidden /></a>}
             </div>
-            {!isCollapsed && (
-                <div id="ci-checks-list" className="flex flex-col gap-2 border-t border-border px-3.5 py-2.5">
-                    {active.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
-                    {settled.length > 0 && (
-                        <button type="button" className="flex items-center gap-2.5 text-left text-[13px] text-muted hover:text-text" aria-expanded={isSettledShown} onClick={() => setIsSettledShown((shown) => !shown)} data-testid="ci-settled-toggle">
-                            <Check className="size-4 shrink-0 text-ok" aria-hidden />
-                            <span className="min-w-0 flex-1 truncate">{settled.map((check) => check.name).join(' · ')}</span>
-                            <span className="whitespace-nowrap text-[12.5px] text-accent-text">{settledSummary}</span>
-                        </button>
-                    )}
-                    {isSettledShown && settled.map((check) => <FinishedRow key={check.name} check={check} />)}
-                </div>
-            )}
+            <Fold isOpen={!isCollapsed}>
+                    <div id="ci-checks-list" className="flex flex-col gap-2 border-t border-border px-3.5 py-2.5">
+                        {active.map((check) => (check.status === 'running' ? <RunningRow key={check.name} check={check} now={now} /> : <FinishedRow key={check.name} check={check} />))}
+                        {settled.length > 0 && (
+                            <button type="button" className="flex items-center gap-2.5 text-left text-[13px] text-muted hover:text-text" aria-expanded={isSettledShown} onClick={() => setIsSettledShown((shown) => !shown)} data-testid="ci-settled-toggle">
+                                <Check className="size-4 shrink-0 text-ok" aria-hidden />
+                                <span className="min-w-0 flex-1 truncate">{settled.map((check) => check.name).join(' · ')}</span>
+                                <span className="whitespace-nowrap text-[12.5px] text-accent-text">{settledSummary}</span>
+                            </button>
+                        )}
+                        <Fold isOpen={isSettledShown}>
+                            <div className="flex flex-col gap-2">
+                                {settled.map((check) => <FinishedRow key={check.name} check={check} />)}
+                            </div>
+                        </Fold>
+                    </div>
+            </Fold>
         </section>
     );
 }
@@ -290,11 +295,11 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
                             <Check className="size-3.5 text-ok" aria-hidden />
                             {settledSummary}
                         </button>
-                        {isPassedShown && (
-                            <div className="flex flex-col gap-2 border-t border-border px-3.5 py-3">
-                                {settled.map((check) => <FinishedRow key={check.name} check={check} />)}
-                            </div>
-                        )}
+                        <Fold isOpen={isPassedShown}>
+                                <div className="flex flex-col gap-2 border-t border-border px-3.5 py-3">
+                                    {settled.map((check) => <FinishedRow key={check.name} check={check} />)}
+                                </div>
+                        </Fold>
                     </>
                 )}
             </div>

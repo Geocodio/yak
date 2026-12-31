@@ -1,6 +1,7 @@
 import { Textarea, cn } from '@geocodio/console-ui';
 import { Check, Plus } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
 import { noteAnchor, optionName, toggleOption, toggleOther, type QuestionAnswer } from './answers';
@@ -126,11 +127,11 @@ function QuestionContext({ attachments }: { attachments: QuestionAttachmentData[
                     {isShown ? 'Hide context' : 'Show context'}
                 </button>
             </div>
-            {isShown && (
-                <div className={cn('grid grid-cols-1 gap-3', attachments.length > 1 && '@min-[520px]:grid-cols-2')}>
-                    {attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="context" />)}
-                </div>
-            )}
+            <Fold isOpen={isShown}>
+                    <div className={cn('grid grid-cols-1 gap-3', attachments.length > 1 && '@min-[520px]:grid-cols-2')}>
+                        {attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="context" />)}
+                    </div>
+            </Fold>
         </div>
     );
 }

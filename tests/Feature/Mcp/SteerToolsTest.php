@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\TurnSpeaker;
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\DecisionState;
 use App\Enums\TaskStatus;
 use App\Enums\ToolSource;
@@ -9,6 +10,7 @@ use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Http\Requests\Api\App\StoreThreadClarificationAnswersRequest;
 use App\Jobs\Threads\CloseThreadJob;
+use App\Mcp\ThreadReadAccess;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
@@ -32,12 +34,15 @@ use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\CoOwner\GitHubWriteAccess;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Remote\RemoteRead;
+use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\Repos\ThreadGhIdentity;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
 use App\Services\Threads\TurnRequester;
+use App\Services\Threads\YakToolRouter;
 use App\YakPromptBuilder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Queue;
@@ -258,14 +263,14 @@ it('settles a decision and refuses an answered one', function () {
         ->and(mcpSteerActions($this->target, 'decision.chosen')->sole()->payload['text'])->toBe('first');
 });
 
-it('refuses a message to itself, from a limited thread and to stopped work', function () {
+it('refuses a message to itself, from a limited thread that no person asked and to stopped work', function () {
     [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $this->caller->public_id, 'text' => 'Hello me'], $this->ana, $this->caller);
     expect($error)->toBeTrue()->and($text)->toContain('A thread cannot message itself');
 
     $limited = Thread::factory()->create();
     Thread::query()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
     $limited->refresh();
-    $refusal = [true, 'This thread may message only the threads of its own stack.'];
+    $refusal = [true, 'This thread works in a public repo, so it messages a thread outside its stack only when a person asks for it, and no person wrote the request of this turn. You may suggest it in your reply.'];
 
     expect(mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Hi'], $this->ana, $limited))->toBe($refusal)
         ->and(mcpSteerCall(SendMessage::class, ['to' => 'no-such-thread', 'text' => 'Hi'], $this->ana, $limited))->toBe($refusal);
@@ -287,6 +292,109 @@ it('sends a message to a thread outside the stack and records the action', funct
     expect($error)->toBeFalse()
         ->and(ThreadTurnMessage::query()->where('text', 'like', '%Please add a test.%')->exists())->toBeTrue()
         ->and(mcpSteerActions($idle, 'message.sent')->exists())->toBeTrue();
+});
+
+it('sends a message from a public repo thread to a private repo thread only in a turn that the person asked for', function (string $source, bool $isSent) {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    Repository::factory()->create(['slug' => 'acme/closed']);
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    [$target] = threadWithTask();
+    $target->update(['repo' => 'acme/closed']);
+    $hidden = Thread::factory()->private(User::factory()->create())->create();
+    $limited = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->ana->id, 'created_by_user_id' => $this->ana->id]);
+    $task = YakTask::factory()->create(['thread_id' => $limited->id, 'repo' => 'acme/open', 'started_by_user_id' => $this->ana->id]);
+    $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $limited->id, 'turn_state' => TurnState::Running, 'driver_user_id' => $this->ana->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Tell the other thread', 'source' => $source, 'author_user_id' => $this->ana->id]);
+    $send = fn (Thread $to) => app(YakToolRouter::class)->handle($limited->fresh(), new YakToolCall((string) Str::uuid(), 'send_message', ['to' => $to->public_id, 'text' => 'Use the deploy job.']));
+
+    $result = $send($target);
+
+    expect($limited->fresh()->hasPublicRepoLimits())->toBeTrue()
+        ->and($result->isError)->toBe(! $isSent, $result->content)
+        ->and(ThreadTurnMessage::query()->where('text', "Use the deploy job.\n\n" . StackResultBatcher::PUBLIC_RESULT_SENTENCE)->pluck('source')->all())->toBe($isSent ? ['agent'] : [])
+        ->and($target->fresh()->holds_text_of_another_thread)->toBe($isSent)
+        ->and($send($hidden)->isError)->toBeTrue();
+})->with(['asked by the person' => ['thread', true], 'started by CI' => ['ci', false]]);
+
+it('marks a public repo thread that gets a message from a private repo thread as holding private text', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$target] = threadWithTask();
+    Thread::query()->whereKey($target->id)->update(['has_public_repo_limits' => true]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $target->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)
+        ->and($this->caller->hasPublicRepoLimits())->toBeFalse()
+        ->and(ThreadReadAccess::mayHoldPrivateText($target->fresh()))->toBeTrue();
+});
+
+it('marks the main thread of another stack when it messages a sub-thread there', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    $main = Thread::factory()->create();
+    [$child] = threadWithTask();
+    $child->update(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $child->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)->and($main->fresh()->holds_text_of_another_thread)->toBeTrue();
+});
+
+it('does not mark its own stack when it messages a sub-thread by its public id', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    [$child] = threadWithTask();
+    $child->update(['parent_thread_id' => $this->caller->id, 'root_thread_id' => $this->caller->id]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $child->public_id, 'text' => 'Please add a test.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)->and($this->caller->fresh()->holds_text_of_another_thread)->toBeFalse();
+});
+
+it('passes the mark of an outside text on with a message, until a person writes in the target', function () {
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
+    $outsideText = app(OutsideText::class);
+    [$target] = threadWithTask();
+    [$plain] = threadWithTask();
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+
+    mcpSteerCall(SendMessage::class, ['to' => $plain->public_id, 'text' => 'Add a test.'], $this->ana, Thread::factory()->create());
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeFalse($text)
+        ->and($outsideText->started($plain))->toBeFalse()
+        ->and($outsideText->directs($target))->toBeTrue();
+
+    $this->travel(1)->minutes();
+    $run = TaskRun::factory()->create(['yak_task_id' => $target->tasks()->sole()->id, 'thread_id' => $target->id]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'source' => 'thread', 'author_user_id' => $this->ana->id]);
+
+    expect($outsideText->directs($target))->toBeFalse()
+        ->and($outsideText->started($target))->toBeTrue();
+});
+
+it('leaves the mark of an outside text as it was when the target refuses the message', function (?string $markedBefore) {
+    $this->target->forceFill(['outside_text_at' => $markedBefore])->save();
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::Failed, 'pr_url' => null, 'session_id' => null]);
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+
+    [$error, $text] = mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($text)->toContain('This work stopped')
+        ->and($this->target->fresh()->outside_text_at?->toDateTimeString())->toBe($markedBefore);
+})->with(['no mark' => [null], 'an earlier mark' => ['2026-12-01 10:00:00']]);
+
+it('keeps the mark that another send set while this one was on its way, when the target refuses the message', function () {
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::Failed, 'pr_url' => null, 'session_id' => null]);
+    YakTask::factory()->create(['thread_id' => $this->caller->id, 'source' => 'sentry', 'status' => TaskStatus::Running]);
+    // The other send commits after this call loaded the target and before it marks it.
+    $this->partialMock(OutsideText::class)->shouldReceive('started')->andReturnUsing(function (): bool {
+        Thread::query()->whereKey($this->target->id)->update(['outside_text_at' => '2026-12-01 10:00:00']);
+
+        return true;
+    });
+
+    [$error] = mcpSteerCall(SendMessage::class, ['to' => $this->target->public_id, 'text' => 'Change the config.'], $this->ana, $this->caller);
+
+    expect($error)->toBeTrue()->and($this->target->fresh()->outside_text_at?->toDateTimeString())->toBe('2026-12-01 10:00:00');
 });
 
 it('keeps a held step open when another thread messages it in the name of a person who may answer', function () {

@@ -493,30 +493,22 @@
     "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. At most 20 results. Follow with read_thread for one result.",
     "alwaysLoad": false,
     "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
       "properties": {
         "query": {
           "description": "Words in any order, a pull request as #123 or its URL, or an issue key such as ABC-12.",
           "type": "string"
         },
         "state": {
-          "type": "string",
           "enum": [
             "open",
             "closed",
             "failed",
             "waiting"
-          ]
-        },
-        "limit": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 20
+          ],
+          "type": "string"
         },
         "for_you": {
           "description": "Only threads in this state for you, as your sidebar groups them.",
-          "type": "string",
           "enum": [
             "needs_you",
             "review_for_you",
@@ -528,9 +520,20 @@
             "waiting_on_others",
             "merged",
             "closed"
-          ]
+          ],
+          "type": "string"
+        },
+        "in_project": {
+          "description": "Only the other threads of the project that this thread is in.",
+          "type": "boolean"
+        },
+        "limit": {
+          "minimum": 1,
+          "maximum": 20,
+          "type": "integer"
         }
-      }
+      },
+      "type": "object"
     }
   },
   "read_thread": {
@@ -1948,5 +1951,21 @@
       ]
     },
     "alwaysLoad": false
+  },
+  "add_to_project": {
+    "description": "Give one file of your shared folder to the other threads of the project that this thread is in. Call it when the file helps them too, such as a design, a plan or findings, and again after you change a file that came from the project. The conversation says so, and a person can take the file out.",
+    "alwaysLoad": false,
+    "inputSchema": {
+      "properties": {
+        "file": {
+          "description": "The exact name of the file in your shared folder.",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "file"
+      ]
+    }
   }
 }

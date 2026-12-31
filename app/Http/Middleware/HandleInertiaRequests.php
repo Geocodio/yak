@@ -139,6 +139,8 @@ class HandleInertiaRequests extends Middleware
                     'success' => $success,
                     'error' => $error,
                     'link' => $request->session()->get('flashLink'),
+                    // The address that takes the change back, posted when the person presses Undo in the message.
+                    ...($request->session()->has('flashUndo') ? ['undo' => $request->session()->get('flashUndo')] : []),
                     'connectedAccount' => $request->session()->get('connectedAccount'),
                     ...($request->session()->has('claudeAccountRunKind') ? ['claudeAccountRunKind' => $request->session()->get('claudeAccountRunKind')] : []),
                     ...($request->session()->has('startedRunId') ? ['startedRunId' => $request->session()->get('startedRunId')] : []),

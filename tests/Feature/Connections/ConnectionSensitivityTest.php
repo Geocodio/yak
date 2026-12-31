@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ConnectionAccess;
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
@@ -77,6 +78,19 @@ it('keeps the thread for the people who took part, and for the others only when 
     expect($this->thread->refresh())->visibility->toBe(ThreadVisibility::Private)->owner_user_id->toBe($jane->id)
         ->and([$canSee($this->priya), $canSee($this->sam), $canSee($jane), $canSee($bystander)])->toBe([true, true, true, $isChosen]);
 })->with(['for everyone' => false, 'for chosen people' => true]);
+
+it('shares the private thread only with people who can open its repository', function () {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create(['slug' => $this->thread->repo]);
+    $jane = User::factory()->create();
+    letOpen($repository, RepositoryPermission::Write, $jane, $this->priya);
+    $this->thread->update(['owner_user_id' => $jane->id]);
+    app(ThreadParticipants::class)->record($this->thread, $this->sam);
+
+    expect($this->sensitivity->guard($this->thread, sensitiveFor(), $this->priya))->toBeNull()
+        ->and(ThreadShare::query()->where('thread_id', $this->thread->id)->pluck('user_id'))->toContain($this->priya->id)
+        ->not->toContain($this->sam->id);
+});
 
 it('changes nothing for a connection that is not sensitive, and records nothing when nobody can own the thread', function () {
     $orphan = Thread::factory()->create(['visibility' => ThreadVisibility::Team, 'owner_user_id' => null, 'created_by_user_id' => null]);

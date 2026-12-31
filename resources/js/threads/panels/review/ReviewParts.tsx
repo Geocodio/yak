@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { Check, ChevronRight, CircleAlert, CircleHelp, FileText, Loader2, Minus } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { codeParts } from '@/components/threads/reviews/reviewWords';
 import { show as diffFile } from '@/routes/threads/diff/files';
@@ -117,7 +118,9 @@ export function Disclosure({ label, aux, children, isOpenAtFirst = false, testId
                 </button>
                 {aux !== undefined && <span className="text-[12.5px] whitespace-nowrap text-muted">{aux}</span>}
             </div>
-            {isOpen && <div className="pb-4 pl-6">{children}</div>}
+            <Fold isOpen={isOpen}>
+                <div className="pb-4 pl-6">{children}</div>
+            </Fold>
         </div>
     );
 }

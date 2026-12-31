@@ -12,6 +12,7 @@ import type { LinearTicket, LinearTicketText, RelatedTicket } from '@/types/line
 import { PanelMessage } from './PanelMessage';
 import { LabelPill, PointsIcon, PriorityIcon, StateIcon, pointsLabel, pullRequestLook } from './TicketMarks';
 import { TicketText } from './TicketText';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 const ICON_BUTTON = 'inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent max-sm:size-11';
 const RELATIONS = [['blockedBy', 'Blocked by'], ['blocking', 'Blocking'], ['related', 'Related']] as const;
@@ -78,6 +79,7 @@ export function TicketDetails({ ticket, person, movesTickets, place, onStart, on
     const note = underWayLine(ticket) ?? (isReady && !ticket.isMine ? startEffect(ticket, movesTickets) : null);
     const assignee = text !== null ? text.assigneeName : ticket.isMine ? person : null;
     const cycle = ticket.cycleSpan;
+    const entrance = useContentEntrance(text === null && !isGone && answer?.state !== 'unreachable');
 
     const body = (): ReactNode => {
         if (text !== null) {
@@ -149,7 +151,7 @@ export function TicketDetails({ ticket, person, movesTickets, place, onStart, on
                                 </div>
                             )}
                         </div>
-                        <div className="order-3 min-w-0 @min-[680px]:mt-5">
+                        <div className={cn('order-3 min-w-0 @min-[680px]:mt-5', entrance)}>
                             {body()}
                             {text !== null && text.children.length > 0 && (
                                 <section className="mt-7 border-t border-hair pt-[18px]" aria-labelledby="linear-ticket-children">
