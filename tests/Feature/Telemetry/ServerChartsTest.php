@@ -106,8 +106,8 @@ it('asks each chart of all servers for the metric of both kinds of server', func
     expect($queries['servers-cpu'])->toBe(["avg(system_cpu_utilization_ratio{{$main}})", "1 - avg by (instance) (system_cpu_utilization_ratio{{$runners},system_cpu_state=\"idle\"})"])
         ->and($queries['servers-network-in'][0])->toStartWith("sum(rate(system_network_io_bytes_total{{$main},network_io_direction=\"receive\"}[")
         ->and($queries['servers-network-in'][1])->toStartWith("sum by (instance) (rate(system_network_io_bytes_total{{$runners},network_io_direction=\"receive\"}[")
-        ->and($queries['servers-network-out'][0])->toContain('network_io_direction="transmit"')
-        ->and($queries['servers-network-out'][1])->toContain('network_io_direction="transmit"')
+        ->and($queries['servers-network-out'][0])->toStartWith("sum(rate(system_network_io_bytes_total{{$main},network_io_direction=\"transmit\"}[")
+        ->and($queries['servers-network-out'][1])->toStartWith("sum by (instance) (rate(system_network_io_bytes_total{{$runners},network_io_direction=\"transmit\"}[")
         ->and($queries['servers-awake'])->toBe(["max by (server) (yak_server_awake_sandboxes{{$gauge}})"])
         ->and($queries['servers-disk'])->toBe(["max by (server) (yak_server_sandbox_pool_usage_bytes{{$gauge},state=\"used\"}) / max by (server) (yak_server_sandbox_pool_usage_bytes{{$gauge},state=\"total\"}) or label_replace(max(yak_sandbox_pool_usage_bytes{{$main},state=\"used\"}) / max(yak_sandbox_pool_usage_bytes{{$main},state=\"total\"}), \"server\", \"local\", \"\", \"\")"]);
 });
@@ -173,7 +173,7 @@ it('asks for the metrics of one server by its name', function () {
         ->and($queries['server-cpu'])->toBe(["avg(system_cpu_load_average_1m{{$runner}})", "avg(system_cpu_load_average_5m{{$runner}})", "avg(system_cpu_load_average_15m{{$runner}})"])
         ->and($queries['server-network'])->toHaveCount(2)
         ->and($queries['server-network'][0])->toStartWith("sum(rate(system_network_io_bytes_total{{$runner},network_io_direction=\"receive\"}[")
-        ->and($queries['server-network'][1])->toContain('network_io_direction="transmit"')
+        ->and($queries['server-network'][1])->toStartWith("sum(rate(system_network_io_bytes_total{{$runner},network_io_direction=\"transmit\"}[")
         ->and($queries['server-disk'])->toBe([
             'max(yak_server_sandbox_pool_usage_bytes{service_name="yak-main",server="runner-1",state="used"})',
             'max(yak_server_sandbox_pool_usage_bytes{service_name="yak-main",server="runner-1",state="total"})',
