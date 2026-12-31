@@ -39,6 +39,7 @@ use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadShell;
+use App\Services\Threads\TurnFiles;
 use App\Services\Threads\TurnResult;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -95,12 +96,17 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         $thread = $run?->thread;
 
         if ($run === null || $run->task === null || $thread === null) {
+            if ($run !== null && $thread !== null) {
+                $this->collectFiles($thread, $run);
+            }
+
             return;
         }
 
         // A task that moved to another thread while the turn ran is no longer this turn's to finish.
         if ($run->task->thread_id !== null && $run->task->thread_id !== $thread->id) {
             $this->markSaved($run);
+            $this->collectFiles($thread, $run);
 
             return;
         }
@@ -171,6 +177,15 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             }
 
             $container = (string) $thread->refresh()->sandbox_container;
+
+            // What follows deletes the sandbox of a sub-thread, and says in the pull request whether there is a recording.
+            if (! app(TurnFiles::class)->collect($thread, $run)) {
+                $this->release(60);
+                $isReleased = true;
+
+                return;
+            }
+
             $this->refreshGitCredentials($sandboxes, $threadSandbox, $thread);
             $this->finishTurn($repository, $result, ThreadShell::for($thread), $container, $recorder);
 
@@ -197,6 +212,9 @@ abstract class FinishThreadTurnJob implements ShouldQueue
                 $this->reportFailure($sentence, $e);
             }
         } finally {
+            // Also a finisher that stopped early leaves files.
+            $hasFiles = $isReleased || $lostChanges !== null || $this->collectFiles($thread->refresh(), $run);
+
             // The sandbox is awake and its tree final here; once paused, the listener's capture would be skipped.
             $this->captureDiff($thread->refresh());
 
@@ -223,7 +241,7 @@ abstract class FinishThreadTurnJob implements ShouldQueue
             $this->afterTurn();
 
             // The next try still needs the sandbox.
-            if (! $isReleased) {
+            if (! $isReleased && $hasFiles) {
                 $this->removeChildSandbox($run, $thread);
             }
 
@@ -315,7 +333,10 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
         if ($run->thread !== null) {
             $this->pushBeforeRemovingSandbox($run->thread);
-            $this->removeChildSandbox($run, $run->thread);
+
+            if ($this->collectFiles($run->thread->refresh(), $run)) {
+                $this->removeChildSandbox($run, $run->thread);
+            }
         }
 
         // The finisher's own finally block never ran, so the activity ends here.
@@ -424,6 +445,18 @@ abstract class FinishThreadTurnJob implements ShouldQueue
         } catch (\Throwable $e) {
             report($e);
         }
+    }
+
+    /** Copies what the turn left on another server. False when a job has to do it later, so the sandbox must stay. */
+    private function collectFiles(Thread $thread, TaskRun $run): bool
+    {
+        if (app(TurnFiles::class)->collect($thread, $run)) {
+            return true;
+        }
+
+        rescue(fn () => CollectTurnArtifactsJob::queueFor($thread, $run));
+
+        return false;
     }
 
     private function captureDiff(Thread $thread): void

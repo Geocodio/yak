@@ -197,6 +197,7 @@ it('queues the finisher that fits the kind of turn and the mode of the task', fu
 it('waits for a server that went silent, and gives a failed command there one more try', function (Closure $failure, bool $isSilent) {
     [, $run, $thread] = endedTurn();
     $thread->update(['sandbox_host' => 'runner-1']);
+    reachableServer('runner-1');
     TurnsRecordingFinishJob::$throws = $failure();
 
     $try = function () use ($run): TurnsRecordingFinishJob {

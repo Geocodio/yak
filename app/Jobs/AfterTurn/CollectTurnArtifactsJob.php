@@ -2,22 +2,18 @@
 
 namespace App\Jobs\AfterTurn;
 
-use App\Enums\TurnState;
+use App\Enums\ThreadSandboxState;
 use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Services\Projects\ProjectFiles;
-use App\Services\Sandboxes\SandboxServers;
-use App\Services\Threads\Contracts\SessionFileSync;
-use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadSandbox;
-use App\Services\Walkthroughs\WalkthroughTurn;
+use App\Services\Threads\TurnFiles;
 use DateTimeInterface;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
 /**
- * Copies the conversation and the files of a turn that ended on another server. It waits a day for a server that does not
- * answer; the files of a sandbox that was given up meanwhile are gone.
+ * Copies the files of a turn on another server that no {@see FinishThreadTurnJob} copies them for, such as a stopped turn.
+ * It waits a day for a server that does not answer; the files of a sandbox that was given up meanwhile are gone.
  */
 class CollectTurnArtifactsJob implements ShouldQueue
 {
@@ -48,52 +44,29 @@ class CollectTurnArtifactsJob implements ShouldQueue
         return now()->addDay();
     }
 
-    public function handle(SandboxServers $servers, ThreadSandbox $sandbox, SessionFileSync $sessions, ThreadArtifacts $artifacts, WalkthroughTurn $walkthrough): void
+    public function handle(ThreadSandbox $sandbox, TurnFiles $files): void
     {
         $run = TaskRun::query()->with('thread')->find($this->taskRunId);
         $thread = $run?->thread;
 
-        if ($run === null || $thread === null || $thread->isWithoutSandbox()) {
+        if ($run === null || $thread === null) {
             return;
         }
 
-        if (! $servers->isReachable($thread->sandboxServer())) {
-            $this->release(self::RETRY_SECONDS);
-
-            return;
-        }
-
-        // The files went with the sandbox that is being replaced.
-        if ($thread->hasUnfinishedRestore()) {
-            return;
-        }
-
+        $wasAsleep = in_array($thread->sandbox_state, [ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true);
         $sandbox->holdAwake($thread, $this->timeout, self::HOLDER);
 
         try {
-            // The sandbox may have been paused meanwhile, or stopped when its server started again.
-            if (! $sandbox->ensureAwake($thread)->ready) {
+            if (! $files->collect($thread, $run)) {
                 $this->release(self::RETRY_SECONDS);
-
-                return;
-            }
-
-            $newer = TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->whereNotNull('agent_started_at')->latest('id')->first();
-
-            // A turn that started meanwhile writes in the same folder, and its own end copies what is there. Only the
-            // parts of a recording depend on the turn that made them.
-            if ($newer === null || ($walkthrough->isRecordingTurn($run) && ! $walkthrough->isRecordingTurn($newer))) {
-                rescue(fn () => $sessions->syncFromSandbox($thread));
-                $artifacts->collect($thread, $run);
-                rescue(fn () => app(ProjectFiles::class)->followThread($thread));
             }
         } finally {
             $sandbox->releaseHold($thread, self::HOLDER);
-            rescue(fn () => $sandbox->pauseIfIdle($thread->refresh()));
-        }
 
-        if ($run->turn_state === TurnState::Completed) {
-            $artifacts->openPullRequestIfRequested($thread, $run);
+            // One that was awake stays so for a reply, as after every turn.
+            if ($wasAsleep) {
+                rescue(fn () => $sandbox->pauseIfIdle($thread->refresh()));
+            }
         }
     }
 }

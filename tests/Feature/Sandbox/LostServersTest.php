@@ -15,6 +15,7 @@ use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadNoticeData;
@@ -28,6 +29,7 @@ use App\Jobs\Threads\EndLostSandboxTokensJob;
 use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ActionRun;
+use App\Models\Artifact;
 use App\Models\AutomationRun;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
@@ -45,6 +47,7 @@ use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
+use App\Services\PullRequestBodyUpdater;
 use App\Services\Remote\ActionRuns;
 use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxPlacement;
@@ -60,6 +63,7 @@ use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\SandboxAddress;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadChannel;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDeleter;
@@ -74,6 +78,7 @@ use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\FakeProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -1414,18 +1419,147 @@ test('a server that just went away does not count as one that lost the sandbox',
     ['Error: Instance not found', ThreadSandboxState::Destroyed],
 ]);
 
-test('a turn that ends on another server leaves its files to a job, so the driver runs no command there', function (bool $isSilent): void {
+test('a turn that ends on another server leaves its files to one job, so the driver runs no command there', function (TurnState $state, bool $isSilent, string $job): void {
     [$thread, $run] = busyThreadOn();
     $isSilent && goesSilent();
     $this->commands = $events = [];
 
-    app(TurnFinisher::class)->finish($thread, $run, TurnState::Completed, $events);
+    app(TurnFinisher::class)->finish($thread, $run, $state, $events);
     app(TurnFinisher::class)->dispatch($events);
 
-    Queue::assertPushed(CollectTurnArtifactsJob::class, fn (CollectTurnArtifactsJob $job): bool => $job->taskRunId === $run->id);
     expect($this->commands)->toBe([])
-        ->and(app(ThreadSandbox::class)->isHeld($thread))->toBeTrue();
-})->with(['it answers' => [false], 'it is silent' => [true]]);
+        ->and(app(ThreadSandbox::class)->isHeld($thread))->toBeTrue()
+        ->and([...Queue::pushed(CollectTurnArtifactsJob::class), ...Queue::pushed(FinishRunYakTurnJob::class)])->sequence(fn ($pushed) => $pushed->toBeInstanceOf($job)->taskRunId->toBe($run->id));
+})->with([
+    'a turn that a job finishes' => [TurnState::Completed, false, FinishRunYakTurnJob::class],
+    'one on a silent server' => [TurnState::Completed, true, FinishRunYakTurnJob::class],
+    'a stopped turn' => [TurnState::Interrupted, false, CollectTurnArtifactsJob::class],
+]);
+
+describe('the files of a turn on another server', function (): void {
+    /** Ends the turn and notes each copy of its files among the commands. */
+    function endedTurnOn(array $attributes = [], TurnState $state = TurnState::Completed, ?string $intent = null, ?Closure $onCopy = null): array
+    {
+        [$thread, $run] = busyThreadOn(attributes: ['lock_holder' => 'none', 'lock_turn_id' => null, 'runner_state' => RunnerState::Idle, ...$attributes]);
+        $run->forceFill(['turn_state' => $state, 'finished_at' => now(), 'last_result_event' => ['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'result' => 'Done']])->save();
+        ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => $intent, 'source' => $intent === null ? 'thread' : 'system']);
+        test()->partialMock(ThreadArtifacts::class)->shouldReceive('collect')->andReturnUsing(function () use ($onCopy, $run): void {
+            test()->commands = [...test()->commands, 'the copy'];
+            $onCopy === null || $onCopy($run);
+        });
+
+        return [$thread, $run];
+    }
+
+    function finishesTurn(TaskRun $run): FinishRunYakTurnJob
+    {
+        $job = (new FinishRunYakTurnJob($run->id))->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        return $job;
+    }
+
+    function copiesFiles(TaskRun $run): CollectTurnArtifactsJob
+    {
+        $job = (new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        return $job;
+    }
+
+    test('they are copied before the sandbox of a sub-thread goes', function (TurnState $state, bool $isTaskEnded): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part'], $state);
+        $isTaskEnded && $run->task->forceFill(['status' => TaskStatus::Cancelled])->saveQuietly();
+
+        finishesTurn($run);
+
+        $order = array_values(array_filter($this->commands, fn (string $command): bool => $command === 'the copy' || str_starts_with($command, 'incus delete')));
+        expect($order)->toHaveCount(2)->and($order[0])->toBe('the copy');
+    })->with(['completed' => [TurnState::Completed], 'failed' => [TurnState::Failed]])->with(['its task goes on' => [false], 'its task ended' => [true]]);
+
+    test('the sandbox of a sub-thread stays when the files could not be copied', function (): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part'], onCopy: fn () => throw SandboxServerUnreachable::named('runner-1'));
+        $run->task->forceFill(['status' => TaskStatus::Cancelled])->saveQuietly();
+
+        finishesTurn($run)->assertNotReleased();
+
+        expect(ranFor('incus delete'))->toBe([]);
+        Queue::assertPushed(CollectTurnArtifactsJob::class, 1);
+    });
+
+    test('a finished recording is there before the walkthrough is settled', function (): void {
+        $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughUnavailable');
+        [$thread, $run] = endedTurnOn(['walkthrough_requested_at' => now()], intent: 'record_walkthrough', onCopy: function (TaskRun $run): void {
+            foreach (['script', 'manifest'] as $role) {
+                Artifact::factory()->create(['yak_task_id' => $run->yak_task_id, 'role' => $role]);
+            }
+        });
+        $thread->repositories()->updateOrCreate(['repo' => 'widgets'], ['sandbox_path' => '/workspace', 'pull_request_number' => 7]);
+
+        finishesTurn($run);
+
+        expect($thread->fresh()->walkthrough_requested_at)->toBeNull();
+    });
+
+    test('a copy that keeps failing is tried twice, and the requested pull request opens all the same', function (string $job): void {
+        Exceptions::fake();
+        [, $run] = endedTurnOn(intent: 'record_walkthrough_and_open_pr', onCopy: fn () => throw new RuntimeException('Could not unpack'));
+
+        $job($run)->assertReleased(60);
+        Queue::assertNotPushed(CreatePullRequestJob::class);
+
+        $job($run)->assertNotReleased();
+        Queue::assertPushed(CreatePullRequestJob::class, 1);
+        Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Could not unpack');
+        expect(ranFor('the copy'))->toHaveCount(2);
+    })->with(['the job that finishes the turn' => ['finishesTurn'], 'the job for the files' => ['copiesFiles']]);
+
+    test('they are copied once, with the conversation', function (): void {
+        [$thread, $run] = endedTurnOn();
+
+        copiesFiles($run);
+        copiesFiles($run);
+
+        expect(ranFor('the copy'))->toHaveCount(1)
+            ->and(app(SessionFileSync::class)->synced)->toBe([$thread->id]);
+    });
+
+    test('a sandbox that was awake stays awake after a stopped turn', function (): void {
+        [$thread, $run] = endedTurnOn(state: TurnState::Interrupted);
+
+        copiesFiles($run);
+
+        expect(ranFor('the copy'))->toHaveCount(1)
+            ->and(ranFor('incus pause'))->toBe([])
+            ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
+    });
+
+    test('the job tries again while the sandbox cannot wake', function (): void {
+        [$thread, $run] = endedTurnOn(['sandbox_state' => ThreadSandboxState::Paused]);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), 60);
+        $lock->get();
+
+        copiesFiles($run)->assertReleased(60);
+        expect(ranFor('the copy'))->toBe([]);
+
+        $lock->release();
+        copiesFiles($run)->assertNotReleased();
+        expect(ranFor('the copy'))->toHaveCount(1);
+    });
+
+    test('a sandbox that is being replaced has none of them', function (): void {
+        [$thread, $run] = endedTurnOn();
+        $this->travel(1)->minutes();
+        serverAnswers('runner-1');
+        $thread->restoreSteps()->create(['position' => 1, 'step' => RestoreStepName::CheckoutBranch, 'status' => RestoreStepStatus::Pending]);
+
+        copiesFiles($run)->assertNotReleased();
+
+        expect($this->commands)->toBe([]);
+    });
+});
 
 test('the job leaves the files to a turn that started meanwhile, except those of a recording', function (?string $intent, bool $isCollected): void {
     [$thread, $run] = busyThreadOn();
