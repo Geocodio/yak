@@ -1,3 +1,0 @@
-Feature/Approvals
-Feature/Ideas
-Feature/Stacks
