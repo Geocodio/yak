@@ -131,6 +131,9 @@ it('uses a green build after a CI timeout, and checks the build once', function 
     $task = appCiTimeoutTask();
     appCiGitHub(conclusions: ['success']);
 
+    // The request asks GitHub nothing: the job does.
+    $this->postJson(appTaskPath($task, '/retry'), [], $this->headers)->assertStatus(202);
+    Http::assertNothingSent();
     appRunTaskAction('retry', $task);
     expect($task->fresh()->status)->toBe(TaskStatus::AwaitingCi)->and($task->fresh()->error_log)->toBeNull();
     appRunTaskAction('retry', $task);

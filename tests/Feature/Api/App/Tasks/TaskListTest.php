@@ -53,6 +53,8 @@ it('lists the pages with counts and options, and finds tasks by description and 
     $this->getJson('/api/app/v1/tasks?search=payments', $headers)->assertOk()->assertJsonCount(1, 'tasks')->assertJsonPath('tasks.0.id', 'k3m9p2qa');
     $this->getJson('/api/app/v1/tasks?search=ENG-12', $headers)->assertOk()->assertJsonCount(1, 'tasks')->assertJsonPath('tasks.0.id', 'k3m9p2qa');
     $this->getJson('/api/app/v1/tasks?search=100%25_', $headers)->assertOk()->assertJsonPath('tasks', []);
+    // Unescaped, "%_" would match every task.
+    $this->getJson('/api/app/v1/tasks?search=%25_', $headers)->assertOk()->assertJsonPath('tasks', []);
     $empty = $this->getJson('/api/app/v1/tasks?tab=setup', $headers)->assertOk()->assertJsonPath('tasks', [])->assertJsonPath('nextPage', null);
     ContractFixture::assertMatches('app', 'tasks-empty', $empty->json());
 

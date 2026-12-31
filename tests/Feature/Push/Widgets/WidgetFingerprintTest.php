@@ -1,8 +1,10 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\RepositoryPermission;
 use App\Enums\TurnState;
 use App\Models\CoOwnerRequest;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -62,4 +64,17 @@ it('does not change for a private thread the person cannot see, also one they on
     runIn(privateThreadOf(User::factory()->create()), startedBy: $this->user);
 
     expect(WidgetFingerprint::for($this->user))->toBe($before);
+});
+
+it('does not change for a thread in a repository the person cannot open', function () {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create(['slug' => 'acme/widgets']);
+    letOpen($repository, RepositoryPermission::Read, User::factory()->create());
+    $before = WidgetFingerprint::for($this->user);
+
+    runIn(Thread::factory()->create(['created_by_user_id' => $this->user->id, 'owner_user_id' => $this->user->id]), startedBy: $this->user);
+    expect(WidgetFingerprint::for($this->user))->toBe($before);
+
+    letOpen($repository, RepositoryPermission::Read, $this->user);
+    expect(WidgetFingerprint::for($this->user))->not->toBe($before);
 });

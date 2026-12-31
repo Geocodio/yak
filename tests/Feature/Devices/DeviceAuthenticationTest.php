@@ -116,6 +116,7 @@ it('asks a client below the minimum protocol to update and reads a hostile heade
     // At the minimum and newer than the server: the check passes and the missing token is what remains.
     $this->getJson('/api/app/v1/me', ['X-Yak-Protocol' => '2'])->assertUnauthorized();
     $this->getJson('/api/app/v1/me', ['X-Yak-Protocol' => '9'])->assertUnauthorized();
+    expect(request()->attributes->get('client_protocol'))->toBe(9);
 
     $this->getJson('/api/cli/v1/me')->assertStatus(426)->assertJsonPath('details.client_protocol', 0)->assertJsonPath('details.current_protocol', 2);
 

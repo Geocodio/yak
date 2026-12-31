@@ -116,6 +116,7 @@ it('sends to the browser and the phone, and only to the browser without a key', 
     expect(sendTurnFinishedPush($this->thread, $this->user))->toBe(1)
         ->and(apnsRequests('/3/device/'))->toHaveCount(1);
     $web->assertSentTo($device->endpoint);
+    expect($web->requests())->toHaveCount(1);
 
     config(['yak.apns.key_path' => '']);
     $phoneOnly = User::factory()->create();
@@ -123,7 +124,8 @@ it('sends to the browser and the phone, and only to the browser without a key', 
 
     expect(sendTurnFinishedPush($this->thread, $this->user))->toBe(1)
         ->and(sendTurnFinishedPush($this->thread, $phoneOnly))->toBe(0)
-        ->and(apnsRequests('/3/device/'))->toHaveCount(1);
+        ->and(apnsRequests('/3/device/'))->toHaveCount(1)
+        ->and($web->requests())->toHaveCount(2);
 });
 
 it('sends nothing when the event is off, the thread is open or the phone is revoked', function () {

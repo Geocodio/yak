@@ -24,7 +24,8 @@ it('shows a run to its starter and to whoever may view its thread, and to nobody
     $this->getJson("/api/app/v1/action-runs/{$team->id}", $ownerHeaders)->assertOk()->assertJsonPath('kind', 'thread.close')->assertJsonPath('status', 'pending');
     $this->getJson("/api/app/v1/action-runs/{$deleted->id}", $ownerHeaders)->assertOk()->assertJsonPath('result.redirectTo', '/');
     $this->getJson("/api/app/v1/action-runs/{$team->id}", $otherHeaders)->assertOk();
-    $this->getJson("/api/app/v1/action-runs/{$private->id}", $otherHeaders)->assertNotFound();
+    $unknown = $this->getJson('/api/app/v1/action-runs/999999', $otherHeaders)->assertNotFound()->json();
+    $this->getJson("/api/app/v1/action-runs/{$private->id}", $otherHeaders)->assertNotFound()->assertExactJson($unknown);
     $this->getJson("/api/app/v1/action-runs/{$deleted->id}", $otherHeaders)->assertNotFound();
     $this->getJson('/api/app/v1/action-runs/999999', $ownerHeaders)->assertNotFound();
 });

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Enums\TaskMode;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\Observation;
@@ -177,6 +178,10 @@ it('keeps hidden tasks out of the lists, counts and options', function (string $
     $thread = $why === 'private thread' ? privateThreadOf($owner, ['repo' => 'example/secret']) : Thread::factory()->create(['repo' => 'example/secret']);
     $task = YakTask::factory()->create(['public_id' => 'k3m9p2qa', 'thread_id' => $thread->id, 'started_by_user_id' => $owner->id, 'description' => 'Hidden upgrade', 'repo' => 'example/secret', 'source' => 'secretsource']);
     YakTask::factory()->create(['public_id' => 'v1s1bl3x', 'started_by_user_id' => $viewer->id, 'description' => 'Visible cleanup', 'repo' => 'example/api', 'source' => 'slack', 'thread_id' => null]);
+    // One hidden task for each of the other tabs, so that their lists and counts have something to leave out.
+    foreach ([TaskMode::Review, TaskMode::Setup] as $mode) {
+        YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $owner->id, 'description' => 'Hidden upgrade', 'repo' => 'example/secret', 'mode' => $mode]);
+    }
     Observation::factory()->create(['yak_task_id' => $task->id, 'repo' => 'example/api', 'summary' => 'Visible observation']);
     $secrets = ['Hidden upgrade', 'k3m9p2qa', 'secretsource'];
     if ($why === 'closed repository') {
@@ -195,6 +200,6 @@ it('keeps hidden tasks out of the lists, counts and options', function (string $
             expect($content)->not->toContain($text);
         }
     }
-    $this->getJson('/api/app/v1/tasks', $headers)->assertJsonPath('counts.tasks', 1)->assertJsonPath('tasks.0.id', 'v1s1bl3x');
+    $this->getJson('/api/app/v1/tasks', $headers)->assertJsonPath('counts.tasks', 1)->assertJsonPath('counts.reviews', 0)->assertJsonPath('counts.setup', 0)->assertJsonPath('tasks.0.id', 'v1s1bl3x');
     $this->getJson('/api/app/v1/observations', $headers)->assertJsonPath('observations.0.summary', 'Visible observation')->assertJsonPath('observations.0.taskId', null);
 })->with(['private thread', 'closed repository']);

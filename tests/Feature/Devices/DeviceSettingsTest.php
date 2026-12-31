@@ -32,7 +32,7 @@ it('lists only my active devices, newest first, with what each one is and holds'
                 ->where('devices.1.is_stale', false)->where('devices.1.stale_days', null)
                 ->where('devices.1.last_teleport.title', 'Visible one')->where('devices.1.last_teleport.thread_id', $visible->public_id)
                 ->where('devices.2.id', $mac->id)
-                ->where('devices.2.kind', 'mac')->where('devices.2.model', 'Mac16,1')->where('devices.2.os', '27.2')
+                ->where('devices.2.kind', 'mac')->where('devices.2.model', 'Mac16,1')->where('devices.2.os', '27.2')->where('devices.2.app_version', '1.0.0')
                 ->where('devices.2.is_stale', true)->where('devices.2.stale_days', 91)
                 ->where('devices.2.last_teleport', null)));
 });

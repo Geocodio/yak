@@ -63,8 +63,8 @@ it('turns a sign-in down without creating a device', function (): void {
     ($this->page)(['code' => $code, 'result' => 'denied'], ['state' => 'denied']);
 });
 
-it('names the reported device in every state that shows it', function (string $state): void {
-    $authorization = ($this->start)(['name' => 'Test Mac', 'os' => '27.2', 'arch' => null, 'kind' => DeviceKind::Mac, 'model' => 'Mac16,1', 'app_version' => '1.0.0']);
+it('names the reported device in every state that shows it', function (string $kind, string $state): void {
+    $authorization = ($this->start)(['name' => 'Test Mac', 'os' => '27.2', 'arch' => null, 'kind' => DeviceKind::from($kind), 'model' => 'Mac16,1', 'app_version' => '1.0.0']);
     $query = ['code' => $authorization->user_code];
 
     if ($state === 'expired') {
@@ -76,8 +76,8 @@ it('names the reported device in every state that shows it', function (string $s
         $query['result'] = 'denied';
     }
 
-    ($this->page)($query, ['state' => $state, 'kind' => 'mac', 'model' => 'Mac16,1', 'app_version' => '1.0.0', 'os' => '27.2']);
-})->with(['confirm', 'expired', 'denied']);
+    ($this->page)($query, ['state' => $state, 'kind' => $kind, 'model' => 'Mac16,1', 'app_version' => '1.0.0', 'os' => '27.2']);
+})->with([['mac', 'confirm'], ['mac', 'expired'], ['mac', 'denied'], ['phone', 'confirm']]);
 
 it('allows 10 code lookups a minute, over showing, approving and denying', function (): void {
     $this->actingAs($this->user);

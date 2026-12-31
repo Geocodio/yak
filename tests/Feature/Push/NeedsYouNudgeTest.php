@@ -93,7 +93,12 @@ it('schedules nothing for the step or the heartbeat of a running turn', function
 });
 
 it('schedules a check for each other input of the needs-you rows', function (string $model, string $column) {
-    $model::factory()->create([$column => $this->thread->id]);
+    $row = $model::factory()->make([$column => $this->thread->id]);
+    // The factory saved the row's parents, whose own checks would hide a missing one for the row.
+    Cache::flush();
+    Queue::fake();
+
+    $row->save();
 
     Queue::assertPushed(CheckWidgetReloadsJob::class);
 })->with([

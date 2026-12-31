@@ -72,11 +72,14 @@ it('refuses every bad redeem with the same 403, logs the reason, and stays usabl
 
         expect((string) file_get_contents($file))->toContain("\"reason\":\"{$reason}\"")
             ->and(auth('web')->check())->toBeFalse();
+        expect((string) file_get_contents($file))->not->toContain('yakmac_');
     }
 
     // A code in the query string is never read.
     app('auth')->forgetGuards();
+    file_put_contents($file, '');
     $this->flushHeaders()->withHeader('User-Agent', DESKTOP_USER_AGENT)->post("http://localhost/desktop/session?code={$codes[3]}")->assertForbidden();
+    expect((string) file_get_contents($file))->toContain('"reason":"malformed"')->not->toContain($codes[3]);
     redeemDesktopCode('yakmac_' . str_repeat('a', 48))->assertForbidden();
     redeemDesktopCode('yakmac_' . str_repeat('a', 48))->assertStatus(429);
 

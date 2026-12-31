@@ -62,12 +62,16 @@ beforeEach(function () {
 it('lists the people who can co-own, read in the background', function () {
     User::factory()->withGitHub(888, 'third-person')->create(['name' => 'Third person']);
     User::factory()->create(['name' => 'Unlinked person']);
+    User::factory()->withGitHub(999, 'read-person')->create(['name' => 'Read only person']);
     Queue::fake();
     $path = appTaskPath($this->task, '/co-owner/candidates');
 
     $this->getJson($path, $this->headers)->assertOk()
         ->assertJsonPath('state', 'loading')->assertJsonPath('candidates', [])->assertJsonPath('isComplete', false);
-    appEarlyWarningGitHub();
+    appEarlyWarningGitHub([
+        'api.github.com/user/999' => Http::response(['login' => 'read-person']),
+        'api.github.com/repos/example/api/collaborators/read-person/permission' => Http::response(['role_name' => 'read']),
+    ]);
     runPushedJobs(RefreshRemoteReadJob::class);
 
     $response = $this->getJson($path, $this->headers)->assertOk()

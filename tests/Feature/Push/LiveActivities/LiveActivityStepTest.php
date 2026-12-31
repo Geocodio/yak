@@ -16,6 +16,8 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Push\LiveActivities\LiveActivities;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
@@ -187,8 +189,9 @@ it('deletes the activity rows of an end without a channel', function () {
     expect(DeviceLiveActivity::query()->count())->toBe(0)->and(apnsRequests('/4/broadcasts/'))->toBeEmpty();
 });
 
-it('ends with needs you when a question opens', function () {
+it('pushes the question and ends with needs you when one opens', function () {
     fakeApns();
+    $this->mock(ThreadPush::class)->shouldReceive('send')->once()->withArgs(fn (PushEvent $event): bool => $event === PushEvent::NeedsYou);
     $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'status' => TaskStatus::Running]);
 
     askInThread($task);
