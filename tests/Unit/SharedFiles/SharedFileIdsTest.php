@@ -16,12 +16,17 @@ function dealBoardWithIds(?string $html = null): string
     return SharedFileIds::addInThisProcess($html ?? dealBoard());
 }
 
-/** Processor time of this process. A busy machine does not stretch it, as it stretches time on a clock. */
+/** Processor time of this process and its children. A busy machine does not stretch it, as it stretches time on a clock. */
 function sharedFileProcessorSeconds(): float
 {
-    $usage = getrusage();
+    $seconds = 0.0;
 
-    return $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+    // 0 is this process, 1 its finished children: `add` does its work in one.
+    foreach ([getrusage(0), getrusage(1)] as $usage) {
+        $seconds += $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+    }
+
+    return $seconds;
 }
 
 function parseBoard(string $html): HTMLDocument
