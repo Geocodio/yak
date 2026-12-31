@@ -6,10 +6,6 @@ use App\Models\Repository;
 use App\Services\BranchDeploymentProvisioner;
 use App\Services\PreviewManifestResolver;
 use App\Support\PreviewHost;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
-
-uses(TestCase::class, RefreshDatabase::class);
 
 it('creates a deployment with a natural hostname', function () {
     $repo = Repository::factory()->create([
