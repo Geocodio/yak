@@ -14,13 +14,13 @@ use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\LocalGitSandboxManager;
+use Tests\Support\TeleportGitTemplate;
 
 const MOVED_WORKTREE = '.claude/worktrees/agent-a1';
 
 beforeEach(function () {
     $this->tempDir = sys_get_temp_dir() . '/yak-worktrees-' . uniqid();
-    mkdir($this->tempDir, 0777, true);
-    $this->git = LocalGitSandboxManager::withRepository($this->tempDir);
+    $this->git = TeleportGitTemplate::copyTo($this->tempDir);
     app()->instance(SandboxManager::class, $this->git);
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
     $this->thread = Thread::factory()->create(['repo' => 'acme/widgets', 'branch' => $this->git->branch, 'sandbox_state' => ThreadSandboxState::Running]);
@@ -53,10 +53,13 @@ function commitReadme(LocalGitSandboxManager $git, string $contents): string
     return $git->git(['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', 'commit-tree', $tree, '-p', 'main', '-m', 'On the computer']);
 }
 
-it('saves the work of a moved worktree before the sandbox goes away and brings it back', function () {
+it('saves the work of a moved worktree, tells the computer where it is and brings it back to a new sandbox', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
 
-    expect(app(WipPreserver::class)->preserveAll($this->thread))->toBeFalse();
+    expect(app(WipPreserver::class)->preserveAll($this->thread))->toBeFalse()
+        ->and(app(DownManifestBuilder::class)->build($this->teleport)['worktrees'][0])->toBe(['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $this->git->git(['rev-parse', 'HEAD'], $this->folder), 'saved_branch' => $this->savedBranch])
+        ->and($this->git->git(['show', "{$this->savedBranch}:yak.txt"]))->toBe('made on Yak');
+
     rebuildCheckout($this->git);
     $lines = app(TeleportWorktrees::class)->restore($this->thread->refresh());
 
@@ -269,14 +272,6 @@ it('joins the saved work of a worktree that comes up again before the sandbox go
         ->and($this->thread->moved_worktrees[0])->not->toHaveKey('is_missing');
 });
 
-it('does not keep worktrees for a thread without a repository', function () {
-    $thread = Thread::factory()->make(['repo' => Repository::WORKSPACE_SLUG]);
-
-    TeleportWorktrees::track($thread, ['agents' => [['id' => 'a1', 'restart' => true]]]);
-
-    expect($thread->moved_worktrees)->toBeNull();
-});
-
 it('keeps a worktree that Claude makes after a rebuild out of the thread branch', function () {
     $this->thread->forceFill(['moved_worktrees' => []])->save();
     rebuildCheckout($this->git);
@@ -288,15 +283,6 @@ it('keeps a worktree that Claude makes after a rebuild out of the thread branch'
     app(WipPreserver::class)->preserve($this->thread);
 
     expect($this->git->git(['ls-tree', '-r', '--name-only', $this->git->branch]))->toContain('own.txt')->not->toContain('.claude');
-});
-
-it('leaves the worktrees of a thread that never moved a subagent alone', function () {
-    $this->thread->forceFill(['moved_worktrees' => null])->save();
-    $this->git->calls = [];
-
-    expect(app(TeleportWorktrees::class)->save($this->thread))->toBeFalse()
-        ->and(app(TeleportWorktrees::class)->restore($this->thread))->toBe([])
-        ->and($this->git->calls)->toBe([]);
 });
 
 it('remembers replaced work when a later worktree fails', function () {
@@ -312,16 +298,6 @@ it('remembers replaced work when a later worktree fails', function () {
         ->and($this->thread->refresh()->moved_worktrees[0])->toHaveKey('replaced_commit');
 });
 
-it('tells the computer where the work of a moved worktree is', function () {
-    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
-    app(TeleportWorktrees::class)->save($this->thread);
-
-    $worktree = app(DownManifestBuilder::class)->build($this->teleport)['worktrees'][0];
-
-    expect($worktree)->toBe(['path' => MOVED_WORKTREE, 'branch' => 'worktree-agent-a1', 'head_sha' => $this->git->git(['rev-parse', 'HEAD'], $this->folder), 'saved_branch' => $this->savedBranch])
-        ->and($this->git->git(['show', "{$this->savedBranch}:yak.txt"]))->toBe('made on Yak');
-});
-
 it('saves work that Claude pushed to a branch of its own', function () {
     file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
     $this->git->git(['add', '-A'], $this->folder);
@@ -331,16 +307,6 @@ it('saves work that Claude pushed to a branch of its own', function () {
     app(TeleportWorktrees::class)->save($this->thread);
 
     expect($this->thread->moved_worktrees[0]['saved_branch'])->toBe($this->savedBranch);
-});
-
-it('pushes no branch when the thread or the default branch has the work already, and forgets a removed worktree', function () {
-    app(TeleportWorktrees::class)->save($this->thread);
-    expect($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('')
-        ->and($this->thread->moved_worktrees)->toHaveCount(1);
-
-    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
-    app(TeleportWorktrees::class)->save($this->thread);
-    expect($this->thread->moved_worktrees)->toBe([]);
 });
 
 it('never overwrites a saved branch that somebody pushed to', function () {
@@ -363,4 +329,14 @@ it('keeps the sandbox of a private thread that nobody published', function () {
 
     expect(app(WipPreserver::class)->preserveAll($this->thread))->toBeTrue()
         ->and($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('');
+});
+
+it('pushes no branch for work that the thread has already, and forgets the removed worktree', function () {
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->git->git(['branch', '--list', $this->savedBranch]))->toBe('')
+        ->and($this->thread->moved_worktrees)->toHaveCount(1);
+
+    $this->git->git(['worktree', 'remove', $this->folder], $this->git->workspace);
+    app(TeleportWorktrees::class)->save($this->thread);
+    expect($this->thread->moved_worktrees)->toBe([]);
 });

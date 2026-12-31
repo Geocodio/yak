@@ -39,35 +39,27 @@ function diffUpdatedEvents(Thread $thread)
     return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'diff.updated')->get();
 }
 
-it('emits one diff.updated per capture with an empty object', function () {
+it('emits one diff.updated with an empty object for the captured thread only', function () {
     Event::fake([ThreadEventBroadcast::class]);
     file_put_contents($this->git->workspace . '/one.txt', "1\n");
+    $other = Thread::factory()->create();
 
     expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeInstanceOf(ThreadDiff::class);
 
     $broadcasts = Event::dispatched(ThreadEventBroadcast::class)->map(fn (array $arguments): array => $arguments[0]->broadcastWith())->where('type', 'diff.updated')->values();
     expect(diffUpdatedEvents($this->thread))->toHaveCount(1)
+        ->and(diffUpdatedEvents($other))->toBeEmpty()
         ->and($broadcasts)->toHaveCount(1)
         ->and(json_encode($broadcasts[0]['data']))->toBe('{}');
 
     $headers = phoneHeadersFor($this->user);
-    $catchUp = $this->getJson(appThreadPath($this->thread, '/events?after=0'), $headers)->assertOk();
-    expect($catchUp->json('events.*.type'))->toContain('diff.updated')
-        ->and($catchUp->getContent())->toContain('"type":"diff.updated","data":{}');
+    expect($this->getJson(appThreadPath($this->thread, '/events?after=0'), $headers)->assertOk()->getContent())->toContain('"type":"diff.updated","data":{}');
 
     $sequence = diffUpdatedEvents($this->thread)->first()->sequence;
     expect($this->getJson(appThreadPath($this->thread, "/events/{$sequence}"), $headers)->assertOk()->getContent())->toContain('"data":{}');
 });
 
-it('emits nothing when the capture fails', function () {
-    Exceptions::fake();
-    File::deleteDirectory($this->git->workspace . '/.git');
-
-    expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeNull()
-        ->and(diffUpdatedEvents($this->thread))->toBeEmpty();
-});
-
-it('keeps the capture when the event cannot be stored', function () {
+it('keeps the capture when the event cannot be stored, and emits nothing when the capture fails', function () {
     Exceptions::fake();
     $failing = Mockery::mock(ThreadEventPublisher::class);
     $failing->shouldReceive('append')->andThrow(new RedisException('Connection refused'));
@@ -75,15 +67,11 @@ it('keeps the capture when the event cannot be stored', function () {
 
     expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeInstanceOf(ThreadDiff::class)
         ->and(ThreadDiff::query()->where('thread_id', $this->thread->id)->count())->toBe(1);
-
     Exceptions::assertReported(RedisException::class);
-});
 
-it('emits for the thread whose diff changed only', function () {
-    $other = Thread::factory()->create();
+    app()->forgetInstance(ThreadEventPublisher::class);
+    File::deleteDirectory($this->git->workspace . '/.git');
 
-    app(ThreadDiffCapture::class)->capture($this->thread);
-
-    expect(diffUpdatedEvents($this->thread))->toHaveCount(1)
-        ->and(diffUpdatedEvents($other))->toBeEmpty();
+    expect(app(ThreadDiffCapture::class)->capture($this->thread))->toBeNull()
+        ->and(diffUpdatedEvents($this->thread))->toBeEmpty();
 });

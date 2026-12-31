@@ -3,66 +3,27 @@
 use App\Models\Artifact;
 use App\Models\YakTask;
 
-test('cut scope returns artifacts with the cut role regardless of filename', function () {
+it('finds artifacts by their role, whatever the file is called', function () {
     $task = YakTask::factory()->create();
-    Artifact::factory()->for($task, 'task')->screenshot()->create();
-    Artifact::factory()->for($task, 'task')->video()->create();
-    $legacy = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video_cut',
-        'role' => 'cut',
-        'filename' => 'reviewer-cut.mp4',
-        'disk_path' => 'reviewer-cut.mp4',
-    ]);
-    $current = Artifact::factory()->for($task, 'task')->videoCut()->create();
+    $idOf = [];
+    foreach (['cut' => 'reviewer-cut.mp4', 'thumbnail' => 'reviewer-cut-thumbnail.jpg', 'raw' => 'walkthrough.webm', 'preview' => 'preview.png', 'manifest' => 'storyboard.json', '' => 'director-cut.mp4'] as $role => $filename) {
+        $idOf[$role] = Artifact::factory()->for($task, 'task')->create(['type' => 'video_cut', 'role' => $role ?: null, 'filename' => $filename])->id;
+    }
 
-    expect(Artifact::cut()->pluck('id')->all())
-        ->toEqualCanonicalizing([$legacy->id, $current->id]);
+    expect(Artifact::cut()->pluck('id')->all())->toBe([$idOf['cut']])
+        ->and(Artifact::thumbnail()->pluck('id')->all())->toBe([$idOf['thumbnail']])
+        ->and(Artifact::rawFootage()->pluck('id')->all())->toBe([$idOf['raw']])
+        ->and(Artifact::preview()->pluck('id')->all())->toBe([$idOf['preview']])
+        ->and(Artifact::role('manifest')->pluck('id')->all())->toBe([$idOf['manifest']]);
 });
 
-test('thumbnail scope matches old and new thumbnail filenames', function () {
+it('fills in missing roles when the role migration runs again, and keeps the ones that are set', function () {
     $task = YakTask::factory()->create();
-    Artifact::factory()->for($task, 'task')->videoCut()->create();
-    $legacy = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video_thumbnail',
-        'role' => 'thumbnail',
-        'filename' => 'reviewer-cut-thumbnail.jpg',
-        'disk_path' => 'reviewer-cut-thumbnail.jpg',
-    ]);
-    $current = Artifact::factory()->for($task, 'task')->videoThumbnail()->create();
+    $legacy = Artifact::factory()->for($task, 'task')->create(['type' => 'video_cut', 'role' => null, 'filename' => 'walkthrough.mp4']);
+    $unknown = Artifact::factory()->for($task, 'task')->create(['type' => 'file', 'role' => null, 'filename' => 'notes.txt']);
+    $set = Artifact::factory()->for($task, 'task')->create(['type' => 'screenshot', 'role' => 'still', 'filename' => 'home.png']);
 
-    expect(Artifact::thumbnail()->pluck('id')->all())
-        ->toEqualCanonicalizing([$legacy->id, $current->id]);
-});
+    (require database_path('migrations/2026_08_28_171900_add_role_to_artifacts_table.php'))->up();
 
-test('rawFootage scope returns raw recordings only', function () {
-    $task = YakTask::factory()->create();
-    Artifact::factory()->for($task, 'task')->videoCut()->create();
-    $raw = Artifact::factory()->for($task, 'task')->video()->create();
-
-    expect(Artifact::rawFootage()->pluck('id')->all())->toBe([$raw->id]);
-});
-
-test('role scope takes an arbitrary role', function () {
-    $task = YakTask::factory()->create();
-    $manifest = Artifact::factory()->for($task, 'task')->create([
-        'type' => 'file',
-        'role' => 'manifest',
-        'filename' => 'storyboard.json',
-        'disk_path' => 'storyboard.json',
-    ]);
-    Artifact::factory()->for($task, 'task')->videoCut()->create();
-
-    expect(Artifact::role('manifest')->pluck('id')->all())->toBe([$manifest->id]);
-});
-
-test('a director cut artifact never surfaces as the walkthrough', function () {
-    $task = YakTask::factory()->create();
-    Artifact::factory()->for($task, 'task')->create([
-        'type' => 'video_cut',
-        'role' => null,
-        'filename' => 'director-cut.mp4',
-        'disk_path' => 'director-cut.mp4',
-    ]);
-
-    expect(Artifact::cut()->count())->toBe(0);
+    expect([$legacy->refresh()->role, $unknown->refresh()->role, $set->refresh()->role])->toBe(['cut', null, 'still']);
 });
