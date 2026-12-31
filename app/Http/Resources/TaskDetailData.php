@@ -237,7 +237,7 @@ final class TaskDetailData
             TaskStatus::AwaitingCi => 'Changes pushed — waiting for CI. Yak will open a PR once the build passes.',
             TaskStatus::Retrying => 'CI failed on the previous attempt. Yak is taking another pass.',
             TaskStatus::Failed => match (true) {
-                $task->mode === TaskMode::Review => 'Review failed. Click Re-run review above to run it again against the current PR head.',
+                $task->mode === TaskMode::Review => 'Yak could not finish its check. Click Re-run check above to run it again against the current PR head.',
                 $isResearch => 'Research failed. Click Retry above, or adjust the issue and re-assign Yak.',
                 $task->mode === TaskMode::Setup => 'Setup failed. Fix the cause shown above, then click Retry.',
                 $task->resume_after_setup_at !== null => 'Waiting for repository setup. Yak continues this task when it finishes.',
@@ -707,7 +707,7 @@ final class TaskDetailData
             default => 'disabled_closed',
         };
 
-        $retryActionLabel = $task->mode === TaskMode::Review ? 'Re-run review' : 'Retry';
+        $retryActionLabel = $task->mode === TaskMode::Review ? 'Re-run check' : 'Retry';
 
         [$placeholder, $note] = match ($state) {
             'questions', 'held' => ['', null],

@@ -14,7 +14,7 @@ export function SlashMenu({ sections, query, activeName, onPick }: { sections: S
         activeRef.current?.scrollIntoView({ block: 'nearest' });
     }, [activeName]);
 
-    const base = 'absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-card border border-hair bg-panel p-1.5 shadow-card';
+    const base = 'floating-enter-up absolute inset-x-0 bottom-full z-20 mb-2 max-h-72 overflow-y-auto rounded-card border border-hair bg-panel p-1.5 shadow-card';
 
     if (menuOrder(sections).length === 0) {
         return (

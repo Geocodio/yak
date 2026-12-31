@@ -46,7 +46,7 @@ it('cancels a pending or held deep review of an older commit and completes its c
     Http::assertSent(fn ($request) => $request->method() === 'PATCH'
         && str_ends_with($request->url(), '/repos/acme/app/check-runs/77')
         && $request['conclusion'] === 'neutral'
-        && $request['output']['title'] === 'Superseded by a newer review');
+        && $request['output']['title'] === 'Superseded by a newer check');
     Queue::assertPushed(FinishFirstReviewStatusJob::class, fn (FinishFirstReviewStatusJob $job): bool => $job->prReviewId === $stale->id && $job->state === 'failed');
 })->with([
     'pending' => [[]],

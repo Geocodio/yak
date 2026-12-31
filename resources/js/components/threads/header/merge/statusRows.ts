@@ -3,7 +3,10 @@ import type { PullRequestRow } from '@/types/thread-pull-requests';
 
 export type StatusTone = 'ok' | 'fail' | 'muted' | 'running';
 
-export type StatusLine = { key: string; tone: StatusTone; label: string; note?: string; chip?: 'Optional'; action?: 'self_review' };
+/** Whose work a row tells about, to show the yak mark or a person's picture. `login` is null for the viewer. */
+export type StatusBy = 'yak' | { login: string | null };
+
+export type StatusLine = { key: string; tone: StatusTone; label: string; note?: string; chip?: 'Optional'; by?: StatusBy };
 
 type RowFacts = Pick<PullRequestRow, 'isDraft' | 'ci' | 'requiredChecks' | 'optionalFailures' | 'yakReview' | 'mergeableState' | 'hasConflicts' | 'approval'> & Partial<Pick<PullRequestRow, 'reviewStatus'>>;
 
@@ -18,58 +21,85 @@ function checksLine(row: RowFacts): StatusLine {
         const note = `${requiredChecks.passed} of ${requiredChecks.total} required`;
 
         if (requiredChecks.passed >= requiredChecks.total) {
-            return { key: 'checks', tone: 'ok', label: 'Checks passed', note };
+            return { key: 'checks', tone: 'ok', label: 'CI passed', note };
         }
 
-        return { key: 'checks', tone: ci?.status === 'failing' ? 'fail' : 'running', label: ci?.status === 'failing' ? 'Required checks failing' : 'Checks running', note };
+        return { key: 'checks', tone: ci?.status === 'failing' ? 'fail' : 'running', label: ci?.status === 'failing' ? 'Required CI failed' : 'CI is running', note };
     }
 
     if (ci === null) {
-        return { key: 'checks', tone: 'muted', label: 'No checks' };
+        return { key: 'checks', tone: 'muted', label: 'No CI' };
     }
 
-    // A CI answer without a per-check list still says whether the checks passed.
+    // A CI answer without a per-check list still says whether the CI passed.
     const note = ci.totalChecks > 0 ? `${ci.passedChecks} of ${ci.totalChecks}` : undefined;
 
-    return ci.status === 'passing' ? { key: 'checks', tone: 'ok', label: 'Checks passed', note } : ci.status === 'failing' ? { key: 'checks', tone: 'fail', label: 'Checks failed', note } : { key: 'checks', tone: 'running', label: 'Checks running', note };
+    return ci.status === 'passing' ? { key: 'checks', tone: 'ok', label: 'CI passed', note } : ci.status === 'failing' ? { key: 'checks', tone: 'fail', label: 'CI failed', note } : { key: 'checks', tone: 'running', label: 'CI is running', note };
 }
 
 function approvalLine(row: RowFacts): StatusLine {
     const { approval } = row;
-    const isNeeded = row.reviewStatus?.blockers.some(({ kind }) => kind === 'approval') === true;
-    const missing = { key: 'approval', tone: isNeeded ? 'fail' : 'muted', label: isNeeded ? 'Approval needed' : 'Not reviewed yet' } as const;
+    const line = (tone: StatusTone, label: string, login: string | null = null): StatusLine => ({ key: 'approval', tone, label, by: { login } });
 
     if (approval.changesRequestedBy.length > 0) {
-        return { key: 'approval', tone: 'fail', label: `Changes requested by ${names(approval.changesRequestedBy)}` };
+        return line('fail', `${names(approval.changesRequestedBy)} asked for changes`, approval.changesRequestedBy[0]);
     }
 
     if (approval.isReviewedByYou) {
-        return { key: 'approval', tone: 'ok', label: 'Approved by you' };
+        return line('ok', approval.isOwn ? 'You did your self-review' : 'You approved it');
     }
 
     if (approval.approvedBy.length > 0) {
-        return { key: 'approval', tone: 'ok', label: `Approved by ${names(approval.approvedBy)}` };
+        return line('ok', `${names(approval.approvedBy)} approved it`, approval.approvedBy[0]);
     }
 
-    if (approval.canMarkReviewed) {
-        return { ...missing, action: 'self_review' };
+    if (row.reviewStatus?.blockers.some(({ kind }) => kind === 'approval') === true) {
+        return line('fail', 'Approval needed');
     }
 
-    return approval.requestedReviewers.length > 0 ? { key: 'approval', tone: 'muted', label: `Waiting for ${names(approval.requestedReviewers)}` } : missing;
+    if (approval.selfReview === 'older') {
+        return line('muted', 'New commits since your self-review');
+    }
+
+    if (approval.isOwn) {
+        return line('muted', 'You did not look at it yet');
+    }
+
+    return approval.requestedReviewers.length > 0 && !approval.isAskedOfYou ? line('muted', `Waiting for ${names(approval.requestedReviewers)}`, approval.requestedReviewers[0]) : line('muted', 'Waits for your review');
 }
 
 const clock = (iso: string): string => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-/** What Yak's review still needs, in the words of every other surface: Yak at work, or a person's turn. */
+/** A checked pull request can still have findings that no thread works on. */
+const hasOpenFindings = (status: PullRequestRow['reviewStatus']): boolean => status?.key === 'reviewed' && status.blockers.some(({ kind }) => kind === 'findings');
+
+/** What Yak's check found or still does, in the words of every other surface. */
 function reviewLine(status: PullRequestRow['reviewStatus'] | undefined): StatusLine | null {
-    // The other rows say what is missing after the review, except for a rule of GitHub's that has no row.
-    if (status === null || status === undefined || (status.key === 'reviewed' && status.blockers[0]?.kind !== 'github') || (status.tone !== 'work' && status.tone !== 'you')) {
+    if (status === null || status === undefined) {
         return null;
     }
 
+    const line = (tone: StatusTone, label: string, note?: string): StatusLine => ({ key: 'yak-review', tone, label, note, by: 'yak' });
     const { title, detail } = reviewStatusText(status, clock);
 
-    return { key: 'yak-review', tone: status.tone === 'work' ? 'running' : 'fail', label: title, note: detail ?? undefined };
+    // A rule of GitHub's has no other row, and is not Yak's work.
+    if (status.key === 'reviewed' && status.blockers[0]?.kind === 'github') {
+        return { key: 'yak-review', tone: 'fail', label: title, note: detail ?? undefined };
+    }
+
+    if (hasOpenFindings(status)) {
+        return line('fail', 'Yak checked it: findings open', detail ?? undefined);
+    }
+
+    if (status.key === 'ready' || status.key === 'reviewed') {
+        return line('ok', 'Yak checked it');
+    }
+
+    if (status.key === 'blocked' && status.counts.toFix > 0) {
+        return line('fail', `Yak checked it: ${status.counts.toFix} to fix`, detail ?? undefined);
+    }
+
+    return status.tone === 'work' || status.tone === 'you' ? line(status.tone === 'work' ? 'running' : 'fail', title, detail ?? undefined) : null;
 }
 
 /** The status rows of one open pull request, in the order the menu draws them. */
@@ -85,7 +115,7 @@ export function statusLines(row: RowFacts): StatusLine[] {
     if (review !== null) {
         lines.push(review);
     } else if (row.yakReview.status === 'running') {
-        lines.push({ key: 'yak-review', tone: 'running', label: 'Yak is reviewing' });
+        lines.push({ key: 'yak-review', tone: 'running', label: 'Yak is checking it', by: 'yak' });
     }
 
     if (row.mergeableState === 'behind') {
@@ -103,7 +133,7 @@ export function rowSummary(row: RowFacts & Pick<PullRequestRow, 'state'>): { tex
     const optional = row.optionalFailures.length > 0 ? ` · ${row.optionalFailures.length} optional failed` : '';
 
     if (row.isDraft) {
-        return { text: `Draft · ${checksLine(row).label.toLowerCase()}`, tone: 'muted' };
+        return { text: `Draft · ${checksLine(row).label}`, tone: 'muted' };
     }
 
     if (row.hasConflicts) {
@@ -122,5 +152,44 @@ export function rowSummary(row: RowFacts & Pick<PullRequestRow, 'state'>): { tex
 
     const approval = approvalLine(row);
 
-    return approval.tone === 'ok' ? { text: `${approval.label.replace('Approved by you', 'You approved')}${optional}`, tone: 'ok' } : { text: `${checks.label}${optional}`, tone: checks.tone === 'ok' ? 'ok' : 'muted' };
+    if (approval.tone === 'ok') {
+        return { text: `${approval.label}${optional}`, tone: 'ok' };
+    }
+
+    if (row.approval.changesRequestedBy.length > 0) {
+        return { text: `${approval.label}${optional}`, tone: 'fail' };
+    }
+
+    // CI that still runs is news that what Yak found must not replace.
+    const found = checks.tone === 'running' ? null : yakFound(row.reviewStatus);
+
+    return found === null ? { text: `${checks.label}${optional}`, tone: checks.tone === 'ok' ? 'ok' : 'muted' } : { text: `${found} · you did not review it${optional}`, tone: 'muted' };
+}
+
+/** What Yak's check says in the few words of a row in a list; null when there is no check to speak of. */
+function yakFound(status: PullRequestRow['reviewStatus'] | undefined): string | null {
+    if (hasOpenFindings(status ?? null)) {
+        return 'Yak found problems';
+    }
+
+    switch (status?.key) {
+        case 'reviewing': return 'Yak is checking it';
+        case 'blocked': return status.counts.toFix > 0 ? `Yak found ${status.counts.toFix}` : null;
+        case 'ready':
+        case 'reviewed': return 'Yak found nothing';
+        default: return null;
+    }
+}
+
+/** What the button to the review page says. Before the facts of the row load, only the merge is known. */
+export function reviewPageLabel(state: 'open' | 'merged' | 'closed', approval?: PullRequestRow['approval']): string {
+    if (state === 'merged') {
+        return 'See the review';
+    }
+
+    if (approval?.isOwn !== true) {
+        return 'Open review';
+    }
+
+    return approval.selfReview === 'current' ? 'See your self-review' : 'Self-review';
 }

@@ -1177,7 +1177,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A PR opens or its checks change"
+            "value" : "A PR opens or its CI changes"
           }
         }
       }

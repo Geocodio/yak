@@ -20,7 +20,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('request_review')]
-#[Description('Ask Yak to review a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The review runs in the background; ask again later to see it on the thread.')]
+#[Description('Ask Yak to check a pull request again. Name a Yak thread that has a pull request, or a repository and a pull request number. The check runs in the background; ask again later to see it on the thread.')]
 class RequestReview extends YakTool
 {
     /**
@@ -63,7 +63,7 @@ class RequestReview extends YakTool
                 ToolAttribution::record($caller, $target, 'review.requested');
             }
 
-            return Response::text($run->wasRecentlyCreated ? 'Queued. Yak reads the pull request and starts the review.' : 'A review of that pull request is already queued.');
+            return Response::text($run->wasRecentlyCreated ? 'Queued. Yak reads the pull request and starts the check.' : 'A check of that pull request is already queued.');
         }
 
         if (! is_int($number) && ! (is_string($number) && ctype_digit($number)) || (int) $number < 1 || (int) $number > 2147483647) {
@@ -79,6 +79,6 @@ class RequestReview extends YakTool
 
         $run = ($this->requestReview)($repository, (int) $number, $person);
 
-        return Response::text($run->wasRecentlyCreated ? "Queued. Yak reads pull request #{$number} and starts the review." : 'A review of that pull request is already queued.');
+        return Response::text($run->wasRecentlyCreated ? "Queued. Yak reads pull request #{$number} and starts the check." : 'A check of that pull request is already queued.');
     }
 }

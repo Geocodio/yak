@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Threads;
 
 use App\Enums\RepositoryRole;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\ActionRunData;
 use App\Http\Resources\IdeaData;
+use App\Http\Resources\Projects\ThreadProjectData;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Http\Resources\Redesign\ThreadAutomationData;
 use App\Http\Resources\Redesign\ThreadBoardData;
@@ -16,6 +18,7 @@ use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
 use App\Http\Resources\Redesign\ThreadListTab;
 use App\Http\Resources\Redesign\ThreadOpenQuestionsData;
 use App\Http\Resources\Redesign\ThreadWaitingData;
+use App\Http\Resources\ReviewPagesData;
 use App\Http\Resources\ThreadAccessRequestData;
 use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Resources\ThreadAgentsData;
@@ -52,6 +55,7 @@ use App\Services\Threads\ThreadCiChecks;
 use App\Services\Threads\ThreadFamilyWork;
 use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
@@ -60,10 +64,16 @@ use Inertia\Response;
 
 class ThreadController extends Controller
 {
-    public function show(Request $request, Thread $thread): Response
+    public function show(Request $request, Thread $thread): Response|RedirectResponse
     {
         // A hidden thread answers exactly like a missing one.
         abort_unless(Gate::allows('view', $thread), 404);
+
+        // A widget can be older than the close of its thread, and it never leads to a closed one. The address without
+        // the mark follows for an open one, so a page that reloads after the close stays where it is.
+        if ($request->boolean('if_open')) {
+            return $thread->status === ThreadStatus::Closed ? redirect()->route('home') : redirect()->route('threads.show', $thread);
+        }
 
         $entryId = $request->query('log');
         $thread->rememberHeadTask();
@@ -122,10 +132,12 @@ class ThreadController extends Controller
             'openPullRequestCount' => Inertia::optional(fn (): int => app(ThreadFamilyWork::class)->openPullRequestCount($thread)),
             'connectionRequests' => ThreadConnectionRequestsData::for($thread, $viewer),
             'automationCard' => ThreadAutomationData::for($thread, $viewer),
+            'project' => ThreadProjectData::for($thread, $viewer, $linearRows),
             'listTab' => ThreadListTab::for($thread, $viewer),
             'lastReadSequence' => $lastReadSequence === null ? null : (int) $lastReadSequence,
-            'familyPullRequests' => PullRequestLinkData::forFamily($thread, $viewer),
+            'familyPullRequests' => $familyPullRequests = PullRequestLinkData::forFamily($thread, $viewer),
             'reviews' => ThreadReviewsData::for($thread, $viewer),
+            'reviewPages' => (object) ReviewPagesData::for($thread, $familyPullRequests),
             'familyLinearIssues' => ThreadLinearIssuesData::forFamily($thread, $viewer, $linearRows, $linearConnection),
             'linearIssueCheck' => ThreadLinearIssuesData::check($linearRows),
             ...(($linearMentions = ThreadLinearIssuesData::mentions($thread, $linearConnection)) === null ? [] : ['linearMentions' => $linearMentions]),

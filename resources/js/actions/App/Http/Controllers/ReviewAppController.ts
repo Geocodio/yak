@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
-* @see app/Http/Controllers/ReviewAppController.php:35
+* @see app/Http/Controllers/ReviewAppController.php:36
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 export const show = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
-* @see app/Http/Controllers/ReviewAppController.php:35
+* @see app/Http/Controllers/ReviewAppController.php:36
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 show.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -42,7 +42,7 @@ show.url = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
-* @see app/Http/Controllers/ReviewAppController.php:35
+* @see app/Http/Controllers/ReviewAppController.php:36
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 show.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -52,7 +52,7 @@ show.get = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
-* @see app/Http/Controllers/ReviewAppController.php:35
+* @see app/Http/Controllers/ReviewAppController.php:36
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 show.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -62,7 +62,7 @@ show.head = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::open
-* @see app/Http/Controllers/ReviewAppController.php:49
+* @see app/Http/Controllers/ReviewAppController.php:58
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 export const open = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -77,7 +77,7 @@ open.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::open
-* @see app/Http/Controllers/ReviewAppController.php:49
+* @see app/Http/Controllers/ReviewAppController.php:58
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 open.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ open.url = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::open
-* @see app/Http/Controllers/ReviewAppController.php:49
+* @see app/Http/Controllers/ReviewAppController.php:58
 * @route '/reviews/{repoSlug}/{number}/app'
 */
 open.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -113,7 +113,7 @@ open.post = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::restart
-* @see app/Http/Controllers/ReviewAppController.php:109
+* @see app/Http/Controllers/ReviewAppController.php:118
 * @route '/reviews/{repoSlug}/{number}/app/restart'
 */
 export const restart = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -128,7 +128,7 @@ restart.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::restart
-* @see app/Http/Controllers/ReviewAppController.php:109
+* @see app/Http/Controllers/ReviewAppController.php:118
 * @route '/reviews/{repoSlug}/{number}/app/restart'
 */
 restart.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -154,7 +154,7 @@ restart.url = (args: { repoSlug: string | number, number: string | number } | [r
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::restart
-* @see app/Http/Controllers/ReviewAppController.php:109
+* @see app/Http/Controllers/ReviewAppController.php:118
 * @route '/reviews/{repoSlug}/{number}/app/restart'
 */
 restart.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -163,8 +163,69 @@ restart.post = (args: { repoSlug: string | number, number: string | number } | [
 })
 
 /**
+* @see \App\Http\Controllers\ReviewAppController::output
+* @see app/Http/Controllers/ReviewAppController.php:50
+* @route '/reviews/{repoSlug}/{number}/app/output'
+*/
+export const output = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: output.url(args, options),
+    method: 'get',
+})
+
+output.definition = {
+    methods: ["get","head"],
+    url: '/reviews/{repoSlug}/{number}/app/output',
+} satisfies RouteDefinition<["get","head"]>
+
+/**
+* @see \App\Http\Controllers\ReviewAppController::output
+* @see app/Http/Controllers/ReviewAppController.php:50
+* @route '/reviews/{repoSlug}/{number}/app/output'
+*/
+output.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
+    if (Array.isArray(args)) {
+        args = {
+            repoSlug: args[0],
+            number: args[1],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        repoSlug: args.repoSlug,
+        number: args.number,
+    }
+
+    return output.definition.url
+            .replace('{repoSlug}', parsedArgs.repoSlug.toString())
+            .replace('{number}', parsedArgs.number.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\ReviewAppController::output
+* @see app/Http/Controllers/ReviewAppController.php:50
+* @route '/reviews/{repoSlug}/{number}/app/output'
+*/
+output.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+    url: output.url(args, options),
+    method: 'get',
+})
+
+/**
+* @see \App\Http\Controllers\ReviewAppController::output
+* @see app/Http/Controllers/ReviewAppController.php:50
+* @route '/reviews/{repoSlug}/{number}/app/output'
+*/
+output.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+    url: output.url(args, options),
+    method: 'head',
+})
+
+/**
 * @see \App\Http\Controllers\ReviewAppController::frame
-* @see app/Http/Controllers/ReviewAppController.php:125
+* @see app/Http/Controllers/ReviewAppController.php:134
 * @route '/reviews/{repoSlug}/{number}/app/frame'
 */
 export const frame = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -179,7 +240,7 @@ frame.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::frame
-* @see app/Http/Controllers/ReviewAppController.php:125
+* @see app/Http/Controllers/ReviewAppController.php:134
 * @route '/reviews/{repoSlug}/{number}/app/frame'
 */
 frame.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -205,7 +266,7 @@ frame.url = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::frame
-* @see app/Http/Controllers/ReviewAppController.php:125
+* @see app/Http/Controllers/ReviewAppController.php:134
 * @route '/reviews/{repoSlug}/{number}/app/frame'
 */
 frame.get = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -215,7 +276,7 @@ frame.get = (args: { repoSlug: string | number, number: string | number } | [rep
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::frame
-* @see app/Http/Controllers/ReviewAppController.php:125
+* @see app/Http/Controllers/ReviewAppController.php:134
 * @route '/reviews/{repoSlug}/{number}/app/frame'
 */
 frame.head = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -225,7 +286,7 @@ frame.head = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::choose
-* @see app/Http/Controllers/ReviewAppController.php:63
+* @see app/Http/Controllers/ReviewAppController.php:72
 * @route '/reviews/{repoSlug}/{number}/app/case'
 */
 export const choose = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -240,7 +301,7 @@ choose.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::choose
-* @see app/Http/Controllers/ReviewAppController.php:63
+* @see app/Http/Controllers/ReviewAppController.php:72
 * @route '/reviews/{repoSlug}/{number}/app/case'
 */
 choose.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -266,7 +327,7 @@ choose.url = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::choose
-* @see app/Http/Controllers/ReviewAppController.php:63
+* @see app/Http/Controllers/ReviewAppController.php:72
 * @route '/reviews/{repoSlug}/{number}/app/case'
 */
 choose.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -276,7 +337,7 @@ choose.post = (args: { repoSlug: string | number, number: string | number } | [r
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::request
-* @see app/Http/Controllers/ReviewAppController.php:83
+* @see app/Http/Controllers/ReviewAppController.php:92
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 export const request = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -291,7 +352,7 @@ request.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::request
-* @see app/Http/Controllers/ReviewAppController.php:83
+* @see app/Http/Controllers/ReviewAppController.php:92
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 request.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -317,7 +378,7 @@ request.url = (args: { repoSlug: string | number, number: string | number } | [r
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::request
-* @see app/Http/Controllers/ReviewAppController.php:83
+* @see app/Http/Controllers/ReviewAppController.php:92
 * @route '/reviews/{repoSlug}/{number}/app/cases'
 */
 request.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -327,7 +388,7 @@ request.post = (args: { repoSlug: string | number, number: string | number } | [
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::forget
-* @see app/Http/Controllers/ReviewAppController.php:101
+* @see app/Http/Controllers/ReviewAppController.php:110
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 export const forget = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -342,7 +403,7 @@ forget.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::forget
-* @see app/Http/Controllers/ReviewAppController.php:101
+* @see app/Http/Controllers/ReviewAppController.php:110
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 forget.url = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions) => {
@@ -371,7 +432,7 @@ forget.url = (args: { repoSlug: string | number, number: string | number, set: s
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::forget
-* @see app/Http/Controllers/ReviewAppController.php:101
+* @see app/Http/Controllers/ReviewAppController.php:110
 * @route '/reviews/{repoSlug}/{number}/app/cases/{set}'
 */
 forget.delete = (args: { repoSlug: string | number, number: string | number, set: string | number } | [repoSlug: string | number, number: string | number, set: string | number ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
@@ -381,7 +442,7 @@ forget.delete = (args: { repoSlug: string | number, number: string | number, set
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::fix
-* @see app/Http/Controllers/ReviewAppController.php:141
+* @see app/Http/Controllers/ReviewAppController.php:150
 * @route '/reviews/{repoSlug}/{number}/app/fix'
 */
 export const fix = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -396,7 +457,7 @@ fix.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::fix
-* @see app/Http/Controllers/ReviewAppController.php:141
+* @see app/Http/Controllers/ReviewAppController.php:150
 * @route '/reviews/{repoSlug}/{number}/app/fix'
 */
 fix.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -422,7 +483,7 @@ fix.url = (args: { repoSlug: string | number, number: string | number } | [repoS
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::fix
-* @see app/Http/Controllers/ReviewAppController.php:141
+* @see app/Http/Controllers/ReviewAppController.php:150
 * @route '/reviews/{repoSlug}/{number}/app/fix'
 */
 fix.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -432,7 +493,7 @@ fix.post = (args: { repoSlug: string | number, number: string | number } | [repo
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::record
-* @see app/Http/Controllers/ReviewAppController.php:165
+* @see app/Http/Controllers/ReviewAppController.php:176
 * @route '/reviews/{repoSlug}/{number}/video'
 */
 export const record = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -447,7 +508,7 @@ record.definition = {
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::record
-* @see app/Http/Controllers/ReviewAppController.php:165
+* @see app/Http/Controllers/ReviewAppController.php:176
 * @route '/reviews/{repoSlug}/{number}/video'
 */
 record.url = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions) => {
@@ -473,7 +534,7 @@ record.url = (args: { repoSlug: string | number, number: string | number } | [re
 
 /**
 * @see \App\Http\Controllers\ReviewAppController::record
-* @see app/Http/Controllers/ReviewAppController.php:165
+* @see app/Http/Controllers/ReviewAppController.php:176
 * @route '/reviews/{repoSlug}/{number}/video'
 */
 record.post = (args: { repoSlug: string | number, number: string | number } | [repoSlug: string | number, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -481,6 +542,6 @@ record.post = (args: { repoSlug: string | number, number: string | number } | [r
     method: 'post',
 })
 
-const ReviewAppController = { show, open, restart, frame, choose, request, forget, fix, record }
+const ReviewAppController = { show, open, restart, output, frame, choose, request, forget, fix, record }
 
 export default ReviewAppController

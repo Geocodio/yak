@@ -38,6 +38,8 @@ final class ShellModel: Identifiable {
     /// The address of the page, for the bar of the screen over the Yak.
     private(set) var address: URL
     private(set) var isLoading = false
+    /// The page that shows is the server's own page for an update. It opens the Yak by itself when the update is over.
+    private(set) var showsUpdatePage = false
     /// The color the page gives itself, for the parts of the screen it leaves free.
     private(set) var pageColor: CGColor?
     /// The web view. The model keeps it, so the page and its history stay when SwiftUI makes the view again.
@@ -183,8 +185,19 @@ final class ShellModel: Identifiable {
         }
     }
 
-    /// Whether the answer of the server may show. A proxy's error page during a release is a Yak that does not answer.
-    func mayShow(status: Int, of url: URL) -> Bool {
+    /// Whether the answer of the server may show. A proxy's error page during a release is a Yak that does not answer,
+    /// unless the server sends its own page for the update.
+    func mayShow(status: Int, of url: URL, isUpdating: Bool = false) -> Bool {
+        showsUpdatePage = false
+        if isUpdating {
+            // The page loads itself again, which would send the code of a redeem twice.
+            guard signIn.landing(url) == .page || links.isPreview(url) else {
+                loadFailed()
+                return false
+            }
+            showsUpdatePage = true
+            return true
+        }
         if signIn.landing(url) == .refusedRedeem, status >= 400 {
             endSignIn()
             wait(with: .couldNotSignIn)

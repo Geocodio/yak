@@ -2,6 +2,7 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { PanelLeftClose, Search } from 'lucide-react';
 import { Button, IconButton, TextInput, cn, searchSettingsNav, settingsSearchHitHref, type SettingsNavItem, type SettingsNavRow } from '@geocodio/console-ui';
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { ShortcutTip } from '@/components/ShortcutTip';
 import { RAIL_PAGE_ITEMS, railPageForUrl } from '@/components/shell/sections';
 import { settingsSectionsFor, type SettingsSlug } from '@/components/shell/settingsSections';
 import { isActive } from '@/components/Sidebar';
@@ -84,7 +85,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                 {item.icon}
                 <span className="flex-1">{item.label}</span>
                 {item.slug === 'pr-reviews' && suggestions > 0 ? (
-                    <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-accent-ink" data-testid="pr-reviews-suggestions-badge" aria-label={`${suggestions} new review tuning suggestions`}>
+                    <span className="rounded-pill bg-brand px-1.5 text-[11px] font-medium tabular-nums text-accent-ink" data-testid="pr-reviews-suggestions-badge" aria-label={`${suggestions} new check tuning suggestions`}>
                         {suggestions}
                     </span>
                 ) : null}
@@ -112,9 +113,11 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                 <div className="flex h-12 shrink-0 items-center justify-between px-3">
                     <span className="text-[13.5px] font-semibold tracking-tight">Settings</span>
                     {onCollapse ? (
-                        <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
-                            <PanelLeftClose size={14} />
-                        </IconButton>
+                        <ShortcutTip label="Hide settings" shortcut="toggleSidebar" side="bottom">
+                            <IconButton label="Collapse panel" onClick={onCollapse} data-testid="section-panel-collapse">
+                                <PanelLeftClose size={14} />
+                            </IconButton>
+                        </ShortcutTip>
                     ) : null}
                 </div>
             )}

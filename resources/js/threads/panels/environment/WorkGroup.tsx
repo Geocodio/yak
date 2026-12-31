@@ -2,6 +2,7 @@ import { Button, ConfirmDialog, Menu, toast } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { Gauge, MoreHorizontal, OctagonX, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { THREAD_GROUP, stackActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { inMergeOrder, stateWord } from '@/components/threads/board/boardWords';
@@ -131,11 +132,11 @@ export function WorkGroup({ thread, board = null, stack = null, reloadStack = ()
                     )}
                 </p>
             )}
-            {isEditingLimit && (
+            <Fold isOpen={isEditingLimit}>
                 <div className="mt-2.5">
                     <AwakeLimitEditor current={limit.current} max={limit.max} isSaving={isSaving} onSave={(value) => saveLimit(value, () => setIsEditingLimit(false))} onCancel={() => setIsEditingLimit(false)} />
                 </div>
-            )}
+            </Fold>
             <ConfirmDialog
                 open={isConfirmingStop}
                 onOpenChange={setIsConfirmingStop}

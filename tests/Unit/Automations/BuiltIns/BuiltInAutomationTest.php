@@ -22,5 +22,5 @@ it('ships each job with its name, trigger, steps and limits', function (BuiltInA
     'flaky tests' => [BuiltInAutomation::FlakyTests, 'Fix flaky tests', AutomationTrigger::Time, 'Every 2 hours, from the CI logs', 'flaky_tests', []],
     'Sentry' => [BuiltInAutomation::SentryIssues, 'Fix new Sentry issues', AutomationTrigger::Call, 'When a Sentry issue in a linked project passes the threshold', 'sentry_issues', []],
     'previews' => [BuiltInAutomation::PreviewRepairs, 'Repair broken previews', AutomationTrigger::Call, 'When a preview does not start', 'preview_failed', ['runs_per_day' => 3]],
-    'review tuning' => [BuiltInAutomation::TunePrReviews, 'Tune PR reviews', AutomationTrigger::Time, 'Mondays at 8:00 AM, from the last four weeks of reviews', 'review_feedback', []],
+    'review tuning' => [BuiltInAutomation::TunePrReviews, 'Tune Yak checks', AutomationTrigger::Time, 'Mondays at 8:00 AM, from the last four weeks of Yak checks', 'review_feedback', []],
 ]);

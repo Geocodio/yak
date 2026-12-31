@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -143,7 +147,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -245,6 +249,7 @@
             "items": [
                 {
                     "identifier": "PLANT-12",
+                    "origin": "text",
                     "state": "ready",
                     "data": {
                         "identifier": "PLANT-12",
@@ -311,13 +316,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/cmgbtqed/video",
+            "url": "/walkthroughs/sdkdhrhf/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/cmgbtqed/plant.png?expires=1773050400&signature=9f2a19475a10ce03336915162858eec06467eaba8a7cd1d63575c0b659166471",
+                    "url": "/artifacts/sdkdhrhf/plant.png?expires=1773050400&signature=24386a86c2d9d5807e607786c01607469f07896b421daf12a631f56bc66ff4b0",
                     "caption": "The page with the switch"
                 }
             ]
@@ -337,7 +342,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",

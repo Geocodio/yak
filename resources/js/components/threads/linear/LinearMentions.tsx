@@ -2,6 +2,7 @@ import { PreviewCard } from '@base-ui/react/preview-card';
 import { Badge, Skeleton, cn } from '@geocodio/console-ui';
 import { ExternalLink } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
 import { LinearMentionsContext } from '@/components/Prose';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { formatAgoLong, formatDay } from '@/lib/format';
@@ -123,7 +124,7 @@ function LinearIssueCard({ threadId }: { threadId: string }) {
             <PreviewCard.Portal>
                 <PreviewCard.Positioner anchor={target?.anchor} side={target?.side} align="start" sideOffset={6} collisionPadding={12} className="z-50 outline-none">
                     <PreviewCard.Popup ref={popup} id={id} className="ui-floating w-[340px] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel px-3.5 py-3 text-[12.5px] leading-[19px] text-body shadow-overlay outline-none" data-testid="linear-issue-card">
-                        {target !== null && <CardContent key={target.identifier} threadId={threadId} identifier={target.identifier} href={target.link.href} />}
+                        <SmoothHeight>{target !== null && <CardContent key={target.identifier} threadId={threadId} identifier={target.identifier} href={target.link.href} />}</SmoothHeight>
                     </PreviewCard.Popup>
                 </PreviewCard.Positioner>
             </PreviewCard.Portal>

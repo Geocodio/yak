@@ -1,4 +1,5 @@
-import { Button, Skeleton } from '@geocodio/console-ui';
+import { Button, Skeleton, cn } from '@geocodio/console-ui';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { isAtItsLine, useQuestions } from './context';
 import { QuestionCard, UnsentCard } from './QuestionCard';
 import { WHOLE_QUESTIONS } from './places';
@@ -6,6 +7,7 @@ import { WHOLE_QUESTIONS } from './places';
 /** The tab "Questions": everything this person asked in this review. */
 export function QuestionsList() {
     const { load, questions, unsent, isOnline, ask, readAgain } = useQuestions();
+    const entrance = useContentEntrance(load === 'loading');
 
     if (load === 'loading') {
         return (
@@ -18,7 +20,7 @@ export function QuestionsList() {
 
     if (load === 'failed') {
         return (
-            <div className="flex flex-col items-start gap-2 text-[12.5px]" role="alert">
+            <div className={cn('flex flex-col items-start gap-2 text-[12.5px]', entrance)} role="alert">
                 <p className="m-0 text-body">Yak could not load your questions.</p>
                 <Button variant="secondary" className="h-7" onClick={readAgain}>Try again</Button>
             </div>
@@ -26,7 +28,7 @@ export function QuestionsList() {
     }
 
     return (
-        <div className="flex flex-col gap-2" data-testid="review-questions">
+        <div className={cn('flex flex-col gap-2', entrance)} data-testid="review-questions">
             {!isOnline && <p className="m-0 text-[12.5px] text-muted" role="status">You are offline.</p>}
             {questions.length === 0 && unsent.length === 0 && (
                 <div className="flex flex-col items-start gap-2 text-[12.5px]" data-testid="review-questions-empty">

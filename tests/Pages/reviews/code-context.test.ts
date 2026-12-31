@@ -7,10 +7,10 @@ const RANGE = '/threads/thread01/reviews/214/range';
 test('opens the commits since it, with the touched findings, from the conversation', async ({ yak, page }) => {
     await yak.open('thread/reviews/code-context');
 
-    await expect(page.getByTestId('review-commits-line')).toContainText("New commits on #214 · after Yak's review");
+    await expect(page.getByTestId('review-commits-line')).toContainText("New commits on #214 · after Yak's check");
     await page.getByTestId('review-commits-view').click();
 
-    await expect(page.getByTestId('range-title')).toHaveText("Changes since Yak's review · a41c9e2 → 9f3c1d0 · +4 −2");
+    await expect(page.getByTestId('range-title')).toHaveText("Changes since Yak's check · a41c9e2 → 9f3c1d0 · +4 −2");
     await expect(page.getByTestId('range-commit')).toHaveCount(2);
     await expect(page.getByTestId('range-commit').first()).toContainText('Stream the export instead of loading it');
     await expect(page.getByTestId('range-commit').first()).toContainText('jane · 1h ago');

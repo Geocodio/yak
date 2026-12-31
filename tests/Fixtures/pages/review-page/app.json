@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -143,7 +147,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -245,6 +249,7 @@
             "items": [
                 {
                     "identifier": "PLANT-12",
+                    "origin": "text",
                     "state": "ready",
                     "data": {
                         "identifier": "PLANT-12",
@@ -311,13 +316,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/py4j0hpy/video",
+            "url": "/walkthroughs/mkd8551x/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/py4j0hpy/plant.png?expires=1773050400&signature=135fc2cde6b97de73c7124cb560e3f40a63b4b1f857257f6e16dcaa08565bc52",
+                    "url": "/artifacts/mkd8551x/plant.png?expires=1773050400&signature=cfc7d239ea753974a9bd068f10eaccbc30e755355d7eb48b86a416091839869e",
                     "caption": "The page with the switch"
                 }
             ]
@@ -337,7 +342,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -487,7 +492,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,
@@ -559,7 +585,28 @@
             "copies": {
                 "head": {
                     "state": "running",
-                    "step": null,
+                    "steps": [
+                        {
+                            "key": "copy",
+                            "label": "Copy the sandbox"
+                        },
+                        {
+                            "key": "branch",
+                            "label": "Get this branch"
+                        },
+                        {
+                            "key": "probe",
+                            "label": "Wait for the app to answer"
+                        },
+                        {
+                            "key": "data",
+                            "label": "Set up the case"
+                        }
+                    ],
+                    "step": "copy",
+                    "stepSince": null,
+                    "note": null,
+                    "limitNote": null,
                     "startedAt": null,
                     "code": null,
                     "reason": null,

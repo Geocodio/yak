@@ -19,6 +19,7 @@ const sentToApp = (yak: Yak) => yak.sent.filter(({ method, path }) => method !==
 function answerForApp(yak: Yak, state: Props): void {
     const asked: Props[] = [];
     yak.answer('GET', `${address}/app`, () => ({ json: state }));
+    yak.answer('GET', `${address}/app/output`, () => ({ json: { lines: [], cursor: '', isCut: false } }));
     yak.answer('POST', `${address}/app`, () => ({ json: state }));
     yak.answer('POST', `${address}/app/case`, ({ body }) => {
         const row = state.cases.find(({ key }: Props) => key === body.key);
@@ -185,6 +186,20 @@ test('the keys of the files do nothing while the app covers them', async ({ yak,
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a fold between parts with a gap opens from nothing, without a jump by the gap', async ({ yak, page }) => {
+    await openReview(yak);
+    const toggle = page.getByRole('button', { name: 'Why these cases?' });
+    await expect(toggle).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    const bar = page.getByTestId('review-cases');
+    const shut = (await bar.boundingBox())!.height;
+
+    await toggle.click();
+    await expect.poll(() => page.getByTestId('review-cases-why').evaluate((element) => element.closest('.fold')!.getAnimations().length)).toBeGreaterThan(0);
+
+    expect((await bar.boundingBox())!.height).toBeCloseTo(shut, 0);
+});
+
 test('a place in the app takes a question and a comment, which show below the app and under Questions', async ({ yak, page }) => {
     await openReview(yak);
     await expect(page.getByTestId('review-app-ask')).toBeEnabled();
@@ -204,7 +219,7 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-app-ask').click();
     await frame(page).getByRole('heading', { name: 'Monstera' }).click();
     await page.getByLabel('Comment', { exact: true }).fill('Show the nickname too.');
-    await page.getByRole('button', { name: 'Add to review' }).click();
+    await page.getByTestId('review-comment-editor').getByRole('button', { name: 'Add to review' }).click();
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ quote: 'Monstera', is_kept: true });
     await expect(page.getByTestId('review-app-notes').getByTestId('review-draft-comment')).toContainText('Show the nickname too.');
 
@@ -214,6 +229,26 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-questions').getByRole('button', { name: 'App', exact: true }).click();
     await expect(tab(page, 'app')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('review-app-notes').getByTestId('review-question')).toBeVisible();
+});
+
+test('the notes below the app open smoothly to the height they keep, and scroll when they are long', async ({ yak, page }) => {
+    await openReview(yak, undefined, (props) => {
+        props.draft.comments = Array.from({ length: 12 }, (_, index) => ({ id: `note-${index}`, place: `app:/plants/${index}`, startLine: null, body: `Show nickname ${index} too.`, quote: `Plant ${index}`, state: 'kept', error: null }));
+    });
+    const notes = page.getByTestId('review-app-notes');
+    await expect(notes.getByRole('button', { name: /Show/ })).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    await notes.getByRole('button', { name: /Show/ }).click();
+    const panel = notes.locator('.fold');
+    await expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
+    const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
+
+    await panel.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(target, 0);
+    expect(target).toBeGreaterThan((await notes.boundingBox())!.height);
+    await notes.getByText('Show nickname 11 too.').scrollIntoViewIfNeeded();
+    await expect(notes.getByText('Show nickname 11 too.')).toBeInViewport();
 });
 
 test('the keyboard goes from the tabs to a case, and Escape leaves the pick and the editor', async ({ yak, page }) => {
@@ -248,9 +283,9 @@ test('a copy that starts shows its steps, waits when there is no room, and opens
     const state = await openReview(yak, (first) => Object.assign(first.copies.head, { state: 'waiting', code: 'waiting', sha: null }));
     await expect(page.getByTestId('review-copy-waiting')).toContainText('Every place for a running copy is taken');
 
-    Object.assign(state.copies.head, { state: 'starting', code: null, step: 'start', startedAt: 1772443800 });
+    Object.assign(state.copies.head, { state: 'starting', code: null, step: 'probe', startedAt: 1772443800 });
     await nextPoll(page);
-    await expect(page.getByTestId('review-copy-starting')).toContainText('Start the app');
+    await expect(page.getByTestId('review-copy-starting').locator('[aria-current="step"]')).toContainText('Wait for the app to answer');
 
     Object.assign(state.copies.head, { state: 'running', step: null, sha: 'c3f0a1b2c3d4e5f60718293a4b5c6d7e8f901234' });
     await nextPoll(page);
@@ -303,7 +338,6 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     const state = await openReview(yak, undefined, (props) => {
         props.video = null;
     });
-    await expect(page.getByRole('button', { name: 'Watch it in the video' })).toHaveCount(0);
     yak.answer('POST', `${address}/video`, () => {
         state.video = { ...state.video, state: 'recording', step: 'film', startedAt: 1772443800 };
 
@@ -322,10 +356,22 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     state.video = { ...state.video, state: 'ready', error: null, url: '/walkthroughs/k72fw102/video' };
     await page.clock.runFor(21_000);
     await expect(page.getByLabel('Video of this pull request')).toBeVisible();
+});
 
-    await tab(page, 'app').click();
-    await page.getByRole('button', { name: 'Watch it in the video' }).click();
-    await expect(tab(page, 'video')).toHaveAttribute('aria-selected', 'true');
+test('the row of links under the cases is there only when there is something to open', async ({ yak }) => {
+    await openReview(yak);
+    const { page } = yak;
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Why these cases?' })).toBeVisible();
+    await page.getByTestId('review-case').first().click();
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Show what Yak ran' })).toBeVisible();
+
+
+    await openReview(yak, (empty) => {
+        empty.cases = [];
+        empty.picking = { ...empty.picking, state: 'picking' };
+    });
+    await expect(page.getByTestId('review-cases-picking')).toBeVisible();
+    await expect(page.getByTestId('review-cases-links')).toHaveCount(0);
 });
 
 test('screenshots without a walkthrough stay, and Yak can record the video above them', async ({ yak, page }) => {
@@ -387,3 +433,78 @@ for (const [width, height] of [[1360, 860], [900, 800], [390, 844]]) {
         });
     }
 }
+
+const startSteps = [['copy', 'Copy the sandbox'], ['docker', 'Start Docker'], ['branch', 'Get this branch'], ['build', 'Build this branch'], ['probe', 'Wait for the app to answer'], ['data', 'Set up the case']].map(([key, label]) => ({ key, label }));
+
+/** A copy in its build. Each request for output gets the lines after its cursor. */
+async function openStart(yak: Yak, page: Page, copy: Props = {}, lines: string[] = ['$ make build', '#5 [2/9] RUN apk add']): Promise<{ state: Props; lines: string[]; cursors: string[] }> {
+    const output = { lines, cursors: [] as string[] };
+    const state = await openReview(yak, (server) => {
+        yak.answer('GET', `${address}/app/output`, ({ query }) => {
+            output.cursors.push(query.cursor ?? '');
+            const from = Number(query.cursor || 0);
+
+            return { json: { lines: output.lines.slice(from).map((text) => ({ text, isCommand: text.startsWith('$ ') })), cursor: String(output.lines.length), isCut: false } };
+        });
+        Object.assign(server.copies.head, { state: 'starting', sha: null, code: null, steps: startSteps, step: 'build', stepSince: Date.parse('2026-03-02T09:30:00Z') / 1000, startedAt: Date.parse('2026-03-02T09:30:00Z') / 1000, note: null, limitNote: null, reason: null }, copy);
+        server.cases = [];
+    });
+    await expect(page.getByTestId('review-copy-output').or(page.getByTestId('review-copy-failed'))).toBeVisible();
+
+    return Object.assign(output, { state });
+}
+
+test('a start shows its steps and its output from the first second, and asks only for new lines', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+    const output = page.getByTestId('review-copy-output');
+
+    await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is starting');
+    await expect(page.getByTestId('review-copy-starting').locator('[aria-current="step"]')).toContainText('Build this branch');
+    await expect(output).toContainText('#5 [2/9] RUN apk add');
+
+    start.lines.push('#6 [3/9] RUN composer install');
+    await nextPoll(page);
+    await expect(output).toContainText('#6 [3/9]');
+    await expect(output.getByText('#5 [2/9]')).toHaveCount(1);
+    expect(start.cursors).toContain('2');
+});
+
+test('output that a person scrolled up in stays there, until they go back to the end', async ({ yak, page }) => {
+    const start = await openStart(yak, page, {}, Array.from({ length: 80 }, (_, index) => `line ${index}`));
+    const output = page.getByTestId('review-copy-output');
+
+    await output.evaluate((element) => element.scrollTo(0, 0));
+    await expect(page.getByRole('button', { name: 'Go to the end' })).toBeVisible();
+    start.lines.push('the newest line');
+    await nextPoll(page);
+    await expect(output).toContainText('the newest line');
+    expect(await output.evaluate((element) => element.scrollTop)).toBe(0);
+    await page.getByRole('button', { name: 'Go to the end' }).click();
+    await expect.poll(() => output.evaluate((element) => element.scrollHeight - element.scrollTop - element.clientHeight)).toBeLessThan(24);
+});
+
+test('a long start says that a person can leave, and a failed one keeps its output', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+
+    await page.clock.fastForward('06:00');
+    await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is still building');
+
+    Object.assign(start.state.copies.head, { state: 'failed', code: 'too_slow', note: 'Yak waits 48 minutes for a start of this repository. “Build this branch” was still busy.' });
+    await nextPoll(page);
+    const failedCard = page.getByTestId('review-copy-failed');
+    await expect(failedCard).toContainText('Yak stopped waiting');
+    await expect(failedCard).toContainText('Build this branch, failed');
+    await expect(failedCard.getByTestId('review-copy-output')).toContainText('#5 [2/9]');
+    await expect(failedCard.getByRole('button', { name: 'Ask Yak to make it faster' })).toBeVisible();
+});
+
+test('a failure outside a command shows its cause below the output', async ({ yak, page }) => {
+    const start = await openStart(yak, page);
+
+    Object.assign(start.state.copies.head, { state: 'failed', code: 'start_failed', reason: 'No eth0 IPv4 for container deploy' });
+    await nextPoll(page);
+    const failedCard = page.getByTestId('review-copy-failed');
+
+    await expect(failedCard.getByTestId('review-copy-output')).toContainText('#5 [2/9]');
+    await expect(failedCard).toContainText('No eth0 IPv4');
+});

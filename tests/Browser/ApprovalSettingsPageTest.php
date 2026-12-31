@@ -29,7 +29,7 @@ it('loosens the level after confirming, then stands down in one click', function
     expect($repository->approvalLevel())->toBe(3)->and($repository->approvalMode())->toBe('shadow');
 
     $page->click('[data-testid="approvals-stand-down"]')
-        ->assertSee('DEFCON 1 COCKED PISTOL, review only is live.')
+        ->assertSee('DEFCON 1 COCKED PISTOL, check only is live.')
         ->assertNoJavascriptErrors();
 
     expect($repository->fresh()->approvalLevel())->toBe(1);

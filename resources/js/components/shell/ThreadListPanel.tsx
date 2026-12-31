@@ -4,17 +4,15 @@ import {
     Button,
     IconButton,
     Skeleton,
-    Tooltip,
     cn,
 } from "@geocodio/console-ui";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowLeft, PanelLeftClose, Plus, Search } from "lucide-react";
-import { shortcutLabel } from "@/commandPalette/shortcuts";
-import { isMacPlatform } from "@/commandPalette/platform";
+import { ShortcutTip } from "@/components/ShortcutTip";
 import { TAB_LABELS, asListTab } from "@/components/shell/listTab";
+import { YOUR_PROJECTS_KEY, YourProjects } from "@/components/projects/YourProjects";
 import { isSameState, stateOfView } from "@/components/shell/savedViews";
 import { NO_FILTERS, narrowList } from "@/components/shell/threadFilters";
-import { ErrorFixGroup } from "@/components/errorFixes/ErrorFixGroup";
 import { ThreadGroup } from "@/components/shell/ThreadGroup";
 import { repoNamer } from "@/components/shell/repoNames";
 import { calmCount, isFolded, legacyGroups, listGroups } from "@/components/shell/threadStates";
@@ -60,8 +58,8 @@ export function ThreadListPanel({
     const activeThreadId = threadIdOfUrl(url);
     // The row lights up at once; the tab to follow and the seen mark wait for the thread itself.
     const openThreadId = component === OPENING_PAGE ? null : activeThreadId;
-    // Mine shows the errors and the threads that need an owner to everybody, so opening one does not leave Mine.
-    const isInNeedsOwner = [...(props.threadList?.needsOwner ?? []), ...(props.threadList?.errorFixes ?? [])].some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId));
+    // Mine shows the threads that need an owner to everybody, and an error opens from Observations, so neither leaves Mine.
+    const staysInMine = [...(props.threadList?.needsOwner ?? []), ...(props.threadList?.errorFixes ?? [])].some((row) => row.id === activeThreadId || row.children.some((child) => child.id === activeThreadId));
     const {
         data: latest,
         filter,
@@ -75,13 +73,13 @@ export function ThreadListPanel({
         isLoading,
         hasFailed,
         listGeneration,
-    } = useThreadList(props.threadList, { threadId: openThreadId, listTab: isInNeedsOwner ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
+    } = useThreadList(props.threadList, { threadId: openThreadId, listTab: staysInMine ? 'mine' : ((props as { listTab?: unknown }).listTab ?? null) });
     const views = (latest ?? props.threadList)?.views ?? [];
     // A thread that opens in another tab takes the list away from the view until the person goes back.
     const activeView = views.find((view) => view.id === viewId && !view.isHidden && (asListTab(view.filter) ?? 'mine') === filter) ?? null;
     const { hasStates, own, arrangement, arrange, resetView, collapsed, toggleGroup } = useListPreferences(latest ?? props.threadList, activeView);
     const listRef = useRef<HTMLDivElement>(null);
-    const data = useListMotion(listRef, latest, listGeneration);
+    const { data, willFold } = useListMotion(listRef, latest, listGeneration, collapsed);
     const viewerStarterKey = props.auth.user
         ? `user:${props.auth.user.id}`
         : null;
@@ -173,25 +171,23 @@ export function ThreadListPanel({
                     {title}
                     {onCollapse ? (
                         // It keeps its place while it is hidden, so that nothing moves when a pointer comes here.
-                        <IconButton
-                            label="Hide threads"
-                            onClick={onCollapse}
-                            className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
-                            data-testid="collapse-thread-list"
-                        >
-                            <PanelLeftClose size={16} aria-hidden />
-                        </IconButton>
+                        <ShortcutTip label="Hide threads" shortcut="toggleSidebar" side="bottom">
+                            <IconButton
+                                label="Hide threads"
+                                onClick={onCollapse}
+                                className={cn(iconButton, "opacity-0 transition-[opacity,color,background-color] group-hover/header:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100")}
+                                data-testid="collapse-thread-list"
+                            >
+                                <PanelLeftClose size={16} aria-hidden />
+                            </IconButton>
+                        </ShortcutTip>
                     ) : null}
-                    <Tooltip
-                        label={`Search ${shortcutLabel("openPalette", isMacPlatform())}`}
-                    >
+                    <ShortcutTip label="Search" shortcut="openPalette" side="bottom">
                         <IconButton label="Search" onClick={openPalette} className={iconButton} data-testid="thread-search-button">
                             <Search size={16} aria-hidden />
                         </IconButton>
-                    </Tooltip>
-                    <Tooltip
-                        label={`New thread ${shortcutLabel("newThread", isMacPlatform())}`}
-                    >
+                    </ShortcutTip>
+                    <ShortcutTip label="New thread" shortcut="newThread" side="bottom">
                         <Button
                             variant="secondary"
                             icon={<Plus size={14} />}
@@ -202,7 +198,7 @@ export function ThreadListPanel({
                         >
                             New
                         </Button>
-                    </Tooltip>
+                    </ShortcutTip>
                 </div>
             )}
             {viewActions.dialogs}
@@ -240,6 +236,10 @@ export function ThreadListPanel({
                 ) : null}
             </div>
             <div ref={listRef} className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+                {/* On a first visit there is nothing a project could hold. */}
+                {data?.projects !== undefined && (!hasNoThreadsAtAll || data.projects.openCount > 0) ? (
+                    <YourProjects projects={data.projects} activePath={url.split("?")[0].split("#")[0]} isFolded={collapsed.includes(YOUR_PROJECTS_KEY)} onToggle={() => toggleGroup(YOUR_PROJECTS_KEY)} isGroupedByProject={arrangement.grouping === "project"} />
+                ) : null}
                 {(data === null && !hasFailed) || (isLoading && isEmpty) ? (
                     <div
                         role="status"
@@ -256,9 +256,7 @@ export function ThreadListPanel({
                         ))}
                     </div>
                 ) : hasNoThreadsAtAll ? (
-                    <ListNote title="No threads yet" testId="thread-list-quiet-empty">
-                        <p>Each piece of work gets its own thread here.</p>
-                    </ListNote>
+                    <ListNote title="Your threads come here." testId="thread-list-quiet-empty" />
                 ) : data === null ? null : isEmpty ? (
                     <ListNote title={hasFilters ? "No threads match these filters" : "No threads here"} testId="thread-list-empty">
                         {hasFilters ? (
@@ -280,11 +278,9 @@ export function ThreadListPanel({
                                 {busyWith > 0 ? <p>Yak is busy with {busyWith} {busyWith === 1 ? "thread" : "threads"}.</p> : null}
                             </ListNote>
                         )}
-                        {groups.map((group, index) => {
-                            const shared = { group, isCollapsed: isFolded(group, collapsed), onToggle: () => toggleGroup(group.key), hasLine: index > 0 && index === firstAside, activeThreadId, details, repoName };
-
-                            return group.quietCount === undefined ? <ThreadGroup key={group.key} {...shared} /> : <ErrorFixGroup key={group.key} {...shared} surface={isPage ? "bg-app" : touch ? "bg-panel" : "bg-sidebar"} />;
-                        })}
+                        {groups.map((group, index) => (
+                            <ThreadGroup key={group.key} group={group} isCollapsed={isFolded(group, collapsed)} onToggle={() => { willFold(); toggleGroup(group.key); }} hasLine={index > 0 && index === firstAside} activeThreadId={activeThreadId} details={details} repoName={repoName} />
+                        ))}
                     </>
                 )}
             </div>

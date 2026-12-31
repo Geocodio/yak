@@ -19,10 +19,9 @@ class RepositoryDatasetController extends Controller
 
     public function enable(EnableDatasetRequest $request, Repository $repository): RedirectResponse
     {
-        $dataset = $this->updates->sync($repository);
-        $config = DatasetConfig::fromRepository($repository);
+        $config = DatasetConfig::fromStorage($repository);
 
-        if ($dataset === null || $config === null) {
+        if ($config === null || ($dataset = $this->updates->sync($repository, $config)) === null) {
             throw ValidationException::withMessages(['settings' => 'The repository declares no data.']);
         }
 
@@ -60,14 +59,15 @@ class RepositoryDatasetController extends Controller
         return back()->with('success', 'Data updates turned off. Sandboxes keep the data they have.');
     }
 
+    /** Starts an update now, after a failure or before the next check. */
     public function retry(Request $request, Repository $repository): RedirectResponse
     {
         abort_unless($request->user()?->isAdmin() === true, 403);
 
         $dataset = $repository->dataset;
 
-        if ($dataset === null || ! $dataset->isEnabled() || ($dataset->last_error === null && $dataset->failed_attempts === 0)) {
-            throw ValidationException::withMessages(['retry' => 'There is no failed update to retry.']);
+        if ($dataset === null || ! $dataset->isEnabled()) {
+            throw ValidationException::withMessages(['retry' => 'Updates are off for this dataset.']);
         }
 
         $isClaimed = $dataset->activeUpdate() === null && Dataset::query()->whereKey($dataset->id)

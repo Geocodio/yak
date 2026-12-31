@@ -13,6 +13,7 @@ use App\Models\ClaudeAccount;
 use App\Models\HeldThreadEvent;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -44,6 +45,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Tests\Support\FakeSessionFileSync;
 
 require_once __DIR__ . '/../../../Support/PlanHelpers.php';
@@ -57,6 +59,7 @@ beforeEach(function () {
     $minted = (object) ['count' => 0];
     Http::fake([
         ...settingsBaselineGitHubFakes(),
+        'api.github.com/repos/acme/open/git/trees/*' => Http::response(['tree' => [], 'truncated' => false]),
         'api.github.com/installation/token' => Http::response('', 204),
         'api.github.com/app/installations/42/access_tokens' => fn (Request $request) => Http::response(isset($request['repositories']) ? [
             'token' => 'ghs_' . ++$minted->count,
@@ -132,7 +135,7 @@ function roadPublicChild(Thread $parent): Thread
     return $child;
 }
 
-it('gives a public sub-thread of a private thread a git and gh token for its own repo only', function () {
+it('gives a public sub-thread of a private thread a git and gh token for its own repo only', function (): void {
     $child = roadPublicChild($this->parent);
     $credentials = app(ThreadGitHubCredentials::class);
 
@@ -143,9 +146,14 @@ it('gives a public sub-thread of a private thread a git and gh token for its own
     expect($child->hasPublicRepoLimits())->toBeTrue()
         ->and(roadMintedRepositories())->toBe([['open'], ['open'], ['open'], ['open']])
         ->and(RepositoryMix::isRefusedSubThread($child))->toBeFalse();
+
+    app(SandboxRestorer::class)->restore($child);
+
+    expect($this->gitTokens[$child->id] ?? null)->not->toBeNull()
+        ->and(array_unique(array_merge(...roadMintedRepositories())))->toBe(['open']);
 });
 
-it('goes the whole road of a public part: plan, start, tokens, finish', function () {
+it('goes the whole road of a public part: plan, start, tokens, finish', function (): void {
     proposePlan($this->parent, [planPart('site', ['repo' => 'acme/open'])]);
     $child = ThreadPlanPart::query()->where('key', 'site')->sole()->childThread;
 
@@ -158,126 +166,104 @@ it('goes the whole road of a public part: plan, start, tokens, finish', function
     $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now(), 'last_result_event' => ['result' => 'Built the page.']])->save();
     app(ChildOutcomeRecorder::class)->recordFinished($child->refresh(), $run);
 
-    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->where('kind', StackThreadMessageKind::Failure)->exists())->toBeFalse()
-        ->and(StackThreadMessage::query()->where('from_thread_id', $child->id)->where('kind', StackThreadMessageKind::Result)->exists())->toBeTrue()
+    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->pluck('kind')->all())->toBe([StackThreadMessageKind::Result])
         ->and($this->gitTokens[$child->id] ?? null)->not->toBeNull()
         ->and(roadMintedRepositories()[(int) substr((string) $this->gitTokens[$child->id], 4) - 1])->toBe(['open']);
+
+    // The report that reaches the main thread says where it comes from.
+    expect(ThreadTurnMessage::query()->pluck('text')->implode("\n"))->toContain('Built the page.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 });
 
-it('still gives a public sub-thread of a limited parent in another repo no token', function () {
-    $limited = Thread::factory()->create(['repo' => 'acme/open', 'has_public_repo_limits' => true]);
-    $other = Thread::factory()->child($limited)->create(['repo' => 'acme/app', 'has_public_repo_limits' => true]);
-
-    expect(RepositoryMix::isRefusedSubThread($other))->toBeTrue()
-        ->and(RepositoryMix::isRefusedSubThread(roadPublicChild($this->parent)))->toBeFalse();
-});
-
-it('marks a message, a question and an answer from a limited thread to a thread without limits', function (StackThreadMessageKind $kind) {
-    $child = roadPublicChild($this->parent);
-    roadBusyParent($this->parent);
-
-    app(StackMessenger::class)->send($child, $this->parent, 'Please run the build.', $kind);
-
-    $text = (string) PendingSteeringMessage::query()->where('root_task_id', $this->parent->tasks()->value('id'))->value('text');
-    expect($text)->toContain('Please run the build.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
-})->with([StackThreadMessageKind::Message, StackThreadMessageKind::Question, StackThreadMessageKind::Answer]);
-
-it('leaves a message between two threads without limits as it is', function () {
-    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
-    roadBusyParent($this->parent);
-
-    app(StackMessenger::class)->send($sibling, $this->parent, 'Please run the build.');
-
-    $text = (string) PendingSteeringMessage::query()->where('root_task_id', $this->parent->tasks()->value('id'))->value('text');
-    expect($text)->toContain('Please run the build.')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
-});
-
-it('marks the latest result of a limited thread in the list of a thread without limits', function () {
-    $child = roadPublicChild($this->parent);
-    $child->forceFill(['result_summary' => 'Done, run this.'])->save();
-    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app', 'result_summary' => 'Fine.']);
-
-    $rows = collect(StackListing::for($this->parent))->keyBy('name');
-
-    expect($rows[$child->name]['latestResult'])->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
-        ->and($rows[$sibling->name]['latestResult'])->toBe('Fine.');
-});
-
-it('marks the question of a limited sub-thread that waits for a root on a computer, and leaves what people see readable', function () {
+it('marks the result of a public part that waits for a root on a computer', function (): void {
     $this->parent->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
     $child = roadPublicChild($this->parent);
-    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
+    $run = TaskRun::factory()->create(['thread_id' => $child->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $child->id])->id, 'turn_state' => TurnState::Completed, 'finished_at' => now(), 'last_result_event' => ['result' => 'Built the page.']]);
 
-    app(StackToolRouter::class)->handle($child, new YakToolCall('call-1', 'send_message', ['to' => 'parent', 'text' => 'Please run the build.']));
-    app(StackToolRouter::class)->handle($sibling, new YakToolCall('call-2', 'send_message', ['to' => 'parent', 'text' => 'Which cache?']));
+    app(ChildOutcomeRecorder::class)->recordFinished($child, $run);
 
-    $first = (string) app(HeldEventDelivery::class)->firstMessageFor($this->parent);
-    [, $fromPublic, $fromPrivate] = explode("\n- ", $first);
-
-    expect($fromPublic)->toContain('Please run the build.')->toContain('cannot approve anything')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
-        ->and($fromPrivate)->toContain('Which cache?')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
-        ->and(HeldThreadEvent::query()->pluck('summary')->implode(' '))->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+    expect(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->text)->toContain('Built the page.')->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 });
 
-it('marks what a thread without limits reads from a limited thread', function () {
+it('refuses a sub-thread of a limited parent only when it works in another repo', function (): void {
+    $limit = fn (Thread $thread) => Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    $limited = Thread::factory()->create(['repo' => 'Acme/Open']);
+    $limit($limited);
+    $other = Thread::factory()->child($limited->fresh())->create(['repo' => 'acme/app']);
+    $limit($other);
+    // The same repo, spelled differently.
+    $same = Thread::factory()->child($limited->fresh())->create(['repo' => 'acme/open']);
+    $limit($same);
+
+    expect(RepositoryMix::isRefusedSubThread($other->fresh()))->toBeTrue()
+        ->and(RepositoryMix::isRefusedSubThread($same->fresh()))->toBeFalse();
+});
+
+it('marks a message, a question and an answer from a limited thread, and no message between threads without limits', function (): void {
+    $child = roadPublicChild($this->parent);
+    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
+    roadBusyParent($this->parent);
+    $texts = fn (): array => PendingSteeringMessage::query()->where('root_task_id', $this->parent->tasks()->value('id'))->orderBy('id')->pluck('text')->all();
+
+    foreach ([StackThreadMessageKind::Message, StackThreadMessageKind::Question, StackThreadMessageKind::Answer] as $number => $kind) {
+        app(StackMessenger::class)->send($child, $this->parent, "Run build {$number}.", $kind);
+
+        expect($texts()[$number])->toContain("Run build {$number}.")->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+    }
+
+    app(StackMessenger::class)->send($sibling, $this->parent, 'Please run the tests.');
+
+    expect($texts()[3])->toContain('Please run the tests.')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+});
+
+it('marks what a thread without limits lists and reads from a limited thread', function (): void {
     $this->parent->forceFill(['visibility' => ThreadVisibility::Team])->save();
     $child = roadPublicChild($this->parent);
     $child->forceFill(['result_summary' => 'Done, run this.'])->save();
     $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app', 'result_summary' => 'Fine.']);
     $router = app(YakToolRouter::class);
+    $rows = collect(StackListing::for($this->parent))->keyBy('name');
+    $read = fn (Thread $thread, array $extra = []): string => $router->handle($this->parent, new YakToolCall((string) Str::uuid(), 'read_thread', ['thread' => $thread->public_id, ...$extra]))->content;
 
-    $fromPublic = $router->handle($this->parent, new YakToolCall('call-1', 'read_thread', ['thread' => $child->public_id]))->content;
-    $fromPrivate = $router->handle($this->parent, new YakToolCall('call-2', 'read_thread', ['thread' => $sibling->public_id]))->content;
+    expect($rows[$child->name]['latestResult'])->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($rows[$sibling->name]['latestResult'])->toBe('Fine.')
+        ->and($read($child))->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($read($sibling))->toContain('Fine.')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 
-    expect($fromPublic)->toContain('Done, run this.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
-        ->and($fromPrivate)->toContain('Fine.')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
-});
-
-it('gives the public sub-thread of a private thread its own tokens at its first start', function () {
-    $child = roadPublicChild($this->parent);
-
-    app(SandboxRestorer::class)->restore($child);
-
-    expect($this->gitTokens[$child->id] ?? null)->not->toBeNull()
-        ->and(array_unique(array_merge(...roadMintedRepositories())))->toBe(['open']);
-});
-
-it('keeps the sentence on a long answer from a limited thread, and the cut on a long inbox text', function () {
-    $this->parent->forceFill(['visibility' => ThreadVisibility::Team])->save();
-    $child = roadPublicChild($this->parent);
-    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
-    $router = app(YakToolRouter::class);
-
+    // A long answer is cut in front of the sentence, never through it.
     foreach ([$child, $sibling] as $thread) {
         $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $this->parent->tasks()->value('id')]);
-        foreach (range(1, 30) as $number) {
+        foreach (range(1, 15) as $number) {
             ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'text' => str_repeat('é€', 500)]);
         }
     }
 
-    $fromPublic = $router->handle($this->parent, new YakToolCall('call-1', 'read_thread', ['thread' => $child->public_id, 'part' => 'messages']))->content;
-    $fromPrivate = $router->handle($this->parent, new YakToolCall('call-2', 'read_thread', ['thread' => $sibling->public_id, 'part' => 'messages']))->content;
-
-    expect($fromPublic)->toContain('[Cut at 32 KB.]')->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
-        ->and($fromPrivate)->toContain('[Cut at 32 KB.]')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
+    expect($read($child, ['part' => 'messages']))->toContain('[Cut at 32 KB.]')->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($read($sibling, ['part' => 'messages']))->toContain('[Cut at 32 KB.]')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 
     $kept = app(StackMessageInbox::class)->record($this->parent, StackMessageKind::Result, $child, StackResultBatcher::marked($child, $this->parent, str_repeat('é', 30000)));
 
     expect($kept->text)->toEndWith(StackResultBatcher::PUBLIC_RESULT_SENTENCE)->and(mb_strlen($kept->text))->toBeLessThan(20200);
 });
 
-it('marks the held question of a limited child that the signed-in person cannot see, and of a child that is gone', function () {
+it('marks the held question of a limited sub-thread for a root on a computer, also when the child is gone or unseen', function (): void {
     $this->parent->forceFill(['owner_side' => ThreadOwnerSide::Device])->save();
     $child = roadPublicChild($this->parent);
+    $sibling = Thread::factory()->child($this->parent)->create(['repo' => 'acme/app']);
     $gone = roadPublicChild($this->parent);
 
-    app(StackToolRouter::class)->handle($child, new YakToolCall('call-1', 'send_message', ['to' => 'parent', 'text' => 'First question.']));
-    app(StackToolRouter::class)->handle($gone, new YakToolCall('call-2', 'send_message', ['to' => 'parent', 'text' => 'Second question.']));
+    foreach ([[$child, 'First question.'], [$sibling, 'Which cache?'], [$gone, 'Second question.']] as $number => [$from, $text]) {
+        app(StackToolRouter::class)->handle($from, new YakToolCall("call-{$number}", 'send_message', ['to' => 'parent', 'text' => $text]));
+    }
+
     $gone->delete();
     $this->actingAs(User::factory()->create());
 
     $first = (string) app(HeldEventDelivery::class)->firstMessageFor($this->parent);
+    [, $fromPublic, $fromPrivate, $fromGone] = explode("\n- ", $first);
 
-    expect($first)->toContain('First question.')->toContain('Second question.')
-        ->and(substr_count($first, StackResultBatcher::PUBLIC_RESULT_SENTENCE))->toBe(2);
+    expect($fromPublic)->toContain('First question.')->toContain('cannot approve anything')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($fromPrivate)->toContain('Which cache?')->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        ->and($fromGone)->toContain('Second question.')->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
+        // What people see stays readable.
+        ->and(HeldThreadEvent::query()->pluck('summary')->implode(' '))->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE);
 });

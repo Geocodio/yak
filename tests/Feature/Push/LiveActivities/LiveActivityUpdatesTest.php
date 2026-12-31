@@ -277,15 +277,16 @@ it('keeps parking when the live update fails', function () {
     Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'boom');
 });
 
-it('hides the step of a private thread and of a thread made private mid-turn', function () {
-    $private = Thread::factory()->create(['visibility' => 'private', 'live_activity_channel' => 'dGVzdC1jaGFubmVs', 'title' => 'Secret plan']);
+it('hides the step of a private thread only once it read a sensitive connection', function () {
+    $private = Thread::factory()->private()->create();
 
-    expect(LiveActivityContent::for($private, LiveActivityState::Working, 'Running a command'))->toMatchArray(['step' => '', 'isPrivate' => true]);
+    expect(LiveActivityContent::for($private, LiveActivityState::Working, 'Running a command'))->toMatchArray(['step' => 'Running a command', 'isPrivate' => false]);
 
     fireTool($this->thread, 'Bash');
     expect(sentLiveActivityBroadcasts()[0]['aps']['content-state'])->toMatchArray(['step' => 'Running a command', 'isPrivate' => false]);
 
     Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['visibility' => 'private']);
+    readsSensitiveConnection($this->thread);
     $this->travel(16)->seconds();
     fireTool($this->thread, 'Read');
 

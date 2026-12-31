@@ -26,7 +26,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => 'Fix flaky tests',
             self::SentryIssues => 'Fix new Sentry issues',
             self::PreviewRepairs => 'Repair broken previews',
-            self::TunePrReviews => 'Tune PR reviews',
+            self::TunePrReviews => 'Tune Yak checks',
         };
     }
 
@@ -42,7 +42,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => 'Every 2 hours, from the CI logs',
             self::SentryIssues => 'When a Sentry issue in a linked project passes the threshold',
             self::PreviewRepairs => 'When a preview does not start',
-            self::TunePrReviews => 'Mondays at 8:00 AM, from the last four weeks of reviews',
+            self::TunePrReviews => 'Mondays at 8:00 AM, from the last four weeks of Yak checks',
         };
     }
 
@@ -53,7 +53,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => 'Finds tests that failed on the default branch in the last two days and opens a PR with the fix.',
             self::SentryIssues => 'Finds the cause of a Sentry issue and opens a PR with the fix: new issues as their alert fires, and existing ones within the daily limit. It skips errors that code cannot fix, such as a short network problem.',
             self::PreviewRepairs => 'Finds out why a preview failed. It opens a PR only when the shared preview setup of the repository is broken.',
-            self::TunePrReviews => 'Reads the last four weeks of ratings, won\'t-fix answers, withdrawn findings and the issues teammates raised that a review missed, and suggests changes to the review prompts, the deep review settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.',
+            self::TunePrReviews => 'Reads the last four weeks of ratings, won\'t-fix answers, withdrawn findings and the issues teammates raised that a check missed, and suggests changes to the check prompts, the deep check settings and the path filters. An admin applies or dismisses each suggestion; nothing changes by itself.',
         };
     }
 
@@ -69,7 +69,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => ['Read the code and the CI logs', 'Open one PR for the tests that failed on one commit', 'Message the person responsible for the repository when the PR is ready'],
             self::SentryIssues => ['Read the code and the Sentry issue', 'Open one PR for each issue', 'Message the person responsible for the repository when the PR is ready'],
             self::PreviewRepairs => ['Read the code and the output of the preview', 'Open one PR for each cause, at most 3 investigations a day in a repository', 'Tell the author of the PR whose preview failed'],
-            self::TunePrReviews => ['Read the code and a file of the last four weeks of review feedback', 'Write suggestions for the admins to apply or dismiss', 'Tell the admins once a week when there are new suggestions'],
+            self::TunePrReviews => ['Read the code and a file of the last four weeks of feedback', 'Write suggestions for the admins to apply or dismiss', 'Tell the admins once a week when there are new suggestions'],
         };
     }
 
@@ -84,7 +84,7 @@ enum BuiltInAutomation: string
             self::FlakyTests => 'Tests failed on the default branch in the last two days. Tests that failed at one commit usually share one root cause, so investigate them together, fix the cause and open one PR.',
             self::SentryIssues => 'A Sentry issue passed the threshold. Find the root cause from the stack trace and the code, and open one PR with the fix. Skip errors that code cannot fix, such as a short network problem.',
             self::PreviewRepairs => 'A preview did not start. Find out why from the output of the preview. Open a PR only when the shared preview setup of the repository is broken.',
-            self::TunePrReviews => 'Read the last four weeks of ratings, won\'t-fix answers, withdrawn findings and the issues that a review missed. Suggest changes to the review prompts, the deep review settings and the path filters, with the evidence for each.',
+            self::TunePrReviews => 'Read the last four weeks of ratings, won\'t-fix answers, withdrawn findings and the issues that a check missed. Suggest changes to the check prompts, the deep check settings and the path filters, with the evidence for each.',
         };
     }
 

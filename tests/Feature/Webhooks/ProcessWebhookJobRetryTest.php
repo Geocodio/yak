@@ -18,7 +18,7 @@ it('retries a delivery only when its handler can run twice', function (): void {
         ->and($email->backoff)->toBe([5, 30]);
 });
 
-it('keeps the stored email while a retry can still read it, and removes it once it was processed', function (): void {
+it('keeps a stored email while a retry can still read it, and removes it when it was processed or given up', function (): void {
     Storage::disk('local')->put('webhooks/email/a.json', '{}');
     $this->mock(InputDriver::class)->shouldReceive('parsePayload')->once()->andThrow(new RuntimeException('Postgres went away'));
 
@@ -27,15 +27,9 @@ it('keeps the stored email while a retry can still read it, and removes it once 
 
     $this->mock(InputDriver::class)->shouldReceive('parsePayload')->once()->andReturn(null);
     app(EmailWebhookController::class)->processStored(request(), 'webhooks/email/a.json');
-
     Storage::disk('local')->assertMissing('webhooks/email/a.json');
-});
 
-it('removes the stored email of a delivery that ended without finishing', function (): void {
     Storage::disk('local')->put('webhooks/email/b.json', '{}');
-    $job = new ProcessWebhookJob(EmailWebhookController::class, 'processStored', [], ['webhooks/email/b.json'], isIdempotent: true);
-
-    $job->failed(new RuntimeException('gave up'));
-
+    (new ProcessWebhookJob(EmailWebhookController::class, 'processStored', [], ['webhooks/email/b.json'], isIdempotent: true))->failed(new RuntimeException('gave up'));
     Storage::disk('local')->assertMissing('webhooks/email/b.json');
 });

@@ -61,7 +61,7 @@ Yak's GitHub App does Yak's own work: automations, CI fixes and follow-ups. In a
 
 ## Where the work ends
 
-Yak opens pull requests for human review. It never merges or deploys on its own. It merges a pull request only when a person asks, with that person's own GitHub account, once the checks pass, and it stops to ask them when anything new comes in first (see [Merge a pull request](threads.md#merge-a-pull-request)). It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
+Yak opens pull requests for human review. It never merges or deploys on its own. It merges a pull request only when a person asks, with that person's own GitHub account, once CI passes, and it stops to ask them when anything new comes in first (see [Merge a pull request](threads.md#merge-a-pull-request)). It pushes the default branch or a new tag only when a person in the thread explicitly asks for that push, everyone who asked in the thread has write access to the repository on GitHub, and never past branch protection. You can also look at a running preview of the branch (see [Previews](previews.md)). A person reviews and merges.
 
 ## Term map
 
@@ -71,6 +71,7 @@ Yak opens pull requests for human review. It never merges or deploys on its own.
 | Turn | One stretch of Claude working on a message | [Threads](threads.md#the-composer) |
 | Multi-repo thread | A thread with a primary repository plus extra repositories that Yak changes or only reads | [Multi-repo threads](multi-repo.md) |
 | Plan, board | The parts of a job with several pull requests, and the card that shows them | [Sub-threads](sub-threads.md#the-board) |
+| Project | Threads that belong together and share files, instructions and decisions | [Projects](projects.md) |
 | Subagent | An extra pair of hands Yak starts inside a thread, on the same branch | [Threads](threads.md#subagents) |
 | Separate thread | A thread for independent work that Yak starts from another thread when you ask; nothing comes back | [Sub-threads](sub-threads.md#a-sub-thread-or-a-separate-thread) |
 | Sub-thread, stack | A thread Claude or you spawn from a main thread, and the group they form | [Sub-threads](sub-threads.md) |
@@ -81,5 +82,5 @@ Yak opens pull requests for human review. It never merges or deploys on its own.
 | Claude account | The subscription or key a thread runs on | [Claude accounts](claude-accounts.md) |
 | Notifications | Push alerts when a thread needs you | [Notifications](notifications.md) |
 | Dashboard | The other pages: costs, analytics, health, settings | [Dashboard](dashboard.md) |
-| PR review | Reviews Yak writes on pull requests | [PR review](pr-review.md) |
+| Yak check | Yak's check of a pull request; a review is what a person does | [Pull request checks](pr-review.md) |
 | Video walkthrough | A recorded demo of a change, attached to a pull request | [Video walkthroughs](video-walkthroughs.md) |

@@ -1,5 +1,5 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { Prose } from '@/components/Prose';
 
 /** How many points a folded card shows. */
@@ -39,7 +39,7 @@ export function SummaryToggle({ isOpen, onToggle, testId }: { isOpen: boolean; o
             data-testid={testId}
         >
             {isOpen ? 'Show less' : 'Show the full summary'}
-            {isOpen ? <ChevronUp className="size-3.5" aria-hidden /> : <ChevronDown className="size-3.5" aria-hidden />}
+            <ChevronDown className={cn('size-3.5 transition-[rotate] duration-150 motion-reduce:transition-none', isOpen && 'rotate-180')} aria-hidden />
         </button>
     );
 }

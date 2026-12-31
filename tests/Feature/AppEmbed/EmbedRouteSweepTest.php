@@ -110,92 +110,35 @@ it('answers 404 to an embed session on every route outside the allow-list', func
         ->and($probed)->toBeGreaterThan(100);
 });
 
-it('answers 404 on the routes that must never be reachable', function (string $name) {
-    [$user, $device] = embedPhone();
-    $route = Route::getRoutes()->getByName($name);
+it('keeps sensitive routes, web pages and write actions off the allow-list and every allowed name real', function () {
+    $names = collect(Route::getRoutes()->getRoutes())->map(fn (LaravelRoute $route): string => (string) $route->getName());
+    $sensitive = $names->filter(fn (string $name): bool => preg_match('/^(settings|profile|device|account|auth|mcp|skills|marketplaces|prompts|repos|deployments)\b|^(login|letmein|threads\.(messages|destroy|close|star|share\.|files|terminal|teleport|step-limit|agents\.(stop|messages)|stack\.(children|take|split|drop|stop|limit)))/', $name) === 1);
+    $mustStayOff = [
+        'device.approve', 'device.deny', 'settings.devices.pairing-codes.store', 'settings.devices.destroy', 'settings.ssh-keys.store',
+        'profile.email-addresses.store', 'settings.people.update', 'account.destroy', 'auth.google', 'login', 'letmein',
+        'threads.messages.store', 'threads.agents.stop', 'threads.agents.stop-all', 'threads.agents.messages.store', 'threads.step-limit.store',
+        'threads.destroy', 'threads.close', 'threads.star', 'threads.title.update', 'threads.share.update', 'threads.terminal-sessions.store', 'threads.show',
+        'deployments', 'deployments.show', 'deployments.destroy', 'deployments.share.store', 'deployments.share.destroy', 'deployments.rebuild',
+        'deployments.hibernation.update', 'repos.manifest.update', 'pr-reviews', 'pr-reviews.for-pr', 'pr-reviews.for-pr.rerun',
+        'pr-reviews.for-pr.runs.rerun', 'app.embed.session',
+    ];
 
-    expect($route)->not->toBeNull();
-
-    $target = embedSweepUri($route);
-    expect($target)->not->toBeNull();
-
-    [$method, $uri] = explode(' ', (string) $target, 2);
-    actingAsEmbed(embedSessionData($user, $device));
-    $this->call($method, $uri)->assertNotFound();
-})->with([
-    'device.approve',
-    'device.deny',
-    'settings.devices.pairing-codes.store',
-    'settings.devices.destroy',
-    'settings.ssh-keys.store',
-    'profile.email-addresses.store',
-    'settings.people.update',
-    'account.destroy',
-    'auth.google',
-    'login',
-    'letmein',
-    'threads.messages.store',
-    'threads.agents.stop',
-    'threads.agents.stop-all',
-    'threads.agents.messages.store',
-    'threads.step-limit.store',
-    'threads.destroy',
-    'threads.close',
-    'threads.star',
-    'threads.title.update',
-    'threads.share.update',
-    'threads.terminal-sessions.store',
-    'threads.show',
-    'deployments.destroy',
-    'deployments.share.store',
-    'deployments.share.destroy',
-    'deployments.rebuild',
-    'deployments.hibernation.update',
-    'repos.manifest.update',
-    'pr-reviews.for-pr.rerun',
-    'pr-reviews.for-pr.runs.rerun',
-    'deployments',
-    'deployments.show',
-    'pr-reviews',
-    'pr-reviews.for-pr',
-]);
-
-it('keeps the sensitive routes off the allow-list', function () {
-    $sensitive = collect(Route::getRoutes()->getRoutes())
-        ->filter(fn (LaravelRoute $route): bool => preg_match('/^(settings|profile|device|account|auth|mcp|skills|marketplaces|prompts|repos|deployments)\b|^(login|letmein|threads\.(messages|destroy|close|star|share\.|files|terminal|teleport|step-limit|agents\.(stop|messages)|stack\.(children|take|split|drop|stop|limit)))/', (string) $route->getName()) === 1)
-        ->map(fn (LaravelRoute $route): string => (string) $route->getName())
-        ->all();
-
-    expect(array_values(array_intersect($sensitive, AppEmbedRoutes::ALLOWED)))->toBe([]);
+    expect(array_values(array_diff($mustStayOff, $names->all())))->toBe([])
+        ->and(array_values(array_intersect([...$mustStayOff, ...$sensitive], AppEmbedRoutes::ALLOWED)))->toBe([])
+        ->and(array_values(array_diff(AppEmbedRoutes::ALLOWED, $names->all())))->toBe([]);
 });
 
-it('puts auth:app-embed on every app/embed route that is not the hand-off', function () {
-    $embedRoutes = collect(Route::getRoutes()->getRoutes())->filter(fn (LaravelRoute $route): bool => str_starts_with($route->uri(), 'app/embed/') && $route->getName() !== 'app.embed.session');
-
-    expect($embedRoutes)->not->toBeEmpty();
-    foreach ($embedRoutes as $route) {
-        expect($route->gatherMiddleware())->toContain('auth:app-embed');
-    }
-});
-
-it('names the hand-off route outside the allow-list and without auth', function () {
-    $route = Route::getRoutes()->getByName('app.embed.session');
-
-    expect($route->methods())->toBe(['POST'])->and(AppEmbedRoutes::ALLOWED)->not->toContain('app.embed.session')
-        ->and($route->gatherMiddleware())->toContain('throttle:app-embed-redeem')->not->toContain('auth');
-});
-
-it('every allowed name exists', function () {
-    $names = collect(Route::getRoutes()->getRoutes())->map(fn (LaravelRoute $route) => $route->getName())->filter()->all();
-
-    expect(array_values(array_diff(AppEmbedRoutes::ALLOWED, $names)))->toBe([]);
-});
-
-it('keeps the web group on every browser route so a new route cannot skip the embed check', function () {
-    $without = collect(Route::getRoutes()->getRoutes())
+it('runs the embed check on every browser route and requires the embed guard on every embed page', function () {
+    $routes = collect(Route::getRoutes()->getRoutes());
+    $without = $routes
         ->filter(fn (LaravelRoute $route): bool => in_array(StartSession::class, embedSweepMiddleware($route), true) && ! in_array(AppEmbedSession::class, embedSweepMiddleware($route), true))
-        ->map(fn (LaravelRoute $route): string => $route->getName() ?? $route->uri())
-        ->all();
+        ->map(fn (LaravelRoute $route): string => $route->getName() ?? $route->uri());
+    $embedPages = $routes->filter(fn (LaravelRoute $route): bool => str_starts_with($route->uri(), 'app/embed/') && $route->getName() !== 'app.embed.session');
+    $handOff = Route::getRoutes()->getByName('app.embed.session');
 
-    expect($without)->toBe([]);
+    expect($without->all())->toBe([])
+        ->and($embedPages)->not->toBeEmpty()
+        ->and($embedPages->reject(fn (LaravelRoute $route): bool => in_array('auth:app-embed', $route->gatherMiddleware(), true))->all())->toBe([])
+        ->and($handOff->methods())->toBe(['POST'])
+        ->and($handOff->gatherMiddleware())->toContain('throttle:app-embed-redeem')->not->toContain('auth');
 });

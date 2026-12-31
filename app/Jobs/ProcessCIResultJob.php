@@ -163,7 +163,7 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
 
             // Failures of checks the base branch does not require are no reason to fix anything: go on as if CI passed.
             if (! $this->passed && $this->onlyOptionalChecksFailed()) {
-                TaskLogger::info($this->task, 'Only optional checks failed, continuing as passed');
+                TaskLogger::info($this->task, 'Only optional CI failed, continuing as passed');
                 self::dispatch($this->task, true, $this->output, $this->commitSha);
 
                 return;
@@ -447,7 +447,7 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
                 return true;
             }
         } catch (\Throwable $e) {
-            Log::channel('yak')->warning('Could not compare the failing checks with the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
+            Log::channel('yak')->warning('Could not compare the failing CI with the default branch', ['task_id' => $task->id, 'error' => $e->getMessage()]);
         }
 
         return false;
@@ -468,7 +468,7 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
             'awaited_fix_task_ids' => null,
         ]);
 
-        TaskLogger::info($this->task, 'Failing checks also fail on the default branch -- waiting for it to pass', ['checks' => $checks]);
+        TaskLogger::info($this->task, 'Failing CI also fails on the default branch -- waiting for it to pass', ['checks' => $checks]);
 
         $list = implode(', ', $checks);
         $verb = count($checks) === 1 ? 'fails' : 'fail';
@@ -491,7 +491,7 @@ class ProcessCIResultJob implements ShouldBeUnique, ShouldQueue
             'awaited_fix_task_ids' => KnownCiFixes::taskIds($fixes),
         ]);
 
-        TaskLogger::info($this->task, 'Another thread fixes the failing checks -- waiting for that fix to merge', ['checks' => array_keys($fixes)]);
+        TaskLogger::info($this->task, 'Another thread fixes the failing CI -- waiting for that fix to merge', ['checks' => array_keys($fixes)]);
         SendNotificationJob::dispatch($this->task, NotificationType::Progress, YakPersonality::generate(NotificationType::Progress, "CI failed on {$this->task->branch_name}. " . KnownCiFixes::waitSentence($fixes)));
     }
 

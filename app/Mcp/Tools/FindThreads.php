@@ -32,6 +32,7 @@ class FindThreads extends YakTool
             'query' => $schema->string()->description('Words in any order, a pull request as #123 or its URL, or an issue key such as ABC-12.'),
             'state' => $schema->string()->enum(['open', 'closed', 'failed', 'waiting']),
             'for_you' => $schema->string()->enum(array_column(ThreadState::cases(), 'value'))->description('Only threads in this state for you, as your sidebar groups them.'),
+            'in_project' => $schema->boolean()->description('Only the other threads of the project that this thread is in.'),
             'limit' => $schema->integer()->min(1)->max(20),
         ];
     }
@@ -49,6 +50,8 @@ class FindThreads extends YakTool
         $candidates = Thread::query()->withoutGlobalScopes()->whereNull('root_thread_id')
             ->when($callingRoot, fn (Builder $threads, Thread $root) => $threads->whereKeyNot($root->id))
             ->tap(fn (Builder $threads) => $this->matching($threads, $query))
+            // Without a project there are no such threads.
+            ->when($request->get('in_project') === true, fn (Builder $threads) => $threads->where('project_id', $callingRoot->project_id ?? 0))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
             ->limit(self::CANDIDATES)->get();
 

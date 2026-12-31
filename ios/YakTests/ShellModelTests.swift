@@ -212,6 +212,23 @@ struct ShellModelTests {
         #expect(model.mayShow(status: 404, of: address("/threads/x")))
     }
 
+    @Test func theServersPageForAnUpdateShows() {
+        let model = model()
+        #expect(model.mayShow(status: 503, of: address("/threads/1"), isUpdating: true))
+        model.pageShown(address("/threads/1"))
+        #expect(model.notice == nil)
+        #expect(model.showsUpdatePage)
+        #expect(model.mayShow(status: 200, of: address("/threads/1")))
+        #expect(!model.showsUpdatePage)
+    }
+
+    @Test func anUpdateDuringTheSignInIsTriedAgain() {
+        let model = model()
+        #expect(!model.mayShow(status: 503, of: address("/desktop/session"), isUpdating: true))
+        #expect(model.notice == .doesNotAnswer(seconds: 2))
+        #expect(!model.showsUpdatePage)
+    }
+
     @Test func theConnectionComingBackLoadsThePage() {
         let model = model(isOnline: false)
         model.loadFailed(address("/"))

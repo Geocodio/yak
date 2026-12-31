@@ -182,3 +182,65 @@ test('keeps the place of a reader who scrolled up before leaving the page', asyn
 
     expect(await gapToBottom(page)).toBe(before);
 });
+
+test('follows a reply that arrives just after the reader opened a fold that still fits', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 1280, height: 2400 });
+    await yak.open('thread/conversation/folded');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    const isScrollable = () => page.locator(scrollerSelector).evaluate((box) => box.scrollHeight > box.clientHeight);
+    const toggle = page.getByTestId('thread-steps-toggle').first();
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect.poll(() => page.locator('.fold').evaluateAll((folds) => folds.length > 0 && folds.every((fold) => fold.getAnimations().length === 0))).toBe(true);
+    expect(await isScrollable()).toBe(false);
+
+    // The fold has had its time, and the click still holds the conversation in place.
+    await page.clock.fastForward(400);
+    const text = 'The import reads the file in chunks.';
+    yak.append('entry', { role: 'assistant', messageId: 'reply1', blocks: [{ type: 'text', text, html: `<p>${text}</p>`.repeat(100) }] });
+    await expect.poll(isScrollable).toBe(true);
+    await page.clock.fastForward(1000);
+
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    await expect(page.getByTestId('thread-jump-to-newest')).toHaveCount(0);
+});
+
+test('keeps a fold that the reader opened at the bottom in place when it grows past the bottom', async ({ yak, page }) => {
+    await yak.open('thread/conversation/folded');
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    const toggle = page.getByTestId('thread-steps-toggle').last();
+    await toggle.scrollIntoViewIfNeeded();
+    await expect.poll(() => gapToBottom(page)).toBeLessThan(2);
+    const before = (await toggle.boundingBox())!.y;
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+
+    // The fold starts with a few pixels, which leave the reader near the bottom, and then opens in full.
+    const [first, full] = await toggle.evaluate(async (button) => {
+        const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+        (button as HTMLElement).click();
+        let motions: Animation[] = [];
+        while (motions.length === 0) {
+            await nextFrame();
+            motions = document.getAnimations().filter((motion) => motion instanceof CSSTransition && motion.transitionProperty === 'height');
+        }
+        const panel = (motions[0].effect as KeyframeEffect).target as HTMLElement;
+        while (panel.offsetHeight < 2) {
+            motions[0].currentTime = Number(motions[0].currentTime) + 900;
+            await nextFrame();
+        }
+        const low = panel.offsetHeight;
+        // A slow device can take longer over a frame than the whole fold should take.
+        await new Promise((resolve) => setTimeout(resolve, 320));
+        motions[0].finish();
+        await nextFrame();
+
+        return [low, panel.offsetHeight];
+    });
+    expect(first).toBeLessThan(4);
+    expect(full).toBeGreaterThan(100);
+    // The click no longer holds the conversation, so a follow that is still owed would run now.
+    await page.clock.fastForward(1500);
+
+    expect((await toggle.boundingBox())!.y).toBeCloseTo(before, 0);
+    expect(await gapToBottom(page)).toBeGreaterThan(20);
+});

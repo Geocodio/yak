@@ -38,17 +38,17 @@ struct WidgetSnapshotBoundsTests {
         #expect(WidgetText.bounded(String(repeating: flood, count: 5), limit: 200).unicodeScalars.count <= 200 * 4)
     }
 
-    @Test func aPrivateStepNeverReachesTheSnapshot() throws {
+    @Test func aPrivateThreadKeepsItsTitleAndItsStep() throws {
         let snapshot = WidgetSnapshot.make(
             from: try decoded(ThreadList.self, "scenario-widgets-thread-list-busy"), instanceName: "Example Yak",
             now: now)
-        let bytes = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
-        #expect(!bytes.contains("Private task about payroll") && !bytes.contains("Reading payroll.csv"))
         let privateRunning = try #require(snapshot.running.first { $0.id == "r1000002" })
-        #expect(privateRunning.title == nil && privateRunning.detail == nil && privateRunning.isPrivate)
+        #expect(privateRunning.title == "Reading payroll.csv notes" && privateRunning.isPrivate)
         #expect(snapshot.running.first { $0.id == "r1000001" }?.detail == "Running the test suite")
         let privateTask = try #require(snapshot.needsYou.first { $0.id == "p9p9p9p9" })
-        #expect(privateTask.title == nil && privateTask.detail == "Waiting for your co-owner decision")
+        #expect(
+            privateTask.title == "Private task about payroll"
+                && privateTask.detail == "Waiting for your co-owner decision")
         #expect(snapshot.needsYou[0].detail == "Asked you a question")
     }
 
@@ -106,6 +106,6 @@ struct WidgetSnapshotBoundsTests {
             from: try decoded(ThreadList.self, "scenario-widgets-thread-list-busy"), instanceName: "Example Yak",
             now: now)
         let privateTask = busy.needsYou.first { $0.id == "p9p9p9p9" }
-        #expect(privateTask?.needsYouReason == "co_owner" && privateTask?.title == nil)
+        #expect(privateTask?.needsYouReason == "co_owner" && privateTask?.title == "Private task about payroll")
     }
 }

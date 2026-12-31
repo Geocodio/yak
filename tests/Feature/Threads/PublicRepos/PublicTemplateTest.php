@@ -18,7 +18,6 @@ use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\Threads\PublicRepos\InvalidateTemplateOfPublicRepo;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
-use Illuminate\Http\Client\Factory as HttpFactory;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -29,7 +28,7 @@ use Tests\Support\FakeSandboxManager;
  * Runs a setup for `acme/api` whose sandbox has a `.yak/setup.sh`.
  *
  * @param  array<string, mixed>  $attributes
- * @return array{0: Repository, 1: YakTask, 2: FakeSandboxManager}
+ * @return array{0: Repository, 1: YakTask, 2: FakeSandboxManager, 3: FakeAgentRunner}
  */
 function runPublicSetup(array $attributes, ?FakeSandboxManager $sandbox = null): array
 {
@@ -43,7 +42,7 @@ function runPublicSetup(array $attributes, ?FakeSandboxManager $sandbox = null):
 
     (new SetupYakJob($task))->handle($agent);
 
-    return [$repository->refresh(), $task->refresh(), $sandbox];
+    return [$repository->refresh(), $task->refresh(), $sandbox, $agent];
 }
 
 function publicSetupEnvironment(FakeSandboxManager $sandbox): array
@@ -58,25 +57,36 @@ function fakeVisibilityAnswer(int|string $answer): void
     $privateKey = testRsaKey();
     config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => $privateKey, 'installation_id' => 99999, 'webhook_secret' => 's', 'app_bot_login' => 'yak-bot[bot]']);
     (new ChannelServiceProvider(app()))->boot();
-    Http::swap(new HttpFactory);
     Http::fake([
         'api.github.com/app/installations/*/access_tokens' => fn ($request) => Http::response(isset($request['repositories']) ? ['token' => 't', 'repository_selection' => 'selected', 'repositories' => array_map(fn (string $name): array => ['name' => $name], $request['repositories']), 'permissions' => $request['permissions']] : ['token' => 't', 'expires_at' => now()->addHour()->toIso8601String()], 201),
         'api.github.com/repos/*' => is_int($answer) ? Http::response([], $answer) : Http::response(['visibility' => $answer]),
         'api.github.com/app/installations/99999' => Http::response(['account' => ['login' => 'acme'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
-        '*' => Http::response(['total_count' => 0, 'repositories' => []]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 0, 'repositories' => []]),
     ]);
 }
 
-it('runs the setup script of a public repo without build credentials and marks the template as built limited', function (): void {
-    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => GitHubVisibility::Public]);
+it('runs the setup of a public repo without build credentials and MCP config and marks the template as built limited', function (): void {
+    config()->set('yak.mcp_config_path', '/etc/yak/mcp.json');
 
-    expect(publicSetupEnvironment($sandbox))->toBe([])->and($repository->sandbox_built_limited)->toBeTrue();
+    [$repository, , $sandbox, $agent] = runPublicSetup(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe([])
+        ->and($agent->calls[0]->mcpConfigPath)->toBeNull()
+        ->and($repository->sandbox_built_limited)->toBeTrue();
 });
 
-it('runs the setup script of a private repo with its build credentials and marks the template as not limited', function (): void {
-    [$repository, , $sandbox] = runPublicSetup(['github_visibility' => GitHubVisibility::Private]);
+it('runs the setup of a private repo with them, and refuses that template once the repo is public', function (): void {
+    config()->set('yak.mcp_config_path', '/etc/yak/mcp.json');
 
-    expect(publicSetupEnvironment($sandbox))->toBe(['NPM_TOKEN' => 'tok-secret-1'])->and($repository->sandbox_built_limited)->toBeFalse();
+    [$repository, , $sandbox, $agent] = runPublicSetup(['github_visibility' => GitHubVisibility::Private, 'sandbox_snapshot' => null]);
+
+    expect(publicSetupEnvironment($sandbox))->toBe(['NPM_TOKEN' => 'tok-secret-1'])
+        ->and($agent->calls[0]->mcpConfigPath)->toBe('/etc/yak/mcp.json')
+        ->and($repository->sandbox_built_limited)->toBeFalse();
+
+    $repository->update(['github_visibility' => GitHubVisibility::Public]);
+
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository->fresh()))->toBeFalse();
 });
 
 it('says that build credentials are not used for public repos when their setup script fails', function (): void {
@@ -103,17 +113,20 @@ it('keeps the credentials away when the visibility stays unknown', function (): 
     expect(publicSetupEnvironment($sandbox))->toBe([])->and($repository->sandbox_built_limited)->toBeTrue();
 });
 
-it('does not use a template of a public repo that was not built limited', function (?bool $marker, string $visibility, bool $isCurrent): void {
-    $repository = Repository::factory()->create(['slug' => 'acme/api', 'sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $marker, 'github_visibility' => $visibility === 'unknown' ? null : $visibility]);
+it('uses a template only when it was built limited exactly when the repo counts as public', function (?bool $builtLimited, ?GitHubVisibility $visibility, bool $isUpToDate): void {
+    $repository = Repository::factory()->make(['sandbox_snapshot' => 'yak-tpl-acme-api/v1', 'sandbox_built_limited' => $builtLimited, 'github_visibility' => $visibility]);
 
-    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository))->toBe($isCurrent);
+    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository))->toBe($isUpToDate);
 })->with([
-    'public, built before the limits' => [null, 'public', false],
-    'public, built not limited' => [false, 'public', false],
-    'unknown, built not limited' => [false, 'unknown', false],
-    'public, built limited' => [true, 'public', true],
-    'private, built not limited' => [false, 'private', true],
-    'private, no mark' => [null, 'private', true],
+    'public, no mark' => [null, GitHubVisibility::Public, false],
+    'public, built not limited' => [false, GitHubVisibility::Public, false],
+    'public, built limited' => [true, GitHubVisibility::Public, true],
+    'unknown, no mark' => [null, null, false],
+    'unknown, built not limited' => [false, null, false],
+    'unknown, built limited' => [true, null, true],
+    'private, no mark' => [null, GitHubVisibility::Private, true],
+    'private, built not limited' => [false, GitHubVisibility::Private, true],
+    'private, built limited' => [true, GitHubVisibility::Private, false],
 ]);
 
 it('invalidates the template of a repo that became public and sets it up once, also when the event comes twice', function (): void {
@@ -165,28 +178,6 @@ it('copies the template into a preview when the repo is private or the template 
 
     Process::assertRan(fn ($process): bool => str_contains((string) $process->command, 'incus copy'));
 })->with(['private, no mark' => [false, null], 'public, built limited' => [true, true]]);
-
-it('refuses a template of a setup that started while the repo was private and finished after it became public', function (): void {
-    [$repository] = runPublicSetup(['github_visibility' => GitHubVisibility::Private, 'sandbox_snapshot' => null]);
-    $repository->update(['github_visibility' => GitHubVisibility::Public]);
-
-    expect($repository->fresh()->sandbox_built_limited)->toBeFalse()
-        ->and(app(IncusSandboxManager::class)->isTemplateUpToDate($repository->fresh()))->toBeFalse();
-});
-
-it('rebuilds a template built limited once the repo is known as private, and keeps the others', function (?bool $builtLimited, ?GitHubVisibility $visibility, bool $isUpToDate): void {
-    $repository = Repository::factory()->create(['github_visibility' => $visibility, 'sandbox_built_limited' => $builtLimited]);
-
-    expect(app(IncusSandboxManager::class)->isTemplateUpToDate($repository))->toBe($isUpToDate);
-})->with([
-    'limited and private' => [true, GitHubVisibility::Private, false],
-    'unmarked and private' => [null, GitHubVisibility::Private, true],
-    'full and private' => [false, GitHubVisibility::Private, true],
-    'limited and unknown' => [true, null, true],
-    'limited and public' => [true, GitHubVisibility::Public, true],
-    'full and public' => [false, GitHubVisibility::Public, false],
-    'unmarked and unknown' => [null, null, false],
-]);
 
 it('only destroys the template of an inactive repo that became public and queues no setup', function (): void {
     Queue::fake();
