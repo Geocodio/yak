@@ -15,7 +15,7 @@ beforeEach(function () {
 });
 
 /** @param  list<string>  $changed */
-function fakeCoOwnerCheck(array $changed, string $mode = 'off'): void
+function fakeCoOwnerWarningCheck(array $changed, string $mode): void
 {
     configureFakeGitHubApp();
     Http::fake(gitHubTokenFake() + [
@@ -26,33 +26,24 @@ function fakeCoOwnerCheck(array $changed, string $mode = 'off'): void
     ]);
 }
 
-it('warns when enforce has no fallback owner to ask', function () {
-    fakeCoOwnerCheck(['.yak/config.yml'], 'enforce');
+it('warns, without failing the check, when the gate is enforced and no fallback owner resolves', function (string $mode, bool $hasOwner, bool $isWarned) {
+    if ($hasOwner) {
+        $this->repository->update(['default_responsible_user_id' => User::factory()->withGitHub(1, 'alice')->create()->id]);
+    }
+    fakeCoOwnerWarningCheck(['.yak/config.yml'], $mode);
 
     $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
 
     expect($payload['conclusion'])->toBe('success')
-        ->and($payload['output']['summary'])
-        ->toContain('co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes go to people who administer the repository.');
-});
-
-it('does not warn when a fallback owner resolves', function () {
-    $this->repository->update(['default_responsible_user_id' => User::factory()->withGitHub(1, 'alice')->create()->id]);
-    fakeCoOwnerCheck(['.yak/config.yml'], 'enforce');
-
-    $payload = app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40));
-
-    expect($payload['output']['summary'])->not->toContain('co_owner_gate.mode is enforce, but');
-});
-
-it('does not warn while the gate is off', function () {
-    fakeCoOwnerCheck(['.yak/config.yml']);
-
-    expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40))['output']['summary'])->not->toContain('co_owner_gate.mode is enforce, but');
-});
+        ->and(str_contains($payload['output']['summary'], 'co_owner_gate.mode is enforce, but no fallback owner resolves, so held changes go to people who administer the repository.'))->toBe($isWarned);
+})->with([
+    'enforced with nobody to ask' => ['enforce', false, true],
+    'enforced with an owner' => ['enforce', true, false],
+    'gate off' => ['off', false, false],
+]);
 
 it('posts nothing for a pull request that touches no .yak file, CODEOWNERS included', function () {
-    fakeCoOwnerCheck(['app/Foo.php', '.github/CODEOWNERS'], 'enforce');
+    fakeCoOwnerWarningCheck(['app/Foo.php', '.github/CODEOWNERS'], 'enforce');
 
     expect(app(RepositoryConfigCheck::class)->run($this->repository, 7, str_repeat('a', 40)))->toBeNull();
 });
