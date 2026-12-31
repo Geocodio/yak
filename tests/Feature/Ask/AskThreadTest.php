@@ -142,6 +142,7 @@ test('a thread from an answer that can hold data of a sensitive connection is pr
     $connection = Connection::factory()->sensitive()->create(['name' => 'Billing', 'slug' => 'billing', 'access' => 'chosen', 'tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]]]]);
     $connection->users()->attach($this->person);
     Http::fake();
+    AskMessage::factory()->answered()->create(['user_id' => $this->person->id]);
     askYak($this->person, 'What does Acme pay?');
     $session = askSessionOf($this->person);
     askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'connection_call', 'input' => ['connection' => 'billing', 'tool' => 'read_report', 'arguments' => []]]);
@@ -150,7 +151,7 @@ test('a thread from an answer that can hold data of a sensitive connection is pr
     // The next answer reads nothing, but Claude remembers.
     $later = askYak($this->person, 'Is that a lot?');
     askClaudeSays($session, askClaudeAnswers('Yes, 900 is a lot.'));
-    $this->getJson('/ask/messages')->assertJsonPath('messages.0.sensitiveConnections', ['Billing'])->assertJsonPath('messages.1.sensitiveConnections', ['Billing']);
+    $this->getJson('/ask/messages')->assertJsonPath('messages.0.sensitiveConnections', [])->assertJsonPath('messages.1.sensitiveConnections', ['Billing'])->assertJsonPath('messages.2.sensitiveConnections', ['Billing']);
 
     $this->postJson('/ask/threads', ($this->body)($later, ['visibility' => 'team', 'description' => '900 is a lot']))->assertCreated();
 
@@ -218,7 +219,8 @@ test('an answer or a failure is new until the person saw it, and one that waits 
     $this->postJson('/ask/seen', ['up_to' => $mine[3]->id])->assertNoContent();
     $this->postJson('/ask/seen', ['up_to' => 0])->assertJsonValidationErrors('up_to');
 
-    expect($isNew())->toBe([false, false, false, false, true])->and($later->refresh()->seen_at)->toBeNull();
+    expect($isNew())->toBe([false, false, false, false, true])->and($later->refresh()->seen_at)->toBeNull()
+        ->and($this->person->askMessages()->whereNotNull('seen_at')->count())->toBe(2);
     Event::assertDispatchedTimes(AskMessageChanged::class, 1);
 });
 

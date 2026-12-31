@@ -4,7 +4,7 @@ use App\Models\User;
 
 it('sends a guest to the login page outside the local environment', function (string $path): void {
     $this->get($path)->assertRedirect(route('login'));
-})->with(['/', '/tasks', '/settings/claude-accounts']);
+})->with(['/', '/tasks', '/threads/log', '/settings/claude-accounts']);
 
 it('sends an Inertia visit without a session to a full visit of the same address', function (): void {
     $this->get('/tasks?tab=log', ['X-Inertia' => 'true'])

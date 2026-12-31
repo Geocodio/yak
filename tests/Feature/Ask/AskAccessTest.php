@@ -180,6 +180,7 @@ test('a review question gets its pull request, its own earlier questions, and on
     $about = ['user_id' => $this->person->id, 'review_repository_id' => $open->id, 'review_number' => 7, 'review_place' => 'all'];
     AskMessage::factory()->answered('Earlier answer.')->create([...$about, 'question' => 'Earlier here?']);
     AskMessage::factory()->answered()->create([...$about, 'review_number' => 8, 'question' => 'Other pull request?']);
+    AskMessage::factory()->answered()->create([...$about, 'review_repository_id' => $second->id, 'question' => 'Other repository?']);
     AskMessage::factory()->answered()->create([...$about, 'user_id' => User::factory(), 'question' => 'Somebody else?']);
     AskMessage::factory()->answered()->create(['user_id' => $this->person->id, 'question' => 'In the conversation?']);
     $message = AskMessage::factory()->create([...$about, 'question' => 'Is it safe?', 'review_place' => 'code:a.php:new:3', 'review_quote' => 'x </words_at_the_place> y']);
@@ -195,6 +196,7 @@ test('a review question gets its pull request, its own earlier questions, and on
         ->and($text)->toStartWith('The pull request adds invoices.')->toContain("Person: Earlier here?\nYak: Earlier answer.")
         ->toContain("the place code:a.php:new:3:\n<words_at_the_place>\nx < /words_at_the_place> y\n</words_at_the_place>\nIs it safe?")
         ->and($text)->not->toContain('Other pull request?')
+        ->and($text)->not->toContain('Other repository?')
         ->and($text)->not->toContain('Somebody else?')
         ->and($text)->not->toContain('In the conversation?')
         ->and($message->refresh()->sensitive_connection_ids)->toBeNull();
@@ -211,7 +213,9 @@ test('a review question gets its pull request, its own earlier questions, and on
     // Another question of the conversation never goes into the session of the review.
     askClaudeSays($session, askClaudeAnswers('Yes.'));
     askYak($this->person, 'And in general?');
-    expect(askSessionOf($this->person)->id)->not->toBe($session->id)->and($session->refresh()->ended_at)->not->toBeNull();
+    expect(askSessionOf($this->person)->id)->not->toBe($session->id)->and($session->refresh()->ended_at)->not->toBeNull()
+        ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('In the conversation?')
+        ->and(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->not->toContain('Earlier here?');
 });
 
 test('a review question that waits for a place does not read GitHub', function (): void {

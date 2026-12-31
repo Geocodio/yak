@@ -39,6 +39,7 @@ test('the request only saves the question, encrypted, and queues the work', func
     Process::assertNothingRan();
     expect(app(BrokerStreams::class)->channels('asks:'))->toBe([])
         ->and(json_encode(DB::table('ask_messages')->first()))->not->toContain('secret');
+    Queue::assertPushed(AdvanceAskJob::class, 1);
     Queue::assertPushedOn('yak-ask', AdvanceAskJob::class, fn (AdvanceAskJob $job): bool => $job->personId === $this->person->id);
 });
 
@@ -114,7 +115,8 @@ test('the answer grows for the person and ends with the full text, its times and
         ->answer_ms->toBe(2000)
         ->is_new_session->toBeTrue()
         ->and($session->refresh()->ask_message_id)->toBeNull()
-        ->and($session->ended_at)->toBeNull();
+        ->and($session->ended_at)->toBeNull()
+        ->and(json_encode(DB::table('ask_messages')->find($message->id)))->not->toContain('develops');
     $this->getJson('/ask/messages')->assertJsonPath('messages.0.seconds', 2)->assertJsonPath('messages.0.answerHtml', fn (string $html): bool => str_contains($html, '<strong>develops</strong>'));
     Event::assertDispatched(AskAnswerGrew::class, fn (AskAnswerGrew $event): bool => $event->broadcastOn()[0]->name === "private-user.{$this->person->id}" && $event->broadcastAs() === 'ask.grew'
         && $event->broadcastWith() === ['id' => $message->id, 'offset' => 0, 'text' => 'Yak develops ']);
@@ -190,7 +192,8 @@ test('several questions run one after the other in the same session, each with i
     // A finished question makes no task, and its usage row holds no text.
     $run = TaskRun::query()->where('kind', TaskRunKind::Ask)->oldest('id')->first();
     expect($run)->yak_task_id->toBeNull()->thread_id->toBeNull()->driver_user_id->toBe($this->person->id)
-        ->and(json_encode($run->getAttributes()))->not->toContain('First?');
+        ->and(json_encode($run->getAttributes()))->not->toContain('First?')
+        ->and(json_encode($run->getAttributes()))->not->toContain('One.');
 });
 
 test('the wait for a room that takes the whole time of the job lets no second worker in', function (): void {

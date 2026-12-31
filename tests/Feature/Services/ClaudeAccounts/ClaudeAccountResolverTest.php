@@ -41,6 +41,10 @@ it('takes the chosen account, then the repository setting, the default, the rout
     $default = ($this->own)(['is_default' => true]);
     expect(resolvedBothWays($this->user)->account->id)->toBe($default->id);
 
+    // A setting of another repository counts for nothing here.
+    ($this->setting)(($this->own)(), ['repo' => 'acme/other']);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($default->id);
+
     $setting = ($this->own)();
     ($this->setting)($setting);
     expect(resolvedBothWays($this->user)->account->id)->toBe($setting->id);

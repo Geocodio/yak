@@ -169,7 +169,8 @@ test('a session that a killed worker left half made is never asked', function ()
     expect($message->state)->toBe(AskMessageState::Running)
         ->and($half->refresh()->ended_at)->not->toBeNull()
         ->and(askCommandsTo($half, 'turn'))->toBe([])
-        ->and(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1);
+        ->and(askCommandsTo(askSessionOf($this->person), 'turn'))->toHaveCount(1)
+        ->and(askSessionOf($this->person)->model)->toBe($half->model);
 });
 
 test('a pause of half an hour ends the session and its placeholder, and the next one starts with the text', function (): void {

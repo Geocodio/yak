@@ -56,6 +56,12 @@ it('covers a team account at its limit with the fallback until the reset', funct
 it('covers nothing while there is no fallback', function (): void {
     $this->backup->update(['is_fallback' => false]);
 
+    // By hand, while the default works: a shared account that is no fallback takes over only a person's own.
+    $other = ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
+    ($this->limit)($other);
+    $this->actingAs(User::factory()->admin()->create())->post(route('settings.claude-accounts.stand-in.store', $other))->assertConflict();
+    expect($other->fresh()->covered_by_account_id)->toBeNull();
+
     ($this->limit)($this->main);
 
     expect($this->main->fresh()->covered_by_account_id)->toBeNull();
@@ -114,6 +120,16 @@ it('lets only those who manage an account move its work to another', function ()
 
     expect($this->main->fresh()->covered_by_account_id)->toBeNull()
         ->and($personal->fresh()->covered_by_account_id)->toBeNull();
+});
+
+it('covers no person\'s own account, also when it is at its limit', function (): void {
+    $own = ClaudeAccount::factory()->create();
+    $spare = ClaudeAccount::factory()->create();
+    ($this->limit)($own);
+
+    $this->actingAs($spare->owner)->post(route('usage.cover.store', $own), ['account_id' => $spare->id])->assertForbidden();
+
+    expect($own->fresh()->covered_by_account_id)->toBeNull();
 });
 
 it('starts new team threads on the fallback, and leaves a picked or personal account', function (): void {
