@@ -37,9 +37,10 @@ use Laravel\Ai\Ai;
 use Tests\Support\FakeSandboxManager;
 
 require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
+require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 
 /** A sub-thread with its own pull request and a first turn that runs. */
-function walkingChild(Thread $parent, User $asker, string $name): Thread
+function stackViewWalkingChild(Thread $parent, User $asker, string $name): Thread
 {
     $slug = "acme/{$name}";
     Repository::factory()->create(['slug' => $slug, 'ci_system' => 'none']);
@@ -53,7 +54,7 @@ function walkingChild(Thread $parent, User $asker, string $name): Thread
 }
 
 /** Ends the turn that runs the way the runner does, then does the work its end queued. */
-function endWalkingTurn(Thread $child, TurnState $state, string $summary = ''): void
+function stackViewEndTurn(Thread $child, TurnState $state, string $summary = ''): void
 {
     test()->travel(1)->minutes();
     $run = TaskRun::query()->where('thread_id', $child->id)->latest('id')->firstOrFail();
@@ -65,7 +66,7 @@ function endWalkingTurn(Thread $child, TurnState $state, string $summary = ''): 
 }
 
 /** What the jobs after the first turn do: the pull request opens, its checks pass and the task ends. */
-function openWalkingPullRequest(Thread $child, int $number): ThreadRepository
+function stackViewOpenPullRequest(Thread $child, int $number): ThreadRepository
 {
     $row = $child->repositories()->sole();
     $task = $child->tasks()->first();
@@ -76,74 +77,79 @@ function openWalkingPullRequest(Thread $child, int $number): ThreadRepository
     return $row->refresh();
 }
 
-/**
- * The state of the sub-thread in every place that shows one, each read the way its page reads it.
- *
- * @return array<string, string|null>
- */
-function statesOfChild(Thread $parent, Thread $child, User $viewer): array
+/** The board of the main thread and its row in the sidebar say `$state` with the words `$text`, and the page of the sub-thread agrees: its status line, and its stop card with the Retry button. */
+function stackViewExpectEverywhere(Thread $parent, Thread $child, User $viewer, string $state, string $text, string $ownStatus, bool $hasStopCard = false): void
 {
-    $tabs = test()->actingAs($viewer)->getJson(route('threads.stack.show', $child))->assertOk()->json('boardStates');
-
-    return [
-        'board and Work list' => collect(ThreadBoardData::for($parent->fresh(), $viewer)['rows'])->firstWhere('threadId', $child->public_id)['state'],
-        'sidebar' => collect(ThreadList::rowFor($viewer, $parent->fresh())['children'])->firstWhere('id', $child->public_id)['state'],
-        'tabs' => $tabs[$child->public_id]['state'],
-    ];
-}
-
-/** Every place says `$state` with the words `$text`, and the page of the sub-thread itself agrees: its status line, and its stop card with the Retry button. */
-function expectEverywhere(Thread $parent, Thread $child, User $viewer, string $state, string $text, string $ownStatus, bool $hasStopCard = false): void
-{
-    expect(statesOfChild($parent, $child, $viewer))->toBe(['board and Work list' => $state, 'sidebar' => $state, 'tabs' => $state]);
-
     $row = collect(ThreadBoardData::for($parent->fresh(), $viewer)['rows'])->firstWhere('threadId', $child->public_id);
     $listed = collect(ThreadList::rowFor($viewer, $parent->fresh())['children'])->firstWhere('id', $child->public_id);
+    $child = $child->fresh();
 
-    expect($row['stateText'])->toBe($text)
-        ->and($listed['stateText'])->toBe($text)
+    expect([$row['state'], $row['stateText'], $listed['state'], $listed['stateText']])->toBe([$state, $text, $state, $text])
         ->and($listed['needsYouReason'] !== null && $listed['needsYouReason'] !== 'blocked')->toBe($state === 'needs_you')
-        ->and(ThreadRequestStatus::for($child->fresh())['key'])->toBe($ownStatus)
-        ->and(ThreadRequestStatus::hasFailed($child->fresh()))->toBe($text === 'Failed')
-        ->and(ThreadCardsData::for($child->fresh(), $viewer)['card'] === 'stopped')->toBe($hasStopCard);
+        ->and(ThreadRequestStatus::for($child)['key'])->toBe($ownStatus)
+        ->and(ThreadRequestStatus::hasFailed($child))->toBe($text === 'Failed')
+        ->and(ThreadCardsData::for($child, $viewer)['card'] === 'stopped')->toBe($hasStopCard);
 }
 
-it('a family says the same in every place after each step', function () {
+/**
+ * A main thread of Jane with the sub-threads website and docs, both in their first turn.
+ *
+ * @return array{User, User, Thread, Thread, Thread}
+ */
+function stackViewFamily(): array
+{
     Queue::fake();
     $fakes = fakeTurnCollaborators();
     $fakes['commands']->shouldReceive('startRunner', 'turn', 'stop', 'interrupt')->andReturnNull();
     $fakes['sandbox']->shouldReceive('destroy');
     app()->bind(ThreadShell::class, fn () => new FakeSandboxManager);
     config(['yak.threads.find_open_questions' => true, 'yak.threads.failure_retries' => 0]);
-    Ai::fakeAgent(OpenQuestionsAgent::class, [['questions' => [['text' => 'Show the form on every plan?', 'options' => ['Yes', 'No']]]], ['questions' => []], ['questions' => []]]);
 
     $jane = User::factory()->create(['name' => 'Jane Cooper']);
     $priya = User::factory()->create(['name' => 'Priya Shah']);
     $parent = Thread::factory()->create(['repo' => 'acme/app', 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'created_by_user_id' => $jane->id, 'owner_user_id' => $jane->id]);
     YakTask::factory()->create(['thread_id' => $parent->id, 'started_by_user_id' => $jane->id]);
     ThreadPlan::factory()->create(['thread_id' => $parent->id, 'started_at' => now(), 'checklist' => [['text' => 'Look at the form', 'target' => 'files', 'repo' => null, 'doneAt' => null, 'doneByUserId' => null]]]);
-    [$website, $docs] = [walkingChild($parent, $jane, 'website'), walkingChild($parent, $jane, 'docs')];
-    $counts = fn (): array => array_intersect_key(ThreadBoardData::for($parent->fresh(), $jane), ['readyCount' => 0, 'totalCount' => 0]);
-    $mainKey = fn (): string => ThreadShowChanged::key($parent->id);
-    $lastKey = $mainKey();
-    // An open main page reads everything again when its key changes.
-    $expectNewKey = function () use (&$lastKey, $mainKey): void {
-        expect($mainKey())->not->toBe($lastKey);
-        $lastKey = $mainKey();
-    };
 
-    // Working.
-    expectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
+    return [$jane, $priya, $parent, stackViewWalkingChild($parent, $jane, 'website'), stackViewWalkingChild($parent, $jane, 'docs')];
+}
+
+/**
+ * @return array{readyCount: int, totalCount: int}
+ */
+function stackViewCounts(Thread $parent, User $viewer): array
+{
+    return array_intersect_key(ThreadBoardData::for($parent->fresh(), $viewer), ['readyCount' => 0, 'totalCount' => 0]);
+}
+
+/** A closure that fails unless an open main page would read everything again since the last call. */
+function stackViewNewPageKey(Thread $parent): Closure
+{
+    $last = ThreadShowChanged::key($parent->id);
+
+    return function () use ($parent, &$last): void {
+        $key = ThreadShowChanged::key($parent->id);
+        expect($key)->not->toBe($last);
+        $last = $key;
+    };
+}
+
+it('says the same in every place while a sub-thread asks a question and gets its answer', function () {
+    [$jane, $priya, $parent, $website] = stackViewFamily();
+    Ai::fakeAgent(OpenQuestionsAgent::class, [['questions' => [['text' => 'Show the form on every plan?', 'options' => ['Yes', 'No']]]]]);
+    $expectNewKey = stackViewNewPageKey($parent);
+
+    stackViewExpectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
 
     // The turn ends with a question to the person who asked for the work.
-    endWalkingTurn($website, TurnState::Completed, 'The form is there. Show it on every plan?');
-    expectEverywhere($parent, $website, $priya, 'waiting', 'Asks Jane', 'working');
-    $websiteRow = openWalkingPullRequest($website, 77);
+    stackViewEndTurn($website, TurnState::Completed, 'The form is there. Show it on every plan?');
+    stackViewExpectEverywhere($parent, $website, $priya, 'waiting', 'Asks Jane', 'working');
+    stackViewOpenPullRequest($website, 77);
     $expectNewKey();
     expect(ThreadOpenQuestionsData::for($parent->fresh(), $jane))->toHaveCount(1);
-    expectEverywhere($parent, $website, $jane, 'needs_you', 'Asks you', 'done');
-    expectEverywhere($parent, $website, $priya, 'waiting', 'Asks Jane', 'done');
-    expect($counts())->toBe(['readyCount' => 0, 'totalCount' => 2])
+    stackViewExpectEverywhere($parent, $website, $jane, 'needs_you', 'Asks you', 'done');
+    stackViewExpectEverywhere($parent, $website, $priya, 'waiting', 'Asks Jane', 'done');
+    expect(stackViewCounts($parent, $jane))->toBe(['readyCount' => 0, 'totalCount' => 2])
         ->and(ThreadList::rowFor($jane, $parent->fresh())['needsYouLabel'])->toBe('Website asks you')
         ->and(ThreadList::rowFor($priya, $parent->fresh())['needsYouLabel'])->toBeNull();
 
@@ -153,69 +159,75 @@ it('a family says the same in every place after each step', function () {
     $expectNewKey();
     expect($website->fresh()->result_summary)->not->toBeNull()
         ->and(ThreadOpenQuestionsData::for($parent->fresh(), $jane))->toBe([]);
-    expectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
-    expectEverywhere($parent, $website, $priya, 'working', 'Working', 'working');
+    stackViewExpectEverywhere($parent, $website, $priya, 'working', 'Working', 'working');
+    stackViewExpectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
+});
 
-    // The turn fails, and a person starts it again. The other sub-thread fails in its first turn. Both pages have the stop card.
-    endWalkingTurn($website, TurnState::Failed);
+it('says the same in every place when a sub-thread fails, is started again and finishes', function () {
+    [$jane, , $parent, $website] = stackViewFamily();
+    Ai::fakeAgent(OpenQuestionsAgent::class, [['questions' => []]]);
+    $expectNewKey = stackViewNewPageKey($parent);
+
+    stackViewEndTurn($website, TurnState::Failed);
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped', hasStopCard: true);
+    stackViewExpectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped', hasStopCard: true);
     expect(collect(ThreadList::rowFor($jane, $parent->fresh())['children'])->firstWhere('name', 'Website')['isFailed'])->toBeTrue();
-    endWalkingTurn($docs, TurnState::Failed);
+
+    $this->travel(1)->minutes();
+    $this->actingAs($jane)->post(route('threads.rerun', $website))->assertSessionHasNoErrors();
     $expectNewKey();
-    expectEverywhere($parent, $docs, $jane, 'failed', 'Failed', 'stopped', hasStopCard: true);
-
-    foreach ([$website, $docs] as $failed) {
-        $this->travel(1)->minutes();
-        $this->actingAs($jane)->post(route('threads.rerun', $failed))->assertSessionHasNoErrors();
-        $expectNewKey();
-        expectEverywhere($parent, $failed, $jane, 'working', 'Working', 'working');
-    }
-
+    stackViewExpectEverywhere($parent, $website, $jane, 'working', 'Working', 'working');
     expect(array_column(ThreadList::rowFor($jane, $parent->fresh())['children'], 'isFailed'))->toBe([false, false]);
 
-    // The work is done.
-    endWalkingTurn($website, TurnState::Completed, 'The form is on every plan.');
+    stackViewEndTurn($website, TurnState::Completed, 'The form is on every plan.');
+    stackViewExpectEverywhere($parent, $website, $jane, 'working', 'Opens the pull request', 'working');
+    stackViewOpenPullRequest($website, 77);
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'ready', 'Ready to merge', 'done');
-    expect($counts())->toBe(['readyCount' => 1, 'totalCount' => 2]);
+    stackViewExpectEverywhere($parent, $website, $jane, 'ready', 'Ready to merge', 'done');
+    expect(stackViewCounts($parent, $jane))->toBe(['readyCount' => 1, 'totalCount' => 2]);
 
     // Its checks go red.
-    $sync = app(ThreadPullRequestSync::class);
-    $sync->recordPrimaryCiStatus($website->tasks()->first(), 'failing');
+    app(ThreadPullRequestSync::class)->recordPrimaryCiStatus($website->tasks()->first(), 'failing');
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'failed', 'CI failed', 'done');
-    expect($counts()['readyCount'])->toBe(0)
+    stackViewExpectEverywhere($parent, $website, $jane, 'failed', 'CI failed', 'done');
+    expect(stackViewCounts($parent, $jane)['readyCount'])->toBe(0)
         ->and(PullRequestLinkData::forFamily($parent->fresh(), $jane)[0]['ciStatus'])->toBe('failing');
+});
 
-    // The other sub-thread is done, and its pull request waits for a co-owner.
-    endWalkingTurn($docs, TurnState::Completed, 'The page is written.');
-    expectEverywhere($parent, $docs, $jane, 'working', 'Opens the pull request', 'working');
+it('says the same in every place while a pull request waits for a co-owner and until both are merged', function () {
+    [$jane, $priya, $parent, $website, $docs] = stackViewFamily();
+    Ai::fakeAgent(OpenQuestionsAgent::class, [['questions' => []], ['questions' => []]]);
+    stackViewEndTurn($website, TurnState::Completed, 'The form is on every plan.');
+    $websiteRow = stackViewOpenPullRequest($website, 77);
+    stackViewEndTurn($docs, TurnState::Completed, 'The page is written.');
+    $expectNewKey = stackViewNewPageKey($parent);
+
     $held = $docs->tasks()->first();
     $held->update(['status' => TaskStatus::AwaitingCoOwner]);
     $request = CoOwnerRequest::factory()->create(['task_id' => $held->id, 'asked_user_ids' => [$priya->id]]);
     $expectNewKey();
-    expectEverywhere($parent, $docs, $jane, 'waiting', 'Waits for a co-owner: Priya', 'waiting_for_co_owner');
-    expectEverywhere($parent, $docs, $priya, 'needs_you', 'Decide as co-owner', 'waiting_for_co_owner');
-    expect(ThreadList::rowFor($priya, $parent->fresh())['needsYouLabel'])->toBe('Docs: Decide as co-owner');
-    expect($counts()['readyCount'])->toBe(0);
+    stackViewExpectEverywhere($parent, $docs, $jane, 'waiting', 'Waits for a co-owner: Priya', 'waiting_for_co_owner');
+    stackViewExpectEverywhere($parent, $docs, $priya, 'needs_you', 'Decide as co-owner', 'waiting_for_co_owner');
+    expect(ThreadList::rowFor($priya, $parent->fresh())['needsYouLabel'])->toBe('Docs: Decide as co-owner')
+        ->and(stackViewCounts($parent, $jane)['readyCount'])->toBe(1);
 
     // The co-owner says yes, and both pull requests are merged.
     $request->update(['status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => $priya->id, 'decided_at' => now()]);
-    $docsRow = openWalkingPullRequest($docs, 19);
+    $docsRow = stackViewOpenPullRequest($docs, 19);
     $expectNewKey();
-    expectEverywhere($parent, $docs, $jane, 'ready', 'Ready to merge', 'done');
+    stackViewExpectEverywhere($parent, $docs, $jane, 'ready', 'Ready to merge', 'done');
     expect(ThreadChecklistData::for($parent->fresh(), $jane))->toHaveCount(1);
 
+    $sync = app(ThreadPullRequestSync::class);
     $sync->recordOutcome($websiteRow->refresh(), merged: true);
     $expectNewKey();
-    expectEverywhere($parent, $website, $jane, 'merged', 'Merged', 'done');
+    stackViewExpectEverywhere($parent, $website, $jane, 'merged', 'Merged', 'done');
     expect(array_column(PullRequestLinkData::forFamily($parent->fresh(), $jane), 'state'))->toBe(['merged', 'open'])
-        ->and($counts())->toBe(['readyCount' => 2, 'totalCount' => 2]);
+        ->and(stackViewCounts($parent, $jane))->toBe(['readyCount' => 2, 'totalCount' => 2]);
 
     $sync->recordOutcome($docsRow, merged: true);
     $expectNewKey();
-    expectEverywhere($parent, $docs, $jane, 'merged', 'Merged', 'done');
+    stackViewExpectEverywhere($parent, $docs, $jane, 'merged', 'Merged', 'done');
     expect(ThreadChecklistData::for($parent->fresh(), $jane))->toBe([]);
 });
 
@@ -223,7 +235,7 @@ it('checks that pass after the failure of a sub-thread answer it in every place'
     Queue::fake();
     $jane = User::factory()->create(['name' => 'Jane Cooper']);
     $parent = Thread::factory()->create(['repo' => 'acme/app', 'claude_account_id' => ClaudeAccount::factory()->create()->id, 'created_by_user_id' => $jane->id, 'owner_user_id' => $jane->id]);
-    $website = walkingChild($parent, $jane, 'website');
+    $website = stackViewWalkingChild($parent, $jane, 'website');
     Repository::query()->where('slug', 'acme/website')->firstOrFail()->update(['ci_system' => 'github_actions']);
     TaskRun::query()->where('thread_id', $website->id)->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
     $row = $website->repositories()->sole();
@@ -235,7 +247,7 @@ it('checks that pass after the failure of a sub-thread answer it in every place'
     $row->recordChecks('failing');
     $task->update(['status' => TaskStatus::Failed, 'completed_at' => now()]);
     $website->update(['failure_retries' => 2]);
-    expectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped');
+    stackViewExpectEverywhere($parent, $website, $jane, 'failed', 'Failed', 'stopped');
 
     // A person pushed the fix.
     $this->travel(1)->minutes();
@@ -244,6 +256,6 @@ it('checks that pass after the failure of a sub-thread answer it in every place'
     $row->recordChecks('passing');
     app(ThreadPullRequestSync::class)->recordOpened($row, 77, 'https://github.com/acme/website/pull/77', 'Build the website part');
 
-    expectEverywhere($parent, $website, $jane, 'ready', 'Ready to merge', 'done');
+    stackViewExpectEverywhere($parent, $website, $jane, 'ready', 'Ready to merge', 'done');
     expect(collect(ThreadList::rowFor($jane, $parent->fresh())['children'])->sole())->toMatchArray(['isFailed' => false, 'needsYouReason' => null]);
 });

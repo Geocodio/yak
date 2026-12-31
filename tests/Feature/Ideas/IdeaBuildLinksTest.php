@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadKind;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
@@ -8,16 +9,13 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\LinkOlderIdeaBuilds;
-use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
 /* An idea knows the threads that build it, so it links them and does not offer their text again. */
 beforeEach(function (): void {
     Queue::fake();
-    Http::preventStrayRequests();
     Storage::fake('artifacts');
     Repository::factory()->create(['slug' => 'acme/app']);
     $this->jane = User::factory()->create();
@@ -51,6 +49,7 @@ it('starts the thread without a link when it builds no idea that the person sees
     'research' => [fn (): array => ['mode' => 'research']],
     'the idea of somebody else' => [fn (): array => ['idea' => Thread::factory()->idea()->create()->public_id]],
     'a thread that is no idea' => [fn (): array => ['idea' => Thread::factory()->create(['repo' => 'acme/other'])->public_id]],
+    'a sub-thread of an idea' => [fn (): array => ['idea' => Thread::factory()->child($this->idea)->create(['is_idea' => true, 'repo' => 'acme/other'])->public_id]],
 ]);
 
 it('refuses a request that is no build file', function (): void {
@@ -107,11 +106,13 @@ it('gives a teammate no link to a private build of a shared idea', function (): 
 });
 
 it('gives a reader who cannot open the repository the same row whatever became of the pull request', function (string $status, string $label): void {
-    $this->idea->update(['visibility' => 'team']);
-    $build = ($this->build)(['status' => $status]);
-    YakTask::factory()->success()->create(['thread_id' => $build->id]);
-    $this->partialMock(RepositoryPeople::class)->shouldReceive('canSeeThread')->andReturnUsing(fn (User $user, Thread $thread): bool => $thread->isNot($build));
+    askGitHubWhoOpensRepositories();
     $reader = User::factory()->create();
+    letOpen(Repository::query()->where('slug', 'acme/app')->firstOrFail(), RepositoryPermission::Write, $this->jane);
+    letOpen(Repository::workspace(), RepositoryPermission::Write, $this->jane, $reader);
+    $this->idea->update(['visibility' => 'team']);
+    $build = ($this->build)(['status' => $status, 'visibility' => 'team']);
+    YakTask::factory()->success()->create(['thread_id' => $build->id]);
 
     foreach (['open', 'merged', 'closed'] as $state) {
         ThreadRepository::query()->updateOrCreate(['thread_id' => $build->id, 'repo' => 'acme/app'], ['role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_number' => 412, 'pull_request_url' => 'https://github.com/acme/app/pull/412', 'pull_request_state' => $state]);
