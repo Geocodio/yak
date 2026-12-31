@@ -7,6 +7,7 @@ use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\User;
 use App\Services\ReviewApprovalPolicy;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -56,7 +57,7 @@ it('shows the page from stored data and queues the GitHub reads', function () {
     }
 });
 
-it('shows the required checks and repository holds once GitHub is read', function (bool|int $protection, string $state, ?array $names, ?array $holds) {
+it('shows the required checks and repository holds once GitHub is read', function (bool|int $protection, string $state, ?array $checks, ?array $holds) {
     fakeYakFiles([]);
     repositorySettingsBranch($protection);
     Exceptions::fake();
@@ -66,10 +67,11 @@ it('shows the required checks and repository holds once GitHub is read', functio
 
     $this->get(route('repos.approvals.show', $this->repository))->assertOk()->assertInertia(fn (Assert $page) => $page
         ->where('requiredChecks.state', $state)
-        ->where('requiredChecks.data', fn ($data): bool => ($data['names'] ?? null) === $names)
-        ->where('repositoryHolds.data', $holds));
+        ->where('requiredChecks.data', fn ($data): bool => ($data === null ? null : [$data['present'], $data['names']]) === $checks)
+        ->where('repositoryHolds.data', $holds)
+        ->where('concernsPullRequest.data', fn ($data): bool => $state !== 'ready' || $data['pullRequest'] === null));
 })->with([
-    'protected' => [true, 'ready', ['ci'], [ReviewApprovalPolicy::CONCERNS_MISSING]],
+    'protected' => [true, 'ready', [true, ['ci']], [ReviewApprovalPolicy::CONCERNS_MISSING]],
     'GitHub fails' => [500, 'unreachable', null, null],
 ]);
 
@@ -78,7 +80,7 @@ it('lists the concerns of the concerns file or says that it is missing', functio
 
     $this->get(route('repos.approvals.show', $this->repository))->assertInertia(fn (Assert $page) => $page
         ->where('concerns.state', $state)
-        ->where('concerns.items', fn ($items): bool => ($items[0]['name'] ?? null) === ($hasFile ? 'Customer charges and Stripe writes' : null)));
+        ->where('concerns.items', fn ($items): bool => $hasFile ? $items[0]['name'] === 'Customer charges and Stripe writes' : count($items) === 0));
 })->with([[true, 'ready'], [false, 'missing']]);
 
 it('saves a shadow level at once and records who changed it', function () {
@@ -138,21 +140,35 @@ it('stays unarmed when the protection is missing or unreadable', function (bool|
 
     expect($run->status)->toBe('failed')
         ->and($run->message)->toBe($message)
-        ->and($this->repository->fresh()->approval_mode)->toBe('shadow');
+        ->and($this->repository->fresh())
+        ->approval_level->toBe(2)
+        ->approval_mode->toBe('shadow')
+        ->approval_changed_by_user_id->toBeNull();
 })->with([
     'no required checks' => [false, 'Arming is locked: main has no required status checks.'],
     'not allowed to read' => [403, 'Could not check branch protection on GitHub. Try again.'],
     'GitHub fails' => [500, 'Could not check branch protection on GitHub. Try again.'],
 ]);
 
-it('starts a new run when arming again after a failure', function () {
-    repositorySettingsBranch(false);
+it('arms on a second try after GitHub failed', function () {
+    configureFakeGitHubApp();
+    $isDown = true;
+    Http::fake(gitHubTokenFake() + ['api.github.com/*' => function (Request $request) use (&$isDown) {
+        return match (true) {
+            $isDown => Http::response([], 500),
+            str_contains($request->url(), '/rules/') => Http::response([]),
+            default => Http::response(['protection' => ['enabled' => true, 'required_status_checks' => ['enforcement_level' => 'everyone', 'contexts' => ['ci']]]]),
+        };
+    }]);
+    Exceptions::fake();
     $first = repositorySettingsArm($this->repository);
 
-    $this->put(route('repos.approvals.update', $this->repository), ['level' => 2, 'mode' => 'enforce']);
+    $isDown = false;
+    $second = repositorySettingsArm($this->repository);
 
-    Queue::assertPushed(ArmApprovalsJob::class, 2);
-    expect(ActionRun::where('kind', 'arm-approvals:2')->count())->toBe(2)->and($first->status)->toBe('failed');
+    expect([$first->status, $second->status])->toBe(['failed', 'done'])
+        ->and($second->id)->not->toBe($first->id)
+        ->and($this->repository->fresh()->approval_mode)->toBe('enforce');
 });
 
 it('does not arm when the settings changed while it waited on GitHub', function () {

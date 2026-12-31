@@ -5,6 +5,7 @@ use App\Enums\TaskMode;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
+use App\Jobs\ResearchYakJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\User;
@@ -70,6 +71,7 @@ it('queues research for the concerns file and lands on the run', function () {
 
     $task = YakTask::where('mode', TaskMode::Research)->sole();
     expect($task->source)->toBe('dashboard');
+    Queue::assertPushed(ResearchYakJob::class, fn (ResearchYakJob $job): bool => $job->task->is($task));
     $response->assertRedirect(route('repos.runs.show', [$repository, $task]))
         ->assertSessionHas('success', 'Concerns research queued. If it finishes and .yak/ can be read, Yak opens a PR with .yak/risk-profile.yml.');
 });

@@ -68,6 +68,7 @@ it('validates what a person sends', function () {
 });
 
 it('makes no command line call in the request and queues one job for each change', function () {
+    Process::fake();
     Queue::fake();
     $this->actingAs($this->user);
 
@@ -75,9 +76,14 @@ it('makes no command line call in the request and queues one job for each change
     $this->patch(route('skills.update', 'code-review@official'), ['enabled' => true])->assertRedirect();
     $this->post(route('skills.upgrade', 'code-review@official'))->assertRedirect();
     $this->post(route('marketplaces.refresh'))->assertRedirect();
+    $this->post(route('marketplaces.store'), ['source' => 'github:acme/plugins'])->assertRedirect();
+    $this->delete(route('marketplaces.destroy', 'acme-plugins'))->assertRedirect();
+    $this->delete(route('skills.destroy', 'other@official'))->assertRedirect();
+    $this->delete(route('mcp.destroy', 'old-server'))->assertRedirect();
 
-    Queue::assertPushed(RunSkillActionJob::class, 4);
-    expect(ActionRun::query()->where('status', 'pending')->count())->toBe(4);
+    Process::assertNothingRan();
+    Queue::assertPushed(RunSkillActionJob::class, 8);
+    expect(ActionRun::query()->where('status', 'pending')->count())->toBe(8);
 });
 
 it('joins a second install click to the run already pending', function () {
@@ -104,6 +110,7 @@ it('cancels a running install when the plugin is removed, and removes it quietly
 });
 
 it('does not run a cancelled install or let it report done', function () {
+    Process::fake();
     $run = ActionRun::factory()->create(['kind' => 'skills.install:code-review@official', 'status' => 'failed', 'message' => 'Cancelled']);
 
     RunSkillActionJob::dispatchSync('install', ['name' => 'code-review', 'marketplace' => 'official'], $run->id);

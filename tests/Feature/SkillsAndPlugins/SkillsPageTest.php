@@ -5,6 +5,7 @@ use App\Models\User;
 use App\Services\Remote\RemoteRead;
 use App\Services\SkillsCatalog;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -42,6 +43,7 @@ function restPluginsByCategory(array $categories): array
 }
 
 it('shows the catalog as loading, with no command line call, and reads it in a job', function () {
+    Process::fake();
     Queue::fake();
 
     $this->actingAs(User::factory()->create())->get(route('skills'))->assertOk()->assertInertia(fn (Assert $page) => $page
@@ -50,6 +52,7 @@ it('shows the catalog as loading, with no command line call, and reads it in a j
         ->where('catalog.data', null)
         ->where('filters', ['search' => '', 'filter' => 'all', 'category' => '']));
 
+    Process::assertNothingRan();
     Queue::assertPushed(RefreshRemoteReadJob::class);
 });
 
@@ -139,11 +142,9 @@ it('recommends the configured popular plugins first, then those of an installed 
         ]));
 });
 
-it('recommends only on the all and available tabs', function () {
-    config()->set('yak.recommended_plugins', ['code-review']);
-
-    foreach (['available' => 1, 'installed' => 0] as $filter => $count) {
-        restOpenSkillsPage(available: [['name' => 'code-review']], query: ['filter' => $filter])
+it('recommends the default popular plugins only on the all and available tabs, and never in a search', function () {
+    foreach ([[[], 2], [['filter' => 'available'], 2], [['filter' => 'installed'], 0], [['search' => 'code'], 0]] as [$query, $count]) {
+        restOpenSkillsPage(available: [['name' => 'code-review'], ['name' => 'context7']], query: $query)
             ->assertInertia(fn (Assert $page) => $page->has('catalog.data.recommended', $count));
     }
 });
@@ -174,6 +175,12 @@ it('reads the catalog from the plugin, marketplace and skill folders', function 
     ]]));
 
     $catalog = app(SkillsCatalog::class)->read();
+
+    // The first visit queues the read, which runs at once here; the second shows what it stored.
+    $this->actingAs(User::factory()->create())->get(route('skills'));
+    $this->get(route('skills'))->assertInertia(fn (Assert $page) => $page
+        ->has('catalog.data.installed', 2)
+        ->has('catalog.data.available.items', 5));
     File::deleteDirectory($root);
 
     expect($catalog['installed'])->toBe([

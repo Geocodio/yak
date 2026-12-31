@@ -4,6 +4,7 @@ use App\Jobs\Repositories\RefreshRepositoryVisibilityJob;
 use App\Jobs\Repositories\ReviewOpenPullRequestsJob;
 use App\Models\Repository;
 use App\Models\User;
+use App\Models\YakTask;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -139,5 +140,6 @@ it('queues the check of the open pull requests only when checks are turned on wi
     $this->patch(route('repos.update', $repository), ['pr_review_enabled' => true, 'apply_to_open_prs' => $apply])->assertSessionHasNoErrors();
 
     Queue::assertPushed(ReviewOpenPullRequestsJob::class, $jobs);
+    expect(YakTask::count())->toBe(0);
     expect($repository->fresh()->pr_review_enabled)->toBeTrue();
 })->with([[true, 1], [false, 0]]);

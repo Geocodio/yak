@@ -2,6 +2,7 @@
 
 use App\Channels\Sentry\Service;
 use App\Enums\RepositoryPermission;
+use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -52,6 +53,7 @@ it('refuses every managing action of somebody who does not administer the reposi
         ['post', 'repos.rebuild-deployments'],
         ['put', 'repos.manifest.update', ['port' => 80, 'health_probe_path' => '/']],
         ['post', 'repos.sentry-alerts.retry'],
+        ['put', 'repos.review-deep.update', []],
         ['post', 'repos.runs.retry', [], [$run]],
     ] as $case) {
         [$method, $name] = $case;
@@ -60,7 +62,8 @@ it('refuses every managing action of somebody who does not administer the reposi
         expect($this->{$method}($url, $case[2] ?? [])->status())->toBe(403, $name);
     }
 
-    expect($repository->fresh()->getAttributes())->toBe($before)->and(YakTask::count())->toBe(1);
+    expect($repository->fresh()->getAttributes())->toBe($before)->and(YakTask::count())->toBe(1)
+        ->and($run->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();
 });
 
@@ -152,3 +155,18 @@ it('tells the settings pages who may manage the repository', function (bool $isA
     $this->get(route('repos.settings.show', [$repository, 'dataset']))
         ->assertInertia(fn (Assert $page) => $page->where('canApprove', $isAdmin));
 })->with([true, false]);
+
+it('leaves the dataset and the approval of its size to Yak admins', function () {
+    $repository = Repository::factory()->create();
+    $member = User::factory()->create();
+    askGitHubWhoOpensRepositories();
+    letOpen($repository, RepositoryPermission::Admin, $member);
+    $this->actingAs($member);
+
+    foreach (['repos.dataset.enable', 'repos.dataset.disable', 'repos.dataset.retry'] as $name) {
+        expect($this->post(route($name, $repository))->status())->toBe(403, $name);
+    }
+
+    $this->get(route('repos.settings.show', [$repository, 'dataset']))
+        ->assertInertia(fn (Assert $page) => $page->where('header.canEdit', true)->where('canApprove', false));
+});

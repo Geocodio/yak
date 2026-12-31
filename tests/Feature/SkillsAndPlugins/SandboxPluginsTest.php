@@ -179,7 +179,7 @@ it('hands every command hook the placeholder in the bundle only, never touching 
     File::put("{$this->plugins}/outside.json", json_encode($stop('outside')));
     symlink("{$this->plugins}/outside.json", "{$path}/hooks/linked.json");
     File::ensureDirectoryExists("{$path}/.claude-plugin");
-    File::put("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/band.json', './hooks/linked.json', '../../outside.json']]));
+    File::put("{$path}/.claude-plugin/plugin.json", json_encode(['name' => 'guard', 'hooks' => ['./hooks/extra.json', './hooks/band.json', './hooks/linked.json', '../../../../../outside.json']]));
 
     $linkdir = restInstallPlugin($this->plugins, 'linkdir@acme');
     File::ensureDirectoryExists("{$this->plugins}/outside-hooks");

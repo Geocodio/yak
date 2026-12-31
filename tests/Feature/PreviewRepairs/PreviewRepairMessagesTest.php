@@ -137,6 +137,7 @@ it('skips silently without slack configuration', function (string $key, array $c
     restAttachBrokenPreview($this->repair, 'pricing');
 
     restSendRepairMessages($this->repair, 'repair_opened');
+    app(PreviewRepairMessenger::class)->capReached($this->repository);
 
     expect(array_keys(restPostedToSlack()))->toBe($channels);
 })->with([

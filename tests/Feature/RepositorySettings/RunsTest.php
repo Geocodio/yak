@@ -60,6 +60,7 @@ it('lists setup, research and check runs newest first, and nothing else', functi
         ->where('runs.1.kind', 'review')
         ->where('runs.1.prNumber', 35)
         ->where('runs.1.prTitle', 'Add score card')
+        ->where('runs.1.status', 'done')
         ->where('runs.2.id', $research->public_id)
         ->where('runs.2.kind', 'repository_research')
         ->where('runs.2.status', 'done')
@@ -91,6 +92,8 @@ it('narrows the runs by kind and status and keeps the filter in the url of the s
     $this->get(route('repos.runs.index', [$this->repository, ...$filters]))->assertInertia(fn (Assert $page) => $page
         ->where('runs', fn ($rows) => $rows->pluck('id')->all() === array_map(fn (string $name): string => $runs[$name]->public_id, $expected))
         ->where('totalCount', count($expected))
+        ->where('filters.kind', fn ($kind): bool => $kind === ($filters['kind'] ?? $kind))
+        ->where('filters.status', fn ($status): bool => $status === ($filters['status'] ?? $status))
         ->where('selected', fn ($selected): bool => ($selected['id'] ?? null) === $first?->public_id)
         ->where('selectedUrl', $first === null ? null : route('repos.runs.show', [$this->repository, $first, ...$filters])));
 })->with([

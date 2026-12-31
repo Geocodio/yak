@@ -132,6 +132,8 @@ it('shows the repository to somebody who can open it', function () {
     expect(str_replace('\/', '/', (string) $this->get('/repos')->getContent()))->toContain(VisibilityWorld::REPO)
         ->and((string) $this->get(route('threads.log'))->getContent())->toContain(VisibilityWorld::TITLE);
     $this->get("/threads/{$this->world->thread->public_id}")->assertOk();
+    // The phone's search finds it too, so finding nothing for a stranger means something.
+    expect((string) $this->getJson('/api/app/v1/search?q=payroll', phoneHeadersFor($this->world->owner))->assertOk()->getContent())->toContain(VisibilityWorld::TITLE);
 });
 
 it('finds nothing of the repository in the palette', function (string $stranger) {
@@ -169,10 +171,11 @@ it('answers the phone about a shared thread like a missing one', function (int $
 })->with([0, 1]);
 
 it('names the repository in no list of the phone', function (string $stranger) {
-    foreach (['/threads', '/threads?filter=everyone', '/threads/new', '/search?query=payroll', '/search?query=layoff', '/me'] as $path) {
+    foreach (['/threads', '/threads?filter=everyone', '/threads/new', '/search?q=payroll', '/search?q=layoff', '/me'] as $path) {
         $response = $this->getJson("/api/app/v1{$path}", phoneHeadersFor(accessStranger($this, $stranger)));
 
-        expect($response->getStatusCode())->toBeLessThan(500, $path);
+        // A refused request would name nothing either.
+        expect($response->getStatusCode())->toBe(200, $path);
         accessAssertHoldsNoSecret((string) $response->getContent(), "{$path} on the phone");
     }
 })->with(['other', 'admin', 'unlinked']);

@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\FinishAddingRepositoryJob;
 use App\Jobs\SetupYakJob;
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Repositories\InstallationRepositories;
@@ -205,4 +206,13 @@ it('stays on the progress page after running setup again from there', function (
     $progress = route('repos.adding', ['ids' => ['acme/widgets']]);
 
     $this->from($progress)->post(route('repos.rerun-setup', Repository::where('slug', 'acme/widgets')->sole()), ['stay' => true])->assertRedirect($progress);
+
+    $this->get($progress)->assertInertia(fn (Assert $page) => $page->where('repositories.0.state', 'running'));
+});
+
+it('does not send a person back to a thread they cannot open', function () {
+    $thread = Thread::factory()->private()->create();
+
+    $this->post(route('repos.store'), repositorySettingsForm(['thread' => $thread->public_id]))
+        ->assertRedirect(route('repos.edit', Repository::query()->withoutVisibilityScope()->latest('id')->firstOrFail()));
 });

@@ -8,6 +8,7 @@ use App\Models\Repository;
 use App\Models\SentryAlert;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -100,7 +101,7 @@ it('reads the open concerns pull request in the background', function (?Throwabl
 
     $this->get(route('repos.edit', $repository))->assertInertia(fn (Assert $page) => $page
         ->where('concernsPullRequest.state', $state)
-        ->where('concernsPullRequest.data', fn ($data): bool => ($data['pullRequest']['number'] ?? null) === $number));
+        ->where('concernsPullRequest.data', fn ($data): bool => ($data === null ? null : $data['pullRequest']['number']) === $number));
 })->with([
     'found' => [null, 'ready', 9431],
     'GitHub fails' => [new RuntimeException('down'), 'unreachable', null],
@@ -140,6 +141,21 @@ it('offers the preview notes switch only when the installation allows it', funct
         ? $page->where('repository.previewNotesPolicyRewriteEnabled', true)
         : $page->missing('repository.previewNotesPolicyRewriteEnabled'));
 })->with([true, false]);
+
+it('reads the previews section with the same queries with and without the preview notes switch', function () {
+    $repository = Repository::factory()->create(['deployments_enabled' => true]);
+    $queries = function (bool $isAllowed) use ($repository): int {
+        config(['yak.threads.app_notes' => $isAllowed]);
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $this->get(route('repos.settings.show', [$repository, 'previews']))->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $queries(false);
+
+    expect($queries(true))->toBe($queries(false));
+});
 
 it('says why a repository with tasks cannot be deleted', function () {
     $repository = Repository::factory()->create(['slug' => 'acme/site']);
