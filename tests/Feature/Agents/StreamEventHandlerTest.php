@@ -7,602 +7,205 @@ use App\Models\YakTask;
 beforeEach(function () {
     $this->task = YakTask::factory()->running()->create();
     $this->handler = new StreamEventHandler($this->task);
+    $this->logs = fn () => TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->get();
+    $this->say = fn (array ...$blocks) => $this->handler->handle(['type' => 'assistant', 'message' => ['content' => $blocks]]);
+    $this->call = fn (string $tool, array $input, ?string $id = null) => ($this->say)(['type' => 'tool_use', 'name' => $tool, 'input' => $input, 'id' => $id]);
+    // The CLI nests each result in a user message and sends no top-level tool_result.
+    $this->answer = fn (string $id, string|array $content, bool $isError = false) => $this->handler->handle(['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => $id, 'content' => $content, 'is_error' => $isError]]]]);
 });
 
-test('handles assistant text events', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                ['type' => 'text', 'text' => 'I will read the README first.'],
-            ],
-        ],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log)->not->toBeNull();
-    expect($log->message)->toBe('I will read the README first.');
-    expect($log->metadata['type'])->toBe('assistant');
-});
-
-test('handles bash tool use events', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => [
-            'command' => 'npm install',
-            'description' => 'Install dependencies',
-        ],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('⚡ Install dependencies');
-    expect($log->metadata['type'])->toBe('tool_use');
-    expect($log->metadata['tool'])->toBe('Bash');
-});
-
-test('handles bash tool use with command when no description', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'ls -la'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('⚡ `ls -la`');
-});
-
-test('handles read tool use', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Read',
-        'input' => ['file_path' => '/app/README.md'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('📄 Reading `/app/README.md`');
-});
-
-test('handles edit tool use', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Edit',
-        'input' => ['file_path' => '/app/config.php'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('✏️ Editing `/app/config.php`');
-});
-
-test('handles grep tool use', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Grep',
-        'input' => ['pattern' => 'TODO'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔍 Searching for `TODO`');
-});
-
-test('handles tool result and updates pending log', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'echo hello'],
-    ]);
-
-    $this->handler->handle([
-        'type' => 'tool_result',
-        'content' => 'hello',
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toContain('→ exit 0');
-    expect($log->metadata['output'])->toBe('hello');
-    expect($log->metadata['is_error'])->toBeFalse();
-});
-
-test('handles tool result with error', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'false'],
-    ]);
-
-    $this->handler->handle([
-        'type' => 'tool_result',
-        'content' => 'Exit code 1',
-        'is_error' => true,
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toContain('→ exit 1');
-    expect($log->level)->toBe('warning');
-    expect($log->metadata['is_error'])->toBeTrue();
-});
-
-test('handles result event', function () {
-    $resultEvent = [
-        'type' => 'result',
-        'session_id' => 'abc123',
-        'result' => 'All done',
-        'is_error' => false,
-        'cost_usd' => 0.15,
-        'num_turns' => 5,
-        'duration_ms' => 30000,
+it('logs one readable line for each tool call', function () {
+    $calls = [
+        ['Bash', ['command' => 'npm install', 'description' => 'Install dependencies'], '⚡ Install dependencies'],
+        ['Bash', ['command' => 'ls -la'], '⚡ `ls -la`'],
+        ['Bash', ['command' => str_repeat('c', 130)], '⚡ `' . str_repeat('c', 120) . '…`'],
+        ['Read', ['file_path' => '/app/README.md'], '📄 Reading `/app/README.md`'],
+        ['Edit', ['file_path' => '/app/config.php'], '✏️ Editing `/app/config.php`'],
+        ['Write', ['file_path' => '/app/new.php'], '📝 Writing `/app/new.php`'],
+        ['Grep', ['pattern' => 'TODO'], '🔍 Searching for `TODO`'],
+        ['Glob', ['pattern' => 'src/**'], '📂 Finding files: `src/**`'],
+        ['Agent', ['description' => 'review the diff'], '🤖 Spawning agent: review the diff'],
+        ['ToolSearch', ['query' => 'select:mcp__linear__search_issues'], '🔎 Tool search: select:mcp__linear__search_issues'],
+        ['WebFetch', ['url' => 'https://example.com'], '🌐 Fetching https://example.com'],
+        ['WebSearch', ['query' => 'laravel 13 features'], '🔎 Web search: laravel 13 features'],
+        ['NotebookEdit', ['notebook_path' => '/nb/analysis.ipynb'], '✏️ Editing notebook `/nb/analysis.ipynb`'],
+        ['SomethingNew', [], '🔧 SomethingNew'],
+        ['TodoWrite', ['todos' => [['status' => 'completed', 'activeForm' => 'Reading'], ['status' => 'in_progress', 'activeForm' => 'Running syntax check'], ['status' => 'pending', 'activeForm' => 'Committing']]], '✅ Running syntax check'],
+        ['TodoWrite', ['todos' => [['status' => 'completed'], ['status' => 'completed']]], '✅ Updated 2 todos'],
+        ['TodoWrite', ['todos' => [['status' => 'completed']]], '✅ Updated 1 todo'],
+        ['mcp__context7__query-docs', ['query' => 'livewire'], '🔌 context7: query-docs(query: "livewire")'],
+        ['mcp__linear__search_issues', ['query' => 'Retry failed upload requests', 'limit' => 1], '🔌 linear: search_issues(query: "Retry failed upload requests", limit: 1)'],
+        // body is picked before the other params and cut to 60 characters
+        ['mcp__linear__add_comment', ['issueId' => '85deb9ad-8352-4a02-944d-62d935f58628', 'body' => str_repeat('x', 100)], '🔌 linear: add_comment(body: "' . str_repeat('x', 60) . '…", issueId: "85deb9ad-8352-4a02-944d-62d935f58628")'],
+        ['mcp__linear__add_comment', ['body' => "line one\n\nline two\twith tabs"], '🔌 linear: add_comment(body: "line one line two with tabs")'],
+        ['mcp__playwright__browser_snapshot', [], '🔌 playwright: browser_snapshot'],
+        ['mcp__claude_ai_Notion__notion-search', ['query' => 'meeting notes'], '🔌 notion: notion-search(query: "meeting notes")'],
     ];
 
-    $this->handler->handle($resultEvent);
-
-    expect($this->handler->getResultEvent())->toBe($resultEvent);
-});
-
-test('previews long assistant messages and keeps the full text in metadata', function () {
-    $longText = str_repeat('a', 600);
-
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                ['type' => 'text', 'text' => $longText],
-            ],
-        ],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect(mb_strlen($log->message))->toBeLessThan(510);
-    expect($log->message)->toEndWith('…');
-    expect($log->metadata['text'])->toBe($longText);
-});
-
-test('truncates long bash output', function () {
-    $lines = [];
-    for ($i = 0; $i < 50; $i++) {
-        $lines[] = "line {$i}";
+    foreach ($calls as [$tool, $input]) {
+        ($this->call)($tool, $input);
     }
-    $output = implode("\n", $lines);
 
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'big-output'],
-    ]);
+    $logs = ($this->logs)();
 
-    $this->handler->handle([
-        'type' => 'tool_result',
-        'content' => $output,
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->metadata['output'])->toContain('lines hidden');
-    expect($log->metadata['output_lines'])->toBe(50);
+    expect($logs->pluck('message')->all())->toBe(array_column($calls, 2))
+        ->and($logs->pluck('metadata.tool')->all())->toBe(array_column($calls, 0))
+        ->and($logs->pluck('metadata.type')->unique()->all())->toBe(['tool_use']);
 });
 
-test('ignores empty assistant messages', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                ['type' => 'text', 'text' => ''],
-            ],
-        ],
-    ]);
+it('cuts the file contents of a write or an edit before storing the input', function () {
+    $long = str_repeat('f', 300);
 
-    expect(TaskLog::where('yak_task_id', $this->task->id)->count())->toBe(0);
+    ($this->call)('Edit', ['old_string' => $long, 'new_string' => $long]);
+    ($this->call)('Write', ['content' => $long]);
+
+    $cut = str_repeat('f', 200) . '… (truncated)';
+    expect(($this->logs)()->pluck('metadata.input')->all())->toBe([['old_string' => $cut, 'new_string' => $cut], ['content' => $cut]]);
 });
 
-test('ignores unknown event types', function () {
-    $this->handler->handle([
-        'type' => 'system',
-        'subtype' => 'init',
-    ]);
+it('logs thinking first, then the text, then the tool calls of one message', function () {
+    ($this->say)(
+        ['type' => 'thinking', 'thinking' => 'The base image has no gd extension.'],
+        ['type' => 'text', 'text' => 'Installing gd.'],
+        ['type' => 'tool_use', 'name' => 'Read', 'input' => ['file_path' => '/app/config.php'], 'id' => 'toolu_1'],
+    );
 
-    expect(TaskLog::where('yak_task_id', $this->task->id)->count())->toBe(0);
+    $logs = ($this->logs)();
+
+    expect($logs->pluck('message')->all())->toBe(['The base image has no gd extension.', 'Installing gd.', '📄 Reading `/app/config.php`'])
+        ->and($logs->pluck('metadata.type')->all())->toBe(['assistant', 'assistant', 'tool_use'])
+        ->and($logs[0]->metadata['thinking'])->toBeTrue()
+        ->and($logs[1]->metadata)->not->toHaveKey('thinking');
 });
 
-test('handles mcp tool calls', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__context7__query-docs',
-        'input' => ['query' => 'livewire'],
-    ]);
+it('previews a long assistant message and keeps the full text', function () {
+    $long = str_repeat('a', 600);
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 context7: query-docs(query: "livewire")');
-    expect($log->metadata['tool'])->toBe('mcp__context7__query-docs');
+    ($this->say)(['type' => 'text', 'text' => 'first']);
+    ($this->say)(['type' => 'text', 'text' => $long]);
+
+    $log = ($this->logs)()->last();
+
+    expect($log->message)->toBe(str_repeat('a', 500) . '…')
+        ->and($log->metadata['text'])->toBe($long)
+        ->and($this->handler->getLastAssistantText())->toBe($long);
 });
 
-test('formats TodoWrite with in-progress activeForm', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'TodoWrite',
-        'input' => [
-            'todos' => [
-                ['content' => 'Read file', 'status' => 'completed', 'activeForm' => 'Reading file'],
-                ['content' => 'Run syntax check', 'status' => 'in_progress', 'activeForm' => 'Running syntax check'],
-                ['content' => 'Commit', 'status' => 'pending', 'activeForm' => 'Committing'],
-            ],
-        ],
-    ]);
+it('logs nothing for an event with nothing to say', function (array $event) {
+    $this->handler->handle($event);
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('✅ Running syntax check');
+    expect(($this->logs)())->toBeEmpty();
+})->with([
+    'empty assistant text' => [['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => '']]]]],
+    'system init' => [['type' => 'system', 'subtype' => 'init']],
+    'runner event that is not an error' => [['type' => 'runner', 'event' => 'started', 'pid' => 12]],
+]);
+
+it('attaches each result to its own call, in any order', function () {
+    ($this->call)('Bash', ['command' => 'git log --oneline -1'], 'toolu_a');
+    ($this->call)('Bash', ['command' => 'ls'], 'toolu_b');
+    ($this->call)('Bash', ['command' => 'false'], 'toolu_c');
+
+    ($this->answer)('toolu_c', 'Exit code 2', true);
+    ($this->answer)('toolu_b', [['type' => 'text', 'text' => 'README.md'], ['type' => 'text', 'text' => 'composer.json']]);
+    ($this->answer)('toolu_a', '179c023aa Explain duplicate spam entries');
+
+    [$first, $second, $third] = ($this->logs)()->all();
+
+    expect($first->metadata)->toMatchArray(['output' => '179c023aa Explain duplicate spam entries', 'is_error' => false, 'exit_code' => 0])
+        ->and($first->message)->toBe('⚡ `git log --oneline -1` → exit 0')
+        ->and($first->level)->toBe('info')
+        ->and($first->metadata['duration_ms'])->toBeInt()->toBeGreaterThanOrEqual(0)
+        ->and($second->metadata['output'])->toBe("README.md\ncomposer.json")
+        ->and($third->metadata)->toMatchArray(['is_error' => true, 'exit_code' => 2])
+        ->and($third->message)->toBe('⚡ `false` → exit 2')
+        ->and($third->level)->toBe('warning');
 });
 
-test('formats TodoWrite with all completed falls back to count', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'TodoWrite',
-        'input' => [
-            'todos' => [
-                ['content' => 'Read', 'status' => 'completed', 'activeForm' => 'Reading'],
-                ['content' => 'Edit', 'status' => 'completed', 'activeForm' => 'Editing'],
-            ],
-        ],
-    ]);
+it('gives a result without an id to the latest call', function () {
+    ($this->call)('Bash', ['command' => 'false']);
+    $this->handler->handle(['type' => 'tool_result', 'content' => 'failed', 'is_error' => true]);
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('✅ Updated 2 todos');
+    $log = ($this->logs)()->sole();
+
+    expect($log->message)->toEndWith('→ exit 1')
+        ->and($log->metadata['output'])->toBe('failed')
+        ->and($log->level)->toBe('warning');
 });
 
-test('formats TodoWrite with single todo uses singular', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'TodoWrite',
-        'input' => [
-            'todos' => [
-                ['content' => 'Read', 'status' => 'completed', 'activeForm' => 'Reading'],
-            ],
-        ],
-    ]);
+it('keeps only the head and the tail of long output', function () {
+    ($this->call)('Bash', ['command' => 'big-output'], 'toolu_a');
+    ($this->answer)('toolu_a', implode("\n", range(1, 50)));
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('✅ Updated 1 todo');
+    expect(($this->logs)()->sole()->metadata)->toMatchArray(['output' => "1\n2\n3\n4\n5\n\n… (40 lines hidden) …\n\n46\n47\n48\n49\n50", 'output_lines' => 50]);
 });
 
-test('formats ToolSearch with query', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'ToolSearch',
-        'input' => ['query' => 'select:mcp__linear__search_issues'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔎 Tool search: select:mcp__linear__search_issues');
-});
-
-test('formats WebFetch with url', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'WebFetch',
-        'input' => ['url' => 'https://example.com'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🌐 Fetching https://example.com');
-});
-
-test('formats WebSearch with query', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'WebSearch',
-        'input' => ['query' => 'laravel 13 features'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔎 Web search: laravel 13 features');
-});
-
-test('formats NotebookEdit with notebook_path', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'NotebookEdit',
-        'input' => ['notebook_path' => '/nb/analysis.ipynb'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('✏️ Editing notebook `/nb/analysis.ipynb`');
-});
-
-test('formats mcp call with two priority params', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__linear__search_issues',
-        'input' => ['query' => 'Retry failed upload requests', 'limit' => 1],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 linear: search_issues(query: "Retry failed upload requests", limit: 1)');
-});
-
-test('formats mcp call prefers body over other params', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__linear__add_comment',
-        'input' => [
-            'issueId' => '85deb9ad-8352-4a02-944d-62d935f58628',
-            'body' => str_repeat('x', 100),
-        ],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    // body is priority-picked first and truncated to 60 chars; issueId follows
-    expect($log->message)->toContain('body: "' . str_repeat('x', 60) . '…"');
-    expect($log->message)->toContain('issueId: "85deb9ad-8352-4a02-944d-62d935f58628"');
-});
-
-test('formats mcp call without scalar params drops parens', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__playwright__browser_snapshot',
-        'input' => [],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 playwright: browser_snapshot');
-});
-
-test('strips claude_ai_ prefix from mcp server name', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__claude_ai_Notion__notion-search',
-        'input' => ['query' => 'meeting notes'],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 notion: notion-search(query: "meeting notes")');
-});
-
-test('mcp call collapses whitespace in string params', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'mcp__linear__add_comment',
-        'input' => ['body' => "line one\n\nline two\twith tabs"],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('🔌 linear: add_comment(body: "line one line two with tabs")');
-});
-
-test('extracts tool_use blocks from assistant messages', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'Glob',
-                    'input' => ['pattern' => 'src/**'],
-                    'id' => 'toolu_abc123',
-                ],
-            ],
-        ],
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log)->not->toBeNull();
-    expect($log->message)->toBe('📂 Finding files: `src/**`');
-    expect($log->metadata['type'])->toBe('tool_use');
-    expect($log->metadata['tool'])->toBe('Glob');
-});
-
-test('extracts tool_use alongside text from assistant messages', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                ['type' => 'text', 'text' => 'Let me check the files.'],
-                [
-                    'type' => 'tool_use',
-                    'name' => 'Read',
-                    'input' => ['file_path' => '/app/config.php'],
-                    'id' => 'toolu_def456',
-                ],
-            ],
-        ],
-    ]);
-
-    $logs = TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->get();
-    expect($logs)->toHaveCount(2);
-    expect($logs[0]->metadata['type'])->toBe('assistant');
-    expect($logs[0]->message)->toBe('Let me check the files.');
-    expect($logs[1]->metadata['type'])->toBe('tool_use');
-    expect($logs[1]->metadata['tool'])->toBe('Read');
-});
-
-test('a thinking block is logged as a flagged assistant row before the message text', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                ['type' => 'thinking', 'thinking' => 'The base image has no gd extension.'],
-                ['type' => 'text', 'text' => 'Installing gd.'],
-            ],
-        ],
-    ]);
-
-    $logs = TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->get();
-    expect($logs)->toHaveCount(2);
-    expect($logs[0]->metadata)->toMatchArray(['type' => 'assistant', 'thinking' => true]);
-    expect($logs[0]->message)->toBe('The base image has no gd extension.');
-    expect($logs[1]->metadata)->not->toHaveKey('thinking');
-});
-
-test('a failed Bash result stores its exit code', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => ['content' => [['type' => 'tool_use', 'name' => 'Bash', 'input' => ['command' => 'false'], 'id' => 'toolu_exit']]],
-    ]);
-    $this->handler->handle([
-        'type' => 'user',
-        'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_exit', 'content' => 'Exit code 2', 'is_error' => true]]],
-    ]);
-
-    expect(TaskLog::where('yak_task_id', $this->task->id)->first()->metadata)->toMatchArray(['is_error' => true, 'exit_code' => 2]);
-});
-
-test('tool_result works after tool_use extracted from assistant message', function () {
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => [
-            'content' => [
-                [
-                    'type' => 'tool_use',
-                    'name' => 'Bash',
-                    'input' => ['command' => 'echo hello', 'description' => 'Say hello'],
-                    'id' => 'toolu_ghi789',
-                ],
-            ],
-        ],
-    ]);
-
-    $this->handler->handle([
-        'type' => 'tool_result',
-        'content' => 'hello',
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toContain('→ exit 0');
-    expect($log->metadata['output'])->toBe('hello');
-});
-
-test('heartbeat touches the task and appends elapsed-duration suffix to the pending tool log', function () {
+it('shows the elapsed time on the running call once, and drops it when the result comes', function () {
     $before = $this->task->fresh()->updated_at;
-
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'docker build .', 'description' => 'Build image'],
-    ]);
+    ($this->call)('Bash', ['command' => 'docker build .', 'description' => 'Build image'], 'toolu_a');
 
     $this->travel(5)->minutes();
+    $this->handler->heartbeat(45);
+
+    expect(($this->logs)()->sole()->message)->toBe('⚡ Build image (45s)')
+        ->and($this->task->fresh()->updated_at->greaterThan($before))->toBeTrue();
+
     $this->handler->heartbeat(125);
 
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('⚡ Build image (2m)');
-    expect($this->task->fresh()->updated_at->greaterThan($before))->toBeTrue();
+    expect(($this->logs)()->sole()->message)->toBe('⚡ Build image (2m)');
+
+    ($this->answer)('toolu_a', 'Successfully tagged image:latest');
+    $this->handler->heartbeat(300);
+
+    expect(($this->logs)()->sole()->message)->toBe('⚡ Build image → exit 0');
 });
 
-test('repeated heartbeats rewrite the duration suffix instead of stacking it', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'docker build .', 'description' => 'Build image'],
-    ]);
-
-    $this->handler->heartbeat(60);
-    $this->handler->heartbeat(180);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('⚡ Build image (3m)');
-});
-
-test('tool_result strips the heartbeat suffix so the final message reads "→ exit N"', function () {
-    $this->handler->handle([
-        'type' => 'tool_use',
-        'tool' => 'Bash',
-        'input' => ['command' => 'docker build .', 'description' => 'Build image'],
-        'id' => 'toolu_heartbeat',
-    ]);
-    $this->handler->heartbeat(240);
-
-    $this->handler->handle([
-        'type' => 'tool_result',
-        'tool_use_id' => 'toolu_heartbeat',
-        'content' => 'Successfully tagged image:latest',
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->first();
-    expect($log->message)->toBe('⚡ Build image → exit 0');
-});
-
-test('heartbeat is a no-op when no tool is pending but still touches the task', function () {
+it('touches the task on a heartbeat also when no call is running', function () {
     $before = $this->task->fresh()->updated_at;
 
     $this->travel(5)->minutes();
     $this->handler->heartbeat(30);
 
-    expect(TaskLog::where('yak_task_id', $this->task->id)->count())->toBe(0);
-    expect($this->task->fresh()->updated_at->greaterThan($before))->toBeTrue();
+    expect(($this->logs)())->toBeEmpty()
+        ->and($this->task->fresh()->updated_at->greaterThan($before))->toBeTrue();
 });
 
-test('captures the session id from the first event that carries one', function () {
+it('keeps the first session id and the result event', function () {
     expect($this->handler->getSessionId())->toBeNull();
+    $result = ['type' => 'result', 'session_id' => 'sess_later', 'result' => 'All done', 'is_error' => false, 'num_turns' => 5];
 
-    $this->handler->handle([
-        'type' => 'system',
-        'subtype' => 'init',
-        'session_id' => 'sess_from_init',
-    ]);
+    $this->handler->handle(['type' => 'system', 'subtype' => 'init', 'session_id' => 'sess_from_init']);
+    $this->handler->handle($result);
 
-    $this->handler->handle([
-        'type' => 'assistant',
-        'session_id' => 'sess_from_init',
-        'message' => ['content' => [['type' => 'text', 'text' => 'hello']]],
-    ]);
-
-    expect($this->handler->getSessionId())->toBe('sess_from_init');
+    expect($this->handler->getSessionId())->toBe('sess_from_init')
+        ->and($this->handler->getResultEvent())->toBe($result);
 });
 
-test('keeps the full text of the most recent assistant message', function () {
-    $longText = str_repeat('x', 800);
+it('logs a runner error with secrets redacted and only its first line', function () {
+    $event = ['type' => 'runner', 'event' => 'error', 'error' => "Error: Claude Code process exited with code 1 for sk-ant-api03-abcdefghijklmnopqrstuvwxyz\n    at ChildProcess.<anonymous> (file:///opt/yak-runner/sdk.mjs:1:1)"];
 
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => ['content' => [['type' => 'text', 'text' => 'first']]],
-    ]);
-    $this->handler->handle([
-        'type' => 'assistant',
-        'message' => ['content' => [['type' => 'text', 'text' => $longText]]],
-    ]);
+    $this->handler->handle($event);
 
-    // The task log truncates at 500 chars; the handler keeps the whole message.
-    expect($this->handler->getLastAssistantText())->toBe($longText);
-});
+    $log = ($this->logs)()->sole();
 
-test('logs a runner error with secrets redacted and only its first line', function () {
-    $this->handler->handle([
-        'type' => 'runner',
-        'event' => 'error',
-        'error' => "Error: Claude Code process exited with code 1 for sk-ant-api03-abcdefghijklmnopqrstuvwxyz\n    at ChildProcess.<anonymous> (file:///opt/yak-runner/sdk.mjs:1:1)",
-    ]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
-    expect($log->level)->toBe('error')
+    // The failure message of a run takes this text without the logger, so it redacts on its own.
+    expect(StreamEventHandler::runnerError($event))->not->toContain('sk-ant-api03-abcdef')
+        ->and($log->level)->toBe('error')
         ->and($log->message)->toStartWith('Agent runner error: Error: Claude Code process exited with code 1')
-        ->and($log->message)->not->toContain('sk-ant-api03-abcdef')
-        ->and($log->message)->not->toContain('ChildProcess');
+        ->not->toContain('sk-ant-api03-abcdef')
+        ->not->toContain('ChildProcess');
 });
 
-test('logs the commands the runner swept after the final answer', function () {
+it('logs what the runner stopped and why auto mode is off', function () {
     $this->handler->handle(['type' => 'runner', 'event' => 'swept', 'pids' => [900, 901], 'commands' => ['node playwright run-server', 'tail -8']]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
-    expect($log->level)->toBe('info')
-        ->and($log->message)->toBe('Stopped leftover processes after the final answer: node playwright run-server, tail -8');
-});
-
-test('logs a session that runs without auto mode', function () {
+    $this->handler->handle(['type' => 'runner', 'event' => 'shells_stopped', 'tasks' => [['taskId' => 'b1', 'description' => 'Seed the demo thread']]]);
     $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => 'default', 'reason' => 'session_mode']);
     $this->handler->handle(['type' => 'runner', 'event' => 'auto_mode_unavailable', 'permissionMode' => null, 'reason' => 'repository_settings', 'file' => '/workspace/.claude/settings.json', 'setting' => 'disableAutoMode', 'blocked' => true]);
 
-    expect(TaskLog::where('yak_task_id', $this->task->id)->orderBy('id')->pluck('message')->all())->toBe([
-        'Auto mode is off for this session: the session runs in default mode.',
-        'The turn stopped: the repository settings turn it off (.claude/settings.json: disableAutoMode).',
+    expect(($this->logs)()->map(fn (TaskLog $log): array => [$log->level, $log->message])->all())->toBe([
+        ['info', 'Stopped leftover processes after the final answer: node playwright run-server, tail -8'],
+        ['info', 'Stopped commands left running after the final answer: Seed the demo thread'],
+        ['warning', 'Auto mode is off for this session: the session runs in default mode.'],
+        ['warning', 'The turn stopped: the repository settings turn it off (.claude/settings.json: disableAutoMode).'],
     ]);
-});
-
-test('logs the shell commands the runner stopped after the final answer', function () {
-    $this->handler->handle(['type' => 'runner', 'event' => 'shells_stopped', 'tasks' => [['taskId' => 'b1', 'description' => 'Seed the demo thread']]]);
-
-    $log = TaskLog::where('yak_task_id', $this->task->id)->firstOrFail();
-    expect($log->level)->toBe('info')
-        ->and($log->message)->toBe('Stopped commands left running after the final answer: Seed the demo thread');
-});
-
-test('ignores runner events that are not errors', function () {
-    $this->handler->handle(['type' => 'runner', 'event' => 'started', 'pid' => 12]);
-
-    expect(TaskLog::where('yak_task_id', $this->task->id)->count())->toBe(0);
 });
