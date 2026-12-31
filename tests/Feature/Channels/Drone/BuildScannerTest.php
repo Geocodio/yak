@@ -2,288 +2,86 @@
 
 use App\Channels\Drone\BuildScanner;
 use App\Models\Repository;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
-beforeEach(function () {
-    config([
-        'yak.channels.drone.url' => 'https://drone.example.com',
-        'yak.channels.drone.token' => 'test-token',
-    ]);
+beforeEach(function (): void {
+    config()->set('yak.channels.drone', ['url' => 'https://drone.example.com', 'token' => 'test-token']);
+    $this->repository = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
 });
 
-test('scans all branches, only fetches logs for failed steps, and parses Pest FAILED lines', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/app',
-        'default_branch' => 'master',
-        'ci_system' => 'drone',
-    ]);
+function droneBuild(int $number, string $status, int $minutesAgo = 0, array $more = []): array
+{
+    return [...['number' => $number, 'status' => $status, 'started' => now()->subMinutes($minutesAgo)->timestamp, 'link' => "https://drone.example.com/acme/app/{$number}"], ...$more];
+}
 
-    $recent = now()->subHour()->timestamp;
-
+it('reads the failed tests from the failed steps of recent failed builds on every branch', function (): void {
+    $api = 'drone.example.com/api/repos/acme/app/builds';
     Http::fake([
-        // Builds list — scanner must not pass ?branch=...; PR-branch failure
-        // should be picked up.
-        'drone.example.com/api/repos/acme/app/builds' => Http::response([
-            [
-                'number' => 100,
-                'status' => 'failure',
-                'source' => 'feature/foo',
-                'started' => $recent,
-                'link' => 'https://drone.example.com/acme/app/100',
-            ],
+        $api => Http::response([
+            droneBuild(100, 'failure', 60, ['source' => 'feature/foo', 'after' => 'sha-100']),
+            droneBuild(99, 'success', 60),
+            droneBuild(98, 'failure', 49 * 60),
         ]),
-        // Build detail — mixed step statuses.
-        'drone.example.com/api/repos/acme/app/builds/100' => Http::response([
-            'stages' => [
-                [
-                    'number' => 1,
-                    'steps' => [
-                        ['number' => 1, 'status' => 'success'],
-                        ['number' => 19, 'status' => 'failure'],
-                    ],
-                ],
-            ],
-        ]),
-        // Logs for the failing step — realistic Pest output.
-        'drone.example.com/api/repos/acme/app/builds/100/logs/1/19' => Http::response([
-            ['out' => '......s.......⨯'],
-            ['out' => '   FAILED  Tests\\Dash\\Browser\\PasswordSettingsTest > it can access change password'],
-            ['out' => '  Timeout 30000ms exceeded.'],
-        ]),
-    ]);
-
-    $failures = app(BuildScanner::class)->getRecentFailures($repo, 48);
-
-    expect($failures)->toHaveCount(1);
-    expect($failures->first()->testName)->toContain('PasswordSettingsTest');
-    expect($failures->first()->buildId)->toBe('100');
-
-    Http::assertSent(fn ($req) => $req->url() === 'https://drone.example.com/api/repos/acme/app/builds');
-    Http::assertNotSent(fn ($req) => str_contains($req->url(), '/logs/1/1?')
-        || str_ends_with($req->url(), '/logs/1/1'));
-});
-
-test('pollBranchStatus returns null when no builds exist for the branch', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds*' => Http::response([]),
-    ]);
-
-    $result = app(BuildScanner::class)->pollBranchStatus($repo, 'yak/abc', now()->subMinute());
-
-    expect($result)->toBeNull();
-    Http::assertSent(fn ($req) => str_contains($req->url(), 'branch=yak%2Fabc'));
-});
-
-test('pollBranchStatus returns null while the build is still running', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds*' => Http::response([
-            [
-                'number' => 10,
-                'status' => 'running',
-                'started' => now()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/10',
-            ],
-        ]),
-    ]);
-
-    expect(app(BuildScanner::class)->pollBranchStatus($repo, 'yak/abc', now()->subMinute()))
-        ->toBeNull();
-});
-
-test('pollBranchStatus returns passed BuildResult on success', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds*' => Http::response([
-            [
-                'number' => 11,
-                'status' => 'success',
-                'started' => now()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/11',
-                'after' => 'commit-sha-abc',
-            ],
-        ]),
-    ]);
-
-    $result = app(BuildScanner::class)
-        ->pollBranchStatus($repo, 'yak/abc', now()->subMinute());
-
-    expect($result)->not->toBeNull();
-    expect($result->passed)->toBeTrue();
-    expect($result->externalId)->toBe('11');
-    expect($result->output)->toBeNull();
-    expect($result->commitSha)->toBe('commit-sha-abc');
-});
-
-test('pollBranchStatus returns failed BuildResult with logs on failure', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds?branch=*' => Http::response([
-            [
-                'number' => 12,
-                'status' => 'failure',
-                'started' => now()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/12',
-            ],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/12' => Http::response([
-            'stages' => [
-                ['number' => 1, 'steps' => [
-                    ['number' => 5, 'status' => 'success'],
-                    ['number' => 19, 'status' => 'failure'],
-                ]],
-            ],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/12/logs/1/19' => Http::response([
-            ['out' => '   FAILED  Tests\\LoginTest > it logs in'],
-        ]),
-    ]);
-
-    $result = app(BuildScanner::class)
-        ->pollBranchStatus($repo, 'yak/abc', now()->subMinute());
-
-    expect($result->passed)->toBeFalse();
-    expect($result->output)->toContain('FAILED');
-});
-
-test('pollBranchStatus ignores builds started before the cutoff (retry race)', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    $taskResetAt = now();
-    // Old failed build from previous attempt, started 10 minutes before retry.
-    $staleBuildStartedAt = $taskResetAt->copy()->subMinutes(10)->timestamp;
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds*' => Http::response([
-            [
-                'number' => 9,
-                'status' => 'failure',
-                'started' => $staleBuildStartedAt,
-                'link' => 'https://drone.example.com/acme/app/9',
-            ],
-        ]),
-    ]);
-
-    // Should return null — the only build is older than the cutoff.
-    expect(app(BuildScanner::class)->pollBranchStatus($repo, 'yak/abc', $taskResetAt))
-        ->toBeNull();
-});
-
-test('parser rejects FAILED lines without a Class > description shape', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds' => Http::response([
-            [
-                'number' => 7,
-                'status' => 'failure',
-                'source' => 'master',
-                'started' => now()->subMinute()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/7',
-            ],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/7' => Http::response([
-            'stages' => [['number' => 1, 'steps' => [['number' => 1, 'status' => 'failure']]]],
-        ]),
-        // Realistic log: one genuine FAILED plus some noise.
-        'drone.example.com/api/repos/acme/app/builds/7/logs/1/1' => Http::response([
+        "{$api}/100" => Http::response(['stages' => [['number' => 2, 'steps' => [['number' => 1, 'status' => 'success'], ['number' => 19, 'status' => 'failure']]]]]),
+        "{$api}/100/logs/2/19" => Http::response([
             ['out' => 'Build step "deploy" FAILED'],
-            ['out' => '   FAILED  Tests\\LoginTest > it logs in'],
+            ['out' => "   \e[41;1m FAILED \e[49;22m \e[1mTests\\LoginTest\e[22m \e[90m>\e[39m it logs in"],
             ['out' => '  AssertionError: expected true'],
             ['out' => 'Tests:    1 failed, 8 skipped, 64 passed'],
             ['out' => 'FAILED pipeline'],
         ]),
     ]);
 
-    $failures = app(BuildScanner::class)->getRecentFailures($repo, 48);
+    $failures = app(BuildScanner::class)->getRecentFailures($this->repository, 48);
 
-    expect($failures)->toHaveCount(1);
-    expect($failures->first()->testName)->toBe('Tests\\LoginTest > it logs in');
-    expect($failures->first()->output)->toContain('AssertionError');
-    expect($failures->first()->output)->not->toContain('Tests:'); // summary line stops capture
+    expect($failures)->toHaveCount(1)
+        ->and($failures[0]->testName)->toBe('Tests\\LoginTest > it logs in')
+        ->and($failures[0]->output)->toContain('AssertionError')->not->toContain('Tests:')
+        ->and($failures[0]->buildId)->toBe('100')
+        ->and($failures[0]->buildUrl)->toBe('https://drone.example.com/acme/app/100')
+        ->and($failures[0]->branch)->toBe('feature/foo')
+        ->and($failures[0]->commitSha)->toBe('sha-100');
+    // A request without a fake answer fails the test, so these three are all of them.
+    Http::assertSentCount(3);
+    Http::assertSent(fn (Request $request): bool => $request->url() === "https://{$api}" && $request->hasHeader('Authorization', 'Bearer test-token'));
 });
 
-test('parser strips ANSI colour codes before matching', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
+it('takes the newest build of the branch from the push on, with a minute of grace', function (array $builds, ?string $id): void {
+    Http::fake(['drone.example.com/api/repos/acme/app/builds?branch=yak%2Fabc' => Http::response(array_map(fn (array $build): array => droneBuild($build[0], 'success', $build[1]), $builds))]);
 
+    $result = app(BuildScanner::class)->pollBranchStatus($this->repository, 'yak/abc', now());
+
+    expect($result?->externalId)->toBe($id);
+})->with([
+    'no build' => [[], null],
+    'only one of an earlier push' => [[[9, 10]], null],
+    'one within the grace' => [[[9, 1]], '9'],
+    'the newest of two' => [[[10, 1], [11, 0]], '11'],
+]);
+
+it('answers only for a finished build, with the logs of a failed one', function (string $status, ?bool $passed): void {
+    $api = 'drone.example.com/api/repos/acme/app/builds';
     Http::fake([
-        'drone.example.com/api/repos/acme/app/builds' => Http::response([
-            [
-                'number' => 8,
-                'status' => 'failure',
-                'source' => 'master',
-                'started' => now()->subMinute()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/8',
-            ],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/8' => Http::response([
-            'stages' => [['number' => 1, 'steps' => [['number' => 1, 'status' => 'failure']]]],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/8/logs/1/1' => Http::response([
-            // Pest with colour on: FAILED header is wrapped in escape sequences.
-            ['out' => "   \e[41;1m FAILED \e[49;22m \e[1mTests\\LoginTest\e[22m \e[90m>\e[39m it logs in"],
-        ]),
+        "{$api}?branch=*" => Http::response([droneBuild(12, $status, more: ['after' => 'sha-12'])]),
+        "{$api}/12" => Http::response(['stages' => [['number' => 1, 'steps' => [['number' => 5, 'status' => 'failure']]]]]),
+        "{$api}/12/logs/1/5" => Http::response([['out' => 'it broke']]),
     ]);
 
-    $failures = app(BuildScanner::class)->getRecentFailures($repo, 48);
+    $result = app(BuildScanner::class)->pollBranchStatus($this->repository, 'yak/abc', now());
 
-    expect($failures)->toHaveCount(1);
-    expect($failures->first()->testName)->toBe('Tests\\LoginTest > it logs in');
-});
+    if ($passed === null) {
+        expect($result)->toBeNull();
 
-test('scanner populates branch and commit sha from the Drone build payload', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/app', 'ci_system' => 'drone']);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds' => Http::response([
-            [
-                'number' => 9,
-                'status' => 'failure',
-                'source' => 'feature/xyz',
-                'after' => 'commit-sha-9',
-                'started' => now()->subMinute()->timestamp,
-                'link' => 'https://drone.example.com/acme/app/9',
-            ],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/9' => Http::response([
-            'stages' => [['number' => 1, 'steps' => [['number' => 1, 'status' => 'failure']]]],
-        ]),
-        'drone.example.com/api/repos/acme/app/builds/9/logs/1/1' => Http::response([
-            ['out' => '   FAILED  Tests\\LoginTest > it logs in'],
-        ]),
-    ]);
-
-    $failures = app(BuildScanner::class)->getRecentFailures($repo, 48);
-
-    expect($failures->first()->branch)->toBe('feature/xyz');
-    expect($failures->first()->commitSha)->toBe('commit-sha-9');
-});
-
-test('skips builds older than the cutoff', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/app',
-        'ci_system' => 'drone',
-    ]);
-
-    Http::fake([
-        'drone.example.com/api/repos/acme/app/builds' => Http::response([
-            [
-                'number' => 99,
-                'status' => 'failure',
-                'source' => 'master',
-                'started' => now()->subDays(7)->timestamp,
-                'link' => 'https://drone.example.com/acme/app/99',
-            ],
-        ]),
-    ]);
-
-    expect(app(BuildScanner::class)->getRecentFailures($repo, 48))->toHaveCount(0);
-
-    // Should not have fetched build detail for an out-of-window build.
-    Http::assertNotSent(fn ($req) => str_contains($req->url(), '/builds/99'));
-});
+        return;
+    }
+    expect($result->passed)->toBe($passed)
+        ->and($result->externalId)->toBe('12')
+        ->and($result->repository)->toBe('acme/app')
+        ->and($result->commitSha)->toBe('sha-12')
+        ->and($result->metadata)->toBe(['build_url' => 'https://drone.example.com/acme/app/12'])
+        ->and($result->output)->toBe($passed ? null : "it broke\n");
+})->with([
+    ['running', null], ['skipped', null], ['success', true],
+    ['failure', false], ['error', false], ['killed', false], ['declined', false],
+]);

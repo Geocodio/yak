@@ -17,7 +17,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 /**
  * Whether a text that an outsider can shape set the work of a thread off: an alert, a failed check, or the run of an
  * automation that a call or an event started. It stays true for the life of the thread, of the ones that continue it and
- * of the separate threads that Claude starts from it, because Claude and the branch keep what the text led to.
+ * of the threads that Claude starts from it or sends a message to, because Claude and the branch keep what the text led to.
  */
 class OutsideText
 {
@@ -119,6 +119,8 @@ class OutsideText
                 ->orWhere('context', 'like', '%"' . YakTask::STARTED_FROM_OUTSIDE_TEXT . '":true%'))
             ->max('created_at');
 
-        return max($run, $alert);
+        $message = Thread::query()->withoutGlobalScopes()->toBase()->whereIn('id', $threadIds)->max('outside_text_at');
+
+        return max($run, $alert, $message);
     }
 }

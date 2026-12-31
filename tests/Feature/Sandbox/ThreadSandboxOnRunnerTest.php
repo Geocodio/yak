@@ -82,13 +82,13 @@ function copyName(string $version = '3'): string
 /** A runner that takes threads, answers and holds the current copy of the repository. */
 function startRunner(string $name, array $attributes = []): SandboxServer
 {
-    runnerAnswers($name);
+    threadServerAnswers($name);
     SandboxTemplateCopy::factory()->ready()->create(['server' => $name, 'repository_id' => test()->repository->id, 'source' => 'yak-tpl-widgets/ready-v3', 'container' => copyName()]);
 
     return SandboxServer::factory()->create(['name' => $name, 'accepts_threads' => true, ...$attributes]);
 }
 
-function runnerAnswers(string $name, int $availableGb = 60): void
+function threadServerAnswers(string $name, int $availableGb = 60): void
 {
     reachableServer($name, ['memory_total' => 64 * RUNNER_GB, 'memory_available' => $availableGb * RUNNER_GB, 'load1' => 0.1, 'cpu_threads' => 8]);
 }
@@ -262,8 +262,8 @@ describe('the first sandbox of a thread', function (): void {
             }
 
             test()->travel(6)->minutes();
-            runnerAnswers('runner-1');
-            runnerAnswers('runner-2');
+            threadServerAnswers('runner-1');
+            threadServerAnswers('runner-2');
 
             return Process::result(errorOutput: 'Error: boom', exitCode: 1);
         }]);
@@ -590,7 +590,7 @@ describe('a warm sandbox', function (): void {
     });
 
     test('a runner short of memory gets none', function (): void {
-        runnerAnswers('runner-1', availableGb: 4);
+        threadServerAnswers('runner-1', availableGb: 4);
         SandboxServer::query()->where('name', 'runner-1')->update(['awake_cap' => 100]);
 
         expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1')->sandbox_host)->toBe('local');
@@ -770,7 +770,7 @@ describe('a runner that stops answering during the restore', function (): void {
             ->and($thread->restoreSteps()->where('step', RestoreStepName::CheckoutBranch)->sole()->only('status', 'error'))->toBe(['status' => RestoreStepStatus::Pending, 'error' => null])
             ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::ServerUnreachable);
 
-        runnerAnswers('runner-1');
+        threadServerAnswers('runner-1');
         app(LostServers::class)->continueReturned();
         expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
             ->and(commandsWith('git config --global user.name'))->not->toBe([])
@@ -801,7 +801,7 @@ describe('a runner that stops answering during the restore', function (): void {
             ->and($thread->fresh()->only('blocked_reason', 'sandbox_host'))->toBe(['blocked_reason' => ThreadBlockReason::ServerUnreachable, 'sandbox_host' => 'runner-1']);
 
         incusAnswers();
-        runnerAnswers('runner-1');
+        threadServerAnswers('runner-1');
         expect(app(ThreadSandbox::class)->ensureAwake($thread->fresh())->ready)->toBeTrue()
             ->and($step()->output)->toContain('Put back: one.txt')->toContain('Put back: two.txt')
             ->and(commandsWith('incus copy'))->toHaveCount(1);
@@ -815,7 +815,7 @@ describe('a thread whose sandbox runs on the runner', function (): void {
         $this->row = fn (): array => $this->thread->fresh()->only('sandbox_state', 'sandbox_host', 'sandbox_container', 'sandbox_ip');
         $this->before = ($this->row)();
         // The runner keeps answering while the restore waits to see whether it went away.
-        Sleep::whenFakingSleep(fn () => runnerAnswers('runner-1'));
+        Sleep::whenFakingSleep(fn () => threadServerAnswers('runner-1'));
     });
 
     test('a restore that is not needed any more runs nothing', function (ThreadSandboxState $state, bool $isReady): void {
