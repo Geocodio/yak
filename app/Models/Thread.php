@@ -171,7 +171,8 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
- * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, it goes on from a thread that may hold private text, or it is or was in a project.
+ * @property bool $holds_text_of_another_thread Claude wrote its first request or a message to it in another thread outside its stack, it goes on from a thread that may hold private text, or it is or was in a project.
+ * @property CarbonImmutable|null $outside_text_at When Claude last sent it a message from a thread that a text from outside had set off.
  * @property bool $is_idea
  * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
  * @property string|null $idea_request the file of that text, such as `build.md`
@@ -292,6 +293,7 @@ class Thread extends Model
             'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
             'holds_text_of_another_thread' => 'boolean',
+            'outside_text_at' => 'immutable_datetime',
             'is_idea' => 'boolean',
             'idea_let_go_at' => 'immutable_datetime',
             'idea_rested_at' => 'immutable_datetime',

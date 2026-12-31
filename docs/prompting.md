@@ -77,7 +77,7 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 |---|---|
 | `spawn_thread` | Starts a sub-thread with its own sandbox and a brief. Inputs: `name`, `brief`, `kind` (`implement`, `mockup`, `research` or `general`), optional `model` and `repo`. See [Sub-threads](sub-threads.md) |
 | `create_thread` | Starts a separate thread for independent work, when a person asked for it in their own message. Optional `files` names shared files to copy. See [A sub-thread or a separate thread](sub-threads.md#a-sub-thread-or-a-separate-thread) |
-| `send_message` | Sends a message to another thread in the same stack |
+| `send_message` | Sends a message to another thread: one of the same stack by its name, or any thread that the person may steer by its id. A thread in a public repo messages a thread outside its stack only in a turn that a person asked for |
 | `list_threads` | Lists the threads in the stack |
 | `add_repository` | Adds a repository to this thread. `role` is `changes` (Claude will edit it, it gets a PR) or `context` (read only). See [Multi-repo threads](multi-repo.md) |
 | `set_merge_order` | Sets the order to merge the thread's pull requests, first to merge first |

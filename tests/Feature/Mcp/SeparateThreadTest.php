@@ -526,5 +526,9 @@ it('gives the tool and its rule only to a main thread that works for people', fu
     expect(PlanningRules::text($main))
         ->toContain('use a sub-thread, unless their words say that they want a separate one')
         ->toContain('When you are in doubt, ask before you start either')
-        ->toContain('No, start a separate thread', 'Yes, start a sub-thread');
+        ->toContain('No, start a separate thread', 'Yes, start a sub-thread')
+        ->not->toContain('message a thread outside your stack');
+
+    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    expect(PlanningRules::text(Thread::factory()->create(['repo' => 'acme/open'])->fresh()))->toContain("\n- You can message a thread outside your stack", 'ask the person for its link');
 });
