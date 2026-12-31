@@ -148,6 +148,7 @@ test('a runner that may not take a new sandbox is left out', function (Closure $
     'draining' => [fn (SandboxServer $runner) => $runner->update(['state' => 'draining'])],
     'stale reading' => [fn () => test()->travel(31)->seconds()],
     'paused' => [fn () => app(SandboxServers::class)->pause('runner-1')],
+    'its network is not in the settings yet' => [fn () => config(['yak.sandbox.networks' => 'runner-2=10.0.0.0/8'])],
     'full disk' => [fn () => runnerReading('runner-1', poolUsed: 81)],
     'no copy' => [fn () => SandboxTemplateCopy::query()->delete()],
     'copy not ready' => [fn () => SandboxTemplateCopy::query()->update(['status' => TemplateCopyStatus::Copying])],
