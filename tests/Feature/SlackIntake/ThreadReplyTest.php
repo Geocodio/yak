@@ -193,7 +193,7 @@ it('retries a stopped task once when a reply that mentions Yak arrives as both e
         slackIntakeReply($text, ['type' => $type])->assertSuccessful();
     }
 
-    expect(YakTask::count())->toBe(1);
+    expect(YakTask::count())->toBe(1)->and(PendingSteeringMessage::count())->toBe(0);
     Queue::assertPushed(RunYakJob::class, 1);
     Queue::assertPushed(SendNotificationJob::class, 1);
 })->with([
