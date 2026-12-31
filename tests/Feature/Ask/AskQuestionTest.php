@@ -180,7 +180,8 @@ test('several questions run one after the other in the same session, each with i
     askNext($this->person);
     askClaudeSays($session, askClaudeAnswers('Two.', 0.05));
 
-    expect($first->refresh()->answer)->toBe('One.')
+    // An answer without streamed text still has its times.
+    expect($first->refresh())->answer->toBe('One.')->first_word_ms->not->toBeNull()->first_sign_ms->not->toBeNull()
         ->and($second->refresh())->answer->toBe('Two.')->is_new_session->toBeFalse()
         ->and(AskSession::query()->count())->toBe(1)
         ->and(askCommandsTo($session, 'turn')[1]['text'])->toBe("The person asks:\nSecond?")

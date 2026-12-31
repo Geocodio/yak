@@ -87,6 +87,12 @@ test('a thread that was saved without its line gets the line on the next try, an
     $this->postJson('/ask/threads', $body)->assertCreated();
 
     expect(Thread::query()->count())->toBe(2)->and($this->person->askMessages()->count())->toBe(1)->and($foreign->id)->not->toBe($mine->id);
+
+    // A line about the thread of somebody else does not count as started by this key.
+    $mine->delete();
+    AskMessage::query()->update(['thread_id' => $foreign->id]);
+    $this->postJson('/ask/threads', [...$body, 'message_id' => null])->assertCreated()->assertJsonPath('message.answer', null);
+    expect($this->person->askMessages()->count())->toBe(2);
 })->with(['from an answer' => true, 'from the palette' => false]);
 
 test('a second try makes the thread private when the person chose so, and never opens it', function (bool $hasLine): void {
@@ -236,6 +242,19 @@ test('a session that goes on hears once about a thread that started meanwhile', 
         ->and($texts[1])->toContain("\"Fix it\" became [Fix (the) (login)](/threads/{$thread->public_id})")
         ->and($texts[2])->not->toContain($thread->public_id);
 })->with(['between two questions' => false, 'while the next one waits' => true]);
+
+test('Claude hears of no thread that somebody else started', function (): void {
+    askYak($this->person, 'First?');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, askClaudeAnswers('One.'));
+    $team = fn (): Thread => Thread::factory()->create();
+    AskMessage::factory()->answered()->create(['question' => 'Somebody else?', 'thread_id' => $team()->id]);
+    app(AskConversation::class)->keepThread($this->person, $team(), null, 'Mine');
+
+    askYak($this->person, 'Second?');
+
+    expect(askCommandsTo($session, 'turn')[1]['text'])->toContain('"Mine" became')->and(askCommandsTo($session, 'turn')[1]['text'])->not->toContain('Somebody else?');
+});
 
 test('a new session hears which question became a thread, once', function (): void {
     $thread = Thread::factory()->create(['title' => 'Fix the login redirect', 'created_by_user_id' => $this->person->id]);

@@ -1,5 +1,7 @@
 <?php
 
+use App\Channels\GitHub\AppService;
+use App\DataTransferObjects\ConnectionAnswer;
 use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\GitHubVisibility;
@@ -7,6 +9,7 @@ use App\Enums\RepositoryPermission;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
+use App\Facades\Prompts;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
 use App\Mcp\ToolCaller;
@@ -24,6 +27,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Ask\AskTools;
+use App\Services\Connections\ConnectionCaller;
 use App\Services\PaletteSearch;
 use App\Services\Reviews\ReviewQuestionContext;
 use Illuminate\Support\Facades\Http;
@@ -150,7 +154,7 @@ test('no tool reads, shows or prepares work in a repository that the person cann
 test('a thread cannot start in a repository that the person cannot open', function (): void {
     askTwoRepositories($this->person);
 
-    $this->actingAs($this->person)->postJson('/ask/threads', ['send_key' => (string) Str::uuid(), 'title' => 'Fix it', 'repo' => 'acme/closed', 'mode' => 'fix', 'description' => 'Fix it'])->assertJsonValidationErrors('repo');
+    $this->actingAs($this->person)->postJson('/ask/threads', ['send_key' => (string) Str::uuid(), 'title' => 'Fix it', 'repo' => 'acme/closed', 'mode' => 'fix', 'description' => 'Fix it'])->assertJsonValidationErrors(['repo' => 'Pick a repository that you can open.']);
 
     expect(Thread::query()->withoutGlobalScopes()->count())->toBe(0);
 });
@@ -168,6 +172,10 @@ test('a review question of a repository that the person cannot open reaches neit
 
 test('a review question gets its pull request, its own earlier questions, and only the tool that reads code', function (): void {
     [$open] = askTwoRepositories($this->person);
+    $second = Repository::factory()->create(['slug' => 'acme/second', 'github_visibility' => GitHubVisibility::Private, 'sandbox_snapshot' => 'yak-tpl/v1']);
+    letOpen($second, RepositoryPermission::Read, $this->person);
+    Connection::factory()->create(['tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]]]]);
+    $this->mock(AppService::class)->shouldReceive('getPullRequestOrFail')->andReturn(['base' => ['sha' => 'base']])->shouldReceive('getScopedInstallationToken')->andReturn('ghs_x')->shouldReceive('revokeInstallationToken');
     $this->mock(ReviewQuestionContext::class)->shouldReceive('of')->andReturn(['headSha' => 'abc123', 'text' => 'The pull request adds invoices.']);
     $about = ['user_id' => $this->person->id, 'review_repository_id' => $open->id, 'review_number' => 7, 'review_place' => 'all'];
     AskMessage::factory()->answered('Earlier answer.')->create([...$about, 'question' => 'Earlier here?']);
@@ -194,6 +202,11 @@ test('a review question gets its pull request, its own earlier questions, and on
 
     askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => []]);
     expect(askCommandsTo($session, 'tool_result')[0])->is_error->toBeTrue()->content->toContain('no tool read_thread for a question about a review');
+
+    // A review question reads its own pull request, whatever Claude names.
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c2', 'tool' => 'run_in_repository', 'input' => ['repository' => 'acme/second', 'command' => 'ls']]);
+    app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+    expect(AskSandbox::query()->sole())->repository_id->toBe($open->id)->pull_request_number->toBe(7);
 
     // Another question of the conversation never goes into the session of the review.
     askClaudeSays($session, askClaudeAnswers('Yes.'));
@@ -294,6 +307,22 @@ test('a connection call runs only a tool that reads, of a connection of the pers
     $uses = collect($this->actingAs($admin)->get(route('connections.index'))->assertOk()->viewData('page')['props']['connections'])->flatMap(fn (array $connection): array => $connection['uses']);
     expect($uses->pluck('person')->unique()->all())->toBe(['Private conversation'])->and(json_encode($uses))->not->toContain('Jane Cooper');
 });
+
+test('data of a sensitive connection reaches Claude with a warning, and the call is private', function (bool $isSensitive, bool $isError): void {
+    $connection = Connection::factory()->create(['slug' => 'billing', 'is_sensitive' => $isSensitive, 'tools' => [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]]]]);
+    $this->mock(ConnectionCaller::class)->shouldReceive('call')->once()
+        ->withArgs(fn (...$given): bool => $given[0]->is($connection) && $given[1]->is($this->person) && end($given) === true)
+        ->andReturn(new ConnectionAnswer('900 a month', $isError, true));
+    $message = askYak($this->person);
+    $session = askSessionOf($this->person);
+
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'connection_call', 'input' => ['connection' => 'billing', 'tool' => 'read_report']]);
+    app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+
+    $warning = $isSensitive && ! $isError ? Prompts::render('partials-sensitive-connections') . "\n\n" : '';
+    expect(askCommandsTo($session, 'tool_result')[0]['content'])->toBe($warning . '900 a month')
+        ->and($message->refresh()->sensitive_connection_ids)->toBe($isSensitive ? [$connection->id] : null);
+})->with(['sensitive' => [true, false], 'sensitive and failed' => [true, true], 'not sensitive' => [false, false]]);
 
 test('Claude hears that a tool failed, so it can tell the person', function (string $tool, string $sentence): void {
     askYak($this->person, 'Read the code');

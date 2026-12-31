@@ -347,6 +347,7 @@ test('a prepared thread names only files of the conversation', function (): void
     expect(askCommandsTo($session, 'tool_result')[0])->is_error->toBeTrue()->and($message->refresh()->thread_draft)->toBeNull();
     $prepare('c2', [$id]);
     expect($message->refresh()->thread_draft['files'])->toBe([$id]);
+    $this->getJson('/ask/messages')->assertJsonPath('messages.0.threadDraft.files', [$id]);
 });
 
 test('a thread gets copies of the chosen files and the files of work that was never a question', function (): void {

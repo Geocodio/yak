@@ -3,6 +3,7 @@
 use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
 use App\Enums\TaskRunKind;
+use App\Events\AskMessageChanged;
 use App\Jobs\Ask\CloseAskSessionJob;
 use App\Models\AskMessage;
 use App\Models\AskSession;
@@ -11,7 +12,9 @@ use App\Models\TaskRun;
 use App\Models\User;
 use App\Services\Ask\AskConversation;
 use App\Services\Ask\AskSessions;
+use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\Threads\AuthProxyPlaceholders;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
@@ -41,6 +44,7 @@ test('a picked account gets a new session with the earlier text, and keeps it at
     Queue::assertPushed(CloseAskSessionJob::class, fn (CloseAskSessionJob $job): bool => $job->sessionId === $first->id);
     $this->getJson('/ask/messages')->assertJsonCount(2, 'messages')->assertJsonPath('messages.0.answer', 'A place where Yak works.')->assertJsonPath('setup.accountName', 'Jane');
 
+    $this->mock(UsageLimitNotice::class)->shouldReceive('send')->once();
     askClaudeSays($second, ['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 429, 'api_error' => 'usage_limit_reached', 'result' => 'limit', 'session_id' => 's1']);
 
     expect($this->person->askMessages()->latest('id')->first())->state->toBe(AskMessageState::Failed)->failure->toBe(AskFailure::AccountLimit)->retry_at->not->toBeNull()
@@ -134,7 +138,9 @@ test('a full room gives the place of the quietest conversation, and else the que
     config(['yak.ask.sessions' => 2]);
     askYak($this->person);
     askYak($second = User::factory()->create());
+    Event::fake([AskMessageChanged::class]);
     $waiting = askYak($third = User::factory()->create());
+    Event::assertDispatched(AskMessageChanged::class, fn (AskMessageChanged $event): bool => $event->broadcastWith()['activity'] === 'Waiting for a free place');
 
     expect($waiting)->state->toBe(AskMessageState::Waiting)->activity->toBe('Waiting for a free place')
         ->and(AskSession::query()->live()->count())->toBe(2)

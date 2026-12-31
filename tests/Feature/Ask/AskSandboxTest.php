@@ -6,6 +6,7 @@ use App\Enums\AskSandboxState;
 use App\Enums\GitHubVisibility;
 use App\Jobs\Ask\AnswerAskToolCallJob;
 use App\Jobs\Ask\PrepareAskSandboxJob;
+use App\Models\AskMessage;
 use App\Models\AskSandbox;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -111,6 +112,7 @@ test('a command runs on the new code, in a copy that has lost its network, and t
 
         return str_contains($command, 'ghs_readonlytoken');
     });
+    Process::assertRan(fn ($process): bool => str_contains(askCommand($process), 'setpriv --reuid=1001 --regid=1001 --init-groups -- bash -c') && str_contains(askCommand($process), 'core.hooksPath=/dev/null'));
     expect(array_values(array_unique($order)))->toBe(['copy', 'memory', 'private access', 'code', 'cut', 'check', 'run']);
     Process::assertRan(fn ($process): bool => str_contains(askCommand($process), 'setpriv --reuid=1001 --regid=1001 --init-groups -- timeout --kill-after=5 60 bash -c rg login'));
 });
@@ -278,7 +280,7 @@ test('a sleeping sandbox wakes for the next command and is not made again', func
 
     Process::assertRan(fn ($process): bool => askCommand($process) === "incus resume {$sandbox->container}");
     Process::assertDidntRun(fn ($process): bool => str_contains(askCommand($process), 'incus copy'));
-    expect($sandbox->refresh()->state)->toBe(AskSandboxState::Awake);
+    expect($sandbox->refresh())->state->toBe(AskSandboxState::Awake)->and($sandbox->last_used_at->equalTo(now()))->toBeTrue();
 });
 
 test('a full house gives the place of the one that slept longest, and else the question waits and can be stopped', function (): void {
@@ -310,6 +312,9 @@ test('a waiting command of a stopped question does not run for the next question
     config(['yak.ask.places' => 1]);
 
     app()->call([Queue::pushed(AnswerAskToolCallJob::class)->last(), 'handle']);
+    // Nor does a call whose question is not the one of the session.
+    $other = AskMessage::factory()->create(['state' => AskMessageState::Running]);
+    app()->call([new AnswerAskToolCallJob(askSessionOf($this->person)->id, $other->id, 'x', 'run_in_repository', ['repository' => 'acme/widgets', 'command' => 'ls']), 'handle']);
 
     expect($next->state)->toBe(AskMessageState::Running)->and(AskSandbox::query()->count())->toBe(0)
         ->and(askCommandsTo(askSessionOf($this->person), 'tool_result'))->toBe([]);
@@ -323,6 +328,7 @@ test('the sweep puts quiet sandboxes to sleep, deletes old and stuck ones and wh
     $starting = askSandbox(User::factory()->create(), $this->repository, AskSandboxState::Starting, 60);
     $stuck = askSandbox(User::factory()->create(), $this->repository, AskSandboxState::Starting);
     $stuck->forceFill(['created_at' => now()->subSeconds(601)])->save();
+    $starting->forceFill(['created_at' => now()->subSeconds(599)])->save();
 
     app(AskSandboxes::class)->sweep();
 
