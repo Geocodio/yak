@@ -183,29 +183,25 @@ it('says that an image did not load, and tries again when asked', function (): v
     $this->get("{$url}?retry=1")->assertStatus(202);
 });
 
-it('shows a callout with its icon, with and without line numbers', function (): void {
-    $cases = [
-        'a known icon' => ["<!-- linear:callout icon=:scales: -->\n> [!NOTE]\n> Read this.", ['#<blockquote[^>]* data-callout="note" data-icon="⚖️">\s*<p[^>]*>Read this\.#u'], []],
-        'no icon' => ["> [!WARNING]\n> One.\n>\n> Two.", ['#<blockquote[^>]* data-callout="warning">\s*<p[^>]*>One\.</p>\s*<p[^>]*>Two\.#'], ['data-icon']],
-        'an unknown icon' => ["<!-- linear:callout icon=:my_secret_icon: -->\n\n> [!NOTE]\n> Read this.", ['#data-callout="note">#'], ['data-icon', 'secret']],
-        'a list' => ["> [!NOTE]\n>\n> - one\n> - two", ['#<blockquote[^>]* data-callout="note">\s*<ul#'], ['<p></p>']],
-        'a plain quote' => ["<!-- linear:callout icon=:scales: -->\n> Just a quote.", ['#<blockquote[^>]*>\s*<p[^>]*>Just a quote\.#'], ['data-callout', 'data-icon']],
-    ];
+it('shows a callout with its icon, with and without line numbers', function (string $markdown, array $contains, array $lacks): void {
+    foreach ([false, true] as $hasLines) {
+        $html = linearticketsHtml($markdown, $hasLines);
 
-    foreach ($cases as $case => [$markdown, $contains, $lacks]) {
-        foreach ([false, true] as $hasLines) {
-            $html = linearticketsHtml($markdown, $hasLines);
+        foreach ($contains as $pattern) {
+            expect($html)->toMatch($pattern);
+        }
 
-            foreach ($contains as $pattern) {
-                expect($html)->toMatch($pattern, $case);
-            }
-
-            foreach (['[!', 'linear:callout', ...$lacks] as $text) {
-                expect(str_contains($html, $text))->toBeFalse("{$case}: {$text}");
-            }
+        foreach (['[!', 'linear:callout', ...$lacks] as $text) {
+            expect(str_contains($html, $text))->toBeFalse($text);
         }
     }
-});
+})->with([
+    'a known icon' => ["<!-- linear:callout icon=:scales: -->\n> [!NOTE]\n> Read this.", ['#<blockquote[^>]* data-callout="note" data-icon="⚖️">\s*<p[^>]*>Read this\.#u'], []],
+    'no icon' => ["> [!WARNING]\n> One.\n>\n> Two.", ['#<blockquote[^>]* data-callout="warning">\s*<p[^>]*>One\.</p>\s*<p[^>]*>Two\.#'], ['data-icon']],
+    'an unknown icon' => ["<!-- linear:callout icon=:my_secret_icon: -->\n\n> [!NOTE]\n> Read this.", ['#data-callout="note">#'], ['data-icon', 'secret']],
+    'a list' => ["> [!NOTE]\n>\n> - one\n> - two", ['#<blockquote[^>]* data-callout="note">\s*<ul#'], ['<p></p>']],
+    'a plain quote' => ["<!-- linear:callout icon=:scales: -->\n> Just a quote.", ['#<blockquote[^>]*>\s*<p[^>]*>Just a quote\.#'], ['data-callout', 'data-icon']],
+]);
 
 it('keeps the line of every block of a callout', function (): void {
     expect(linearticketsHtml("<!-- linear:callout icon=:bulb: -->\n> [!NOTE]\n>\n> Read this.", true))->toContain('<p data-line="4">Read this.');
