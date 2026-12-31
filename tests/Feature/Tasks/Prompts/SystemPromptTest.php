@@ -212,11 +212,6 @@ it('prefers AGENTS.md from the repository files over the stored instructions', f
         ->not->toContain('Stored instructions');
 });
 
-it('names the tool for a key only where Claude has it', function () {
-    expect(tasksG5System())->toContain('NO SECRETS')->not->toContain('request_secret')
-        ->and(tasksG5System(thread: new Thread))->toContain('call `request_secret`');
-});
-
 it('asks for the tests of the change and leaves the whole suite to CI', function (string $ciSystem, string $expected) {
     Repository::factory()->create(['slug' => 'acme/suite', 'ci_system' => $ciSystem]);
 
@@ -227,3 +222,8 @@ it('asks for the tests of the change and leaves the whole suite to CI', function
     'with CI' => ['github_actions', 'Leave the whole test suite to CI.'],
     'without CI' => ['none', 'This repository has no CI, so run its whole test suite too.'],
 ]);
+
+it('names the tool for a key only where Claude has it', function () {
+    expect(tasksG5System())->toContain('NO SECRETS')->not->toContain('request_secret')
+        ->and(tasksG5System(thread: new Thread))->toContain('call `request_secret`');
+});

@@ -100,7 +100,7 @@ it('lets nothing go out for a teleport of somebody else, or one that went nowher
 ]);
 
 /**
- * Every path that works on the files in the sandbox and can push them.
+ * Every path that pushes files of the sandbox.
  *
  * @return array<string, Closure>
  */
@@ -156,28 +156,26 @@ it('pushes nothing for a held family, whichever path works on the files in the s
     tasksG7RemoveGit($git);
 })->with(['root', 'child']);
 
-it('pushes no key that Claude could see, whichever path works on the files in the sandbox, and pushes when it saw none', function (string $path, bool $isVisible) {
+it('pushes files of the sandbox only while Claude has seen no key that a person shared', function (string $path, bool $isVisible) {
     Sleep::fake();
     $git = tasksG7Git();
-    $thread = tasksG7HeldFamily($git->branch, $git->workspace)['child'];
-    ThreadPublishGuard::acknowledge($thread->rootThread());
-    ThreadSecret::factory()->when($isVisible, fn ($secrets) => $secrets->visible())->create(['root_thread_id' => $thread->root_thread_id]);
+    ['root' => $root, 'child' => $thread] = tasksG7HeldFamily($git->branch, $git->workspace);
+    ThreadPublishGuard::acknowledge($root);
+    ThreadSecret::factory()->when($isVisible, fn ($secrets) => $secrets->visible())->create(['root_thread_id' => $root->id]);
     tasksG7Commit($git, 'work.txt');
 
     // The test machine has no key files, and a check that cannot run stops the push like a key that it finds.
-    rescue(tasksG7PushPaths($thread->refresh(), $git)[$path], report: false);
+    rescue(fn () => tasksG7PushPaths($thread->refresh(), $git)[$path](), report: false);
 
-    $isVisible
-        ? expect(tasksG7Branches($git))->toBe(['main'])
-        : expect(tasksG7Branches($git))->not->toBe(['main']);
+    expect(tasksG7Branches($git) === ['main'])->toBe($isVisible);
 
     tasksG7RemoveGit($git);
 })->with([
     'work in progress', 'end of a turn', 'a push of the branch', 'a repository that joined',
     'work in progress of a repository that joined', 'stop', 'removal', 'close by a person',
-])->with(['a key that Claude sees' => [true], 'a hidden key' => [false]]);
+])->with(['a visible key' => [true], 'a hidden key' => [false]]);
 
-it('ends a turn without a push when a commit holds a key that Claude could see', function (string $job, TaskRunKind $kind) {
+it('ends no turn with a push of a key that Claude could see', function (string $job, TaskRunKind $kind) {
     $shell = fakeAfterTurnCollaborators()['shell'];
     [$task, $run, $thread] = endedTurn(repositoryAttributes: ['ci_system' => 'none'], kind: $kind);
     ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
