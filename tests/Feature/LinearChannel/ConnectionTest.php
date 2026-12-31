@@ -141,6 +141,13 @@ it('finds no state when the team has none or Linear fails', function (int $statu
         ->and(app(WorkflowStateResolver::class)->inReviewForIssue('issue-1'))->toBeNull();
 })->with([200, 500]);
 
+it('finds no review state when no started state mentions review', function () {
+    LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => ['issue' => ['team' => ['states' => ['nodes' => [['id' => 'state-progress', 'name' => 'In Progress', 'type' => 'started', 'position' => 1]]]]]]])]);
+
+    expect(app(WorkflowStateResolver::class)->inReviewForIssue('issue-1'))->toBeNull();
+});
+
 it('asks Linear for no state without a connection', function () {
     expect(app(WorkflowStateResolver::class)->forIssue('issue-1'))->toBeNull();
     Http::assertNothingSent();
