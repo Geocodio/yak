@@ -112,6 +112,10 @@ class StackListing
         // A run or a passing CI after the newest failure also comes after every earlier one, so only the newest is compared.
         $newestFailures = StackThreadMessage::query()->whereIn('from_thread_id', $ids)->where('kind', StackThreadMessageKind::Failure)->groupBy('from_thread_id')->selectRaw('max(id) as id')->pluck('id');
 
+        if ($newestFailures->isEmpty()) {
+            return collect();
+        }
+
         return StackThreadMessage::query()
             ->whereKey($newestFailures)
             ->whereNotExists(TaskRun::query()->selectRaw('1')->whereColumn('task_runs.thread_id', 'stack_thread_messages.from_thread_id')->whereColumn('task_runs.started_at', '>', 'stack_thread_messages.created_at'))
@@ -120,7 +124,7 @@ class StackListing
     }
 
     /**
-     * The state of every given thread, worked out in four queries over the open ones however many there are, and none when all are closed.
+     * The state of every given thread, worked out in three queries over the open ones however many there are, one more when any has failed, and none when all are closed.
      *
      * @param  Collection<int, Thread>  $threads
      * @return array<int, 'closed'|'failed'|'done'|'queued'|'starting'|'working'|'waiting'> state by thread id
