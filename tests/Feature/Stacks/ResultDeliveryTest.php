@@ -48,7 +48,7 @@ function stackNewsEvents(Thread $thread, string $type): array
 
 it('holds results while a sub-thread works and delivers each row once when all are done', function (): void {
     $parent = Thread::factory()->ownedByDevice()->create();
-    stackNewsReport(stackNewsBatchChild($parent, 'api'), 'API done', attributes: ['branch' => 'yak/p/api']);
+    stackNewsReport(stackNewsBatchChild($parent, 'api'), 'API done ' . 'sk-ant-' . str_repeat('a', 12), attributes: ['branch' => 'yak/p/api']);
     $working = stackNewsBatchChild($parent, 'ui', TurnState::Running);
 
     expect(stackNewsDeliverDue())->toBe(0)
@@ -67,6 +67,8 @@ it('holds results while a sub-thread works and delivers each row once when all a
         ->and($messages[0]->text)->toContain('Result from api (implement): API done', 'Branch: yak/p/api')
         ->and($messages[0]->text)->not->toContain(StackResultBatcher::PUBLIC_RESULT_SENTENCE)
         ->and(stackNewsEvents($parent, 'child.result'))->toHaveCount(2)
+        ->and(stackNewsEvents($parent, 'child.result')[0]['text'])->toBe('API done [redacted]')
+        ->and(stackNewsEvents($parent, 'child.result')[0]['html'])->toContain('API done [redacted]')
         ->and(TaskRun::query()->where('thread_id', $parent->id)->count())->toBe(0);
 });
 
@@ -171,7 +173,7 @@ it('stores a line on the main thread for each text between it and a sub-thread',
     $child = stackNewsChild($parent, ['name' => 'website']);
     $messenger = app(StackMessenger::class);
 
-    app(StackEvents::class)->recordBetween($parent, $child, 'brief', 'Change the footer');
+    app(StackEvents::class)->recordBetween($parent, $child, 'brief', 'Change the footer ' . 'sk-ant-' . str_repeat('a', 12));
     $messenger->send($child, $parent, 'Which colour?', StackThreadMessageKind::Question);
     $messenger->send($parent, $child, str_repeat('Blue. ', 100), StackThreadMessageKind::Answer);
     stackNewsReport($child, 'Footer done');
@@ -183,7 +185,7 @@ it('stores a line on the main thread for each text between it and a sub-thread',
         ->and($lines->pluck('direction')->all())->toBe(['sent', 'received', 'sent', 'received', 'received'])
         ->and(mb_strlen($lines[2]['text']))->toBeLessThanOrEqual(303)
         ->and($lines[2]['text'])->toEndWith('...')
-        ->and($lines[0])->toMatchArray(['threadId' => $child->public_id, 'name' => 'website', 'text' => 'Change the footer']);
+        ->and($lines[0])->toMatchArray(['threadId' => $child->public_id, 'name' => 'website', 'text' => 'Change the footer [redacted]']);
 });
 
 it('records no line for a private sub-thread of a team thread', function (): void {

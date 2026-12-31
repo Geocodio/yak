@@ -156,7 +156,7 @@ it('queues a research report without the container, without secrets and at most 
 
 it('tells the parent at once why a sub-thread failed', function (TurnState $state, ?ThreadBlockReason $reason, ?array $runnerFailure, string $expected): void {
     $child = stackNewsWorker(['blocked_reason' => $reason]);
-    $run = stackNewsResult($child, state: $state);
+    $run = stackNewsResult($child, 'Push refused for ' . 'sk-ant-' . str_repeat('a', 12), $state);
     $run->update(['runner_failure' => $runnerFailure]);
 
     app(ChildOutcomeRecorder::class)->recordFailed($child, $run);
@@ -169,6 +169,7 @@ it('tells the parent at once why a sub-thread failed', function (TurnState $stat
         ->text->not->toContain('API Error')
         ->and(StackMessage::query()->where('thread_id', $child->parent_thread_id)->sole()->kind)->toBe(StackMessageKind::Failure);
 })->with([
+    'error result' => [TurnState::Completed, null, null, 'stopped with an error: Push refused for [redacted].'],
     'guard stop' => [TurnState::StoppedByGuard, null, null, 'was stopped by the runaway guard'],
     'usage limit' => [TurnState::Failed, ThreadBlockReason::UsageLimit, null, 'hit its Claude usage limit'],
     'crash' => [TurnState::Failed, null, null, 'failed before finishing; its runner stopped or crashed'],

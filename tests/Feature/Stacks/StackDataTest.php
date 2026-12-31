@@ -108,11 +108,12 @@ it('gives the panel the files of each sub-thread and what the add dialog needs',
     $this->root->update(['claude_account_id' => $account->id]);
     $withDiff = Thread::factory()->child($this->root)->create();
     ThreadDiff::factory()->create(['thread_id' => $withDiff->id, 'files_count' => 3]);
-    $withoutDiff = Thread::factory()->child($this->root)->create();
+    $withoutDiff = Thread::factory()->child($this->root)->create(['result_summary' => 'Done with ' . 'sk-ant-' . str_repeat('a', 12)]);
 
     $data = StackData::for($this->root->fresh(), $this->owner);
 
     expect(array_column($data['children'], 'filesChanged', 'id'))->toBe([$withDiff->public_id => 3, $withoutDiff->public_id => null])
+        ->and($data['children'][1]['resultSummary'])->toBe('Done with [redacted]')
         ->and($data['parentAccountName'])->toBe('Acme Max')
         ->and($data['maxChildren'])->toBe((int) config('yak.threads.max_children'))
         ->and($data['limit']['current'])->toBe(2)
