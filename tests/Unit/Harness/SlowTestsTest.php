@@ -5,7 +5,7 @@ use PHPUnit\Framework\AssertionFailedError;
 it('fails a test only above the limit', function (): void {
     failSlowTest(SLOWEST_TEST_SECONDS);
 
-    expect(fn () => failSlowTest(SLOWEST_TEST_SECONDS + 0.1))->toThrow(AssertionFailedError::class, 'used 3.1 s of processor time');
+    expect(fn () => failSlowTest(SLOWEST_TEST_SECONDS + 0.1))->toThrow(AssertionFailedError::class, 'used 6.1 s of processor time');
 });
 
 it('counts the work of the programs that a test runs', function (): void {
