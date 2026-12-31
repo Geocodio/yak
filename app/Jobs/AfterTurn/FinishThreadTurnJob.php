@@ -162,7 +162,11 @@ abstract class FinishThreadTurnJob implements ShouldQueue
 
             // A destroyed or paused sandbox is woken for the work; when it cannot be, the job waits instead of failing the task.
             if (! $threadSandbox->ensureAwake($thread)->ready) {
-                $servers->isReachable($thread->sandboxServer()) || $servers->endSecondTry($secondTry);
+                if (! $servers->isReachable($thread->sandboxServer())) {
+                    $servers->endSecondTry($secondTry);
+                    $servers->endSecondTry(TurnFiles::key($run));
+                }
+
                 $this->release(60);
                 $isReleased = true;
 

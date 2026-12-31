@@ -61,6 +61,11 @@ beforeEach(function (): void {
                 unset($this->disks[$thread->id][$matches[1]]);
             }
 
+            // No turn here leaves a folder of captures.
+            if ($shell === "test -e '/workspace/.yak-artifacts'") {
+                return Process::result(exitCode: 1);
+            }
+
             // The archive of the files, as a real shell unpacks it.
             if (str_contains($shell, "base64 -d > '/home/yak/project/.yak-files.tar'")) {
                 $archive = (string) tempnam(sys_get_temp_dir(), 'archive');

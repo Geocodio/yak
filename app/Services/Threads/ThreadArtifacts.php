@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\TurnState;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\CreatePullRequestJob;
@@ -57,7 +58,8 @@ class ThreadArtifacts
                 $shell->run($container, 'cd ' . escapeshellarg("{$workspacePath}/.yak-artifacts") . ' && rm -rf -- ' . implode(' ', $parts));
             }
 
-            SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath);
+            // The connection to another server can be cut, and {@see TurnFiles} tries again before the sandbox goes.
+            SandboxArtifactCollector::collect($shell, $container, $task, $workspacePath, isStrict: $thread->sandboxServer() !== SandboxReference::LOCAL);
 
             $collected = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
 

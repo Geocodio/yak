@@ -41,8 +41,10 @@ class SandboxArtifactCollector
      *
      * Files are stored at {task_id}/{filename} on the artifacts disk,
      * ready for ProcessCIResultJob to process them.
+     *
+     * @param  bool  $isStrict  throws when the files cannot be pulled, for a caller that tries again
      */
-    public static function collect(SandboxShell $sandbox, string $containerName, YakTask $task, ?string $workspacePath = null): void
+    public static function collect(SandboxShell $sandbox, string $containerName, YakTask $task, ?string $workspacePath = null, bool $isStrict = false): void
     {
         $workspacePath ??= IncusSandboxManager::workspacePath();
         $remotePath = "{$workspacePath}/.yak-artifacts";
@@ -89,6 +91,10 @@ class SandboxArtifactCollector
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+
+            if ($isStrict) {
+                throw $e;
+            }
         } finally {
             $pulled = $staging . '/.yak-artifacts';
             self::removeLinks($pulled);

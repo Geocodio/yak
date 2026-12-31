@@ -111,7 +111,9 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v3', 'github_visibility' => GitHubVisibility::Private]);
     $this->commands = [];
     $this->listed = '';
+    // A sandbox has no files of a turn, unless a test says otherwise.
     $this->failsWith = $this->answers = [];
+    $this->hasTurnFiles = false;
     $this->onCopy = $this->onFetch = null;
     Process::fake(function (PendingProcess $process) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
@@ -140,6 +142,10 @@ beforeEach(function (): void {
 
                 return Process::result(errorOutput: $error, exitCode: 1);
             }
+        }
+
+        if (! test()->hasTurnFiles && preg_match("#test -e '[^']*/\.yak-artifacts'$#", $command) === 1) {
+            return Process::result(exitCode: 1);
         }
 
         return Process::result(match (true) {
@@ -1515,6 +1521,30 @@ describe('the files of a turn on another server', function (): void {
         Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'Could not unpack');
         expect(ranFor('the copy'))->toHaveCount(2);
     })->with(['the job that finishes the turn' => ['finishesTurn'], 'the job for the files' => ['copiesFiles']]);
+
+    test('a pull that is cut does not cost the files of a sub-thread', function (bool $isSilent): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part']);
+        app()->forgetInstance(ThreadArtifacts::class);
+        $this->hasTurnFiles = true;
+        $this->failsWith = ['tar -cf' => 'Error: websocket: close 1006 (abnormal closure): unexpected EOF'];
+
+        finishesTurn($run)->assertReleased(60);
+        expect(ranFor('tar -cf'))->toHaveCount(1)->and(ranFor('incus delete'))->toBe([]);
+
+        if ($isSilent) {
+            goesSilent();
+            finishesTurn($run)->assertReleased(60);
+            returns();
+            finishesTurn($run)->assertReleased(60);
+            expect(ranFor('tar -cf'))->toHaveCount(2)->and(ranFor('incus delete'))->toBe([]);
+        }
+
+        $this->failsWith = [];
+        $this->hasTurnFiles = false;
+        finishesTurn($run)->assertNotReleased();
+        expect(ranFor('incus delete'))->toHaveCount(1);
+    })->with(['for a moment' => [false], 'before the server went silent' => [true]]);
 
     test('they are copied once, with the conversation', function (): void {
         [$thread, $run] = endedTurnOn();

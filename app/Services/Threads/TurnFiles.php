@@ -30,11 +30,17 @@ class TurnFiles
         private readonly WalkthroughTurn $walkthrough,
     ) {}
 
+    /** Names the copy of the turn, also for its second try after a failure ({@see SandboxServers::deservesSecondTry()}). */
+    public static function key(TaskRun $run): string
+    {
+        return "turn-files:{$run->id}";
+    }
+
     /** False when the server or the sandbox is not there yet, so the caller tries again later. Never throws. */
     public function collect(Thread $thread, TaskRun $run): bool
     {
         $server = $thread->sandboxServer();
-        $key = "turn-files:{$run->id}";
+        $key = self::key($run);
 
         // The files went with a sandbox that is gone or is being replaced.
         if ($server === SandboxReference::LOCAL || Cache::has($key) || $thread->isWithoutSandbox() || $thread->hasUnfinishedRestore()) {
@@ -43,6 +49,9 @@ class TurnFiles
 
         try {
             if (! $this->servers->isReachable($server)) {
+                // The failure before was the server going away, so the copy gets another try when it is back.
+                $this->servers->endSecondTry($key);
+
                 return false;
             }
 
@@ -61,6 +70,8 @@ class TurnFiles
             $this->artifacts->collect($thread, $run);
             rescue(fn () => app(ProjectFiles::class)->followThread($thread));
         } catch (SandboxServerUnreachable) {
+            $this->servers->endSecondTry($key);
+
             return false;
         } catch (Throwable $exception) {
             report($exception);
