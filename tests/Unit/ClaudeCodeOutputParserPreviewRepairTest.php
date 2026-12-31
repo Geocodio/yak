@@ -13,22 +13,21 @@ it('parses a recipe verdict', function () {
     ]);
 });
 
-it('treats a missing block as unknown', function () {
-    expect(ClaudeCodeOutputParser::extractPreviewRepairVerdict('No block here.'))->toBe([
+it('treats a verdict it cannot read as unknown', function (string $text) {
+    expect(ClaudeCodeOutputParser::extractPreviewRepairVerdict($text))->toBe([
         'verdict' => PreviewRepairVerdict::Unknown,
         'cause' => '',
         'introduced_by' => null,
     ]);
-});
+})->with([
+    'no block' => ['No block here.'],
+    'pending verdict' => ["```preview_repair\n{\"verdict\": \"pending\", \"cause\": \"x\"}\n```"],
+    'unknown value' => ["```preview_repair\n{\"verdict\": \"nonsense\", \"cause\": \"x\"}\n```"],
+    'bad json' => ["```preview_repair\n{verdict: recipe\n```"],
+]);
 
-it('treats an unknown verdict value as unknown', function () {
-    $text = "```preview_repair\n{\"verdict\": \"pending\", \"cause\": \"x\"}\n```";
+it('trims the cause and drops an empty commit', function () {
+    $text = "```preview_repair\n{\"verdict\": \"recipe\", \"cause\": \" Gone. \", \"introduced_by\": \"\"}\n```";
 
-    expect(ClaudeCodeOutputParser::extractPreviewRepairVerdict($text)['verdict'])->toBe(PreviewRepairVerdict::Unknown);
-});
-
-it('treats bad json as unknown', function () {
-    $text = "```preview_repair\n{verdict: recipe\n```";
-
-    expect(ClaudeCodeOutputParser::extractPreviewRepairVerdict($text)['verdict'])->toBe(PreviewRepairVerdict::Unknown);
+    expect(ClaudeCodeOutputParser::extractPreviewRepairVerdict($text))->toBe(['verdict' => PreviewRepairVerdict::Recipe, 'cause' => 'Gone.', 'introduced_by' => null]);
 });
