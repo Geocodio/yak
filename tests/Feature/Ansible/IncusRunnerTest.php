@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/incus/{$path}");
 
@@ -32,7 +33,7 @@ $renderAcl = function (array $addresses, bool $withRunner) use ($role, $runnerPl
 
         return $task;
     })->values()->all();
-    $tasks[] = ['name' => 'Render', 'ansible.builtin.template' => ['src' => $role('templates/yak-sandbox-acl.yaml.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.yaml']];
+    $tasks[] = AnsibleRender::template('{{ inventory_hostname }}', $role('templates/yak-sandbox-acl.yaml.j2'));
 
     $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => "{$dir}/tmp"];
     $hosts = [];
@@ -64,10 +65,10 @@ $renderAcl = function (array $addresses, bool $withRunner) use ($role, $runnerPl
 
     try {
         $result = Process::env(['ANSIBLE_CONFIG' => "{$dir}/ansible.cfg", 'ANSIBLE_HOME' => "{$dir}/home"])
-            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
+            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml"]);
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
 
-        return collect(File::glob("{$dir}/*.yaml"))->mapWithKeys(fn (string $path) => [basename($path, '.yaml') => File::get($path)])->all();
+        return AnsibleRender::files($result->output());
     } finally {
         File::deleteDirectory($dir);
     }
@@ -97,16 +98,17 @@ $verdict = function (string $acl, string $address, string $protocol, int $port =
     return $hits->contains('drop') ? 'drop' : ($hits->first() ?? 'allow');
 };
 
-it('leaves the access list of the main server alone when it gets a link address', function () use ($renderAcl) {
+it('leaves the access list of the main server alone when it gets a link address', function (array $runners) use ($renderAcl) {
     $before = $renderAcl(['yak' => ['198.51.100.11', '10.100.0.1', '172.17.0.1']], false)['yak'];
-    $linked = ['198.51.100.11', '10.90.0.1', '10.100.0.1', '172.17.0.1'];
-    $runner = ['198.51.100.12', '10.90.0.2'];
+    $linked = ['yak' => ['198.51.100.11', '10.90.0.1', '10.100.0.1', '172.17.0.1']] + $runners;
 
-    expect($renderAcl(['yak' => $linked, 'runner-1' => $runner], true)['yak'])->toBe($before)
-        // Facts from the cache still name the link after the last runner left.
-        ->and($renderAcl(['yak' => $linked], false)['yak'])->toBe($before)
+    expect($renderAcl($linked, $runners !== [])['yak'])->toBe($before)
         ->and($before)->toContain("destination: 198.51.100.11/32,172.17.0.1/32\n")->not->toContain('10.90.0.1');
-})->skip($withoutAnsible, 'ansible-playbook is not installed');
+})->with([
+    'with a runner' => [['runner-1' => ['198.51.100.12', '10.90.0.2']]],
+    // Facts from the cache still name the link after the last runner left.
+    'after the last runner left' => [[]],
+])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('gives the sandboxes of a runner only DNS, DHCP and the proxy', function () use ($renderAcl, $verdict) {
     $acl = $renderAcl(['yak' => ['198.51.100.11'], 'runner-1' => ['198.51.100.12', '10.90.0.2', '10.101.0.1']], true)['runner-1'];
@@ -209,7 +211,7 @@ $renderZfs = function (array $groupVars, array $zfs) use ($role, $runnerPlay): a
     foreach (['dedicated' => 'Create ZFS pool on dedicated disk', 'file' => 'Create ZFS pool using a file (fallback when no dedicated disk)', 'arc' => 'Apply ZFS ARC limit immediately'] as $key => $name) {
         $command = $tasks[$name]['ansible.builtin.command'] ?? $tasks[$name]['ansible.builtin.shell'];
         $when = implode(' and ', (array) str_replace('zpool_check.rc != 0 and ', '', $tasks[$name]['when'] ?? 'true'));
-        $render[] = ['name' => $name, 'ansible.builtin.copy' => ['content' => "={% if {$when} %}{$command}{% endif %}", 'dest' => "{{ out }}/{{ inventory_hostname }}.{$key}"]];
+        $render[] = AnsibleRender::content("{{ inventory_hostname }}.{$key}", "={% if {$when} %}{$command}{% endif %}");
     }
 
     $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => trim(Process::run('command -v python3')->output()), 'ansible_remote_tmp' => "{$dir}/tmp"];
@@ -233,26 +235,29 @@ $renderZfs = function (array $groupVars, array $zfs) use ($role, $runnerPlay): a
 
     try {
         $result = Process::env(['ANSIBLE_CONFIG' => "{$dir}/ansible.cfg", 'ANSIBLE_HOME' => "{$dir}/home"])
-            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
+            ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml"]);
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
+        $files = AnsibleRender::files($result->output());
 
         return collect(['yak', 'runner-1'])->mapWithKeys(fn (string $host) => [$host => collect(['dedicated', 'file', 'arc'])
-            ->mapWithKeys(fn (string $key) => [$key => File::get("{$dir}/{$host}.{$key}")])->all()])->all();
+            ->mapWithKeys(fn (string $key) => [$key => $files["{$host}.{$key}"]])->all()])->all();
     } finally {
         File::deleteDirectory($dir);
     }
 };
 
-it('gives a runner its own disk and never the one of the main server', function () use ($renderZfs) {
-    $main = ['incus_zfs_device' => '/dev/main-disk', 'incus_zfs_pool_size' => '250G', 'incus_zfs_arc_max' => '111'];
+$mainDisk = ['incus_zfs_device' => '/dev/main-disk', 'incus_zfs_pool_size' => '250G', 'incus_zfs_arc_max' => '111'];
 
-    $own = $renderZfs($main, ['zfs_device' => '/dev/runner-disk', 'zfs_arc_max' => '222']);
+it('gives a runner its own disk and never the one of the main server', function () use ($renderZfs, $mainDisk) {
+    $own = $renderZfs($mainDisk, ['zfs_device' => '/dev/runner-disk', 'zfs_arc_max' => '222']);
     expect($own['runner-1']['dedicated'])->toContain('incus-pool /dev/runner-disk')->not->toContain('main-disk')
         ->and($own['runner-1']['file'])->toBe('=')
         ->and($own['runner-1']['arc'])->toContain('echo 222 ')
         ->and($own['yak']['dedicated'])->toContain('incus-pool /dev/main-disk');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-    $none = $renderZfs($main, ['zfs_pool_size' => '40G']);
+it('gives a runner without a disk a file pool and never the disk of the main server', function () use ($renderZfs, $mainDisk) {
+    $none = $renderZfs($mainDisk, ['zfs_pool_size' => '40G']);
     expect($none['runner-1']['dedicated'])->toBe('=')
         ->and($none['runner-1']['file'])->toContain('truncate -s 40G ')->not->toContain('main-disk')
         ->and($none['runner-1']['arc'])->toContain('echo 111 ');
