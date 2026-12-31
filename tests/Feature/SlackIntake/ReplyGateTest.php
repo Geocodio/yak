@@ -249,7 +249,6 @@ it('mutes the thread after a stop until a mention is acted on', function () {
     expect(slackIntakeTasks()->count())->toBe(2);
     Queue::assertPushed(RunYakJob::class);
 
-    slackIntakeReply('and the header', ['ts' => '6000.000001'])->assertSuccessful();
-
-    SlackReplyCheck::assertPrompted(fn (): bool => true);
+    fakeSlackReplyCheck('respond');
+    slackIntakeReply('and the header', ['ts' => '6000.000001'])->assertSuccessful()->assertWebhookJson(['handled' => 'steering']);
 });
