@@ -12,8 +12,9 @@ use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
+use Symfony\Component\Process\ExecutableFinder;
 
-// Fakes record each command and leave the files a real run would. Only the last test runs the installed ffmpeg.
+// Fakes record each command and leave the files a real run would. Only the last test runs the installed ffmpeg, where there is one.
 
 beforeEach(function (): void {
     $this->dir = sys_get_temp_dir() . '/yak-g4-render-' . bin2hex(random_bytes(6));
@@ -443,4 +444,4 @@ it('rejects a static cut with the installed ffmpeg, so the frame command is one 
 
     expect(fn () => (new RenderQaCheck($renderer))->assertPasses($mp4, reviewsG4Shots(2)))
         ->toThrow(RenderQaFailure::class, 'shots shot-0 and shot-1 render identical frames');
-});
+})->skip((new ExecutableFinder)->find('ffmpeg') === null, 'ffmpeg is not installed');
