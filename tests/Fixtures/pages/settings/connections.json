@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -153,7 +157,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -263,7 +267,7 @@
             "updatedAt": "2026-03-02T09:30:00+00:00",
             "error": null
         },
-        "docsUrl": "https://geocodio.github.io/yak/connections/"
+        "docsUrl": "https://geocodio.github.io/yak/docs/connections/"
     },
     "url": "/settings/connections",
     "version": "a752d3a1d971501975a3054b5c202c6f",

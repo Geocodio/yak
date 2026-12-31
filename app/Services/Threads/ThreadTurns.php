@@ -31,12 +31,14 @@ use App\Models\ThreadComment;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Prompts\ProjectRules;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\ClaudeAccounts\AccountConcurrency;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
+use App\Services\Projects\ProjectSandbox;
 use App\Services\Remote\ActionRuns;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
@@ -162,7 +164,7 @@ class ThreadTurns
 
     /**
      * A thread that is blocked on its account keeps the new turn pending and
-     * the caller reads blocked_reason; a thread never moves to another account.
+     * the caller reads blocked_reason; a thread moves to another account only when a person switches it.
      *
      * $intent names a request the dashboard made for the person, such as add_preview_manifest.
      * $shownText is what the timeline shows as the person's message when it differs from $prompt.
@@ -531,8 +533,11 @@ class ThreadTurns
         // others starts again, resuming its session. Nothing runs on the thread between turns, and the agents of the old
         // runner are failed the way a lost runner's are.
         // A live runner holds the old session, so a thread that must start a new one never reuses it. One that has
-        // not said that it holds steps and checks the settings (an older version of the runner) ends too.
-        if ($thread->runner_state !== RunnerState::None && ($thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
+        // not said that it holds steps and checks the settings (an older version of the runner) ends too, and so does one
+        // that works with the account the thread had before a switch.
+        $hasOtherAccount = $thread->runner_claude_account_id !== null && $thread->runner_claude_account_id !== $run->claude_account_id;
+
+        if ($thread->runner_state !== RunnerState::None && ($hasOtherAccount || $thread->fresh_session_pending || $thread->runner_holds_generation !== $thread->runner_generation) && self::runningTurn($thread) === null) {
             $this->commands->kill($thread);
             $thread->forceFill(['runner_state' => RunnerState::None]);
         }
@@ -624,9 +629,25 @@ class ThreadTurns
     }
 
     /**
-     * The run's prompt followed by the files its message carried, pushed into the sandbox.
+     * What changed in the project since the session last heard of it, the run's prompt, and the files its message
+     * carried, pushed into the sandbox. The caller saves the thread.
      */
     private function promptWithAttachments(Thread $thread, TaskRun $run): string
+    {
+        // Claude reads what follows `/compact` as wishes for the summary, so the news waits for the next message.
+        if (preg_match('#^\s*/compact(\s|$)#', (string) $run->prompt) === 1) {
+            return $this->ownPromptWithAttachments($thread, $run);
+        }
+
+        $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
+        $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
+        $prompt = $this->ownPromptWithAttachments($thread, $run);
+
+        // A slash command works only as the first word.
+        return implode("\n\n", app(SlashCommands::class)->startsWithKnownCommand($thread, (string) $run->prompt) ? [$prompt, ...$news] : [...$news, $prompt]);
+    }
+
+    private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
     {
         $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
         $prompt = (string) $run->prompt;

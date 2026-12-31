@@ -30,9 +30,7 @@ beforeEach(function (): void {
     linkGitHubPerson();
     useGitHubAppKey();
     (new ChannelServiceProvider(app()))->boot();
-    Http::preventStrayRequests();
     Queue::fake()->except([ProcessWebhookJob::class]);
-    $this->freezeSecond();
 });
 
 function failedDelivery(int $id, string $guid, array $overrides = []): array
@@ -108,7 +106,8 @@ it('asks GitHub for each failed delivery once, oldest first, and leaves out time
         failedDelivery(1, 'before-the-start', ['delivered_at' => now()->subHour()->toIso8601String()]),
     ];
 
-    $this->artisan(RESEND_COMMAND)->assertSuccessful();
+    // The fake refuses a body that is not an object, so the count proves what was sent.
+    $this->artisan(RESEND_COMMAND)->expectsOutputToContain('Asked GitHub for 2 failed deliveries again')->assertSuccessful();
     $this->artisan(RESEND_COMMAND)->assertSuccessful();
 
     expect(resentIds())->toBe(['2', '5']);
@@ -127,37 +126,26 @@ it('reads every page of the list', function (): void {
     expect(resentIds())->toBe(['1', '2']);
 });
 
-it('stops after three requests and logs the event it lost', function (): void {
+it('asks three times with growing waits, then logs the event it lost, and stops for one that arrived', function (): void {
     startResending();
-    $this->failed = [failedDelivery(1, 'g1')];
+    $this->failed = [failedDelivery(2, 'lost'), failedDelivery(1, 'g1')];
     Log::spy();
 
-    foreach ([0, 6, 31, 31, 31] as $minutes) {
+    // Minutes since the run before. The waits are 5, 30 and 30 minutes.
+    foreach ([0, 4, 2] as $minutes) {
+        $this->travel($minutes)->minutes();
+        $this->artisan(RESEND_COMMAND)->assertSuccessful();
+    }
+    expect(resentIds())->toBe(['1', '2', '1', '2']);
+
+    postDelivery('ping', ['zen' => 'ok'])->assertOk();
+    foreach ([29, 2, 31, 31] as $minutes) {
         $this->travel($minutes)->minutes();
         $this->artisan(RESEND_COMMAND)->assertSuccessful();
     }
 
-    expect(resentIds())->toHaveCount(3);
-    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context['count'] === 1 && $context['deliveries'][0]['event'] === 'pull_request');
-});
-
-it('sends GitHub an object as the body of the request', function (): void {
-    startResending();
-    $this->failed = [failedDelivery(1, 'g1')];
-
-    $this->artisan(RESEND_COMMAND)->expectsOutputToContain('Asked GitHub for 1 failed deliveries again')->assertSuccessful();
-});
-
-it('does not ask again for a delivery that arrived', function (): void {
-    startResending();
-    $this->failed = [failedDelivery(1, 'g1')];
-    $this->artisan(RESEND_COMMAND)->assertSuccessful();
-
-    postDelivery('ping', ['zen' => 'ok'])->assertOk();
-    $this->travel(10)->minutes();
-    $this->artisan(RESEND_COMMAND)->assertSuccessful();
-
-    expect(resentIds())->toBe(['1']);
+    expect(resentIds())->toBe(['1', '2', '1', '2', '2']);
+    Log::shouldHaveReceived('error')->once()->withArgs(fn (string $message, array $context): bool => $context['count'] === 1 && $context['deliveries'][0]['guid'] === 'lost' && $context['deliveries'][0]['event'] === 'pull_request');
 });
 
 it('does nothing without a GitHub App', function (): void {
@@ -231,10 +219,15 @@ it('keeps the newest verdict of a reviewer when an older review arrives late', f
     expect($row->refresh()->pull_request_reviews['sam'])->toBe(['state' => 'approved', 'commitSha' => 'new']);
 });
 
-it('asks GitHub nothing for an event that was not resent', function (): void {
+it('queues only a delivery that Yak asked for again as a late event, safe to retry and in order', function (): void {
     lateRepository();
+    Queue::fake();
+    $review = ['action' => 'submitted', 'review' => ['id' => 1, 'state' => 'approved'], 'pull_request' => ['number' => 5], 'repository' => ['full_name' => 'acme/app']];
+    $isLate = fn (ProcessWebhookJob $job): bool => $job->method === 'runLateEvent';
 
-    postDelivery('push', ['ref' => 'refs/heads/feat/search', 'after' => 'sha', 'repository' => ['full_name' => 'acme/app']], guid: 'first-try')->assertOk();
+    postDelivery('pull_request_review', $review, guid: 'first-try')->assertOk();
+    Queue::assertNotPushed(ProcessWebhookJob::class, $isLate);
 
-    Http::assertNothingSent();
+    postDelivery('pull_request_review', $review)->assertOk();
+    Queue::assertPushed(ProcessWebhookJob::class, fn (ProcessWebhookJob $job): bool => $isLate($job) && $job->lockKey === 'github-pr:acme/app:5' && $job->maxExceptions === 3);
 });

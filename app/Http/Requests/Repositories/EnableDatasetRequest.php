@@ -21,7 +21,8 @@ class EnableDatasetRequest extends FormRequest
     {
         return [
             'secret_names' => ['present', 'array', 'max:10'],
-            'secret_names.*' => ['string', 'max:64'],
+            // A login name, or the S3 store with its prefix of at most 500 characters.
+            'secret_names.*' => ['string', 'max:520'],
             'size_gb' => ['nullable', 'integer', 'min:1'],
         ];
     }

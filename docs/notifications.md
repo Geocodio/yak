@@ -42,9 +42,9 @@ These switches apply to every device you turned push on for. All start on.
 | Your request started | Yak begins a request you had waiting in a thread with other people | The person who sent the request |
 | Mentions | Somebody mentions you in a comment | The person mentioned |
 | Decisions | Your work waits for a decision, or the team made one about it | The people whose requests it is about |
-| Pull requests and checks | Yak opens a pull request, or its checks fail or pass | The thread's owner |
+| Pull requests and CI | Yak opens a pull request, or its CI fails or passes | The thread's owner |
 
-Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A push about a private thread shows its title and message like any other. Only a private thread that read a connection with [sensitive data](connections.md#sensitive-data) says just "Private thread. Open Yak to read it." A Live Activity on a phone shows no title or step for a private thread. A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
+Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A push about a private thread shows its title and message like any other. Only a private thread that read a connection with [sensitive data](connections.md#sensitive-data) says just "Private thread. Open Yak to read it." The same goes for a Live Activity on a phone: it hides the title and the step only for such a thread. A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
 
 ### Your devices
 
@@ -73,7 +73,7 @@ If a device's last push failed, the row says so.
 | Usage limit on an account | The account's owner (admins for a Yak account) and the last driver |
 | Invalid, expired or expiring token | The account's owner |
 | Pull request opened, CI result | The thread's owner |
-| A review has a question, needs you or is done | The people who get the thread's other messages. Once for each, never for every round |
+| Yak's check has a question, needs you or is done | The people who get the thread's other messages. Once for each, never for every round |
 | A merge that waits paused, was held, failed or expired, or its pull request is ready to merge | The person who armed it (push, and a Slack direct message, or an email without one). A merge that went through pushes them too. See [Merge a pull request](threads.md#merge-a-pull-request) |
 | All pull requests of a stack open and green, its walkthroughs recorded and its joint test passed | Everyone who asked for work in it, once (push, Slack, email). New work can send it again. Sub-threads send no finished or pull request messages of their own. |
 | Stack usage mark | The stack's owner |

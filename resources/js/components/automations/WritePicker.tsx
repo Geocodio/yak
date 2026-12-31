@@ -2,6 +2,7 @@ import { Button, Checkbox, cn, TextInput } from '@geocodio/console-ui';
 import { Search } from 'lucide-react';
 import { useState } from 'react';
 import { allowedSummary, shortConnectionName, writeSections, type WriteFilter, type WriteTool } from './writeTools';
+import { Fold } from '@/components/Fold';
 
 /** What an automation may change without asking. One summary line; Choose opens a searchable list by connection. Anything not ticked is refused. */
 export function WritePicker({ tools, allowed, onChange, disabled = false }: { tools: WriteTool[]; allowed: string[]; onChange: (allowed: string[]) => void; disabled?: boolean }) {
@@ -25,7 +26,7 @@ export function WritePicker({ tools, allowed, onChange, disabled = false }: { to
                     {isOpen ? 'Done' : 'Choose'}
                 </Button>
             </div>
-            {isOpen && (
+            <Fold isOpen={isOpen}>
                 <div className="border-t border-hair">
                     <div className="flex flex-wrap items-center gap-2 p-2.5">
                         <div className="relative min-w-[200px] flex-1">
@@ -88,7 +89,7 @@ export function WritePicker({ tools, allowed, onChange, disabled = false }: { to
                     </div>
                     <p className="border-t border-hair px-2.5 py-1.5 text-[12px] text-muted">Anything not ticked is refused. Reading is always allowed.</p>
                 </div>
-            )}
+            </Fold>
         </div>
     );
 }

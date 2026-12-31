@@ -285,7 +285,7 @@ test('a text that waits or arrives elsewhere in the family directs the work agai
 })->with([
     'a run in a sub-thread' => [fn ($test, Thread $thread) => writeIn(Thread::factory()->child($thread)->create(['repo' => 'acme/api']), $test->jane, 'automation')],
     'a message that waits on the first thread' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'stack', 'text' => 'A report'])],
-    'a check result that waits' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'ci', 'text' => 'The checks failed'])],
+    'a check result that waits' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'ci', 'text' => 'The CI failed'])],
     'an alert that tries again' => [function ($test, Thread $thread): void {
         // Older than the message of the person, and not read by Claude yet.
         YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'ci-failure', 'status' => TaskStatus::Retrying])->forceFill(['created_at' => now()->subHour()])->save();

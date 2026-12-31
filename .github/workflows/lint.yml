@@ -45,7 +45,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: JavaScript unit tests
-        run: node --test $(find resources/js -name '*.test.mjs')
+        run: node --test $(find resources/js sandbox-tools/yak-case -name '*.test.mjs')
 
       - name: Script bridge contract
         run: node --test resources/js/embed/bridge.test.mjs

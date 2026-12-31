@@ -12,6 +12,8 @@ use App\Facades\Telemetry;
 use App\Http\Concerns\RecordsWebhookTelemetry;
 use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
+use App\Jobs\Projects\FollowLinearProjectJob;
+use App\Jobs\Projects\SyncLinearProjectJob;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\SendEarlyWarningJob;
@@ -87,7 +89,17 @@ class WebhookController extends Controller
         }
 
         if ($event === 'Issue') {
-            return response()->json(['ok' => true, 'recorded' => $this->resolveConnection($request) !== null && app(LinearEventSource::class)->issue($request)]);
+            if ($this->resolveConnection($request) === null) {
+                return response()->json(['ok' => true, 'recorded' => false]);
+            }
+
+            FollowLinearProjectJob::dispatchForWebhook($request);
+
+            return response()->json(['ok' => true, 'recorded' => app(LinearEventSource::class)->issue($request)]);
+        }
+
+        if ($event === 'Project') {
+            return response()->json(['ok' => true, 'queued' => $this->resolveConnection($request) !== null && SyncLinearProjectJob::dispatchForWebhook($request)]);
         }
 
         if (! in_array($event, ['InboxNotificationEvent', 'AgentSessionEvent'], true)) {

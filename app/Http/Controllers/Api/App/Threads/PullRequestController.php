@@ -68,11 +68,11 @@ class PullRequestController extends Controller
     }
 
     /**
-     * Asks Yak to fix failing CI on one pull request; a repeat does nothing more.
+     * Asks Yak to fix failing CI on one pull request, in the thread that works on it; a repeat does nothing more.
      */
-    public function fix(Request $request, Thread $thread, int $repository, AskToFix $askToFix): JsonResponse
+    public function fix(Request $request, Thread $thread, int $repository, AskToFix $askToFix, MergeOrder $mergeOrder): JsonResponse
     {
-        $askToFix->request($thread, $repository, $request->user());
+        $askToFix->request($mergeOrder->threadOf($thread, $repository), $repository, $request->user());
 
         return response()->json(['status' => 'sent']);
     }

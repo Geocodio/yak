@@ -4,10 +4,14 @@ namespace App\Services\Linear;
 
 use App\Channels\Linear\IssueImages;
 use App\Channels\Linear\LinearIssueClient;
+use App\DataTransferObjects\LinearIssueSnapshot;
+use App\Enums\ConnectionKind;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadList;
@@ -34,10 +38,20 @@ use RuntimeException;
  * @phpstan-type TicketThread array{id: string, state: string, stateLine: ?string, ownerName: ?string}
  * @phpstan-type RelatedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float}
  * @phpstan-type ParentTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, childCount: int, doneCount: int}
- * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, labels: list<string>, parent: ?ParentTicket, children: list<RelatedTicket>, relations: list<array{kind: 'blocking'|'blockedBy'|'related', ticket: RelatedTicket}>, mentions: list<RelatedTicket>, comments: list<array{author: string, body: string, createdAt: string}>}
+ * @phpstan-type ReviewedTicket array{identifier: string, title: string, url: string, teamKey: string, isTeamPrivate: bool, stateName: string, stateType: string, stateColor: string, stateProgress: float, priority: int, estimate: int|float|null, labels: list<array{name: string, color: string}>}
+ * @phpstan-type LinearTicketText array{identifier: string, title: string, url: string, description: string, assigneeName: ?string, assigneeEmail: ?string, ticket: ReviewedTicket, parent: ?ParentTicket, children: list<RelatedTicket>, relations: list<array{kind: 'blocking'|'blockedBy'|'related', ticket: RelatedTicket}>, mentions: list<RelatedTicket>, comments: list<array{author: string, body: string, createdAt: string}>}
  */
 class LinearTickets
 {
+    /** The callout icons that Yak knows, by the name Linear writes. */
+    private const array CALLOUT_ICONS = [
+        'scales' => '⚖️', 'bulb' => '💡', 'warning' => '⚠️', 'information_source' => 'ℹ️', 'rocket' => '🚀', 'fire' => '🔥',
+        'white_check_mark' => '✅', 'x' => '❌', 'memo' => '📝', 'pushpin' => '📌', 'question' => '❓', 'exclamation' => '❗',
+        'star' => '⭐', 'eyes' => '👀', 'lock' => '🔒', 'tada' => '🎉', 'construction' => '🚧', 'bug' => '🐛',
+        'rotating_light' => '🚨', 'hourglass' => '⏳', 'dart' => '🎯', 'sparkles' => '✨', 'point_right' => '👉',
+        'no_entry' => '⛔', 'zap' => '⚡', 'mag' => '🔍', 'link' => '🔗', 'calendar' => '📅', 'moneybag' => '💰',
+    ];
+
     private const LIST_FRESH_SECONDS = 120;
 
     private const TEXT_FRESH_SECONDS = 60;
@@ -46,6 +60,9 @@ class LinearTickets
 
     /** How long a person can still start from a ticket that left their list after they picked it. */
     private const LISTED_SECONDS = 3600;
+
+    /** How long a reviewer may load the images of the ticket their pull request works on. */
+    private const REVIEW_IMAGES_SECONDS = 86_400;
 
     private const IMAGE_FRESH_SECONDS = 86_400;
 
@@ -108,15 +125,120 @@ class LinearTickets
     {
         $connection = LinearOauthConnection::active();
 
-        if ($connection === null || ! $this->isListed($viewer, $connection, $identifier)) {
+        return $connection === null || ! $this->isListed($viewer, $connection, $identifier) ? null : $this->text($viewer, $connection, $identifier, $isRetry);
+    }
+
+    /**
+     * The ticket a pull request works on, for its reviewer, who does not have it on their own list. A ticket of a team that
+     * is not public answers like one that does not exist, unless the reviewer is in that team. While it is not known who is in the
+     * team, the answer has no data and the state of that question.
+     *
+     * @return FetchedData|null null without Linear, and for a ticket that this person cannot see
+     */
+    public function readForReview(User $viewer, string $identifier, bool $isRetry = false): ?array
+    {
+        $connection = LinearOauthConnection::active();
+
+        if ($connection === null) {
             return null;
         }
 
+        $fetched = $this->text($viewer, $connection, $identifier, $isRetry, isInReview: true);
+        $ticket = $fetched['data']['ticket'] ?? null;
+
+        if ($ticket === null) {
+            return [...$fetched, 'data' => null];
+        }
+
+        if ($ticket['isTeamPrivate']) {
+            $list = $this->readList($viewer, $connection, $isRetry);
+
+            if ($list['data'] === null) {
+                return $list;
+            }
+
+            if (! in_array($ticket['teamKey'], array_column($list['data']['teams'], 'key'), true)) {
+                return null;
+            }
+        }
+
+        Cache::put(self::reviewKey($viewer, $identifier), true, self::REVIEW_IMAGES_SECONDS);
+
+        return $fetched;
+    }
+
+    /**
+     * Whether the rule of the Linear connection lets this person use it. A review reads Linear with the sign-in of Yak,
+     * so the rule is checked here. Null stands for work that everybody reads: then the connection has to be open to all.
+     */
+    public function isOpenTo(?User $viewer): bool
+    {
+        return Connection::query()->where('kind', ConnectionKind::Linear)->get()->every(fn (Connection $linear): bool => app(ConnectionAccess::class)->mayUse($viewer, $linear));
+    }
+
+    /**
+     * Whether this person can see an issue in Linear: every public team, and the private teams they are in. Only a job
+     * calls it: it asks Linear for the teams when Yak does not have them yet.
+     */
+    public function canSee(User $viewer, LinearIssueSnapshot $issue): bool
+    {
+        $connection = LinearOauthConnection::active();
+
+        if (! $issue->isTeamPrivate || $connection === null) {
+            return ! $issue->isTeamPrivate;
+        }
+
+        $list = $this->readList($viewer, $connection)['data'] ?? rescue(fn (): array => $this->fetchListNow($viewer, $connection));
+
+        return in_array($issue->teamKey, array_column($list['teams'] ?? [], 'key'), true);
+    }
+
+    /**
+     * Whether everybody in the organization may read this issue: its team is public, as far as Yak read it, and the
+     * Linear connection is open to all. False when the team is not known.
+     */
+    public static function isOfPublicTeam(string $identifier): bool
+    {
+        $connection = LinearOauthConnection::active();
+
+        return $connection !== null && app(self::class)->isOpenTo(null) && (RemoteRead::lastGood(self::textKey($connection, $identifier))['ticket']['isTeamPrivate'] ?? true) === false;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function ownTeams(User $viewer, LinearOauthConnection $connection): array
+    {
+        return array_column($this->readList($viewer, $connection)['data']['teams'] ?? [], 'key');
+    }
+
+    /**
+     * @return RawList
+     */
+    private function fetchListNow(User $viewer, LinearOauthConnection $connection): array
+    {
+        $list = app(LinearIssueClient::class)->ticketsOrFail($viewer->linearEmail(), self::seesPublicTeamsOnly($viewer));
+        RemoteRead::put('linear-tickets-3:' . self::listScope($viewer, $connection), $list);
+
+        return $list;
+    }
+
+    private static function reviewKey(User $viewer, string $identifier): string
+    {
+        return "linear-ticket-in-review:{$viewer->id}:{$identifier}";
+    }
+
+    /**
+     * @param  bool  $isInReview  adds what the ticket is, and to each block of its text the line it starts on
+     * @return FetchedData
+     */
+    private function text(User $viewer, LinearOauthConnection $connection, string $identifier, bool $isRetry, bool $isInReview = false): array
+    {
         $fetched = $this->remote(
             self::textKey($connection, $identifier),
             self::TEXT_FRESH_SECONDS,
             static fn (): ?array => app(LinearIssueClient::class)->ticketTextOrFail($identifier),
-            RemoteAudience::forUser($viewer, ['linearTicket']),
+            RemoteAudience::forUser($viewer, ['linearTicket', 'issues']),
             $isRetry,
         );
         /** @var LinearTicketText|null $text */
@@ -127,13 +249,14 @@ class LinearTickets
         }
 
         // Another person can be in a team this one is not in, and the text of a ticket is cached for both.
-        $ownTeams = array_column($this->readList($viewer, $connection)['data']['teams'] ?? [], 'key');
+        $ownTeams = $this->ownTeams($viewer, $connection);
         $isVisible = fn (array $ticket): bool => ! $ticket['isTeamPrivate'] || in_array($ticket['teamKey'], $ownTeams, true);
         $mentions = array_column(array_filter($text['mentions'], $isVisible), null, 'identifier');
 
         return [...$fetched, 'data' => [
             'identifier' => $text['identifier'],
-            'bodyHtml' => self::html($identifier, $text['description'], $mentions),
+            ...($isInReview ? ['ticket' => $text['ticket']] : []),
+            'bodyHtml' => self::html($identifier, $text['description'], $mentions, $isInReview),
             'assigneeName' => $text['assigneeName'],
             // Somebody else who has the ticket by now, also when the list still shows it as free.
             'takenBy' => $text['assigneeEmail'] !== null && ! $viewer->isInLinearAs($text['assigneeEmail']) ? $text['assigneeName'] : null,
@@ -157,7 +280,7 @@ class LinearTickets
     {
         $connection = LinearOauthConnection::active();
 
-        if ($connection === null || ! $this->isListed($viewer, $connection, $identifier)) {
+        if ($connection === null || (! Cache::has(self::reviewKey($viewer, $identifier)) && ! $this->isListed($viewer, $connection, $identifier))) {
             return null;
         }
 
@@ -260,7 +383,7 @@ class LinearTickets
             'linear-tickets-3:' . self::listScope($viewer, $connection),
             self::LIST_FRESH_SECONDS,
             static fn (): array => app(LinearIssueClient::class)->ticketsOrFail($email, $isPublicOnly),
-            RemoteAudience::forUser($viewer, ['linearTickets']),
+            RemoteAudience::forUser($viewer, ['linearTickets', 'issues']),
             $isRetry,
         );
     }
@@ -396,7 +519,7 @@ class LinearTickets
 
     private static function textKey(LinearOauthConnection $connection, string $identifier): string
     {
-        return "linear-ticket-text-2:{$connection->workspace_id}:{$identifier}";
+        return "linear-ticket-text-3:{$connection->workspace_id}:{$identifier}";
     }
 
     private static function imageName(string $url): string
@@ -405,12 +528,26 @@ class LinearTickets
     }
 
     /**
+     * Linear names the icon of a callout in a comment before the quote, which the Markdown would strip. A known name moves
+     * into the marker of the quote. The comment leaves its line empty, so every block keeps its line number.
+     */
+    private static function markCalloutIcons(string $markdown): string
+    {
+        return (string) preg_replace_callback(
+            '/^<!--[ \t]*linear:callout[ \t]+icon=:([\w+-]+):[ \t]*-->[ \t]*((?:\r?\n[ \t]*)*\r?\n)([ \t]*>[ \t]*\[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION))\]/mi',
+            fn (array $match): string => $match[2] . $match[3] . (isset(self::CALLOUT_ICONS[$match[1]]) ? ':' . self::CALLOUT_ICONS[$match[1]] : '') . ']',
+            $markdown,
+        );
+    }
+
+    /**
      * The text of a ticket the way Linear shows it: with its images, its callouts, and the state and title of each ticket
      * it links to.
      *
      * @param  array<string, RelatedTicket>  $mentions  by identifier
+     * @param  bool  $hasLines  whether each block says its line, for a comment on it
      */
-    private static function html(string $identifier, string $markdown, array $mentions): string
+    private static function html(string $identifier, string $markdown, array $mentions, bool $hasLines = false): string
     {
         $extracted = app(IssueImages::class)->extract($markdown);
         $images = [];
@@ -420,13 +557,19 @@ class LinearTickets
             $images["[{$image['reference']}]"] = '![' . (string) preg_replace('/[\[\]\\\\`*_<>]/', '', $image['name']) . "]({$url})";
         }
 
-        $html = Markdown::toHtml(strtr($extracted['text'], $images));
+        $html = Markdown::toHtml(self::markCalloutIcons(strtr($extracted['text'], $images)), $hasLines);
 
         // The browser asks for an image itself, because the first request only queues its download.
         $html = (string) preg_replace('#<img src="(/threads/new/linear-tickets/[^"]+)"#', '<img data-linear-image="$1"', $html);
+        // The quote and its paragraphs keep their `data-line`. A marker on a paragraph of its own takes that paragraph away.
         $html = (string) preg_replace_callback(
-            '#<blockquote>\s*<p>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*(?:<br\s*/?>|</p>\s*<p>)?\s*#i',
-            fn (array $match): string => '<blockquote data-callout="' . strtolower($match[1]) . '"><p>',
+            '#<blockquote([^>]*)>\s*<p([^>]*)>\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)(?::([^\]<]+))?\]\s*(?:<br\s*/?>\s*|(</p>)\s*)?#i',
+            function (array $match): string {
+                $icon = in_array($match[4] ?? '', self::CALLOUT_ICONS, true) ? ' data-icon="' . $match[4] . '"' : '';
+                $quote = "<blockquote{$match[1]} data-callout=\"" . strtolower($match[3]) . "\"{$icon}>";
+
+                return $quote . (($match[5] ?? '') === '' ? "<p{$match[2]}>" : '');
+            },
             $html,
         );
 

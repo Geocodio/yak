@@ -58,7 +58,7 @@ it('runs the deep pass after the first review when it finds a problem that block
         ->and(TaskRun::where('kind', TaskRunKind::Review)->sole())
         ->lines_added->toBe(10)->lines_removed->toBe(2)->files_changed->toBe(2)->commits->toBe(0)
         ->and($task->status)->toBe(TaskStatus::Success)
-        ->and($task->result_summary)->toEndWith(', deep review done')
+        ->and($task->result_summary)->toEndWith(', deep check done')
         ->and($task->session_id)->toBe('s-fast')
         ->and((float) $task->cost_usd)->toBe(0.5);
 
@@ -105,8 +105,8 @@ it('holds an approval while the deep review of a large change runs', function ()
 
     [, , , $body, $event] = $world->reviews[0];
     expect($event)->toBe('COMMENT')
-        ->and($body)->toStartWith('**A deep review is running.** It runs because the change is large')
-        ->toContain('Yak will add a second review with sandbox-checked findings.', 'Decision: COMMENT.', 'A deep review is still running.')
+        ->and($body)->toStartWith('**A deep check is running.** It runs because the change is large')
+        ->toContain('Yak will add a second comment with findings it tried in the sandbox.', 'Decision: COMMENT.', 'A deep check is still running.')
         ->and($world->review()->pipeline['decision']['changed_lines'])->toBe(1500)
         ->and($world->review()->deep_review['fast']['decision']['candidate'])->toBe('COMMENT');
 });
@@ -120,8 +120,8 @@ it('keeps a request for changes while the deep review runs', function () {
 
     [, , , $body, $event] = $world->reviews[0];
     expect($event)->toBe('REQUEST_CHANGES')
-        ->and($body)->toStartWith('**A deep review is running.** It runs because the first review found a problem that blocks the merge.')
-        ->toContain('Decision: REQUEST_CHANGES.')->not->toContain('A deep review is still running.')
+        ->and($body)->toStartWith('**A deep check is running.** It runs because the first check found a problem that blocks the merge.')
+        ->toContain('Decision: REQUEST_CHANGES.')->not->toContain('A deep check is still running.')
         ->and($world->review()->deep_review['fast']['decision']['event'])->toBe('REQUEST_CHANGES');
 });
 
@@ -144,9 +144,9 @@ it('posts the first review alone when the deep review cannot be planned, and nev
     expect($world->agent->calls)->toHaveCount(1)
         ->and($world->reviews)->toHaveCount(1)
         ->and($world->reviews[0][4])->toBe($event)
-        ->and($world->reviews[0][3])->not->toContain($approval === 'off' ? 'deep review' : 'deep review is running')
-        ->and(str_contains($world->reviews[0][3], 'The deep review could not be planned. Approval is held.'))->toBe($isHeld)
-        ->and(in_array('The deep review could not be planned. Approval is held.', $review->risk_assessment['reasons'], true))->toBe($isHeld)
+        ->and($world->reviews[0][3])->not->toContain($approval === 'off' ? 'deep check' : 'deep check is running')
+        ->and(str_contains($world->reviews[0][3], 'The deep check could not be planned. Approval is held.'))->toBe($isHeld)
+        ->and(in_array('The deep check could not be planned. Approval is held.', $review->risk_assessment['reasons'], true))->toBe($isHeld)
         ->and($review->deep_review)->toBeNull()
         ->and($review->pipeline['decision']['ran'])->toBeFalse()
         ->and($review->pipeline['decision']['skip'])->toBe('planner_failed')
@@ -172,10 +172,10 @@ it('plans and runs no deep pass when the repository has it off', function () {
     expect($world->agent->calls)->toHaveCount(1)
         ->and(implode("\n", $world->commands))->not->toContain('numstat')
         ->and($world->reviews)->toHaveCount(1)
-        ->and($world->reviews[0][3])->not->toContain('deep review')
+        ->and($world->reviews[0][3])->not->toContain('deep check')
         ->and($world->review()->deep_review)->toBeNull()
         ->and($world->review()->pipeline['decision']['skip'])->toBe('repository_off')
-        ->and($world->task->fresh()->result_summary)->not->toContain('deep review')
+        ->and($world->task->fresh()->result_summary)->not->toContain('deep check')
         ->and($world->statusEdits)->toBe([])
         ->and($world->checkCreates)->toBe([])
         ->and($world->checkUpdates)->toBe([])
@@ -239,7 +239,7 @@ it('keeps the first review and succeeds when the deep run fails', function (Agen
     $review = $world->review();
     expect($task->status)->toBe(TaskStatus::Success)
         ->and($task->error_log)->toBeNull()
-        ->and($task->result_summary)->toEndWith(', deep review failed')
+        ->and($task->result_summary)->toEndWith(', deep check failed')
         ->and($world->reviews)->toHaveCount(1)
         ->and($review->github_review_id)->toBe(7001)
         ->and($review->deep_review['status'])->toBe('failed')
@@ -247,18 +247,18 @@ it('keeps the first review and succeeds when the deep run fails', function (Agen
         ->and($review->deep_review['failure_kind'])->toBe($kind)
         ->and($review->deep_review['resets_at'])->toBe($resetsAt)
         ->and($world->comments)->toHaveCount(1)
-        ->and($world->comments[0])->toContain('The deep review did not finish.')->not->toContain('internal detail')
+        ->and($world->comments[0])->toContain('The deep check did not finish.')->not->toContain('internal detail')
         ->and(TaskRun::where('kind', TaskRunKind::ReviewDeep)->sole()->finished_at)->not->toBeNull();
 
     if ($kind === 'usage_limit') {
-        expect(TaskLog::where('yak_task_id', $task->id)->where('message', 'like', 'Deep review%failed')->pluck('level')->unique()->all())->toBe(['info']);
+        expect(TaskLog::where('yak_task_id', $task->id)->where('message', 'like', 'Deep check%failed')->pluck('level')->unique()->all())->toBe(['info']);
     }
 })->with([
     'the run fails' => [fn () => AgentRunResult::failure('boom: internal detail', ''), 'The agent run failed.', 'other', null],
     'the run times out' => [fn () => AgentRunResult::failure('The agent run timed out after 600 seconds', '{}'), 'The agent run timed out.', 'timeout', null],
     'the Claude usage limit' => [fn () => AgentRunResult::classifiedFailure(TaskStop::claudeAccountUnavailable(false, 'The Claude account has reached its usage limit', CarbonImmutable::parse('2029-12-17 14:00:00', 'UTC')), 'usage_limit'), "Yak's Claude account hit its usage limit, so Yak stopped before finishing. The limit resets at 14:00 UTC on 17 December 2029.", 'usage_limit', '2029-12-17T14:00:00+00:00'],
-    'the reply holds no result' => [fn () => ReviewJobWorld::result('s-deep', 'I could not finish.'), 'The deep review did not return a valid result.', 'output', null],
-    'the result is invalid' => [fn () => ReviewJobWorld::result('s-deep', '{"version": 9}'), 'The deep review did not return a valid result.', 'output', null],
+    'the reply holds no result' => [fn () => ReviewJobWorld::result('s-deep', 'I could not finish.'), 'The deep check did not return a valid result.', 'output', null],
+    'the result is invalid' => [fn () => ReviewJobWorld::result('s-deep', '{"version": 9}'), 'The deep check did not return a valid result.', 'output', null],
     'Claude cannot sign in' => [fn () => new ClaudeAuthException('token expired'), 'Claude could not sign in.', 'other', null],
 ]);
 

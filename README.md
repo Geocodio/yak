@@ -5,13 +5,13 @@
 <h1 align="center">Yak</h1>
 
 <p align="center">
-  <strong>Yak is a coding agent for your team. It works through issues, fixes and features end to end and opens a pull request for review. It also reviews pull requests line by line and serves a preview for every branch. One shared sandbox fleet powers all three.</strong>
+  <strong>Yak is a coding agent for your team. It works through issues, fixes and features end to end and opens a pull request for review. It also checks pull requests line by line and serves a preview for every branch. One shared sandbox fleet powers all three.</strong>
 </p>
 
 <p align="center">
   <a href="LICENSE">MIT License</a> &middot;
   <a href="CONTRIBUTING.md">Contributing</a> &middot;
-  <a href="https://geocodio.github.io/yak/">Documentation</a>
+  <a href="https://geocodio.github.io/yak/docs/">Documentation</a>
 </p>
 
 ---
@@ -21,7 +21,7 @@
 - **Opens PRs for review.** Takes work from Slack, Linear, Sentry, GitHub, forwarded email and the dashboard; runs Claude in an isolated sandbox; opens a pull request and waits for CI
 - **Works in threads.** Each piece of work is a thread you can steer while Claude works, split into sub-threads, or spread across several repositories with one pull request per repository
 - **Moves between Yak and your computer.** Teleport a Claude Code session to Yak and back with the `yak` command, or open a shell in the sandbox with `yak ssh`
-- **Reviews pull requests.** Line-level comments, `suggestion` blocks, and a feedback dashboard
+- **Checks pull requests.** Line-level comments, `suggestion` blocks, and a feedback dashboard
 - **Serves previews.** A thread shows a live preview of its work, and every open PR gets its own URL behind sign-in that hibernates when idle
 - **Shared sandbox fleet.** One Incus + ZFS substrate, one GitHub App, one Inertia dashboard, one cost model across all workflows
 - **Uses your Claude accounts.** Each person adds their own Claude account, and each thread runs on one fixed account
@@ -34,7 +34,7 @@
 
 ## Quick Start
 
-See the [Setup Guide](https://geocodio.github.io/yak/setup/) for provisioning a fresh server with Ansible, or the [Development Guide](https://geocodio.github.io/yak/development/) for running Yak locally.
+See the [Setup Guide](https://geocodio.github.io/yak/docs/setup/) for provisioning a fresh server with Ansible, or the [Development Guide](https://geocodio.github.io/yak/docs/development/) for running Yak locally.
 
 ## Channel Support
 
@@ -43,7 +43,7 @@ See the [Setup Guide](https://geocodio.github.io/yak/setup/) for provisioning a 
 | Slack    | Yes                   | Yes                          |
 | Linear   | Yes                   | Yes                          |
 | Sentry   | Yes                   | --                           |
-| GitHub   | Yes (PR review events)| Yes (PR reviews, comments)   |
+| GitHub   | Yes (PR review events)| Yes (PR checks, comments)    |
 | Email    | Yes                   | Yes                          |
 | Dashboard| Yes                   | Yes (push notifications)     |
 
@@ -56,29 +56,29 @@ See the [Setup Guide](https://geocodio.github.io/yak/setup/) for provisioning a 
 
 ## Documentation
 
-Full documentation is hosted at **[geocodio.github.io/yak](https://geocodio.github.io/yak/)**.
+Full documentation is hosted at **[geocodio.github.io/yak/docs](https://geocodio.github.io/yak/docs/)**.
 
-- [Concepts](https://geocodio.github.io/yak/concepts/)
-- [Threads](https://geocodio.github.io/yak/threads/)
-- [Multi-repo threads](https://geocodio.github.io/yak/multi-repo/)
-- [Sub-threads](https://geocodio.github.io/yak/sub-threads/)
-- [Previews](https://geocodio.github.io/yak/previews/)
-- [Teleport](https://geocodio.github.io/yak/teleport/)
-- [SSH and terminal](https://geocodio.github.io/yak/ssh/)
-- [yak CLI](https://geocodio.github.io/yak/cli/)
-- [Claude accounts](https://geocodio.github.io/yak/claude-accounts/)
-- [Notifications](https://geocodio.github.io/yak/notifications/)
-- [PR Review](https://geocodio.github.io/yak/pr-review/)
-- [Channels](https://geocodio.github.io/yak/channels/)
-- [Repositories](https://geocodio.github.io/yak/repositories/)
-- [Repository config](https://geocodio.github.io/yak/repo-config/)
-- [Prompting](https://geocodio.github.io/yak/prompting/)
-- [Setup](https://geocodio.github.io/yak/setup/)
-- [Upgrading to threads](https://geocodio.github.io/yak/upgrading/)
-- [Operations](https://geocodio.github.io/yak/operations/)
-- [Architecture](https://geocodio.github.io/yak/architecture/)
-- [Troubleshooting](https://geocodio.github.io/yak/troubleshooting/)
-- [Development](https://geocodio.github.io/yak/development/)
+- [Concepts](https://geocodio.github.io/yak/docs/concepts/)
+- [Threads](https://geocodio.github.io/yak/docs/threads/)
+- [Multi-repo threads](https://geocodio.github.io/yak/docs/multi-repo/)
+- [Sub-threads](https://geocodio.github.io/yak/docs/sub-threads/)
+- [Previews](https://geocodio.github.io/yak/docs/previews/)
+- [Teleport](https://geocodio.github.io/yak/docs/teleport/)
+- [SSH and terminal](https://geocodio.github.io/yak/docs/ssh/)
+- [yak CLI](https://geocodio.github.io/yak/docs/cli/)
+- [Claude accounts](https://geocodio.github.io/yak/docs/claude-accounts/)
+- [Notifications](https://geocodio.github.io/yak/docs/notifications/)
+- [Pull Request Checks](https://geocodio.github.io/yak/docs/pr-review/)
+- [Channels](https://geocodio.github.io/yak/docs/channels/)
+- [Repositories](https://geocodio.github.io/yak/docs/repositories/)
+- [Repository config](https://geocodio.github.io/yak/docs/repo-config/)
+- [Prompting](https://geocodio.github.io/yak/docs/prompting/)
+- [Setup](https://geocodio.github.io/yak/docs/setup/)
+- [Upgrading to threads](https://geocodio.github.io/yak/docs/upgrading/)
+- [Operations](https://geocodio.github.io/yak/docs/operations/)
+- [Architecture](https://geocodio.github.io/yak/docs/architecture/)
+- [Troubleshooting](https://geocodio.github.io/yak/docs/troubleshooting/)
+- [Development](https://geocodio.github.io/yak/docs/development/)
 
 ## Contributing
 

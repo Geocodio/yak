@@ -28,8 +28,7 @@ use RuntimeException;
 
 /**
  * The seeded world of the nightly journeys: one person, one repository, four threads and two paired phones.
- * Mirrors tests/Support/App/ChangesHelpers.php threadWithChanges() for the diff and tests/Support/ReplayFixture.php
- * for playing a recorded stream through the real thread driver.
+ * Mirrors tests/Support/App/ChangesHelpers.php threadWithChanges() for the diff.
  */
 final class E2eWorld
 {

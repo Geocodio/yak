@@ -1,7 +1,10 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, ScanSearch, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquare, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ThreadProjectLine } from '@/components/projects/thread/ThreadProjectLine';
+import { ThreadProjectMenu } from '@/components/projects/thread/ThreadProjectMenu';
+import { useThreadProjectData } from '@/components/projects/thread/useThreadProject';
 import { YakButton } from '@/ask/YakButton';
 import { THREAD_GROUP, headerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -101,7 +104,7 @@ function copyThreadLink(threadId: string): void {
     );
 }
 
-const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, agents: Bot, review: ScanSearch };
+const VIEW_ICONS: Record<string, LucideIcon> = { files: Files, agents: Bot, review: MessageSquare };
 
 /** The ways on from an idea are quiet: none of them is what the person has to do next. */
 const IDEA_BUTTON = 'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 disabled:cursor-default disabled:opacity-60 motion-reduce:transition-none';
@@ -151,13 +154,13 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const isReviewing = reviewRun?.status === 'pending';
     useRunOutcome(reviewRun, (run) => {
         const reviewThread = run.result?.threadId;
-        toast.success(String(run.result?.sentence ?? 'Review requested.'));
+        toast.success(String(run.result?.sentence ?? 'Check requested.'));
 
         if (typeof reviewThread === 'string') {
             router.visit(show.url(reviewThread));
         }
     });
-    useRunFailure(reviewRun, (run) => toast.error('Could not request a review', { description: run.message ?? 'Try again in a moment.' }));
+    useRunFailure(reviewRun, (run) => toast.error('Could not start a check', { description: run.message ?? 'Try again in a moment.' }));
     const [isRenaming, setIsRenaming] = useState(false);
     const [draftTitle, setDraftTitle] = useState('');
     const [titleError, setTitleError] = useState<string | null>(null);
@@ -286,6 +289,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         router.reload({ only: ['openPullRequestCount'] });
     };
     const isRecording = walkthrough?.isRecording ?? false;
+    const project = useThreadProjectData();
+    const canPickProject = project?.canMove === true && !isIdea;
+    const [isPickingProject, setIsPickingProject] = useState(false);
     const menuGroups: MenuItemSpec[][] = [
         [
             ...(isIdea && !isDesktop ? builds.map(({ key, id, title, text, tone }) => ({ key: `idea-build-${key}`, label: countedLabel(title ?? UNSEEN_BUILD, text), icon: <BuildDot tone={tone} />, disabled: id === null, onSelect: () => id !== null && router.visit(show.url(id)), testId: `thread-menu-idea-build-${key}` })) : []),
@@ -318,7 +324,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
             ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
             ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
-            ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Request review', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
+            ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Ask Yak to check', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),
+            ...(canPickProject ? [{ key: 'project', label: project?.current == null ? 'Add to a project' : 'Move to another project', icon: <FolderInput size={14} />, onSelect: () => setIsPickingProject(true), testId: 'thread-menu-project' }] : []),
             ...(!isIdea && canTeleportThread(page.teleport) ? [{ key: 'teleport', label: teleportLabel(page.teleport), icon: <Monitor size={14} />, onSelect: onTeleport, testId: 'thread-menu-teleport' }] : []),
             ...(threadActions.canMove ? [{ key: 'move', label: 'Move to another repository', icon: <MoveRight size={14} />, onSelect: onMove, testId: 'thread-menu-move' }] : []),
             ...(threadActions.canCancel ? [{ key: 'cancel', label: 'Cancel', icon: <Ban size={14} />, danger: true, onSelect: () => setConfirming('cancel'), testId: 'thread-menu-cancel' }] : []),
@@ -346,57 +353,61 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
 
     return (
         <header className="@container shrink-0 border-b border-hair bg-app px-4 py-2.5 sm:px-5" data-testid="thread-header">
-            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 20rem where the pill and who can see the thread stand beside it. */}
+            {/* On a phone the title starts on the text column of the messages. From `lg` the buttons wrap to a row of their own where they would leave the title less than 10rem, or 20rem where the pill and who can see the thread stand beside it. A header below 38rem has no room for all buttons on one row, so the menu, Overview and close stand beside the title there. */}
             <div className="flex items-center gap-x-3 gap-y-2 max-sm:gap-2 max-sm:pl-1 lg:flex-wrap">
-                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40 lg:@min-[50rem]:basis-80">
-                    <div className="flex min-w-0 items-center gap-2">
-                        {isIdea && (
-                            <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
-                                <ArrowLeft size={15} aria-hidden />
-                                <span className="max-sm:hidden">Ideas</span>
-                            </Link>
-                        )}
-                        <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
-                            {isRenaming ? (
-                                <input
-                                    ref={titleInput}
-                                    value={draftTitle}
-                                    maxLength={120}
-                                    aria-label="Thread title"
-                                    aria-invalid={titleError !== null}
-                                    data-testid="thread-title-input"
-                                    onChange={(event) => { setDraftTitle(event.target.value); setTitleError(null); }}
-                                    onBlur={saveTitle}
-                                    onKeyDown={(event) => {
-                                        if (event.key === 'Enter') {
-                                            event.preventDefault();
-                                            saveTitle();
-                                        } else if (event.key === 'Escape') {
-                                            stopRenaming();
-                                        }
-                                    }}
-                                    className="w-full rounded-control border border-hair bg-panel px-1.5 text-[15px] font-semibold text-body outline-none focus:border-brand aria-invalid:border-fail"
-                                />
-                            ) : canDrive ? (
-                                <button
-                                    type="button"
-                                    title={`${thread.title}. Click to rename`}
-                                    data-testid="thread-title-edit"
-                                    onClick={startRenaming}
-                                    className="-mx-1 max-w-[calc(100%+0.5rem)] cursor-text truncate rounded-control px-1 text-left align-top font-semibold hover:bg-panel-2"
-                                >
-                                    {thread.title}
-                                </button>
-                            ) : (
-                                <span title={thread.title}>{thread.title}</span>
+                <div className="min-w-0 flex-1 lg:grow-[999] lg:basis-40 lg:@max-[38rem]:-order-2 lg:@max-[38rem]:basis-[calc(100%-8rem)] lg:@min-[50rem]:basis-80">
+                    {/* A phone on its side has no height for a line of its own for the project. */}
+                    <div className="sm:[@media(max-height:500px)]:flex sm:[@media(max-height:500px)]:items-center sm:[@media(max-height:500px)]:gap-2">
+                        {!isIdea && <ThreadProjectLine threadId={thread.id} title={thread.title} />}
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                            {isIdea && (
+                                <Link href={ideas.url()} aria-label="Back to Ideas" className="-ml-1.5 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-1.5 text-[13px] text-muted hover:bg-panel-2 hover:text-body max-lg:h-10" data-testid="idea-back">
+                                    <ArrowLeft size={15} aria-hidden />
+                                    <span className="max-sm:hidden">Ideas</span>
+                                </Link>
                             )}
-                        </h1>
-                        {isIdea && <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-muted" data-testid="idea-badge"><Lightbulb size={11} aria-hidden />Idea</span>}
-                        <OnComputerBadge teleport={page.teleport} />
-                        {/* Where the header is narrow the pill and who can see the thread go to the line below, a long pill sooner, so the title keeps its room. */}
-                        <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
-                        <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
-                        {!isIdea && <VisibilityBadge thread={thread} onShare={() => setIsSharing(true)} className="max-sm:hidden lg:@max-[50rem]:hidden" />}
+                            <h1 className={cn('m-0 min-w-0 truncate text-[15px] leading-6 font-semibold text-body', isRenaming && 'flex-1')} data-testid="thread-title">
+                                {isRenaming ? (
+                                    <input
+                                        ref={titleInput}
+                                        value={draftTitle}
+                                        maxLength={120}
+                                        aria-label="Thread title"
+                                        aria-invalid={titleError !== null}
+                                        data-testid="thread-title-input"
+                                        onChange={(event) => { setDraftTitle(event.target.value); setTitleError(null); }}
+                                        onBlur={saveTitle}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter') {
+                                                event.preventDefault();
+                                                saveTitle();
+                                            } else if (event.key === 'Escape') {
+                                                stopRenaming();
+                                            }
+                                        }}
+                                        className="w-full rounded-control border border-hair bg-panel px-1.5 text-[15px] font-semibold text-body outline-none focus:border-brand aria-invalid:border-fail"
+                                    />
+                                ) : canDrive ? (
+                                    <button
+                                        type="button"
+                                        title={`${thread.title}. Click to rename`}
+                                        data-testid="thread-title-edit"
+                                        onClick={startRenaming}
+                                        className="-mx-1 max-w-[calc(100%+0.5rem)] cursor-text truncate rounded-control px-1 text-left align-top font-semibold hover:bg-panel-2"
+                                    >
+                                        {thread.title}
+                                    </button>
+                                ) : (
+                                    <span title={thread.title}>{thread.title}</span>
+                                )}
+                            </h1>
+                            {isIdea && <span className="inline-flex shrink-0 items-center gap-1 rounded-pill bg-panel-2 px-2 py-0.5 text-[11px] font-medium text-muted" data-testid="idea-badge"><Lightbulb size={11} aria-hidden />Idea</span>}
+                            <OnComputerBadge teleport={page.teleport} />
+                            {/* Where the header is narrow the pill and who can see the thread go to the line below, a long pill sooner, so the title keeps its room. */}
+                            <StatusPill status={pill} className={cn('max-sm:hidden', isLongPill ? 'lg:@max-[70rem]:hidden' : 'lg:@max-[50rem]:hidden')} />
+                            <StatusPill status={headerPill({ ...pillInput, isWaitingForRepository: !thread.hasRepository, failedStepLabel })} className="ml-auto sm:hidden" testId="thread-phone-pill" />
+                            {!isIdea && <VisibilityBadge thread={thread} onShare={() => setIsSharing(true)} className="max-sm:hidden lg:@max-[50rem]:hidden" />}
+                        </div>
                     </div>
                     {titleError !== null && <p className="mt-0.5 text-[12px] text-fail" role="alert" data-testid="thread-title-error">{titleError}</p>}
                     {/* Below desktop width the header is one line: the repository, source and diff live in Overview and Files. A sub-thread keeps the way to its parent, and a public repo its badge. */}
@@ -414,7 +425,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2 lg:shrink lg:grow lg:flex-wrap">
+                <div className="flex shrink-0 items-center gap-2 lg:shrink lg:grow lg:flex-wrap lg:@max-[38rem]:contents">
                     <span className="shrink-0 empty:hidden max-sm:hidden">
                         <ThreadPresence thread={thread} following={following} onFollow={onFollow} />
                     </span>
@@ -425,8 +436,9 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                     {!isIdea && isDesktop && hasPullRequestFamily && <PullRequestsButton pullRequests={familyPullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} review={familyReview} address={reviews?.address} />}
 
                     {isIdea ? null : isDesktop && pullRequest !== null && !hasPullRequestFamily ? (
-                        hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
-                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} />
+                        // Anyone needs the way to the review page, so only a closed pull request leads straight to GitHub.
+                        pullRequest.state !== 'closed' || hasOwnMenu({ canDrive, isThreadOpen: isOpen, pullRequest }) ? (
+                            <ViewPullRequestButton thread={thread} pullRequest={pullRequest} review={reviewOf(pullRequest.url)} isRecording={isRecording} canRecord={canDrive && isOpen} />
                         ) : (
                             <PullRequestPill pullRequest={pullRequest} review={reviewOf(pullRequest.url)} className="rounded-[8px]" />
                         )
@@ -440,7 +452,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                         )
                     )}
 
-                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                    <div className="ml-auto flex shrink-0 items-center gap-1 lg:@max-[38rem]:-order-1">
                         {canClaim && isDesktop && !isSnug && <ClaimButton claim={claim} title={thread.title} testId="thread-claim" className="h-8 rounded-[8px] px-3 text-[13px]" />}
                         {isIdea && isDesktop && <VisibilityBadge thread={thread} onShare={() => setIsSharing(true)} />}
                         {isIdea && isDesktop && canDrive && <button type="button" onClick={() => setIsPickingRest(true)} className={IDEA_BUTTON} data-testid="idea-rest"><Moon size={13} className="text-muted" aria-hidden />Let it rest</button>}
@@ -531,8 +543,8 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             <ConfirmDialog
                 open={confirming === 'requestReview'}
                 onOpenChange={(open) => !open && setConfirming(null)}
-                title="Request a review of this PR?"
-                body="Yak starts a new review task for the latest commit on this PR."
+                title="Have Yak check this PR?"
+                body="Yak checks the latest commit of this PR."
                 confirmLabel="Confirm"
                 destructive={false}
                 busy={isBusy || isReviewing}
@@ -548,6 +560,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             {canSnooze && (isDesktop
                 ? <SnoozePopover open={isSnoozing} onOpenChange={setIsSnoozing} anchor={menuButton} threadId={thread.id} snoozedUntil={snoozedUntil} />
                 : <SnoozeSheet open={isSnoozing} onOpenChange={setIsSnoozing} threadId={thread.id} snoozedUntil={snoozedUntil} />)}
+            {canPickProject && <ThreadProjectMenu threadId={thread.id} title={thread.title} current={project.current} open={isPickingProject} onOpenChange={setIsPickingProject} anchor={menuButton} align="end" />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

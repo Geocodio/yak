@@ -254,14 +254,14 @@ it('holds a file the review path excludes skip, and never calls the classifier',
     Ai::fakeAgent(ConcernClassifier::class, [policyAnswer()]);
     $this->livePullRequest['changed_files'] = 2;
     $decision = policyEvaluate(policyFiles('app/Thing.php', 'public/build/app.js'), policyReview());
-    expect($decision['reasons'])->toBe(['Not reviewed by Yak: public/build/app.js'])->and($decision['classification'])->toBeNull();
+    expect($decision['reasons'])->toBe(['Not checked by Yak: public/build/app.js'])->and($decision['classification'])->toBeNull();
     ConcernClassifier::assertNeverPrompted();
 });
 
 it('holds a file the repository review path excludes skip', function () {
     $this->repo->update(['pr_review_path_excludes' => ['generated/**']]);
     Ai::fakeAgent(ConcernClassifier::class, [policyAnswer()]);
-    expect(policyEvaluate(policyFiles('generated/schema.php'), policyReview())['reasons'])->toBe(['Not reviewed by Yak: generated/schema.php']);
+    expect(policyEvaluate(policyFiles('generated/schema.php'), policyReview())['reasons'])->toBe(['Not checked by Yak: generated/schema.php']);
 });
 
 it('holds an unclean review', function (ParsedReview $review, array $metadata, string $reason) {
@@ -269,9 +269,9 @@ it('holds an unclean review', function (ParsedReview $review, array $metadata, s
     expect(policyEvaluate(policyFiles(), $review, $metadata)['reasons'])->toContain($reason);
     ConcernClassifier::assertNeverPrompted();
 })->with([
-    'findings' => [fn () => policyReview([new ReviewFinding('app/Thing.php', 1, 'should_fix', 'Tests', 'Missing.')]), [], 'Review contains findings.'],
-    'verdict' => [fn () => policyReview(verdict: 'Request changes'), [], 'Review verdict is not a clean approval.'],
-    'scope' => [fn () => policyReview(), ['review_scope' => 'incremental'], 'Yak has not read the whole pull request yet; request another review.'],
+    'findings' => [fn () => policyReview([new ReviewFinding('app/Thing.php', 1, 'should_fix', 'Tests', 'Missing.')]), [], 'The check has findings.'],
+    'verdict' => [fn () => policyReview(verdict: 'Request changes'), [], 'The verdict of the check is not a clean approval.'],
+    'scope' => [fn () => policyReview(), ['review_scope' => 'incremental'], 'Yak has not read the whole pull request yet; ask it to check again.'],
     'outstanding' => [fn () => policyReview(priorFindings: [new ParsedPriorFinding(1, 'still_outstanding', '')]), [], 'An earlier finding is still open.'],
     'untouched' => [fn () => policyReview(priorFindings: [new ParsedPriorFinding(1, 'untouched', '')]), [], 'An earlier finding is still open.'],
 ]);
@@ -417,8 +417,8 @@ it('holds when the live pull request no longer matches the review', function (ca
     expect($decision['candidate'])->not->toBe('APPROVE')->and($decision['reasons'])->toBe([$reason]);
     ConcernClassifier::assertNeverPrompted();
 })->with([
-    'moved head' => [fn ($t) => $t->livePullRequest['head']['sha'] = 'new', 'Pull request changed since the review; Yak will review again.'],
-    'moved base ref' => [fn ($t) => $t->livePullRequest['base']['ref'] = 'dev', 'Pull request changed since the review; Yak will review again.'],
+    'moved head' => [fn ($t) => $t->livePullRequest['head']['sha'] = 'new', 'Pull request changed since the check; Yak will check again.'],
+    'moved base ref' => [fn ($t) => $t->livePullRequest['base']['ref'] = 'dev', 'Pull request changed since the check; Yak will check again.'],
     'closed' => [fn ($t) => $t->livePullRequest['state'] = 'closed', 'Pull request is not open.'],
     'draft' => [fn ($t) => $t->livePullRequest['draft'] = true, 'Pull request is a draft.'],
     'auto merge' => [fn ($t) => $t->livePullRequest['auto_merge'] = ['enabled_by' => []], 'Pull request has auto-merge on.'],

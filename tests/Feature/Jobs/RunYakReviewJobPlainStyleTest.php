@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ReviewJobWorld;
 
-const REVIEW_PLAIN_RUNNING = '**First pass done. A deeper review is still running** because the first review found a problem that blocks the merge. It checks its findings by running code, so it can take ten minutes or more. Watch the *Yak review* check.';
+const REVIEW_PLAIN_RUNNING = '**First check done. A deep check is still running** because the first check found a problem that blocks the merge. It checks its findings by running code, so it can take ten minutes or more. Watch *Yak check* on this pull request.';
 const REVIEW_PLAIN_VERDICT = '**1 problem blocks this merge.** 2 more should be fixed. There is also 1 nit.';
 
 /**
@@ -153,7 +153,7 @@ it('adds the table to the first review when its deeper review fails', function (
     $table = FindingsTable::text(array_map(ReviewItem::fromArray(...), $review->graphics['first']['items']), 'https://github.com/acme/widgets/pull/42');
     expect($world->reviews[0][3])->toBe(REVIEW_PLAIN_RUNNING . "\n\n" . $parts->text())
         ->and($table)->toStartWith('| File | Findings |')
-        ->and($world->statusEdits[0][4])->toBe('**First pass.** The deeper review did not finish, so this review stands alone.' . "\n\n" . $parts->with($parts->verdict, $table))
+        ->and($world->statusEdits[0][4])->toBe('**First check.** The deep check did not finish, so this check stands alone.' . "\n\n" . $parts->with($parts->verdict, $table))
         ->and(ReviewBodyComposer::compose($review, 'first'))->toBe($world->statusEdits[0][4]);
     // The graphics job of the first review has not started, so the one the failure queues is the same unique job.
     Queue::assertPushedTimes(AddReviewGraphicsJob::class, 1);
@@ -173,7 +173,7 @@ it('stores the parts without comment links when GitHub rejects the line comments
         ->and($world->reviews[1][3])->toBe($parts->text())
         ->and($parts->verdict)->toBe(REVIEW_PLAIN_VERDICT)
         ->and($parts->table)->toContain('| `app/Foo.php` |')
-        ->and($parts->after)->toContain('GitHub rejected the original review; posted as a comment only.')
+        ->and($parts->after)->toContain('GitHub rejected the original comments; posted as a comment only.')
         ->and($first['github_review_id'])->toBe(7002)
         ->and($first['has_inline_comments'])->toBeFalse()
         ->and(array_column($first['items'], 'comment_id'))->toBe([null, null, null, null])
@@ -183,7 +183,7 @@ it('stores the parts without comment links when GitHub rejects the line comments
     expect(ReviewBodyComposer::compose($withPills, 'first'))
         ->toContain('<a href="https://github.com/acme/widgets/blob/abc123/app/Foo.php#L12"><img', '<a href="https://github.com/acme/widgets/blob/abc123/app/Foo.php#L99"><img')
         ->not->toContain('discussion_r')
-        ->toEndWith('GitHub rejected the original review; posted as a comment only.');
+        ->toEndWith('GitHub rejected the original comments; posted as a comment only.');
 });
 
 it('remembers that Yak opened the pull request, and assumes so when it cannot tell', function (bool $lookupFails) {
@@ -227,8 +227,8 @@ it('posts a plain re-review as its status line and parts, with the rollup, the p
     expect($posted)->toBe(($deepEnabled ? $first['status_line'] . "\n\n" : '') . $parts->text())
         ->and($first['status_line'] === '')->toBe(! $deepEnabled)
         ->and($parts->before)->toStartWith('**Status of prior findings:**')
-        ->and($parts->after)->toContain('<summary>Yak review policy</summary>')
-        ->toEndWith('When you have addressed these, resolve the threads or comment /yak review, and Yak will look again.')
+        ->and($parts->after)->toContain('<summary>Yak check policy</summary>')
+        ->toEndWith('When you have addressed these, resolve the threads or comment /yak check, and Yak will look again.')
         ->and($world->events)->toContain('resolve A')
         ->and(ReviewBodyComposer::compose($asPosted, 'first'))->toBe($posted);
 })->with(['with a deeper review planned' => true, 'as the final review' => false]);

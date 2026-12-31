@@ -8,6 +8,7 @@ use App\Enums\ThreadKind;
 use App\Mcp\YakToolCatalog;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
+use App\Prompts\ProjectRules;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\Connections\ThreadConnections;
 use App\Services\IncusSandboxManager;
@@ -158,11 +159,17 @@ class ThreadCommands
         $thread->forceFill([
             'runner_state' => RunnerState::Starting,
             'runner_started_at' => now(),
+            'runner_claude_account_id' => $account->id,
             'runner_model' => $thread->model,
             'runner_effort' => $thread->effort,
             'append_system_prompt' => $appendSystemPrompt,
             'runner_pushable_repositories' => $thread->prompt_pushable_repositories ?? [],
             'runner_connections_fingerprint' => app(ThreadConnections::class)->fingerprint($thread, $connections),
+            // A session that goes on holds what its messages said of the project, which a new prompt does not take back. So it
+            // keeps what it knows, and the next message tells it what changed or that the thread left.
+            'runner_project_fingerprint' => $resumeSessionId !== null && $thread->runner_project_fingerprint !== null
+                ? $thread->runner_project_fingerprint
+                : ProjectRules::fingerprintIn($appendSystemPrompt, $thread),
         ])->save();
     }
 

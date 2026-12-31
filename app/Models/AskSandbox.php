@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $user_id
  * @property int $repository_id
  * @property string $container
+ * @property int $pull_request_number 0 for the default branch.
+ * @property string|null $head_sha The commit of the pull request that the sandbox holds.
  * @property AskSandboxState $state
  * @property CarbonImmutable $last_used_at
  * @property CarbonImmutable $created_at

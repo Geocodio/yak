@@ -55,7 +55,7 @@ it('closes the thread of a job that found nothing to do', function (string $sour
         ->and($thread->close_reason)->toBe('nothing_to_do')
         ->and($thread->tasks()->sole()->status)->toBe(TaskStatus::Success)
         ->and($thread->tasks()->sole()->result_summary)->not->toContain('Yak-Outcome')
-        ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('needsOwner')
+        ->and(ThreadList::for($viewer, withSidebarExtras: true))->not->toHaveKey('errorFixes')
         ->and(array_column(ThreadList::for($viewer, ThreadListFilter::Closed)['threads'], 'id'))->toBe([$thread->public_id]);
 })->with([
     'flaky test' => ['flaky-test', TURNS_NOTHING_TO_DO],

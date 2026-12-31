@@ -1,6 +1,7 @@
 import { Button, IconButton, cn } from '@geocodio/console-ui';
-import { Check, ChevronDown, ChevronUp, ScrollText } from 'lucide-react';
+import { Check, ChevronDown, ScrollText } from 'lucide-react';
 import { Fragment, useId, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { useEmbed } from '@/embed/useEmbed';
 import { AgentLog } from '@/threads/panels/agents/AgentLog';
 import { AgentStatusDot } from '@/threads/panels/agents/AgentStatusDot';
@@ -71,7 +72,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
                 </div>
                 {agents.canDrive && !isEmbed && <StopAgentButton threadId={agents.threadId} agent={agent} className="h-8 shrink-0" />}
                 <IconButton label={toggleLabel} aria-expanded={isExpanded} aria-controls={bodyId} onClick={() => setIsExpanded((value) => !value)} data-testid="agent-card-toggle">
-                    {isExpanded ? <ChevronUp size={16} aria-hidden /> : <ChevronDown size={16} aria-hidden />}
+                    <ChevronDown size={16} className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isExpanded && 'rotate-180')} aria-hidden />
                 </IconButton>
             </div>
             {isWorkflow && <PhaseTiles agent={agent} />}
@@ -80,23 +81,25 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
                     Yak could not stop this subagent: {agent.stopError}
                 </p>
             )}
-            {isExpanded && (
-                <div id={bodyId} className="flex flex-col gap-2.5 border-t border-hair bg-panel-2 px-3.5 py-3 text-[13px] text-body" data-testid="agent-card-body">
-                    {agent.summary !== null && agent.summary !== '' && (
-                        <p className="text-muted" data-testid="agent-card-summary">
-                            Summary: {agent.summary}
-                        </p>
-                    )}
-                    <div className="max-h-80 overflow-y-auto" tabIndex={0} role="region" aria-label="Subagent steps">
-                        <AgentLog agent={agent} renderNested={(child) => <AgentCard agent={child} fallbackTitle={agentTitle(child)} isNested />} />
+            <Fold isOpen={isExpanded}>
+                {isExpanded && (
+                    <div id={bodyId} className="flex flex-col gap-2.5 border-t border-hair bg-panel-2 px-3.5 py-3 text-[13px] text-body" data-testid="agent-card-body">
+                        {agent.summary !== null && agent.summary !== '' && (
+                            <p className="text-muted" data-testid="agent-card-summary">
+                                Summary: {agent.summary}
+                            </p>
+                        )}
+                        <div className="max-h-80 overflow-y-auto" tabIndex={0} role="region" aria-label="Subagent steps">
+                            <AgentLog agent={agent} renderNested={(child) => <AgentCard agent={child} fallbackTitle={agentTitle(child)} isNested />} />
+                        </div>
+                        <div>
+                            <Button variant="link" icon={<ScrollText size={13} aria-hidden />} onClick={() => agents.openFullLog(agent)} data-testid="agent-card-full-log">
+                                {agent.toolUses > 0 ? `Open full log (${agent.toolUses} steps)` : 'Open full log'}
+                            </Button>
+                        </div>
                     </div>
-                    <div>
-                        <Button variant="link" icon={<ScrollText size={13} aria-hidden />} onClick={() => agents.openFullLog(agent)} data-testid="agent-card-full-log">
-                            {agent.toolUses > 0 ? `Open full log (${agent.toolUses} steps)` : 'Open full log'}
-                        </Button>
-                    </div>
-                </div>
-            )}
+                )}
+            </Fold>
         </div>
     );
 }

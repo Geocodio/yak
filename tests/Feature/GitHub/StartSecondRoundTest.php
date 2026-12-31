@@ -172,10 +172,10 @@ it('starts no review from a comment when the shared review gates refuse the pull
     $answer = app(StartSecondRound::class)->forComment($this->repository->fresh(), $pullRequest);
 
     expect(queuedRoundReviews())->toBe(0)
-        ->and($answer)->toStartWith('No review started: ');
+        ->and($answer)->toStartWith('No check started: ');
 })->with(['disabled', 'draft', 'written by Yak']);
 
-it('starts the quiet period review only when the head is unchanged and the other checks are done', function (string $headSha, array $checkRuns, int $expected) {
+it('starts the quiet period check only when the head is unchanged and the other checks are done', function (string $headSha, array $checkRuns, int $expected) {
     fakeRoundGitHub(roundPullRequest(headSha: $headSha), $checkRuns);
 
     app()->call([new QuietPeriodReviewJob($this->repository->id, 7, 'sha-new'), 'handle']);
@@ -230,9 +230,9 @@ it('answers /yak review when no review starts', function (?array $changes, strin
         ->and(answersOnPullRequest())->toHaveCount(1)
         ->and(answersOnPullRequest()[0])->toContain($answer);
 })->with([
-    'head already reviewed' => [[], 'sha-old', 'I already reviewed sha-old, and nothing was pushed since.'],
-    'closed' => [['state' => 'closed'], 'sha-new', 'No review started: this pull request is closed.'],
-    'missing' => [null, 'sha-new', 'No review started: GitHub did not return this pull request.'],
+    'head already reviewed' => [[], 'sha-old', 'I already checked sha-old, and nothing was pushed since.'],
+    'closed' => [['state' => 'closed'], 'sha-new', 'No check started: this pull request is closed.'],
+    'missing' => [null, 'sha-new', 'No check started: GitHub did not return this pull request.'],
 ]);
 
 it('answers a second /yak review while the first review is still queued', function () {
@@ -242,7 +242,7 @@ it('answers a second /yak review while the first review is still queued', functi
     answerReviewRequest();
 
     expect(queuedRoundReviews())->toBe(1)
-        ->and(answersOnPullRequest())->toBe(['A review of this commit is already running.']);
+        ->and(answersOnPullRequest())->toBe(['A check of this commit is already running.']);
 });
 
 it('fails for a retry when GitHub fails, and says so when it never answers', function () {
@@ -253,5 +253,5 @@ it('fails for a retry when GitHub fails, and says so when it never answers', fun
 
     (new AnswerReviewRequestJob($this->repository->id, 7))->failed(new RuntimeException('GitHub returned 502'));
 
-    expect(answersOnPullRequest())->toBe(['No review started: GitHub did not answer. Try `/yak review` again in a few minutes.']);
+    expect(answersOnPullRequest())->toBe(['No check started: GitHub did not answer. Try `/yak check` again in a few minutes.']);
 });

@@ -50,7 +50,7 @@ it('says whether the thread has a repository on the show and on the rows', funct
         ->and($rows[$without->public_id]['repo'])->toBe('unknown');
 });
 
-it('adds the thread id to a task item that has no open thread and lists a task with an open thread once', function () {
+it('lists a task without a thread, a task with an open thread once, and none of a closed thread', function () {
     $closed = cardThread($this->user, ['status' => 'closed', 'closed_at' => now(), 'close_reason' => 'merged']);
     $closedTask = YakTask::factory()->awaitingClarification()->create(['thread_id' => $closed->id, 'started_by_user_id' => $this->user->id]);
     $loose = YakTask::factory()->awaitingClarification()->create(['thread_id' => null, 'started_by_user_id' => $this->user->id]);
@@ -60,11 +60,11 @@ it('adds the thread id to a task item that has no open thread and lists a task w
     $needsYou = collect($this->getJson('/api/app/v1/threads', $this->headers)->assertOk()->json('needsYou'));
 
     $items = $needsYou->where('type', 'task')->keyBy('taskId');
-    expect($items[$closedTask->public_id]['threadId'])->toBe($closed->public_id)
+    expect($items->has($closedTask->public_id))->toBeFalse()
         ->and($items[$loose->public_id]['threadId'])->toBeNull()
         ->and($items->has($openTask->public_id))->toBeFalse()
         ->and($needsYou->where('type', 'thread')->where('id', $open->public_id)->count())->toBe(1)
-        ->and($needsYou->count())->toBe(3);
+        ->and($needsYou->count())->toBe(2);
 });
 
 it('names no thread on a task item for a viewer who cannot see it', function () {

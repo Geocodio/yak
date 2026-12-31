@@ -86,6 +86,28 @@ it('shows one row for each part in merge order with its state, pull request and 
     expect(ThreadBoardData::for($parent->refresh(), User::factory()->create())['rows'][1]['state'])->toBe('starting');
 });
 
+it('keeps the board at its own place in each thread, also when it is read again', function () {
+    $this->freezeSecond();
+    $viewer = User::factory()->create();
+    [$first, $second] = [Thread::factory()->create(), Thread::factory()->create()];
+    $children = [];
+
+    foreach ([[$first, 7], [$second, 12]] as [$parent, $sequence]) {
+        $children[] = endedSubThread($parent, ['created_at' => now()->subMinutes(10)]);
+        ThreadEvent::factory()->create(['thread_id' => $parent->id, 'sequence' => $sequence, 'created_at' => now()->subMinutes(11)]);
+        ThreadEvent::factory()->create(['thread_id' => $parent->id, 'sequence' => $sequence + 1, 'created_at' => now()->subMinutes(5)]);
+    }
+
+    $place = fn (Thread $parent): ?int => ThreadBoardData::for($parent->refresh(), $viewer)['anchorSequence'];
+
+    expect([$place($first), $place($second)])->toBe([7, 12])
+        ->and([$place($first), $place($second)])->toBe([7, 12]);
+
+    $children[0]->forceFill(['created_at' => now()->subMinutes(4)])->save();
+
+    expect($place($first))->toBe(8);
+});
+
 it('shows a waiting plan as planned parts that a person can change and start', function () {
     $parent = planParent();
     $plan = ThreadPlan::factory()->create(['thread_id' => $parent->id, 'headline' => '']);
@@ -335,7 +357,7 @@ it('says that pushed work waits for its checks before there is a pull request', 
     $child = endedSubThread($parent, ['result_summary' => 'Written.', 'opens_pull_request' => true]);
     YakTask::factory()->create(['thread_id' => $child->id, 'status' => TaskStatus::AwaitingCi]);
 
-    expect(firstBoardRow($parent))->toMatchArray(['state' => 'checks', 'stateText' => 'Checks are running']);
+    expect(firstBoardRow($parent))->toMatchArray(['state' => 'checks', 'stateText' => 'CI is running']);
 });
 
 it('calls a pull request whose checks never answered not ready anywhere, and one without checks ready', function () {
@@ -351,7 +373,7 @@ it('calls a pull request whose checks never answered not ready anywhere, and one
     }
     $board = fn (): array => ThreadBoardData::for($parent->refresh(), $viewer);
 
-    expect(array_column($board()['rows'], 'stateText'))->toBe(['Checks are running', 'Ready to merge']);
+    expect(array_column($board()['rows'], 'stateText'))->toBe(['CI is running', 'Ready to merge']);
 
     app(RepositoryCiRetry::class)->handleNoResult($api->primaryRepository()->first(), 30);
     $sidebarRow = ThreadList::rowFor($viewer, $parent->fresh());
