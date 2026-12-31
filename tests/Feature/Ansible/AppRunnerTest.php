@@ -4,6 +4,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/{$path}");
 
@@ -67,10 +68,7 @@ it('tells the app about the runners that have a certificate, and about no others
 
     // The env file block and the volumes, as the role's env file and containers read them.
     preg_match('/{% if yak_incus_servers.*?{% endif %}\n/s', File::get($role('yak-container/templates/env.j2')), $block);
-    $tasks[] = ['name' => 'Render', 'ansible.builtin.copy' => [
-        'content' => $block[0] . '{% for volume in yak_container_base_volumes %}{{ volume }}' . "\n" . '{% endfor %}',
-        'dest' => '{{ out }}/rendered',
-    ]];
+    $tasks[] = AnsibleRender::content('rendered', $block[0] . '{% for volume in yak_container_base_volumes %}{{ volume }}' . "\n" . '{% endfor %}');
     $vars = ['yak_servers' => ['runner-1' => ['link' => '10.90.0.2'], 'true' => ['link' => '10.90.0.3']]];
     // Play variables, since extra variables would beat what the tasks set.
     $role = ['yak_container_base_volumes' => ['/data:/data']] + Arr::only($defaults, ['yak_incus_servers', 'yak_container_incus_volumes']);
@@ -85,7 +83,7 @@ it('tells the app about the runners that have a certificate, and about no others
 
         $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached) . "\n";
         $mount = $reached === [] ? '' : "{$dir}/client:{$dir}/client:ro\n";
-        expect(File::get("{$dir}/rendered"))->toBe("{$env}/data:/data\n{$mount}")
+        expect(AnsibleRender::files($result->output())['rendered'])->toBe("{$env}/data:/data\n{$mount}")
             ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->sort()->values()->all())
             ->toBe(collect(array_intersect($stored, ['runner-1', 'true']))->map(fn ($name) => "{$name}.crt")->sort()->values()->all())
             ->and(File::exists("{$dir}/client/config.yml"))->toBe($reached !== []);
@@ -168,19 +166,20 @@ it('leaves a deploy without runners as it was', function () use ($role, $ansible
 
     $ansible([], [
         $import,
-        ['name' => 'Env file', 'ansible.builtin.template' => ['src' => $role('yak-container/templates/env.j2'), 'dest' => '{{ out }}/env']],
-        ['name' => 'Env file of today', 'ansible.builtin.template' => ['src' => '{{ out }}/today.j2', 'dest' => '{{ out }}/today']],
-        ['name' => 'Volumes', 'ansible.builtin.copy' => ['content' => '{{ (' . trim($volumes, '{} ') . ') | to_json }}', 'dest' => '{{ out }}/volumes']],
+        AnsibleRender::template('env', $role('yak-container/templates/env.j2')),
+        AnsibleRender::content('today', "{{ lookup('ansible.builtin.template', out ~ '/today.j2') }}"),
+        AnsibleRender::content('volumes', '{{ (' . trim($volumes, '{} ') . ') | to_json }}'),
     ], $stubs, function (string $dir, Closure $run) use ($today) {
         File::put("{$dir}/today.j2", $today);
         // A certificate that an earlier runner left behind changes nothing either.
         File::put("{$dir}/client/servercerts/runner-1.crt", 'certificate');
 
         $result = $run();
+        $rendered = AnsibleRender::files($result->output());
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput())
-            ->and(File::get("{$dir}/env"))->toBe(File::get("{$dir}/today"))->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')
+            ->and($rendered['env'])->toBe($rendered['today'])->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')
             ->and(File::exists("{$dir}/client/config.yml"))->toBeFalse()
-            ->and(json_decode(File::get("{$dir}/volumes"), true))->toBe([
+            ->and(json_decode($rendered['volumes'], true))->toBe([
                 '/home/yak/data:/data',
                 '/home/yak/.claude:/home/yak/.claude',
                 '/home/yak/logs:/app/storage/logs',
