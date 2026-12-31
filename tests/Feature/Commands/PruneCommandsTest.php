@@ -43,6 +43,8 @@ describe('session store', function () {
 
         expect(SessionFile::query()->pluck('thread_id')->all())->toBe([$open->id])
             ->and(File::isDirectory("{$this->storePath}/{$closed->id}"))->toBeFalse();
+
+        $this->artisan('yak:prune-session-store')->expectsOutputToContain('0 thread')->assertSuccessful();
     })->with(['thirty days by default' => [null, 30], 'a changed setting' => [7, 7]]);
 });
 
