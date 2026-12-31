@@ -135,3 +135,14 @@ it('does not begin a teleport up on a session of a thread the person cannot see'
 it('rejects calls without a device token', function () {
     $this->getJson('/api/cli/v1/threads/1', ['X-Yak-Protocol' => '1'])->assertUnauthorized();
 });
+
+it('answers a session lookup like a missing thread when the person cannot open its repository', function () {
+    [, $token] = makeDevice();
+    askGitHubWhoOpensRepositories();
+    $closed = Repository::factory()->create();
+    $session = ThreadSession::factory()->create(['thread_id' => Thread::factory()->create(['repo' => $closed->slug])->id]);
+
+    $this->getJson("/api/cli/v1/threads/by-session/{$session->session_id}", cliHeaders($token))
+        ->assertNotFound()
+        ->assertJsonPath('error', 'thread_not_found');
+});
