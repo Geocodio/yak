@@ -4,14 +4,11 @@ use App\Enums\TaskStatus;
 use App\Models\YakTask;
 use App\Services\TaskLogger;
 use App\Services\ThreadBuilder;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
-
-uses(TestCase::class, RefreshDatabase::class);
 
 test('single successful task yields user + yak entries', function () {
     $task = YakTask::factory()->create([
         'description' => 'Fix the thing',
+        'author_name' => 'Alex',
         'result_summary' => 'Fixed it.',
         'status' => TaskStatus::Success,
         'started_at' => now()->subMinutes(10),
@@ -23,6 +20,7 @@ test('single successful task yields user + yak entries', function () {
     expect($entries)->toHaveCount(2)
         ->and($entries[0]->kind)->toBe('user')
         ->and($entries[0]->text)->toBe('Fix the thing')
+        ->and($entries[0]->authorName)->toBe('Alex')
         ->and($entries[1]->kind)->toBe('yak')
         ->and($entries[1]->text)->toBe('Fixed it.')
         ->and($entries[1]->isLive)->toBeFalse();
@@ -70,34 +68,13 @@ test('description_summary is exposed on the user entry', function () {
     $task = YakTask::factory()->create([
         'description' => str_repeat('long ', 400),
         'description_summary' => 'Short version',
+        'author_name' => null,
     ]);
 
     $entries = app(ThreadBuilder::class)->build($task);
 
-    expect($entries[0]->summary)->toBe('Short version');
-});
-
-test('user entries carry the task author name', function () {
-    $task = YakTask::factory()->create([
-        'description' => 'Fix the thing',
-        'author_name' => 'Alex',
-        'status' => TaskStatus::Success,
-        'started_at' => now()->subMinutes(10),
-        'completed_at' => now(),
-    ]);
-
-    $entries = app(ThreadBuilder::class)->build($task);
-
-    expect($entries[0]->kind)->toBe('user')
-        ->and($entries[0]->authorName)->toBe('Alex');
-});
-
-test('user entries have a null author name when the task has none', function () {
-    $task = YakTask::factory()->create(['description' => 'Fix', 'author_name' => null]);
-
-    $entries = app(ThreadBuilder::class)->build($task);
-
-    expect($entries[0]->authorName)->toBeNull();
+    expect($entries[0]->summary)->toBe('Short version')
+        ->and($entries[0]->authorName)->toBeNull();
 });
 
 test('a run that failed before it started still yields a yak entry carrying the error', function () {
@@ -114,14 +91,6 @@ test('a run that failed before it started still yields a yak entry carrying the 
     expect($yak)->not->toBeNull()
         ->and($yak->error)->toBe('Failed to authenticate: OAuth session expired')
         ->and($yak->isLive)->toBeFalse();
-});
-
-test('a pending run that has not started yields no yak entry', function () {
-    $task = YakTask::factory()->create(['status' => TaskStatus::Pending, 'started_at' => null]);
-
-    $entries = app(ThreadBuilder::class)->build($task);
-
-    expect($entries->firstWhere('kind', 'yak'))->toBeNull();
 });
 
 test('a successful follow-up run yields a yak entry with its result summary', function () {
@@ -184,37 +153,6 @@ it('adds an entry per asked round and per answered round', function () {
     expect($kinds)->toContain('clarification')->toContain('clarification-answers');
 });
 
-test('a parked run without a result summary yields no yak entry', function () {
-    $task = YakTask::factory()->create([
-        'status' => TaskStatus::AwaitingClarification,
-        'result_summary' => '',
-        'started_at' => now(),
-    ]);
-
-    expect(app(ThreadBuilder::class)->build($task)->pluck('kind'))->not->toContain('yak');
-});
-
-test('a running run without a result summary still yields a yak entry', function () {
-    $task = YakTask::factory()->create([
-        'status' => TaskStatus::Running,
-        'result_summary' => '',
-        'started_at' => now(),
-    ]);
-
-    expect(app(ThreadBuilder::class)->build($task)->pluck('kind'))->toContain('yak');
-});
-
-test('a failed run without a result summary still yields a yak entry', function () {
-    $task = YakTask::factory()->create([
-        'status' => TaskStatus::Failed,
-        'result_summary' => '',
-        'error_log' => 'boom',
-        'started_at' => now(),
-    ]);
-
-    expect(app(ThreadBuilder::class)->build($task)->pluck('kind'))->toContain('yak');
-});
-
 it('gives each answer its full question and the chosen option description', function () {
     $task = YakTask::factory()->withClarificationQuestions([
         ['id' => 'where', 'header' => 'Where shown', 'question' => 'Where does the timezone appear?', 'options' => [['label' => 'Different repo', 'description' => 'It is in another Acme repo.'], ['label' => 'Add new', 'description' => 'Nothing exists yet.']], 'multi_select' => false],
@@ -225,4 +163,28 @@ it('gives each answer its full question and the chosen option description', func
 
     expect($answers[0]['question'])->toBe('Where does the timezone appear?')
         ->and($answers[0]['choices'])->toBe([['label' => 'Different repo', 'description' => 'It is in another Acme repo.']]);
+});
+
+it('shows a run in the thread only when it has something to say', function (TaskStatus $status, array $attributes, bool $isShown) {
+    $task = YakTask::factory()->create(['status' => $status, 'result_summary' => '', ...$attributes]);
+
+    expect(app(ThreadBuilder::class)->build($task)->contains('kind', 'yak'))->toBe($isShown);
+})->with([
+    'pending and not started' => [TaskStatus::Pending, ['started_at' => null], false],
+    'not started but with a summary' => [TaskStatus::Success, ['started_at' => null, 'result_summary' => 'Done'], false],
+    'parked without a summary' => [TaskStatus::AwaitingClarification, ['started_at' => TEST_NOW], false],
+    'running without a summary' => [TaskStatus::Running, ['started_at' => TEST_NOW], true],
+    'awaiting CI without a summary' => [TaskStatus::AwaitingCi, ['started_at' => TEST_NOW], true],
+    'retrying without a summary' => [TaskStatus::Retrying, ['started_at' => TEST_NOW], true],
+    'failed without a summary' => [TaskStatus::Failed, ['started_at' => TEST_NOW, 'error_log' => 'boom'], true],
+]);
+
+it('puts the open question after the replies to earlier ones, steered messages among them', function () {
+    $task = YakTask::factory()->create(['status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['A', 'B'], 'result_summary' => '', 'started_at' => now()]);
+    TaskLogger::info($task, ThreadBuilder::STEERING_MESSAGE_LOG, ['reply' => 'Also this', 'author' => 'Sam', 'source' => 'slack']);
+
+    $entries = app(ThreadBuilder::class)->build($task);
+
+    expect($entries->pluck('kind')->all())->toBe(['user', 'user', 'clarification'])
+        ->and($entries[1]->text)->toBe('Also this');
 });
