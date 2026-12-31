@@ -6,6 +6,7 @@ use App\Models\Artifact;
 use App\Models\YakTask;
 use App\Services\ArtifactPersister;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 
@@ -13,7 +14,7 @@ use Illuminate\Support\Facades\Storage;
  * A tiny PNG whose pixels differ per index, so PerceptualHash::dhash
  * does not treat the fixtures as duplicates of one another.
  */
-function distinctPngBytes(int $seed): string
+function reviewsG4Png(int $seed): string
 {
     $image = imagecreatetruecolor(16, 16);
     for ($x = 0; $x < 16; $x++) {
@@ -31,6 +32,7 @@ function distinctPngBytes(int $seed): string
 beforeEach(function () {
     Storage::fake('artifacts');
     Queue::fake();
+    Process::fake();
 });
 
 it('creates one Artifact row per file and moves files out of the .yak-artifacts subdir', function () {
@@ -60,23 +62,6 @@ it('does not keep the copy of the earlier report that a research follow-up read'
 
     expect(ArtifactPersister::persist($task))->toBe([])
         ->and(Artifact::where('yak_task_id', $task->id)->count())->toBe(0);
-});
-
-it('dispatches RenderVideoJob for webm artifacts so the Remotion pipeline picks them up', function () {
-    $task = YakTask::factory()->create();
-
-    $artifactsDir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
-    mkdir($artifactsDir, 0755, true);
-    file_put_contents($artifactsDir . '/walkthrough.webm', 'fake-webm-bytes');
-    file_put_contents($artifactsDir . '/storyboard.json', '{"chapters":[]}');
-
-    ArtifactPersister::persist($task);
-
-    $video = Artifact::where('yak_task_id', $task->id)->where('type', 'video')->first();
-    expect($video)->not->toBeNull();
-
-    Queue::assertPushed(RenderVideoJob::class, fn ($job) => $job->rawVideoArtifactId === $video->id);
-    Queue::assertPushedOn('yak-render', RenderVideoJob::class);
 });
 
 it('returns an empty array when no artifacts directory exists', function () {
@@ -139,7 +124,7 @@ it('captions screenshots from the manifest and caps them at five', function (): 
     foreach (range(1, 7) as $i) {
         $id = "shot-{$i}";
         $entries[] = ['id' => $id, 'file' => "screenshots/{$id}.png", 'caption' => "Caption {$i}"];
-        File::put("{$dir}/screenshots/{$id}.png", distinctPngBytes($i));
+        File::put("{$dir}/screenshots/{$id}.png", reviewsG4Png($i));
     }
     File::put("{$dir}/manifest.json", json_encode(['version' => 3, 'shots' => [], 'screenshots' => $entries]));
 
@@ -155,7 +140,7 @@ it('captions screenshots from the manifest and caps them at five', function (): 
 
 it('never dedups stills against screenshots from an earlier run', function (): void {
     $task = YakTask::factory()->create();
-    $bytes = distinctPngBytes(3);
+    $bytes = reviewsG4Png(3);
 
     $firstDir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
     File::ensureDirectoryExists("{$firstDir}/stills");
@@ -182,12 +167,12 @@ it('spends the screenshot cap on manifest-named screenshots before top-level one
     foreach ([3, 2, 1] as $i) {
         $id = "shot-{$i}";
         $entries[] = ['id' => $id, 'file' => "screenshots/{$id}.png", 'caption' => "Caption {$i}"];
-        File::put("{$dir}/screenshots/{$id}.png", distinctPngBytes($i));
+        File::put("{$dir}/screenshots/{$id}.png", reviewsG4Png($i));
     }
     File::put("{$dir}/manifest.json", json_encode(['version' => 3, 'shots' => [], 'screenshots' => $entries]));
 
     foreach (['a', 'b', 'c'] as $index => $name) {
-        File::put("{$dir}/legacy-{$name}.png", distinctPngBytes(20 + $index));
+        File::put("{$dir}/legacy-{$name}.png", reviewsG4Png(20 + $index));
     }
 
     ArtifactPersister::persist($task);
@@ -205,8 +190,6 @@ it('spends the screenshot cap on manifest-named screenshots before top-level one
 });
 
 it('is inert on a second persist over an already-persisted v3 tree', function (): void {
-    Queue::fake();
-
     $task = YakTask::factory()->create();
     $dir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
     File::ensureDirectoryExists("{$dir}/shots");
@@ -221,8 +204,8 @@ it('is inert on a second persist over an already-persisted v3 tree', function ()
         'screenshots' => [['id' => 'one', 'caption' => 'First']],
     ]));
     File::put("{$dir}/shots/a.webm", 'a');
-    File::put("{$dir}/stills/a.png", distinctPngBytes(1));
-    File::put("{$dir}/screenshots/one.png", distinctPngBytes(2));
+    File::put("{$dir}/stills/a.png", reviewsG4Png(1));
+    File::put("{$dir}/screenshots/one.png", reviewsG4Png(2));
     File::put("{$dir}/vo/a.mp3", 'mp3');
 
     $first = ArtifactPersister::persist($task);
@@ -244,4 +227,68 @@ it('is inert on a second persist over an already-persisted v3 tree', function ()
     }
 
     Queue::assertPushed(RenderWalkthroughJob::class, 1);
+});
+
+it('renders a v3 manifest once, keyed by the task, and no single videos', function (): void {
+    $task = YakTask::factory()->create();
+    $dir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
+    File::ensureDirectoryExists("{$dir}/shots");
+    File::put("{$dir}/manifest.json", (string) json_encode(['version' => 3, 'shots' => []]));
+    File::put("{$dir}/shots/a.webm", 'a');
+    File::put("{$dir}/shots/b.webm", 'b');
+
+    ArtifactPersister::persist($task);
+
+    Queue::assertPushedTimes(RenderWalkthroughJob::class, 1);
+    Queue::assertPushed(RenderWalkthroughJob::class, fn (RenderWalkthroughJob $job): bool => $job->taskId === $task->id);
+    Queue::assertNotPushed(RenderVideoJob::class);
+});
+
+it('renders a lone video by its artifact when the manifest is not version 3', function (?string $manifest): void {
+    $task = YakTask::factory()->create();
+    $dir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
+    File::ensureDirectoryExists($dir);
+    File::put("{$dir}/walkthrough.webm", 'webm');
+    File::put("{$dir}/storyboard.json", '{"chapters":[]}');
+    if ($manifest !== null) {
+        File::put("{$dir}/manifest.json", $manifest);
+    }
+
+    ArtifactPersister::persist($task);
+
+    $video = Artifact::where('yak_task_id', $task->id)->where('type', 'video')->sole();
+    Queue::assertPushedOn('yak-render', RenderVideoJob::class, fn (RenderVideoJob $job): bool => $job->rawVideoArtifactId === $video->id);
+    Queue::assertPushedTimes(RenderVideoJob::class, 1);
+    Queue::assertNotPushed(RenderWalkthroughJob::class);
+    // With a storyboard the render does the work, so nothing post-processes the file here.
+    Process::assertNothingRan();
+})->with(['no manifest' => null, 'version 2' => '{"version":2,"shots":[]}', 'not json' => 'nope']);
+
+it('post-processes a video in place when there is no storyboard', function (): void {
+    $task = YakTask::factory()->create();
+    $dir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
+    File::ensureDirectoryExists($dir);
+    File::put("{$dir}/walkthrough.webm", 'webm');
+
+    ArtifactPersister::persist($task);
+
+    Process::assertRan(fn (): bool => true);
+});
+
+it('drops a screenshot that looks like one of this run or of an earlier run', function (): void {
+    $task = YakTask::factory()->create();
+    $dir = Storage::disk('artifacts')->path("{$task->id}/.yak-artifacts");
+    File::ensureDirectoryExists($dir);
+    File::put("{$dir}/first.png", reviewsG4Png(3));
+    File::put("{$dir}/twin.png", reviewsG4Png(3));
+
+    expect(ArtifactPersister::persist($task))->toHaveCount(1);
+
+    File::ensureDirectoryExists($dir);
+    File::put("{$dir}/again.png", reviewsG4Png(3));
+
+    expect(ArtifactPersister::persist($task))->toBe([])
+        ->and($task->artifacts()->where('role', 'screenshot')->count())->toBe(1)
+        ->and(Storage::disk('artifacts')->exists("{$task->id}/twin.png"))->toBeFalse()
+        ->and(Storage::disk('artifacts')->exists("{$task->id}/again.png"))->toBeFalse();
 });

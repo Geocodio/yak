@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 
-function voiceoverScript(): array
+function reviewsG4Script(): array
 {
     return [
         'version' => 3,
@@ -47,22 +47,22 @@ it('stores tts characters on a video metric', function () {
     expect($metric->fresh()->tts_characters)->toBe(1234);
 });
 
-it('returns null and makes no request when the api key is unset', function () {
-    config()->set('yak.video.elevenlabs.api_key', null);
+it('returns null and makes no request without an api key', function (?string $key) {
+    config()->set('yak.video.elevenlabs.api_key', $key);
     Http::fake();
     $task = YakTask::factory()->create();
 
-    expect(app(VoiceoverGenerator::class)->generate($task, voiceoverScript()))->toBeNull();
+    expect(app(VoiceoverGenerator::class)->generate($task, reviewsG4Script()))->toBeNull();
 
     Http::assertNothingSent();
     expect($task->artifacts()->role('voiceover')->count())->toBe(0);
-});
+})->with(['unset' => null, 'blank' => '  ']);
 
 it('generates one mp3 per line and returns files with durations', function () {
     Http::fake(['api.elevenlabs.io/*' => Http::response('ID3-fake-audio', 200)]);
     $task = YakTask::factory()->create();
 
-    $result = app(VoiceoverGenerator::class)->generate($task, voiceoverScript());
+    $result = app(VoiceoverGenerator::class)->generate($task, reviewsG4Script());
 
     expect(array_keys($result))->toBe(['levels', 'zip', 'outro'])
         ->and($result['levels']['file'])->toBe("{$task->id}/vo/levels.mp3")
@@ -140,7 +140,7 @@ it('cleans up, warns and returns null when a request fails', function () {
         return $calls === 1 ? Http::response('audio', 200) : Http::response('nope', 500);
     });
 
-    $result = app(VoiceoverGenerator::class)->generate($task, voiceoverScript());
+    $result = app(VoiceoverGenerator::class)->generate($task, reviewsG4Script());
 
     expect($result)->toBeNull()
         ->and($task->artifacts()->role('voiceover')->count())->toBe(0);
@@ -153,7 +153,7 @@ it('never throws when the http client blows up', function () {
     $task = YakTask::factory()->create();
     Http::fake(fn () => throw new ConnectionException('dns'));
 
-    expect(app(VoiceoverGenerator::class)->generate($task, voiceoverScript()))->toBeNull()
+    expect(app(VoiceoverGenerator::class)->generate($task, reviewsG4Script()))->toBeNull()
         ->and(Cache::get(VoiceoverGenerator::FAILURE_CACHE_KEY))->not->toBeNull();
 });
 
@@ -236,7 +236,7 @@ it('treats a 200 with an empty body as a failure', function () {
 
     $generator = app(VoiceoverGenerator::class);
 
-    expect($generator->generate($task, voiceoverScript()))->toBeNull()
+    expect($generator->generate($task, reviewsG4Script()))->toBeNull()
         ->and($generator->charactersGenerated())->toBe(0)
         ->and($task->artifacts()->role('voiceover')->count())->toBe(0)
         ->and(Cache::get(VoiceoverGenerator::FAILURE_CACHE_KEY))->not->toBeNull();
@@ -257,7 +257,7 @@ it('treats a 200 with a json body as a failure and rolls back earlier lines', fu
 
     $generator = app(VoiceoverGenerator::class);
 
-    expect($generator->generate($task, voiceoverScript()))->toBeNull()
+    expect($generator->generate($task, reviewsG4Script()))->toBeNull()
         ->and($generator->charactersGenerated())->toBe(0)
         ->and($task->artifacts()->role('voiceover')->count())->toBe(0)
         ->and(Cache::get(VoiceoverGenerator::FAILURE_CACHE_KEY))->not->toBeNull();

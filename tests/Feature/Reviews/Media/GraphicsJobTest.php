@@ -15,17 +15,16 @@ use App\Services\ReviewGraphics\ReviewItem;
 use App\Support\ReviewWording;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Mockery\MockInterface;
 
-const GRAPHICS_JOB_PULL_URL = 'https://github.com/acme/web/pull/7';
-const GRAPHICS_JOB_VERDICT = '**1 problem blocks this merge.** 1 more should be fixed. The details are inline below, and each proven one shows how it was checked.';
-const GRAPHICS_JOB_RUNNING = '**First pass done. A deeper review is still running** because the change is large. It checks its findings by running code, so it can take ten minutes or more.';
+const REVIEWS_G4_JOB_PULL_URL = 'https://github.com/acme/web/pull/7';
+const REVIEWS_G4_JOB_VERDICT = '**1 problem blocks this merge.** 1 more should be fixed. The details are inline below, and each proven one shows how it was checked.';
+const REVIEWS_G4_JOB_RUNNING = '**First pass done. A deeper review is still running** because the change is large. It checks its findings by running code, so it can take ten minutes or more.';
 
 /** Writes a small PNG for every render and records it, or throws for the compositions it is told to fail. */
-class ReviewGraphicsJobRenderer extends ImageRenderer
+class ReviewsG4Renderer extends ImageRenderer
 {
     /** @var list<string> */
     public array $compositions = [];
@@ -47,6 +46,8 @@ class ReviewGraphicsJobRenderer extends ImageRenderer
         $this->compositions[] = $composition;
         $path = tempnam(sys_get_temp_dir(), 'review-graphics');
         file_put_contents($path, "\x89PNG\r\n\x1a\nbytes");
+        // The job's callers delete what they stored; a render that is not stored is removed after the test.
+        test()->beforeApplicationDestroyed(fn (): bool => is_file($path) && unlink($path));
 
         return $path;
     }
@@ -58,16 +59,16 @@ class ReviewGraphicsJobRenderer extends ImageRenderer
  *
  * @param  array<string, mixed>  $state  overrides of the stored `graphics.first`
  * @param  array<string, mixed>|null  $deepReview
- * @return array{review: PrReview, renderer: ReviewGraphicsJobRenderer, edits: ArrayObject<int, array<int, mixed>>, github: MockInterface}
+ * @return array{review: PrReview, renderer: ReviewsG4Renderer, edits: ArrayObject<int, array<int, mixed>>, github: MockInterface}
  */
-function graphicsJobSetup(array $state = [], ?array $deepReview = null, string $style = 'plain', string $pullRequestState = 'open', bool $editWorks = true): array
+function reviewsG4Setup(array $state = [], ?array $deepReview = null, string $style = 'plain', string $pullRequestState = 'open', bool $editWorks = true): array
 {
     config()->set('yak.channels.github.installation_id', 12345);
     Storage::fake('artifacts');
     Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'pr_review_comment_style' => $style]);
-    $task = YakTask::factory()->create(['repo' => 'acme/web', 'pr_url' => GRAPHICS_JOB_PULL_URL]);
+    $task = YakTask::factory()->create(['repo' => 'acme/web', 'pr_url' => REVIEWS_G4_JOB_PULL_URL]);
 
-    $parts = ['before' => '', 'verdict' => GRAPHICS_JOB_VERDICT, 'table' => '', 'after' => 'The rest of the review.'];
+    $parts = ['before' => '', 'verdict' => REVIEWS_G4_JOB_VERDICT, 'table' => '', 'after' => 'The rest of the review.'];
     $items = [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
@@ -80,15 +81,15 @@ function graphicsJobSetup(array $state = [], ?array $deepReview = null, string $
         'commit' => 'a1b2c3d4e5f6', 'yak_opened' => true, 'applied' => null,
     ], $state);
     if (($first['is_final'] ?? false) === true && $first['parts']['table'] === '') {
-        $first['parts']['table'] = FindingsTable::text(array_map(ReviewItem::fromArray(...), $first['items']), GRAPHICS_JOB_PULL_URL);
+        $first['parts']['table'] = FindingsTable::text(array_map(ReviewItem::fromArray(...), $first['items']), REVIEWS_G4_JOB_PULL_URL);
     }
 
     $review = PrReview::factory()->create([
-        'yak_task_id' => $task->id, 'repo' => 'acme/web', 'pr_number' => 7, 'pr_url' => GRAPHICS_JOB_PULL_URL,
+        'yak_task_id' => $task->id, 'repo' => 'acme/web', 'pr_number' => 7, 'pr_url' => REVIEWS_G4_JOB_PULL_URL,
         'github_review_id' => 7001, 'deep_review' => $deepReview, 'graphics' => ['first' => $first],
     ]);
 
-    $renderer = new ReviewGraphicsJobRenderer;
+    $renderer = new ReviewsG4Renderer;
     app()->instance(ImageRenderer::class, $renderer);
 
     $edits = new ArrayObject;
@@ -108,7 +109,7 @@ function graphicsJobSetup(array $state = [], ?array $deepReview = null, string $
     return ['review' => $review, 'renderer' => $renderer, 'edits' => $edits, 'github' => $github];
 }
 
-function graphicsJobRun(PrReview $review, string $which = 'first', int $attempt = 1): AddReviewGraphicsJob
+function reviewsG4Run(PrReview $review, string $which = 'first', int $attempt = 1): AddReviewGraphicsJob
 {
     $job = (new AddReviewGraphicsJob($review->id, $which))->withFakeQueueInteractions();
     $job->job->attempts = $attempt;
@@ -118,9 +119,9 @@ function graphicsJobRun(PrReview $review, string $which = 'first', int $attempt 
 }
 
 it('adds the card and the pills to a final first review in one edit', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
 
-    graphicsJobRun($setup['review'])->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertNotReleased();
 
     $review = $setup['review']->fresh();
     $applied = $review->graphics['first']['applied'];
@@ -130,7 +131,7 @@ it('adds the card and the pills to a final first review in one edit', function (
         ->and($setup['edits'][0][4])->toStartWith('<picture>')
         ->toContain('alt="1 problem blocks this merge. 1 blocks merge, 1 should fix. Commit a1b2c3d."')
         ->toContain("\n\n1 more thing should be fixed.")
-        ->toContain('<a href="' . GRAPHICS_JOB_PULL_URL . '#discussion_r7101"><img src="')
+        ->toContain('<a href="' . REVIEWS_G4_JOB_PULL_URL . '#discussion_r7101"><img src="')
         ->toContain('<a href="https://github.com/acme/web/blob/a1b2c3d4e5f6/app/Foo.php#L13">')
         ->toEndWith('The rest of the review.')
         ->not->toContain('**1 problem blocks this merge.**')
@@ -141,20 +142,20 @@ it('adds the card and the pills to a final first review in one edit', function (
 });
 
 it('keeps everything the posted text review had', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $posted = ReviewBodyComposer::compose($setup['review'], 'first');
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     $edited = $setup['edits'][0][4];
 
-    expect($posted)->toBe(GRAPHICS_JOB_VERDICT . "\n\n" . $setup['review']->graphics['first']['parts']['table'] . "\n\nThe rest of the review.")
+    expect($posted)->toBe(REVIEWS_G4_JOB_VERDICT . "\n\n" . $setup['review']->graphics['first']['parts']['table'] . "\n\nThe rest of the review.")
         ->and($edited)->toEndWith("\n\nThe rest of the review.")
         ->and(substr_count($edited, '<a href='))->toBe(2);
 });
 
 it('makes no GitHub call when the review should be left alone', function (Closure $arrange) {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['github']->shouldNotReceive('updatePullRequestReview');
     $missingId = $arrange($setup);
     $reviewId = is_int($missingId) ? $missingId : $setup['review']->id;
@@ -172,62 +173,62 @@ it('makes no GitHub call when the review should be left alone', function (Closur
 ]);
 
 it('still adds the pills when the card cannot be drawn', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['renderer']->failing = ['PrVerdictCard'];
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['edits'])->toHaveCount(1)
-        ->and($setup['edits'][0][4])->toStartWith(GRAPHICS_JOB_VERDICT . "\n\n| File | Findings |")
+        ->and($setup['edits'][0][4])->toStartWith(REVIEWS_G4_JOB_VERDICT . "\n\n| File | Findings |")
         ->toContain('#discussion_r7101"><img')
         ->and($setup['review']->fresh()->graphics['first']['applied']['card'])->toBeNull();
 });
 
 it('keeps the text table with links to the inline comments when a pill cannot be drawn', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['renderer']->failing = ['PrLinePill'];
 
-    graphicsJobRun($setup['review'], attempt: 6)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 6)->assertNotReleased();
 
-    expect($setup['edits'][0][4])->toContain('[L12](' . GRAPHICS_JOB_PULL_URL . '#discussion_r7101) blocks merge')
+    expect($setup['edits'][0][4])->toContain('[L12](' . REVIEWS_G4_JOB_PULL_URL . '#discussion_r7101) blocks merge')
         ->not->toContain('<sub>Red blocks the merge');
 });
 
 it('puts the card in at once and lets only the pills wait', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['renderer']->failing = ['PrLinePill'];
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'])->assertReleased(30);
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['edits'][0][4])->toStartWith('<picture>')
-        ->toContain('[L12](' . GRAPHICS_JOB_PULL_URL . '#discussion_r7101) blocks merge')
+        ->toContain('[L12](' . REVIEWS_G4_JOB_PULL_URL . '#discussion_r7101) blocks merge')
         ->not->toContain('<sub>Red blocks the merge');
 
-    graphicsJobRun($setup['review'], attempt: 2)->assertReleased(60);
+    reviewsG4Run($setup['review'], attempt: 2)->assertReleased(60);
 
     expect($setup['edits'])->toHaveCount(1);
 
     $setup['renderer']->failing = [];
-    graphicsJobRun($setup['review'], attempt: 3)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 3)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(2)
         ->and($setup['edits'][1][4])->toStartWith('<picture>')
         ->toContain('<sub>Red blocks the merge')
         ->and($setup['review']->fresh()->graphics['first']['applied']['pills'])->toBeTrue();
 
-    graphicsJobRun($setup['review'], attempt: 4)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 4)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(2);
 });
 
 it('keeps the text table for good and never waits when a pill label cannot be served', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => 7101],
         ['file' => 'app/Foo.php', 'line' => 1000000, 'kind' => 'should_fix', 'comment_id' => null],
     ]]);
 
-    graphicsJobRun($setup['review'])->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['edits'][0][4])->toStartWith('<picture>')
@@ -236,29 +237,29 @@ it('keeps the text table for good and never waits when a pill label cannot be se
 });
 
 it('makes no GitHub call when nothing could be drawn and no link changed', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
     ], 'has_inline_comments' => false]);
     $setup['renderer']->failing = ['PrVerdictCard', 'PrLinePill'];
 
-    graphicsJobRun($setup['review'], attempt: 6)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 6)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(0)
         ->and($setup['review']->fresh()->graphics['first']['applied'])->toBeNull();
 });
 
 it('waits once for the inline comment ids, then keeps the links it has', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
     ]]);
 
-    graphicsJobRun($setup['review'])->assertReleased(20);
+    reviewsG4Run($setup['review'])->assertReleased(20);
 
     expect($setup['edits'])->toHaveCount(0);
 
-    graphicsJobRun($setup['review'], attempt: 2)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 2)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['edits'][0][4])->toContain('<a href="https://github.com/acme/web/blob/a1b2c3d4e5f6/app/Foo.php#L12"><img')
@@ -266,38 +267,37 @@ it('waits once for the inline comment ids, then keeps the links it has', functio
 });
 
 it('keeps its one wait for the comment ids when a busy lock released it first', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
     ]]);
-    $cache = app('cache');
-    graphicsJobBusyLock();
+    $lock = reviewsG4BusyLock($setup['review']);
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'])->assertReleased(30);
 
-    Cache::swap($cache);
+    $lock->release();
 
-    graphicsJobRun($setup['review'], attempt: 2)->assertReleased(20);
-    graphicsJobRun($setup['review'], attempt: 3)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 2)->assertReleased(20);
+    reviewsG4Run($setup['review'], attempt: 3)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(1);
 });
 
 it('reads the inline comment ids again from the stored comments', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 13, 'kind' => 'should_fix', 'comment_id' => null],
     ]]);
     PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8123, 'file_path' => 'app/Foo.php', 'line_number' => 13, 'severity' => 'should_fix']);
 
-    graphicsJobRun($setup['review'])->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertNotReleased();
 
     expect(array_column($setup['review']->fresh()->graphics['first']['items'], 'comment_id'))->toBe([null, 8123])
-        ->and($setup['edits'][0][4])->toContain('<a href="' . GRAPHICS_JOB_PULL_URL . '#discussion_r8123">');
+        ->and($setup['edits'][0][4])->toContain('<a href="' . REVIEWS_G4_JOB_PULL_URL . '#discussion_r8123">');
 });
 
 it('gives two findings on the same line the comments of their own kind', function () {
-    $setup = graphicsJobSetup(['items' => [
+    $setup = reviewsG4Setup(['items' => [
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'blocks', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'nit', 'comment_id' => null],
         ['file' => 'app/Foo.php', 'line' => 12, 'kind' => 'question', 'comment_id' => null],
@@ -307,13 +307,13 @@ it('gives two findings on the same line the comments of their own kind', functio
     PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8003, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'must_fix', 'proof_status' => 'unproven']);
     PrReviewComment::factory()->create(['pr_review_id' => $setup['review']->id, 'github_comment_id' => 8004, 'file_path' => 'app/Foo.php', 'line_number' => 12, 'severity' => 'must_fix']);
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect(array_column($setup['review']->fresh()->graphics['first']['items'], 'comment_id'))->toBe([8002, 8001, 8003]);
 });
 
 it('stores applied only after GitHub took the new body', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $appliedDuringEdit = 'unset';
     $setup['github']->shouldReceive('updatePullRequestReview')->andReturnUsing(function () use ($setup, &$appliedDuringEdit): bool {
         $appliedDuringEdit = PrReview::find($setup['review']->id)->graphics['first']['applied'];
@@ -321,58 +321,58 @@ it('stores applied only after GitHub took the new body', function () {
         return true;
     });
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($appliedDuringEdit)->toBeNull()
         ->and($setup['review']->fresh()->graphics['first']['applied']['pills'])->toBeTrue();
 });
 
 it('tries again later when the pull request cannot be read, and the last attempt ends quietly', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['github']->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('GitHub answered 502'));
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
-    graphicsJobRun($setup['review'], attempt: 6)->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'], attempt: 6)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(0)
         ->and($setup['review']->fresh()->graphics['first']['applied'])->toBeNull();
 });
 
 it('ends without a retry when the pull request is gone', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['github']->shouldReceive('getPullRequestOrFail')->andReturnNull();
 
-    graphicsJobRun($setup['review'])->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(0);
 });
 
 it('makes no second edit when it runs again after a success', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
 
-    graphicsJobRun($setup['review']);
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['renderer']->compositions)->toHaveCount(4);
 });
 
 it('tries again later when GitHub refuses the edit, and the last attempt ends quietly', function () {
-    $setup = graphicsJobSetup(editWorks: false);
+    $setup = reviewsG4Setup(editWorks: false);
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'])->assertReleased(30);
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['review']->fresh()->graphics['first']['applied'])->toBeNull();
 
-    graphicsJobRun($setup['review'], attempt: 6)->assertNotReleased();
+    reviewsG4Run($setup['review'], attempt: 6)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(2)
         ->and($setup['review']->fresh()->graphics['first']['applied'])->toBeNull();
 });
 
 it('adds the graphics on a later attempt after GitHub refused the edit once', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $answers = [false, true];
     $setup['github']->shouldReceive('updatePullRequestReview')->andReturnUsing(function (...$arguments) use ($setup, &$answers): bool {
         $setup['edits'][] = $arguments;
@@ -380,20 +380,20 @@ it('adds the graphics on a later attempt after GitHub refused the edit once', fu
         return array_shift($answers);
     });
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
-    graphicsJobRun($setup['review'], attempt: 2)->assertNotReleased();
+    reviewsG4Run($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'], attempt: 2)->assertNotReleased();
 
     expect($setup['edits'])->toHaveCount(2)
         ->and($setup['review']->fresh()->graphics['first']['applied']['pills'])->toBeTrue();
 });
 
 it('adds the deep review graphics to the deep review', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['github']->shouldNotReceive('listPullRequestFilesOrFail');
     $graphics = $setup['review']->graphics;
     $setup['review']->update(['graphics' => [...$graphics, 'deep' => [...$graphics['first'], 'github_review_id' => 7002, 'yak_opened' => false]]]);
 
-    graphicsJobRun($setup['review'], 'deep');
+    reviewsG4Run($setup['review'], 'deep');
 
     expect($setup['edits'])->toHaveCount(1)
         ->and($setup['edits'][0][3])->toBe(7002)
@@ -402,9 +402,9 @@ it('adds the deep review graphics to the deep review', function () {
 });
 
 it('draws the files map on the first review of a pull request Yak did not open', function () {
-    $setup = graphicsJobSetup(['yak_opened' => false]);
+    $setup = reviewsG4Setup(['yak_opened' => false]);
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     $maps = $setup['review']->fresh()->graphics['first']['applied']['maps'];
 
@@ -414,46 +414,46 @@ it('draws the files map on the first review of a pull request Yak did not open',
 });
 
 it('adds no maps row when no map exists', function () {
-    $setup = graphicsJobSetup(['yak_opened' => false]);
+    $setup = reviewsG4Setup(['yak_opened' => false]);
     $setup['github']->shouldReceive('listPullRequestFilesOrFail')->andReturn([['filename' => 'app/Foo.php', 'additions' => 1, 'deletions' => 0]]);
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['review']->fresh()->graphics['first']['applied']['maps'])->toBe([])
         ->and($setup['renderer']->compositions)->not->toContain('PrFilesMap');
 });
 
 it('draws no maps on a pull request Yak opened', function () {
-    $setup = graphicsJobSetup(['yak_opened' => true]);
+    $setup = reviewsG4Setup(['yak_opened' => true]);
     $setup['github']->shouldNotReceive('listPullRequestFilesOrFail');
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['review']->fresh()->graphics['first']['applied']['maps'])->toBe([]);
 });
 
 it('adds only the maps to a first review that a deeper review follows', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING, 'yak_opened' => false], ['status' => 'running', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING, 'yak_opened' => false], ['status' => 'running', 'fast' => []]);
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['edits'])->toHaveCount(1)
-        ->and($setup['edits'][0][4])->toStartWith(GRAPHICS_JOB_RUNNING . "\n\n<picture>")
-        ->toContain("</picture>\n\n" . GRAPHICS_JOB_VERDICT . "\n\nThe rest of the review.")
+        ->and($setup['edits'][0][4])->toStartWith(REVIEWS_G4_JOB_RUNNING . "\n\n<picture>")
+        ->toContain("</picture>\n\n" . REVIEWS_G4_JOB_VERDICT . "\n\nThe rest of the review.")
         ->not->toContain('| File | Findings |')
         ->and($setup['renderer']->compositions)->toBe(['PrFilesMap', 'PrFilesMap']);
 });
 
 it('ends with the final status line and the graphics in both orders of the two edits', function (string $order, string $state) {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING, 'yak_opened' => false], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING, 'yak_opened' => false], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
     $repository = Repository::where('slug', 'acme/web')->sole();
     $finish = fn () => app(FirstReviewStatus::class)->finish($setup['review'], $repository, $state);
 
     if ($order === 'status first') {
         $finish();
-        graphicsJobRun($setup['review']);
+        reviewsG4Run($setup['review']);
     } else {
-        graphicsJobRun($setup['review']);
+        reviewsG4Run($setup['review']);
         $finish();
     }
 
@@ -469,7 +469,7 @@ it('ends with the final status line and the graphics in both orders of the two e
 ])->with(['posted', 'failed']);
 
 it('queues the graphics of the first review once its deeper review failed', function (string $state, int $times) {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
     Queue::fake([AddReviewGraphicsJob::class]);
 
     app(FirstReviewStatus::class)->finish($setup['review'], Repository::where('slug', 'acme/web')->sole(), $state);
@@ -481,22 +481,19 @@ it('queues the graphics of the first review once its deeper review failed', func
     'posted' => ['posted', 0],
 ]);
 
-/** Makes the review's body lock busy: every wait for it times out. */
-function graphicsJobBusyLock(): void
+/** Another writer holds the review's body lock, so every wait for it times out; the clock is faked, so at once. */
+function reviewsG4BusyLock(PrReview $review): Lock
 {
-    $manager = app('cache');
-    $lock = Mockery::mock(Lock::class);
-    $lock->shouldReceive('block')->andThrow(new LockTimeoutException);
-    Cache::shouldReceive('lock')->with(Mockery::pattern('/^review-body:\\d+$/'), ReviewBodyComposer::LOCK_SECONDS)->andReturn($lock);
-    // Everything else, such as the unique lock of a queued job, still reaches the real cache.
-    Cache::shouldReceive('driver')->andReturnUsing(fn (...$arguments) => $manager->driver(...$arguments));
-    Cache::shouldReceive('store')->andReturnUsing(fn (...$arguments) => $manager->store(...$arguments));
+    $lock = ReviewBodyComposer::lock($review->id);
+    expect($lock->get())->toBeTrue();
+
+    return $lock;
 }
 
 it('queues a retry of the status-line edit when the graphics edit holds the lock, and never throws', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
     Queue::fake([FinishFirstReviewStatusJob::class]);
-    graphicsJobBusyLock();
+    reviewsG4BusyLock($setup['review']);
 
     app(FirstReviewStatus::class)->finish($setup['review'], Repository::where('slug', 'acme/web')->sole(), 'posted');
 
@@ -506,7 +503,7 @@ it('queues a retry of the status-line edit when the graphics edit holds the lock
 });
 
 it('makes the status-line edit in the retry once the lock is free', function (string $state) {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => $state === 'failed' ? 'failed' : 'running', 'fast' => []]);
     Queue::fake([AddReviewGraphicsJob::class]);
 
     app()->call([new FinishFirstReviewStatusJob($setup['review']->id, $state), 'handle']);
@@ -518,7 +515,7 @@ it('makes the status-line edit in the retry once the lock is free', function (st
 })->with(['posted', 'failed']);
 
 it('makes no GitHub call in a retry whose state is already written', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => ['status_line' => 'posted']]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'running', 'fast' => ['status_line' => 'posted']]);
     $setup['github']->shouldNotReceive('updatePullRequestReview');
 
     app()->call([new FinishFirstReviewStatusJob($setup['review']->id, 'posted'), 'handle']);
@@ -527,15 +524,15 @@ it('makes no GitHub call in a retry whose state is already written', function ()
 });
 
 it('throws in the retry while the lock stays busy, so the queue runs it again', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
-    graphicsJobBusyLock();
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'running', 'fast' => []]);
+    reviewsG4BusyLock($setup['review']);
 
     expect(fn () => app()->call([new FinishFirstReviewStatusJob($setup['review']->id, 'posted'), 'handle']))->toThrow(LockTimeoutException::class)
         ->and($setup['edits'])->toHaveCount(0);
 });
 
 it('edits the status line of a review without graphics without the lock', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $setup['review']->update(['graphics' => null, 'deep_review' => ['status' => 'done', 'fast' => ['body' => 'The first review.']]]);
     $lock = ReviewBodyComposer::lock($setup['review']->id);
     expect($lock->get())->toBeTrue();
@@ -551,16 +548,16 @@ it('edits the status line of a review without graphics without the lock', functi
 });
 
 it('tries again later when the status-line edit holds the lock', function () {
-    $setup = graphicsJobSetup();
-    graphicsJobBusyLock();
+    $setup = reviewsG4Setup();
+    reviewsG4BusyLock($setup['review']);
 
-    graphicsJobRun($setup['review'])->assertReleased(30);
+    reviewsG4Run($setup['review'])->assertReleased(30);
 
     expect($setup['edits'])->toHaveCount(0);
 });
 
 it('queues a retry of the status-line edit when GitHub refuses it, and adds no graphics yet', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'failed', 'fast' => []], editWorks: false);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'failed', 'fast' => []], editWorks: false);
     Queue::fake([FinishFirstReviewStatusJob::class, AddReviewGraphicsJob::class]);
 
     app(FirstReviewStatus::class)->finish($setup['review'], Repository::where('slug', 'acme/web')->sole(), 'failed');
@@ -572,7 +569,7 @@ it('queues a retry of the status-line edit when GitHub refuses it, and adds no g
 });
 
 it('releases the status-line retry when GitHub refuses the edit, and the last attempt ends quietly', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'running', 'fast' => []], editWorks: false);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'running', 'fast' => []], editWorks: false);
 
     $job = (new FinishFirstReviewStatusJob($setup['review']->id, 'posted'))->withFakeQueueInteractions();
     app()->call([$job, 'handle']);
@@ -587,16 +584,16 @@ it('releases the status-line retry when GitHub refuses the edit, and the last at
 });
 
 it('writes the failed status line with the graphics even when the status edit never reached GitHub', function () {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'failed', 'fast' => []]);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'failed', 'fast' => []]);
 
-    graphicsJobRun($setup['review']);
+    reviewsG4Run($setup['review']);
 
     expect($setup['edits'][0][4])->toStartWith(ReviewWording::statusLine('failed', 'plain') . "\n\n<picture>")
         ->not->toContain('still running');
 });
 
 it('stores the deep review state it was handed when the row has none yet', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $deep = [...$setup['review']->graphics['first'], 'github_review_id' => 7002];
 
     $job = (new AddReviewGraphicsJob($setup['review']->id, 'deep', $deep))->withFakeQueueInteractions();
@@ -611,7 +608,7 @@ it('stores the deep review state it was handed when the row has none yet', funct
 });
 
 it('keeps the stored deep review state over the one it was handed', function () {
-    $setup = graphicsJobSetup();
+    $setup = reviewsG4Setup();
     $graphics = $setup['review']->graphics;
     $setup['review']->update(['graphics' => [...$graphics, 'deep' => [...$graphics['first'], 'github_review_id' => 7002]]]);
 
@@ -622,10 +619,10 @@ it('keeps the stored deep review state over the one it was handed', function () 
 });
 
 it('ends the status retry quietly on its last attempt and queues the graphics after a failed deep review', function (bool $busyLock) {
-    $setup = graphicsJobSetup(['is_final' => false, 'status_line' => GRAPHICS_JOB_RUNNING], ['status' => 'failed', 'fast' => []], editWorks: false);
+    $setup = reviewsG4Setup(['is_final' => false, 'status_line' => REVIEWS_G4_JOB_RUNNING], ['status' => 'failed', 'fast' => []], editWorks: false);
     Queue::fake([AddReviewGraphicsJob::class]);
     if ($busyLock) {
-        graphicsJobBusyLock();
+        reviewsG4BusyLock($setup['review']);
     }
 
     $job = (new FinishFirstReviewStatusJob($setup['review']->id, 'failed'))->withFakeQueueInteractions();

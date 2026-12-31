@@ -3,13 +3,13 @@
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\ReviewGraphics\ReviewPills;
 use Illuminate\Contracts\Filesystem\Filesystem;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 
-function reviewPillPngFile(): string
+function reviewsG4PillFile(): string
 {
     $path = tempnam(sys_get_temp_dir(), 'pill');
     file_put_contents($path, "\x89PNG\r\n\x1a\nbody");
+    test()->beforeApplicationDestroyed(fn (): bool => is_file($path) && unlink($path));
 
     return $path;
 }
@@ -22,7 +22,7 @@ it('renders only the pills that are missing', function (): void {
     $renderer->shouldReceive('render')
         ->once()
         ->with('PrLinePill', ['theme' => 'light', 'kind' => 'nit', 'label' => 'L88'])
-        ->andReturn(reviewPillPngFile());
+        ->andReturn(reviewsG4PillFile());
 
     $isComplete = (new ReviewPills($renderer))->ensure([['blocks', 'L1'], ['nit', 'L88']]);
 
@@ -40,7 +40,7 @@ it('returns false when a render throws and keeps the others', function (): void 
             throw new RuntimeException('render failed');
         }
 
-        return reviewPillPngFile();
+        return reviewsG4PillFile();
     });
 
     $isComplete = (new ReviewPills($renderer))->ensure([['nit', 'L1'], ['nit', 'L2']]);
@@ -71,6 +71,8 @@ it('serves an existing pill publicly with a long cache header', function (): voi
 it('answers 404 for a bad kind, a bad label or a missing file', function (string $url): void {
     Storage::fake('artifacts');
     Storage::disk('artifacts')->put('review-pills/nit-L88.png', "\x89PNG\r\n\x1a\nbody");
+    // A stored file is not enough: only the four kinds are ever served.
+    Storage::disk('artifacts')->put('review-pills/bogus-L88.png', "\x89PNG\r\n\x1a\nbody");
 
     $this->get($url)->assertNotFound();
 })->with([
@@ -105,7 +107,7 @@ it('returns false when the write fails', function (): void {
     Storage::shouldReceive('disk')->with('artifacts')->andReturn($disk);
 
     $renderer = Mockery::mock(ImageRenderer::class);
-    $renderer->shouldReceive('render')->once()->andReturn(reviewPillPngFile());
+    $renderer->shouldReceive('render')->once()->andReturn(reviewsG4PillFile());
 
     expect((new ReviewPills($renderer))->ensure([['nit', 'L1']]))->toBeFalse();
 });
@@ -118,15 +120,14 @@ it('stops starting renders after the time limit', function (): void {
     Storage::fake('artifacts');
     $renderer = Mockery::mock(ImageRenderer::class);
     $renderer->shouldReceive('render')->once()->andReturnUsing(function (): string {
-        Carbon::setTestNow(now()->addSeconds(120));
+        test()->travel(120)->seconds();
 
-        return reviewPillPngFile();
+        return reviewsG4PillFile();
     });
 
     expect((new ReviewPills($renderer))->ensure([['nit', 'L1'], ['nit', 'L2']]))->toBeFalse();
     Storage::disk('artifacts')->assertExists('review-pills/nit-L1.png');
     Storage::disk('artifacts')->assertMissing('review-pills/nit-L2.png');
-    Carbon::setTestNow();
 });
 
 it('returns false for a malformed element without rendering', function (): void {
@@ -148,7 +149,7 @@ it('redraws a stored pill that is empty', function (): void {
     Storage::fake('artifacts');
     Storage::disk('artifacts')->put('review-pills/nit-L1.png', '');
     $renderer = Mockery::mock(ImageRenderer::class);
-    $renderer->shouldReceive('render')->once()->andReturn(reviewPillPngFile());
+    $renderer->shouldReceive('render')->once()->andReturn(reviewsG4PillFile());
 
     expect((new ReviewPills($renderer))->ensure([['nit', 'L1']]))->toBeTrue()
         ->and(ReviewPills::isStored('nit', 'L1'))->toBeTrue();
