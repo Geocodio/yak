@@ -1,4 +1,4 @@
 ---
-title: You can start a separate thread in a private repo from a public repo thread.
+title: A public repo thread can start a thread in a private repo, or message one, when you ask.
 kind: fix
 ---
