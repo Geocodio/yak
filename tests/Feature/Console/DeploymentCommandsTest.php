@@ -55,6 +55,8 @@ it('marks the deployments whose container is gone as destroyed, after a dry run 
         ->and(markedStatus($destroying))->toBe(DeploymentStatus::Destroying);
 
     $this->artisan('yak:mark-deployments-gone')->expectsOutputToContain('Total: 0')->assertSuccessful();
+    // One listing for each of the three runs, and no other command: nothing is stopped or deleted.
+    Process::assertRanTimes(fn (): bool => true, 3);
 });
 
 it('marks nothing when the container list cannot be read', function () {
