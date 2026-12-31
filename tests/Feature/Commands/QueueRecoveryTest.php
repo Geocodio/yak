@@ -55,6 +55,10 @@ it('moves every job left on the database queue to Redis and skips an unreadable 
         ->and($pushes)->toHaveCount(2)
         ->and(json_decode($pushes->firstWhere('queue', 'yak-claude')['payload'], true))->toBe(['uuid' => 'pending-1', 'attempts' => 0])
         ->and(json_decode($pushes->firstWhere('queue', 'default')['payload'], true))->toBe(['uuid' => 'reserved-1', 'attempts' => 1]);
+
+    // Nothing is left to move but the unreadable row.
+    $this->artisan('yak:queue:move-database-jobs')->expectsOutputToContain('Moved 0 job(s)')->assertSuccessful();
+    expect(Queue::rawPushes())->toHaveCount(2);
 });
 
 it('finds a queued job by its id on the database driver, in its own queue only', function () {
