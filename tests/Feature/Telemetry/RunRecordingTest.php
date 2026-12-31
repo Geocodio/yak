@@ -141,5 +141,6 @@ it('records nothing about a run while telemetry is off, and the turn still finis
 
     [$task, $run] = recordedTurn();
 
-    expect($run->worker_peak_mb)->toBeNull()->and($task->status->value)->toBe('awaiting_ci');
+    expect($run->outcome)->toBe(TaskRunOutcome::Success)
+        ->and($run->worker_peak_mb)->toBeNull()->and($task->status->value)->toBe('awaiting_ci');
 });
