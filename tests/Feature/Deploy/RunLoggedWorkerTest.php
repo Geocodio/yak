@@ -61,7 +61,8 @@ it('gives a worker the stop signal alone and kills its whole group on the kill s
         expect(runLoggedLine($said))->toBe('got TERM')
             ->and(runLoggedExits($childPid, '0.05'))->toBeFalse()
             ->and(runLoggedExits($workerPid, '0.01'))->toBeFalse()
-            ->and(runLoggedExits($wrapper, '0.01'))->toBeFalse();
+            // Not tail: the wrapper is the child of this test, so a dead one stays a zombie until it is waited for.
+            ->and(pcntl_waitpid($wrapper, $status, WNOHANG))->toBe(0);
 
         posix_kill(-$wrapper, SIGUSR1);
         pcntl_waitpid($wrapper, $status);
