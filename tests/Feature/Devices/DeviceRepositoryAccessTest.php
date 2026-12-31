@@ -4,6 +4,7 @@ use App\Enums\RepositoryPermission;
 use App\Models\Repository;
 use App\Models\SshKey;
 use App\Models\Thread;
+use Illuminate\Support\Facades\Http;
 use Inertia\Testing\AssertableInertia;
 
 require_once __DIR__ . '/../../Support/DeviceHelpers.php';
@@ -11,6 +12,7 @@ require_once __DIR__ . '/../../Support/DeviceHelpers.php';
 it('shows a device nothing of a thread in a repository its person cannot open on GitHub', function (bool $canOpen): void {
     $this->withoutVite();
     askGitHubWhoOpensRepositories();
+    Http::fake(['api.github.com/user/*' => Http::response([], 404)]);
     config(['yak.ssh.jump_host' => 'ssh.example.test']);
     $repository = Repository::factory()->create(['slug' => 'acme-web']);
     $thread = Thread::factory()->paused()->create(['repo' => $repository->slug, 'title' => 'Team thread']);

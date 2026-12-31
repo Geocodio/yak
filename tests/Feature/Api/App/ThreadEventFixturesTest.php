@@ -331,7 +331,8 @@ it('records a stream reset that is never stored', function () {
     $fromDatabase = $this->getJson(appThreadPath($this->thread, '/events?after=0'), phoneHeadersFor($this->user))->assertOk()->json();
 
     expect($fromDatabase['source'])->toBe('database')
-        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('stream.reset', 'delta');
+        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('stream.reset')
+        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('delta');
 });
 
 it('records an event too large to broadcast as a pointer', function () {
