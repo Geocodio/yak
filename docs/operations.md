@@ -128,7 +128,7 @@ A stopped sandbox ties its thread to a server. When a thread waits for 2 minutes
 | Awake sandboxes per person | **Settings > Limits** or `YAK_THREADS_PERSON_AWAKE_CAP` | All servers together |
 | Awake sandboxes of automation work | **Settings > Limits** or `YAK_THREADS_AWAKE_CAP_AUTOMATION` | All servers together. At least one place always stays for people. |
 
-The per person and automation limits do not grow when you add a server. Raise them yourself to give them more of the new places. As on one server, the limit per person counts only while somebody else waits. The memory floor and the pool watermark apply to each server.
+The per person and automation limits do not grow when you add a server. Raise them yourself to give them more of the new places. As on one server, the limit per person counts only while somebody else waits. Idle sandboxes on a server that does not answer leave both limits, because Yak cannot stop them. When that server is back, a person or automation work can have more awake sandboxes than the limit for a while. The memory floor and the pool watermark apply to each server.
 
 ### Drain a server
 

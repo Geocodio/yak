@@ -695,7 +695,7 @@ Yak runs a limited number of awake sandboxes. A thread that cannot get a slot wa
 | Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
 
-With [sandbox servers](operations.md#sandbox-servers), each server has its own limit of awake sandboxes, and the limits for one person and for automation work count over all servers together.
+With [sandbox servers](operations.md#sandbox-servers), each server has its own limit of awake sandboxes, and the limits for one person and for automation work count over all servers together, without the idle sandboxes on a server that does not answer.
 
 You see them in the **Environment** panel (**Awake sandboxes**, **Your share** and **Turns on** the account) and on the waiting card in the conversation. The waiting card shows which sandboxes are running and which are paused, with their idle minutes. Admins can change the account limit per account (see [Claude accounts](claude-accounts.md)).
 
