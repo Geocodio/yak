@@ -109,6 +109,13 @@ it('says what counts for a gate mode that config.yml leaves out, and returns the
         ->and($payload['output']['summary'])
         ->toContain('Co-owner gate: **not set**, so it is **off**.')
         ->not->toContain('no fallback owner');
+
+    // The mode that counts also decides whether a missing fallback owner matters.
+    config(['yak.co_owner_gate.default_mode' => 'enforce']);
+
+    expect(reviewsG5Check(['config.yml' => "version: 1\n"])['output']['summary'])
+        ->toContain('so it is **enforce**.')
+        ->toContain('no fallback owner resolves');
 });
 
 it('fails a version 1 risk profile and reports a commit with no .yak file left', function (): void {

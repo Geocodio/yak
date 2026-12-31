@@ -96,6 +96,7 @@ it('reads the files at the head of the default branch, once per head, and lets t
     $sha = str_repeat('2', 40);
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/branches/main'));
     Http::assertSent(fn (Request $request): bool => str_contains($request->url(), "/contents/.yak/config.yml?ref={$sha}"));
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), '/contents/') && preg_match('/ref=(1{40}|2{40})$/', $request->url()) !== 1);
 
     $sent = Http::recorded()->count();
     $this->repository->refresh()->settings();
@@ -177,6 +178,12 @@ it('waits a minute after a failed read before it asks GitHub again', function (s
     $this->travel(31)->seconds();
     expect($this->repository->refresh()->settings()->ciSystem())->toBe('drone')
         ->and($this->repository->refresh()->config_read_error)->toBeNull();
+
+    // A push is news, so it does not wait out the minute.
+    $this->github->branchStatus = 503;
+    reviewsG5Push(2, []);
+    $this->github->branchStatus = 200;
+    expect(reviewsG5Push(3, reviewsG5Ci('none'))->ciSystem())->toBe('none');
 })->with(['branch', 'contents']);
 
 it('keeps the co-owner gate enforced through a broken file or an outage, until a valid file turns it off', function (): void {

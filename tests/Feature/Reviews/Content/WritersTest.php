@@ -100,8 +100,10 @@ it('asks no model when a writer is turned off', function (): void {
     TaskDescriptionSummarizer::fake()->preventStrayPrompts();
     TaskIntentClassifier::fake()->preventStrayPrompts();
     $classifier = app(TaskIntentClassification::class);
+    // A task that would get a title, so only the switch can refuse it.
+    $task = YakTask::factory()->create(['repo' => Repository::factory()->create()->slug]);
 
-    expect(app(PullRequestTitle::class)->generate(new YakTask))->toBeNull()
+    expect(app(PullRequestTitle::class)->generate($task))->toBeNull()
         ->and(app(PullRequestTitle::class)->fromCommits(['Add CSV']))->toBeNull()
         ->and(app(TaskDescriptionSummary::class)->generate('anything'))->toBeNull()
         ->and($classifier->classify('anything'))->toBe(TaskMode::Fix)

@@ -86,7 +86,9 @@ it('adds the rules about API requests when the manifest has an api block, also b
 
 it('adds no API rules without an api block, without a manifest or under the limits of a public repo', function (): void {
     $without = previewSandboxThread();
-    expect(ApiRequestRules::text($without))->toBeNull();
+    expect(ApiRequestRules::text($without))->toBeNull()
+        ->and(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $without->id, 'repo' => $without->repo]), $without))
+        ->not->toContain('API REQUESTS:');
 
     app(ThreadPreviewDevServer::class)->cacheManifest($without, PreviewManifest::fromArray(['port' => 3000]));
     expect(ApiRequestRules::text($without))->toBeNull();

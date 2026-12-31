@@ -68,6 +68,7 @@ it('names the key of a value it refuses', function (): void {
         'review.approval.blocked_paths.0' => reviewsG5Approval('blocked_paths: [ "" ]'),
         'review.comment_style' => "version: 1\nreview:\n  comment_style: fancy\n",
         'review.exclude_paths.0' => "version: 1\nreview:\n  exclude_paths: [ \"a/**\\n\" ]\n",
+        'review.exclude_paths.1' => "version: 1\nreview:\n  exclude_paths: [ \"a/**\", \"a b/**\" ]\n",
         'co_owner_gate.mode' => "version: 1\nco_owner_gate:\n  mode: shadow\n",
         'walkthrough.public_site_url' => "version: 1\nwalkthrough:\n  public_site_url: not-a-url\n",
     ];

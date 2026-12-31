@@ -52,6 +52,7 @@ it('sends direct messages by source and event', function (): void {
         ['dashboard', Type::Error, [], 'Starter'],
         ['dashboard', Type::Result, ['mode' => TaskMode::Setup] + $pr, 'Starter'],
         ['dashboard', Type::Result, ['parent_task_id' => 9] + $pr, 'Starter'],
+        ['dashboard', Type::Error, ['parent_task_id' => 9], 'Starter'],
         ['dashboard', Type::Acknowledgment, [], ''],
         ['dashboard', Type::Retry, [], ''],
         ['sentry', Type::Result, $pr, 'Owner'],
