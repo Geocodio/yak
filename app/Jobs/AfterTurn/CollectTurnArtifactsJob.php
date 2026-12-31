@@ -5,6 +5,7 @@ namespace App\Jobs\AfterTurn;
 use App\Enums\ThreadSandboxState;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\TurnFiles;
 use DateTimeInterface;
@@ -44,7 +45,7 @@ class CollectTurnArtifactsJob implements ShouldQueue
         return now()->addDay();
     }
 
-    public function handle(ThreadSandbox $sandbox, TurnFiles $files): void
+    public function handle(ThreadSandbox $sandbox, TurnFiles $files, ChildOutcomeRecorder $outcomes): void
     {
         $run = TaskRun::query()->with('thread')->find($this->taskRunId);
         $thread = $run?->thread;
@@ -57,7 +58,9 @@ class CollectTurnArtifactsJob implements ShouldQueue
         $sandbox->holdAwake($thread, $this->timeout, self::HOLDER);
 
         try {
-            if (! $files->collect($thread, $run)) {
+            $isCollected = $files->collect($thread, $run);
+
+            if (! $isCollected) {
                 $this->release(self::RETRY_SECONDS);
             }
         } finally {
@@ -67,6 +70,11 @@ class CollectTurnArtifactsJob implements ShouldQueue
             if ($wasAsleep) {
                 rescue(fn () => $sandbox->pauseIfIdle($thread->refresh()));
             }
+        }
+
+        // The job that finished the turn of this sub-thread left the sandbox only for its files.
+        if ($isCollected && $run->completion_dispatched_at !== null && $run->task?->thread_id === $thread->id) {
+            rescue(fn () => $outcomes->removeSandboxAfterTurn($thread->refresh(), $run, $run->task));
         }
     }
 }

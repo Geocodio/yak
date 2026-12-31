@@ -1506,6 +1506,18 @@ describe('the files of a turn on another server', function (): void {
         Queue::assertPushed(CollectTurnArtifactsJob::class, 1 - $deletes);
     })->with(['copied' => [false, 1], 'the copy has to wait' => [true, 0]]);
 
+    test('the job for the files removes the sandbox that a finished sub-thread left for it', function (bool $isFinished, int $deletes): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part'], onCopy: fn () => count(ranFor('the copy')) === 1 ? throw SandboxServerUnreachable::named('runner-1') : null);
+        $run->update(['completion_dispatched_at' => $isFinished ? now() : null]);
+
+        copiesFiles($run)->assertReleased(60);
+        expect(ranFor('incus delete'))->toBe([]);
+
+        copiesFiles($run)->assertNotReleased();
+        expect(ranFor('incus delete'))->toHaveCount($deletes);
+    })->with(['its turn was finished' => [true, 1], 'its turn was stopped' => [false, 0]]);
+
     test('they are copied too when the task of the turn is not there or in another thread', function (Closure $change, bool $isCut): void {
         [, $run] = endedTurnOn(onCopy: fn () => $isCut ? throw SandboxServerUnreachable::named('runner-1') : null);
         $change($run);
