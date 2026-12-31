@@ -114,7 +114,7 @@ test('every queue a job is sent to has a worker in the container', function () {
 
     $used = collect(File::allFiles(app_path()))
         ->flatMap(function (SplFileInfo $file): array {
-            preg_match_all("/onQueue\\('([a-z0-9-]+)'\\)/", $file->getContents(), $matches);
+            preg_match_all("/onQueue\\('([^']+)'\\)/", $file->getContents(), $matches);
 
             return $matches[1];
         })
