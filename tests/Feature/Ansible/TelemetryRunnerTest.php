@@ -4,6 +4,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/yak-runner-telemetry/{$path}");
 
@@ -99,11 +100,13 @@ $rule = fn (string $from): string => "ufw allow in on wg-yak from {$from} to 10.
 it('publishes telemetryd on loopback only while there are runners', function () use ($run, $main) {
     $container = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Run telemetryd container')['community.docker.docker_container'];
     $cases = ['none' => [], 'one' => ['runner-1'], 'two' => ['runner-1', 'runner-2']];
-    $result = $run('yak', array_map(fn (string $case): array => [
-        'ansible.builtin.copy' => ['content' => "{{ {'ports': ports} | to_json }}", 'dest' => "{{ out }}/{$case}"],
-        'vars' => ['yak_runner_names' => $cases[$case], 'ports' => $container['published_ports']],
-    ], array_keys($cases)), []);
-    $published = fn (string $case): array => json_decode($result['files'][$case], true)['ports'];
+    $result = $run('yak', array_map(function (string $case) use ($cases, $container): array {
+        $task = AnsibleRender::content($case, "{{ {'ports': ports} | to_json }}");
+        $task['vars'] += ['yak_runner_names' => $cases[$case], 'ports' => $container['published_ports']];
+
+        return $task;
+    }, array_keys($cases)), []);
+    $published = fn (string $case): array => json_decode(AnsibleRender::files($result['output'])[$case], true)['ports'];
 
     expect($result['ok'])->toBeTrue($result['output'])
         ->and($published('none'))->toBe([])
