@@ -121,10 +121,10 @@ test.describe('what the header offers', () => {
     /** The names of its buttons, from left to right. */
     const controls = (page: import('playwright/test').Page) => page.getByTestId('thread-header').getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent));
 
-    test('a new thread has four controls beside its title', async ({ yak, page }) => {
+    test('a new thread has its project above the title and five controls beside it', async ({ yak, page }) => {
         await yak.open('thread/working', ({ thread }) => Object.assign(thread, { visibility: 'private', isOwner: true, canShare: true }));
 
-        await expect.poll(() => controls(page)).toEqual([yak.props.thread.title, 'Only you', 'Preview', 'More actions', 'Overview']);
+        await expect.poll(() => controls(page)).toEqual(['Add to a project', yak.props.thread.title, 'Only you', 'Preview', 'Terminal', 'More actions', 'Overview']);
     });
 
     test('a turn that changed no file adds nothing to the header', async ({ yak, page }) => {
@@ -132,7 +132,7 @@ test.describe('what the header offers', () => {
             props.diffTotals = { additions: 0, deletions: 0, filesCount: 0 };
         });
 
-        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview']);
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Terminal']);
         await expect(page.getByTestId('thread-header-diff')).toHaveCount(0);
     });
 
@@ -141,21 +141,21 @@ test.describe('what the header offers', () => {
             props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
         });
 
-        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Review']);
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Terminal', 'Feedback']);
     });
 
-    test('the terminal opens from the menu, and has a tab until it is closed', async ({ yak, page }) => {
+    test('a view without a tab opens from the menu, and has a tab until it is closed', async ({ yak, page }) => {
         await yak.open('thread/working');
-        const tab = page.getByTestId('thread-dock-toggle-terminal');
+        const tab = page.getByTestId('thread-dock-toggle-agents');
         await expect(page.getByTestId('thread-dock-toggle-preview')).toBeVisible();
         await expect(tab).toHaveCount(0);
 
-        await openFromMenu(page, 'terminal');
+        await openFromMenu(page, 'agents');
         await tab.click();
 
         await expect(tab).toHaveCount(0);
         await page.getByTestId('thread-menu').click();
-        await expect(page.getByTestId('thread-menu-view-terminal')).toBeVisible();
+        await expect(page.getByTestId('thread-menu-view-agents')).toBeVisible();
     });
 });
 

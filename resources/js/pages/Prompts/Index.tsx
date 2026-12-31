@@ -3,6 +3,7 @@ import { Badge, Button, ConfirmDialog, PageHeader, cn, toast } from '@geocodio/c
 import { AlertTriangle, Clock, GitCompare, Save } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
+import { settingsCrumbs } from '@/layouts/SettingsLayout';
 import { CodeEditor } from '@/components/editor/CodeEditor';
 import { DiffEditor } from '@/components/editor/DiffEditor';
 import { HistoryDialog } from '@/components/prompts/HistoryDialog';
@@ -179,7 +180,7 @@ export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex:
         <>
             <Head title={`${prompt.label} · Prompts`} />
             <PageHeader
-                crumbs={['Settings', 'Prompts', prompt.label]}
+                crumbs={settingsCrumbs('prompts', prompt.label)}
                 actions={
                     <Button variant="primary" icon={<Save size={13} />} pending={form.processing} onClick={save} data-testid="save-button">
                         Save <span className="ml-1.5 text-[10px] opacity-70">⌘S</span>

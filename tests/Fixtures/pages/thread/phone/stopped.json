@@ -149,6 +149,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -245,9 +249,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -689,9 +694,17 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -706,7 +719,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread02",
     "version": "54ddffe2080a2296f9b338eae6150fe9",
@@ -723,6 +737,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -1037,6 +1052,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

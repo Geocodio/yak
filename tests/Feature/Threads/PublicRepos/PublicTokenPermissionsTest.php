@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
-    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]), $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github', ['app_id' => '999', 'private_key' => $privateKey, 'installation_id' => 42] + (array) config('yak.channels.github'));
     Http::fake([
         'api.github.com/installation/token' => Http::response('', 204),
@@ -69,4 +69,13 @@ it('lets the container of a private repo write only when it pushes', function (b
 })->with([
     'a turn that pushes' => [true, ['contents' => 'write', 'metadata' => 'read', 'workflows' => 'write']],
     'setup, a review or a preview' => [false, ['contents' => 'read', 'metadata' => 'read']],
+]);
+
+it('gives a sandbox on a runner a gh token that only reads', function (string $container, string $issues): void {
+    app(IncusSandboxManager::class)->injectGitCredentials($container, Repository::where('slug', 'acme/app')->first(), needsWrite: false);
+
+    expect(mintedPermissions()[1]['issues'])->toBe($issues);
+})->with([
+    'the main server' => ['yak-task-1', 'write'],
+    'a runner' => ['runner-1:yak-task-1', 'read'],
 ]);

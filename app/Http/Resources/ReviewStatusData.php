@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\CiFailure\KnownCiFixes;
+use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewLoop;
 use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadAccess;
@@ -34,14 +35,17 @@ use Illuminate\Support\Str;
  * `people` is filled once Yak is done: who approved, since when a reviewer is asked, how many approvals GitHub wants,
  * whether anybody can still be asked, and to whom a reply of Yak's waits to be posted.
  *
- * `stop` is filled when the loop gave up on open items: `reason` is `returned` (the review found fixed problems again),
+ * `stop` is filled when the loop gave up on open items: `reason` is `returned` (only findings are left that two fixes did not solve),
  * `rounds`, `no_push` or `failed`, `count` says how many items it is about and `rounds` how often Yak tried since a person
- * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request.
+ * last let it go on. `counts.round` is the number of the last review, over the whole life of the pull request, and
+ * `counts.retries` says how many of the `total` items had a fix before that did not work, `counts.asked` how many are a
+ * fix that a person wants reverted or made another way.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type ReviewItem from ReviewAddressItems
  * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
- * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int}
+ * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int, asked: int}
  * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string, fix?: KnownCiFixShape}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
  * @phpstan-type ReviewStop array{reason: string, count: int, rounds: int}
@@ -122,8 +126,8 @@ final class ReviewStatusData
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
         $reason = $next['reason'];
-        $make = function (string $key, ?string $at = null, ?string $why = null) use (&$counts, $hasOpenQuestion): array {
-            return self::make($key, $counts, $at, $why, [], $hasOpenQuestion);
+        $make = function (string $key, ?string $at = null, ?string $why = null) use (&$counts, $hasOpenQuestion, $loop, $thread, $row, $items): array {
+            return self::make($key, $key === 'fixing' && $thread !== null ? self::beforeTurn($counts, $loop, $thread, $row, $items) : $counts, $at, $why, [], $hasOpenQuestion);
         };
 
         if ($next['step'] === 'stop') {
@@ -197,6 +201,8 @@ final class ReviewStatusData
         $key = match (true) {
             $counts['questions'] > 0 || $counts['stuck'] > 0 => 'needs_you',
             $counts['replies'] > 0 => 'reply',
+            // Open findings that wait for a person can be fixed by the commits this review waits to read.
+            $reviewAt !== null => 'unreviewed_commits',
             $counts['toFix'] > 0 => 'blocked',
             $review['reviewedSha'] === null => 'not_reviewed',
             $review['isBehindHead'] => 'unreviewed_commits',
@@ -298,7 +304,7 @@ final class ReviewStatusData
 
         foreach ($row->ci_checks ?? [] as $check) {
             // Yak's own review has a status of its own.
-            if ($check['state'] === 'failing' && $check['name'] !== ReviewWording::CHECK_NAME) {
+            if ($check['state'] === 'failing' && ! ReviewWording::isCheckName($check['name'])) {
                 $blocker = ['kind' => 'checks', 'name' => $check['name'], 'url' => $check['url'] ?? "{$row->pull_request_url}/checks"];
                 $fix = $fixes[$check['name']] ?? null;
                 $blockers[] = $fix === null ? $blocker : [...$blocker, 'fix' => $fix];
@@ -325,8 +331,11 @@ final class ReviewStatusData
         $settled = self::latestItems((string) $row->pull_request_url)
             ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
             ->pluck('item_key');
+        $repeats = $settled->isEmpty() ? [] : PrReviewFinding::repeatsOf((string) $row->pull_request_url);
+        // What settles a finding also settles the earlier ones that raised the same problem.
+        $earlier = $settled->filter(fn (string $key): bool => str_starts_with($key, 'finding:'))->flatMap(fn (string $key): array => array_map(fn (int $id): string => "finding:{$id}", PrReviewFinding::earlierIds((int) Str::after($key, 'finding:'), $repeats)));
 
-        return $open->diff($settled)->isNotEmpty();
+        return $open->diff($settled)->diff($earlier)->isNotEmpty();
     }
 
     /**
@@ -437,7 +446,48 @@ final class ReviewStatusData
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => $review['round'] ?? 0,
+            'retries' => self::retries($url, array_values($own->reject(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->pluck('item_key')->all()), $own->first()?->task_run_id),
+            'asked' => $own->filter(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->count(),
         ];
+    }
+
+    /**
+     * Until the turn that fixes the items has started, the plan is still that of the last turn: the counts then come from
+     * what the next one takes.
+     *
+     * @param  ReviewStatusCounts  $counts
+     * @param  list<ReviewItem>  $items
+     * @return ReviewStatusCounts
+     */
+    private static function beforeTurn(array $counts, ReviewLoop $loop, Thread $thread, ThreadRepository $row, array $items): array
+    {
+        $turn = ThreadTurns::activeTurn($thread);
+        $url = (string) $row->pull_request_url;
+
+        if ($turn !== null && ReviewAddressItem::query()->where('task_run_id', $turn->id)->where('pr_url', $url)->exists()) {
+            return $counts;
+        }
+
+        // With nothing for a fix turn, the open items wait for a person or for the review of the commits a person's turn makes.
+        $keys = $loop->nextFixKeys($thread, $row, $items) ?: array_column($items, 'key');
+
+        $asked = $loop->pressedItems($thread, $url)->filter(fn (ReviewAddressItem $item): bool => $item->isChangeOfFix())->pluck('item_key')->all();
+
+        return $keys === [] ? $counts : [...$counts, 'done' => 0, 'total' => count($keys), 'retries' => self::retries($url, array_values(array_diff($keys, $asked))), 'asked' => count($asked)];
+    }
+
+    /**
+     * How many of the items an earlier turn fixed already, without success.
+     *
+     * @param  list<string>  $keys
+     * @param  int|null  $beforeRunId  the turn that works on them; null when it has not started
+     */
+    private static function retries(string $url, array $keys, ?int $beforeRunId = null): int
+    {
+        return count(array_filter(
+            ReviewAddressItem::fixesOf($url, $keys),
+            fn ($fixes): bool => $fixes->contains(fn (ReviewAddressItem $fix): bool => $beforeRunId === null || $fix->task_run_id < $beforeRunId),
+        ));
     }
 
     /**

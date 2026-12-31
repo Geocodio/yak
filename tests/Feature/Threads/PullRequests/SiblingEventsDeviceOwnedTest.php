@@ -38,30 +38,26 @@ it('holds a sibling CI failure while a device owns the thread', function () {
         ->and($event->pull_request_url)->toBe($this->web->pull_request_url);
 });
 
-it('holds a sibling comment while a device owns the thread', function () {
+it('holds a sibling comment while a device owns the thread, and starts a repository event turn once Yak owns it', function () {
     $turns = $this->mock(ThreadTurns::class);
-    $turns->shouldNotReceive('start');
     $turns->shouldNotReceive('steer');
+    $turns->shouldReceive('start')->once()->withArgs(fn ($task, $prompt, $driver, $model, $kind): bool => $kind === TaskRunKind::RepositoryEvent);
+    $comment = new StartRepositoryTurnJob($this->web->id, 'Repository: acme/web. Rename it.', 5);
 
-    (new StartRepositoryTurnJob($this->web->id, 'Repository: acme/web. Rename it.', 5))->handle($turns, app(HeldEvents::class));
+    $comment->handle($turns, app(HeldEvents::class));
 
     $event = HeldThreadEvent::query()->where('thread_id', $this->thread->id)->sole();
     expect($event->kind)->toBe(HeldEventKind::ReviewComment)->and($event->title)->toContain('acme/web#12');
+
+    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak])->save();
+    $comment->handle($turns, app(HeldEvents::class));
 });
 
-it('keeps the repo name out of the held-event notice of a private thread', function () {
-    $owner = User::factory()->create();
-    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $owner->id])->save();
+it('names the repository in the held notice of a private thread, unless it read a sensitive connection', function (bool $isSensitive) {
+    $this->thread->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id])->save();
+    $isSensitive && readsSensitiveConnection($this->thread);
 
     app(RepositoryCiRetry::class)->handleResult($this->web, false, 'lint failed', 'abc');
 
-    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => ! str_contains($mail->render(), 'acme/web') && ! str_contains($mail->render(), ' #12'));
-});
-
-it('starts a sibling comment turn as a repository event run', function () {
-    $this->thread->forceFill(['owner_side' => ThreadOwnerSide::Yak])->save();
-    $turns = $this->mock(ThreadTurns::class);
-    $turns->shouldReceive('start')->once()->withArgs(fn ($task, $prompt, $driver, $model, $kind) => $kind === TaskRunKind::RepositoryEvent);
-
-    (new StartRepositoryTurnJob($this->web->id, 'Repository: acme/web. Rename it.', 5))->handle($turns, app(HeldEvents::class));
-});
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => str_contains($mail->render(), 'acme/web#12') !== $isSensitive);
+})->with(['private' => false, 'sensitive' => true]);

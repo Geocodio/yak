@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\TaskStatus;
-use App\Enums\ThreadStatus;
 use App\Events\TurnCompleted;
 use App\Jobs\Push\SendApnsAlertJob;
 use App\Models\ClaudeAccount;
@@ -48,7 +47,6 @@ function pushedBody(): array
 
 function askQuestion(Thread $thread, User $user): void
 {
-    $thread->update(['status' => ThreadStatus::Closed]);
     YakTask::factory()->create([
         'thread_id' => $thread->id,
         'status' => TaskStatus::AwaitingClarification,
@@ -136,10 +134,10 @@ it('sends the pull request alert', function () {
     ContractFixture::assertMatches('app', 'push/alert-pull-request', $body);
 });
 
-it('keeps a private thread\'s title and body out of the alert', function () {
+it('keeps the title and body of a thread that read a sensitive connection out of the alert', function () {
     fakeApns();
     Thread::query()->whereKey($this->thread->id)->update(['public_id' => 'aaaaaaaa']);
-    $thread = Thread::factory()->private($this->user)->create(['title' => 'Secret migration plan', 'public_id' => 'd0e515ef']);
+    $thread = readsSensitiveConnection(Thread::factory()->private($this->user)->create(['title' => 'Secret migration plan', 'public_id' => 'd0e515ef']));
 
     app(ThreadPush::class)->send(PushEvent::NeedsYou, $thread, [$this->user], 'Secret body text');
 

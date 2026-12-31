@@ -1,9 +1,11 @@
 import { Button, Skeleton, cn } from '@geocodio/console-ui';
 import { ArrowLeft, GitCommitHorizontal, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
 import { clockTime } from '@/components/threads/reviews/reviewWords';
 import { formatAgo, formatCount } from '@/lib/format';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { SEVERITY_DOT, severityLabel } from '@/components/threads/reviews/reviewWords';
 import type { ThreadData } from '@/types/threads';
 import type { ThreadDiffFile } from '@/types/thread-changes';
@@ -30,25 +32,32 @@ function plural(count: number, word: string): string {
     return `${formatCount(count)} ${word}${count === 1 ? '' : 's'}`;
 }
 
+/** One line of the list of commits. */
+function commitRow(commit: ReviewRange['commits'][number]) {
+    return (
+        <li key={commit.sha} className="flex items-baseline gap-2 px-3 py-1.5 text-[12.5px]" data-testid="range-commit">
+            <GitCommitHorizontal size={13} aria-hidden className="shrink-0 self-center text-muted" />
+            <code className="shrink-0 font-mono text-[12px] text-muted">{commit.sha.slice(0, 7)}</code>
+            <span className="min-w-0 flex-1 truncate text-body" title={commit.message}>{commit.message}</span>
+            <span className="shrink-0 text-muted">
+                {commit.author}
+                {commit.at !== null && ` · ${formatAgo(commit.at)}`}
+            </span>
+        </li>
+    );
+}
+
 function Commits({ commits }: { commits: ReviewRange['commits'] }) {
     const [isOpen, setIsOpen] = useState(false);
-    const shown = isOpen ? commits : commits.slice(0, SHOWN_COMMITS);
 
     return (
-        <section className="rounded-card border border-hair bg-panel" aria-label="Commits since the review" data-testid="range-commits">
+        <section className="rounded-card border border-hair bg-panel" aria-label="Commits since the check" data-testid="range-commits">
             <ul className="m-0 flex list-none flex-col divide-y divide-hair p-0">
-                {shown.map((commit) => (
-                    <li key={commit.sha} className="flex items-baseline gap-2 px-3 py-1.5 text-[12.5px]" data-testid="range-commit">
-                        <GitCommitHorizontal size={13} aria-hidden className="shrink-0 self-center text-muted" />
-                        <code className="shrink-0 font-mono text-[12px] text-muted">{commit.sha.slice(0, 7)}</code>
-                        <span className="min-w-0 flex-1 truncate text-body" title={commit.message}>{commit.message}</span>
-                        <span className="shrink-0 text-muted">
-                            {commit.author}
-                            {commit.at !== null && ` · ${formatAgo(commit.at)}`}
-                        </span>
-                    </li>
-                ))}
+                {commits.slice(0, SHOWN_COMMITS).map(commitRow)}
             </ul>
+            <Fold isOpen={isOpen}>
+                <ul className="m-0 flex list-none flex-col divide-y divide-hair border-t border-hair p-0">{commits.slice(SHOWN_COMMITS).map(commitRow)}</ul>
+            </Fold>
             {commits.length > SHOWN_COMMITS && (
                 <button type="button" onClick={() => setIsOpen((open) => !open)} aria-expanded={isOpen} className="w-full cursor-pointer border-t border-hair px-3 py-1.5 text-left text-[12.5px] text-muted hover:bg-panel-2" data-testid="range-commits-more">
                     {isOpen ? 'Fewer commits' : `${commits.length - SHOWN_COMMITS} more ${commits.length - SHOWN_COMMITS === 1 ? 'commit' : 'commits'}`}
@@ -88,7 +97,7 @@ function TouchesBox({ findings, range, onOpen }: { findings: ReviewFindingDetail
                     {untouchedCount} other open {untouchedCount === 1 ? 'finding is' : 'findings are'} in files these commits don't touch.
                 </p>
             )}
-            <p className="m-0 border-t border-hair px-3 py-2 text-[11.5px] text-muted">A guess from the changed lines. The next review confirms which findings are fixed.</p>
+            <p className="m-0 border-t border-hair px-3 py-2 text-[11.5px] text-muted">A guess from the changed lines. The next check confirms which findings are fixed.</p>
         </section>
     );
 }
@@ -112,6 +121,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
     const [viewed, setViewed] = useState<Set<string>>(new Set());
     const range = fetched?.data ?? null;
+    const entrance = useContentEntrance((fetched === null && error === null) || fetched?.state === 'loading');
     const files = useMemo(() => (range?.files ?? []).map((file, index) => asDiffFile(file, index, pullRequest.repo)), [range, pullRequest.repo]);
     const open = (id: number) => actions?.openFinding(pullRequest, id);
 
@@ -132,7 +142,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                     Back to changes
                 </Button>
                 <h2 className="m-0 text-[13px] font-medium text-body" data-testid="range-title">
-                    Changes since Yak's review
+                    Changes since Yak's check
                     {range !== null && (
                         <span className="font-normal text-muted">
                             {' '}
@@ -146,7 +156,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                 <span className="text-[12.5px] text-muted">#{pullRequest.number}</span>
             </header>
             <div className="min-h-0 flex-1 overflow-auto bg-app" data-testid="range-pane">
-                <div className="flex flex-col gap-3.5 p-3.5 max-lg:p-2.5">
+                <div className={cn('flex flex-col gap-3.5 p-3.5 max-lg:p-2.5', entrance)}>
                     {fetched === null && error === null && <Skeleton className="h-16 w-full rounded-card" />}
                     {fetched === null && error !== null && (
                         <p className="text-[13px] text-muted" data-testid="range-error">Could not load the changes ({error}).</p>
@@ -169,7 +179,7 @@ export function ReviewRangeView({ thread, pullRequest, isNarrow, onBack }: Props
                         </div>
                     )}
                     {fetched !== null && fetched.state !== 'loading' && fetched.state !== 'unreachable' && range === null && (
-                        <p className="text-[13px] text-muted" data-testid="range-none">No commits were pushed since Yak's review.</p>
+                        <p className="text-[13px] text-muted" data-testid="range-none">No commits were pushed since Yak's check.</p>
                     )}
                     {range !== null && fetched?.state === 'unreachable' && (
                         <p className="m-0 flex items-center gap-1.5 text-[11.5px] text-muted" data-testid="range-stale">

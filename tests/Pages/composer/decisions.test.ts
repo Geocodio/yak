@@ -102,7 +102,7 @@ test.describe('the variants of a shared file', () => {
 
     test.use({ viewport: { width: 1400, height: 900 } });
 
-    test('shows both variants side by side with who asked for each, and one on its own', async ({ yak, page }) => {
+    test('shows one variant at a time with who asked for each, and keeps the other loaded', async ({ yak, page }) => {
         serveFiles(yak);
         await yak.open('thread/decisions/variants');
         await openPreview(page);
@@ -110,14 +110,16 @@ test.describe('the variants of a shared file', () => {
         await expect(page.getByTestId('variants-view')).toContainText('2 variants of board.html');
         await expect(page.getByTestId('variants-pane-a')).toContainText('asked by Priya');
         await expect(page.getByTestId('variants-pane-b')).toContainText('asked by Jane');
-        await expect(page.getByTestId('variants-segment-both')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('variants-segment-a')).toHaveAttribute('aria-pressed', 'true');
+        await expect(page.getByTestId('variants-pane-b')).toBeHidden();
         await expect(page.getByTestId('shared-file-view')).toHaveCount(0);
         await expect(page.locator('[data-testid="variants-view"] [data-testid="output-frame"]')).toHaveCount(2);
 
-        await page.getByTestId('variants-segment-a').click();
+        await page.getByTestId('variants-segment-b').click();
 
-        await expect(page.locator('[data-testid="variants-view"] [data-testid="output-frame"]')).toHaveCount(1);
-        await expect(page.getByTestId('variants-pane-b')).toHaveCount(0);
+        await expect(page.getByTestId('variants-pane-b')).toBeVisible();
+        await expect(page.getByTestId('variants-pane-a')).toBeHidden();
+        await expect(page.locator('[data-testid="variants-view"] [data-testid="output-frame"]')).toHaveCount(2);
     });
 
     test('pins a note made in the second variant to the file of that variant', async ({ yak, page }) => {
@@ -128,6 +130,7 @@ test.describe('the variants of a shared file', () => {
         await openPreview(page);
         const paneB = page.getByTestId('variants-pane-b');
 
+        await page.getByTestId('variants-segment-b').click();
         await page.getByTestId('note-mode-toggle').click();
         await paneB.frameLocator('[data-testid="output-frame"]').locator('.cards article:nth-of-type(2) h3').click();
         await page.getByTestId('note-editor-body').fill('Make the owner column wider.');
@@ -156,12 +159,14 @@ test.describe('the variants of a shared file', () => {
         });
         await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
 
+        await page.getByTestId('variants-segment-b').click();
         await page.getByTestId('variants-prefer-b').click();
         expect((await yak.waitForSent('PUT', `${decisions}/1/preference`)).body).toEqual({ variant: 'b' });
         await expect(page.getByTestId('variants-prefer-b')).toHaveAttribute('aria-pressed', 'true');
         await expect(page.getByTestId('variants-pane-prefs-b')).toContainText('Sam');
         await expect(page.getByTestId('variants-row-b')).toContainText('Sam prefers B');
 
+        await page.getByTestId('variants-segment-a').click();
         await page.getByTestId('variants-prefer-a').click();
         await expect(page.getByTestId('variants-pane-prefs-a')).toContainText('Sam');
         await expect(page.getByTestId('variants-pane-prefs-b')).not.toContainText('Sam');
@@ -215,13 +220,14 @@ test.describe('the variants of a shared file', () => {
         await expect(page.getByTestId('variants-view')).toHaveCount(0);
     });
 
-    test('offers Show the variants on the catch-up card, and opens the first variant', async ({ yak, page }) => {
+    test('offers Show the variants on the catch-up card, and opens both', async ({ yak, page }) => {
         serveFiles(yak);
         await yak.open('thread/decisions/recap');
 
         await page.getByTestId('thread-recap-show-variants').click();
 
-        await expect(page.locator('[data-testid="thread-preview"], [data-testid="output-stage"]').first()).toBeVisible();
+        await expect(page.getByTestId('compare-window').getByTestId('variants-pane-a')).toBeVisible();
+        await expect(page.getByTestId('compare-window').getByTestId('variants-pane-b')).toBeVisible();
     });
 });
 

@@ -13,18 +13,21 @@ use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
+use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Connections\ThreadConnections;
 use App\Services\Threads\Contracts\BrokerStreams;
+use App\Support\SecretRedactor;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Validator;
 use Laravel\Mcp\Request;
 use Throwable;
 
 /**
- * The tools of a conversation. Each one only reads, or works in the person's own sandbox, because nobody approves a step
- * here. They act in the name of the person who asked, so they reach what that person can open and nothing else.
+ * The tools of a conversation. Each one only reads, works in the person's own sandbox or fills in a form that the person
+ * sends, because nobody approves a step here. They act in the name of the person who asked, so they reach what that person can open and nothing else.
  */
 class AskTools
 {
@@ -32,12 +35,21 @@ class AskTools
 
     public const string SHOW_PICTURE = 'show_picture';
 
+    public const string PREPARE_THREAD = 'prepare_thread';
+
+    public const string OPEN_ATTACHMENT = 'open_attachment';
+
     public const string CONNECTION_CALL = 'connection_call';
+
+    /** What the form takes. */
+    private const int TITLE_CHARACTERS = 120;
+
+    private const int DESCRIPTION_CHARACTERS = 4000;
 
     /** Tools of the catalog that read threads and answer at once. */
     private const array READING = ['find_threads', 'read_thread'];
 
-    public function __construct(private readonly BrokerStreams $streams, private readonly AskPictures $pictures, private readonly ConnectionSensitivity $sensitivity) {}
+    public function __construct(private readonly BrokerStreams $streams, private readonly AskPictures $pictures, private readonly ConnectionSensitivity $sensitivity, private readonly AskSandboxes $sandboxes) {}
 
     /**
      * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, alwaysLoad: bool}>
@@ -86,7 +98,61 @@ class AskTools
             'alwaysLoad' => true,
         ];
 
+        $definitions[] = [
+            'name' => self::OPEN_ATTACHMENT,
+            'description' => 'Opens a file that the person sent in this conversation. You see an image, and you read a text file or the text of a PDF. Give `page` to see one page of a PDF, for example when it has a chart, a layout or no text.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'file' => ['type' => 'integer', 'description' => 'The number of the file, as in the list with the question.'],
+                    'part' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Long text comes in parts. Default 1.'],
+                    'page' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Only for a PDF: the page to look at.'],
+                ],
+                'required' => ['file'],
+            ],
+            'alwaysLoad' => true,
+        ];
+
+        $definitions[] = [
+            'name' => self::PREPARE_THREAD,
+            'description' => 'Prepares a thread, where Yak does real work. A form with what you write opens under your answer, and the person checks it and starts it. One thread per answer: a second call replaces the first.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'title' => ['type' => 'string', 'maxLength' => self::TITLE_CHARACTERS, 'description' => 'What should happen, in a few words, such as "Search the docs from the command palette".'],
+                    'description' => ['type' => 'string', 'maxLength' => self::DESCRIPTION_CHARACTERS, 'description' => 'The full request, without the title. The thread sees nothing else of this conversation, so say what the person wants and what you found out that helps, such as a file, a cause or a link. Leave out what is not about the work: teammates can read it.'],
+                    'repository' => ['type' => 'string', 'description' => 'Where the work is, as in the list of repositories the person can open. Leave it out when you cannot tell: the person then picks one.'],
+                    'files' => ['type' => 'array', 'items' => ['type' => 'integer'], 'description' => 'The numbers of files of this conversation that the work needs, such as the screenshot of the problem. The thread gets a copy. Name a file in the description by its name, not by its label.'],
+                    'kind' => ['type' => 'string', 'enum' => ['fix', 'research'], 'description' => 'fix changes code and opens a pull request. research reads and reports.'],
+                ],
+                'required' => ['title', 'description', 'kind'],
+            ],
+            'alwaysLoad' => true,
+        ];
+
         return $definitions;
+    }
+
+    /**
+     * A review question only reads the code of its pull request: no threads, no connections, no forms.
+     *
+     * @return list<array{name: string, description: string, inputSchema: array<string, mixed>, alwaysLoad: bool}>
+     */
+    public function reviewDefinitions(): array
+    {
+        return [[
+            'name' => self::RUN_IN_REPOSITORY,
+            'description' => 'Runs one shell command in a private copy of the repository at the newest commit of the pull request, with no network. Use rg, git diff, git log and sed. The first call takes a few seconds. Output is cut in the middle when it is long.',
+            'inputSchema' => [
+                'type' => 'object',
+                'properties' => [
+                    'command' => ['type' => 'string', 'description' => 'A bash command. It starts in the root of the repository.'],
+                    'timeout_seconds' => ['type' => 'integer', 'minimum' => 1, 'maximum' => AskSandboxes::LONGEST_COMMAND_SECONDS, 'description' => 'Default 60.'],
+                ],
+                'required' => ['command'],
+            ],
+            'alwaysLoad' => true,
+        ]];
     }
 
     /**
@@ -109,8 +175,20 @@ class AskTools
             return;
         }
 
-        if (in_array($tool, [self::RUN_IN_REPOSITORY, self::SHOW_PICTURE, self::CONNECTION_CALL], true)) {
+        if ($message->isAboutReview() && $tool !== self::RUN_IN_REPOSITORY) {
+            $this->answer($session, $callId, "There is no tool {$tool} for a question about a review.", isError: true);
+
+            return;
+        }
+
+        if (in_array($tool, [self::RUN_IN_REPOSITORY, self::SHOW_PICTURE, self::OPEN_ATTACHMENT, self::CONNECTION_CALL], true)) {
             AnswerAskToolCallJob::dispatch($session->id, $message->id, $callId, $tool, $input);
+
+            return;
+        }
+
+        if ($tool === self::PREPARE_THREAD) {
+            $this->prepareThread($session, $message, $callId, $input);
 
             return;
         }
@@ -135,6 +213,54 @@ class AskTools
         } finally {
             app()->forgetInstance(ToolCaller::class);
         }
+    }
+
+    /**
+     * Keeps the thread for the form under the answer. Nothing starts here.
+     *
+     * @param  array<string, mixed>  $input
+     */
+    private function prepareThread(AskSession $session, AskMessage $message, string $callId, array $input): void
+    {
+        $validator = Validator::make($input, [
+            'title' => ['required', 'string', 'max:' . self::TITLE_CHARACTERS],
+            'description' => ['required', 'string', 'max:' . self::DESCRIPTION_CHARACTERS],
+            'repository' => ['nullable', 'string'],
+            'kind' => ['required', 'in:fix,research'],
+            'files' => ['nullable', 'array', 'max:' . (int) config('yak.attachments.max_files')],
+            'files.*' => ['integer', 'distinct'],
+        ]);
+
+        if ($validator->fails()) {
+            $this->answer($session, $callId, $validator->errors()->first(), isError: true);
+
+            return;
+        }
+
+        $slug = $input['repository'] ?? null;
+
+        if ($slug !== null && ($session->user === null || ! $this->sandboxes->repositoriesFor($session->user)->contains('slug', $slug))) {
+            $this->answer($session, $callId, 'The person cannot open a repository with this name. Use a name of the list, or leave it out.', isError: true);
+
+            return;
+        }
+
+        $files = array_values(array_map(intval(...), $input['files'] ?? []));
+
+        if ($files !== [] && ($session->user === null || TaskAttachment::query()->whereIn('ask_message_id', $session->user->askMessages()->select('id'))->whereKey($files)->count() !== count($files))) {
+            $this->answer($session, $callId, 'This conversation has no file with one of these numbers.', isError: true);
+
+            return;
+        }
+
+        $message->update(['thread_draft' => [
+            'title' => SecretRedactor::redact(ThreadText::oneLine($input['title'])),
+            'description' => SecretRedactor::redact(trim($input['description'])),
+            'repo' => $slug,
+            'kind' => $input['kind'],
+            'files' => $files,
+        ]]);
+        $this->answer($session, $callId, 'The form opens under your answer. Say in one short sentence that the thread is ready to check and start' . ($slug === null ? ', and that the person picks its repository' : '') . '. Do not repeat its text, and do not say that it runs.');
     }
 
     /**
@@ -197,6 +323,8 @@ class AskTools
             $tool === self::RUN_IN_REPOSITORY => 'Reading ' . (is_string($input['repository'] ?? null) ? mb_substr($input['repository'], 0, 100) : 'code'),
             // Without its title: this line is not encrypted, and Claude wrote the title from what it read.
             $tool === self::SHOW_PICTURE => isset($input['svg']) ? 'Drawing' : 'Getting a screenshot',
+            $tool === self::OPEN_ATTACHMENT => 'Opening your file',
+            $tool === self::PREPARE_THREAD => 'Preparing a thread',
             $tool === 'find_threads' => 'Looking for threads',
             default => 'Reading a thread',
         };

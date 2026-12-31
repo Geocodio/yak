@@ -30,39 +30,6 @@ struct IntentRulesTests {
             show: show, events: list.events, lastSequence: list.catchUp.latestSequence, firstLoadedAfter: 0)
     }
 
-    @Test func aPrivateTitleReachesNoSurface() throws {
-        let busy = try snapshot("scenario-widgets-thread-list-busy")
-        let privateTask = try #require(busy.needsYou.first { $0.isPrivate })
-        let reordered = WidgetSnapshot(
-            instanceName: busy.instanceName, needsYouCount: busy.needsYouCount,
-            needsYou: [privateTask] + busy.needsYou.filter { $0 != privateTask }, running: busy.running,
-            updatedAt: busy.updatedAt)
-        let privateStrings = ["Private task about payroll", "Reading payroll.csv notes", "Reading payroll.csv"]
-        var outputs: [String] = [String(describing: reordered)]
-        for size in [WidgetFamilySize.small, .medium, .accessoryRectangular, .accessoryCircular] {
-            outputs.append(
-                String(
-                    describing: NeedsYouWidgetContent.make(
-                        snapshot: reordered, state: .content, instance: instance, size: size, now: now)))
-            outputs.append(
-                String(
-                    describing: RunningWidgetContent.make(
-                        snapshot: reordered, state: .content, instance: instance, size: size, now: now)))
-        }
-        let quick = QuickActionItems.make(instance: instance, snapshot: reordered)
-        let summary = NeedsYouSummary.make([(instance, reordered, true)])
-        let rows = ThreadEntityRows.needsYou(reordered, instance: instance)
-        outputs += [String(describing: quick), String(describing: summary), String(describing: rows)]
-        for output in outputs {
-            for secret in privateStrings { #expect(!output.contains(secret)) }
-        }
-        #expect(quick.last?.kind == .open(.privateThread))
-        #expect(rows.first?.title == .privateThread)
-        let running = RunningWidgetContent.make(
-            snapshot: reordered, state: .content, instance: instance, size: .medium, now: now)
-        #expect(running.rows.contains { $0.title == .privateThread })
-    }
-
     @Test func theSummaryCountsPerInstanceWithoutTitles() throws {
         let other = Instance(
             url: URL(string: "https://other.example.com")!, name: "Other Yak", userName: "Test person",

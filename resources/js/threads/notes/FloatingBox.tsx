@@ -1,5 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { cn } from '@geocodio/console-ui';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+
+/** Where floating boxes are drawn. A modal window sets itself, because it keeps the focus and hides everything outside it. */
+export const FloatingBoxContainer = createContext<HTMLElement | null>(null);
 
 type Props = {
     /** The element the box hangs from; the box follows it while the page scrolls. */
@@ -18,6 +22,7 @@ type Props = {
 
 /** A box fixed to the page and placed against an anchor, so a scrolling diff or a clipped card never cuts it off. */
 export function FloatingBox({ anchor, placement = 'below', align = 'end', inset = 0, onDismiss, watch, className, children }: Props) {
+    const container = useContext(FloatingBoxContainer);
     const box = useRef<HTMLDivElement>(null);
     const [position, setPosition] = useState<{ top: number; right?: number; left?: number } | null>(null);
 
@@ -66,9 +71,9 @@ export function FloatingBox({ anchor, placement = 'below', align = 'end', inset 
     }
 
     return createPortal(
-        <div ref={box} className={className ?? 'rounded-card border border-hair bg-panel p-2.5 shadow-overlay'} style={{ position: 'fixed', zIndex: 60, top: position?.top ?? -9999, ...(position?.left === undefined ? { right: position?.right ?? 0 } : { left: position.left }) }}>
+        <div ref={box} className={cn(placement === 'above' ? 'floating-enter-up' : 'floating-enter', className ?? 'rounded-card border border-hair bg-panel p-2.5 shadow-overlay')} style={{ position: 'fixed', zIndex: 60, top: position?.top ?? -9999, ...(position?.left === undefined ? { right: position?.right ?? 0 } : { left: position.left }) }}>
             {children}
         </div>,
-        document.body,
+        container ?? document.body,
     );
 }

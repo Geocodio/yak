@@ -41,7 +41,7 @@ test.describe('a thread on a phone that folds', () => {
         expect(arrow.x).toBeGreaterThanOrEqual((await boxOf(dock)).x - 1);
 
         const toggles = page.getByTestId('thread-dock-toggles').getByRole('button');
-        await expect(toggles).toHaveText(['Preview', 'Files1']);
+        await expect(toggles).toHaveText(['Preview', 'Files1', 'Terminal']);
         for (const toggle of await toggles.all()) {
             if (await toggle.getAttribute('aria-pressed') === 'false') {
                 await toggle.click();
@@ -218,6 +218,18 @@ test.describe('a large phone on its side', () => {
         const card = page.getByTestId('whats-new');
         await expect.poll(async () => (await boxOf(card)).x).toBeGreaterThanOrEqual(rail.x + rail.width);
         await expect.poll(async () => (await boxOf(card)).y + (await boxOf(card)).height).toBeLessThanOrEqual(420.5);
+    });
+
+    test('shows the project beside the title, so the header leaves room for the composer', async ({ yak, page }) => {
+        await yak.open('thread/phone/changes', (props) => {
+            props.project = { current: { id: 'prjct001', name: 'Checkout redesign with a long name', tone: 1, isClosed: false }, canMove: true, question: null, offer: null, lastMoveId: null, position: { index: 1, total: 3, previousId: null, nextId: 'thread02' } };
+        });
+
+        const [project, title, composer] = await Promise.all(['thread-project', 'thread-title', 'thread-composer'].map((id) => boxOf(page.getByTestId(id))));
+        expect(title.x).toBeGreaterThanOrEqual(project.x + project.width);
+        expect(title.y).toBeLessThan(project.y + project.height);
+        expect(title.width).toBeGreaterThan(80);
+        expect(composer.y + composer.height).toBeLessThanOrEqual(440.5);
     });
 
     test('keeps the buttons of a question on the screen', async ({ yak, page }) => {

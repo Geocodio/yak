@@ -53,7 +53,7 @@ function fakeLinearTickets(array $tickets, ?array $issue = null, array $people =
             str_contains($query, 'mine:') => ['mine' => $page('mine'), 'done' => $page('done'), 'free' => $page('free'), 'rest' => $page('rest')],
             str_contains($query, 'users(first: 250') => ['users' => ['nodes' => $people]],
             str_contains($query, '$filter: IssueFilter!') => ['issues' => ['nodes' => $linked]],
-            default => ['issue' => $issue],
+            default => ['issue' => $issue === null ? null : ['state' => ['name' => 'Todo', 'type' => 'unstarted'], ...$issue]],
         }]);
     }]);
 }
@@ -78,7 +78,7 @@ it('puts the tickets on both start screens without asking Linear in the request'
 
     $this->get(route($route))->assertOk()->assertInertia(fn ($page) => $page->where('linearTickets.connection', 'connected')->where('linearTickets.fetched.state', 'loading'));
 
-    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-2:'));
+    Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => str_starts_with($job->key, 'linear-tickets-3:'));
 })->with(['home', 'threads.new']);
 
 it('lists own, finished and unassigned tickets with the cycle of each team', function (): void {
@@ -100,6 +100,50 @@ it('lists own, finished and unassigned tickets with the cycle of each team', fun
     // Unassigned tickets of a past or a later cycle come with the ones that have no cycle.
     Http::assertSent(fn (Request $request): bool => str_contains((string) $request['query'], 'or: [{ cycle: { null: true } }, { cycle: { isActive: { eq: false }, isNext: { eq: false } } }]'));
 });
+
+/** Linear with a backlog of more than one page: `$morePages` has the answer for each cursor, and anything else fails. */
+function fakeLongBacklog(array $morePages): void
+{
+    $page = fn (array $identifiers, ?string $next): array => ['pageInfo' => ['hasNextPage' => $next !== null, 'endCursor' => $next], 'nodes' => array_map(fn (string $identifier): array => ticketNode($identifier), $identifiers)];
+
+    Http::fake(['api.linear.app/graphql' => function (Request $request) use ($page, $morePages) {
+        $query = (string) $request['query'];
+        $after = $request['variables']['after'] ?? null;
+
+        return match (true) {
+            str_contains($query, 'organization') => Http::response(['data' => ['organization' => ['urlKey' => 'acme'], 'users' => ['nodes' => [['id' => 'person-1', 'name' => 'Jane Cooper', 'teams' => ['nodes' => [['id' => 'team-ENG', 'key' => 'ENG', 'name' => 'ENG', 'visibility' => 'public', 'cyclesEnabled' => false]]]]]]]]),
+            $after === null => Http::response(['data' => ['mine' => $page([], null), 'done' => $page([], null), 'free' => $page([], null), 'rest' => $page(['ENG-1'], 'page-2')]]),
+            isset($morePages[$after]) => Http::response(['data' => ['rest' => $page(...$morePages[$after])]]),
+            default => Http::response([], 502),
+        };
+    }]);
+}
+
+it('reads a long backlog page by page', function (): void {
+    linearConnection();
+    fakeLongBacklog(['page-2' => [['ENG-1', 'ENG-2'], 'page-3'], 'page-3' => [['ENG-3'], null]]);
+
+    $list = linearTickets()['fetched']['data'];
+
+    // ENG-1 changed between the two pages, so Linear gave it twice.
+    expect(array_column($list['tickets'], 'identifier'))->toBe(['ENG-1', 'ENG-2', 'ENG-3'])
+        ->and($list['cutOff'])->toBe([]);
+    Http::assertSent(fn (Request $request): bool => ($request['variables']['after'] ?? null) === 'page-2' && ! str_contains((string) $request['query'], '$user'));
+});
+
+it('keeps what it has and says which part is missing', function (array $morePages, int $requests): void {
+    linearConnection();
+    fakeLongBacklog($morePages);
+
+    $list = linearTickets()['fetched']['data'];
+
+    expect(array_column($list['tickets'], 'identifier'))->toBe(['ENG-1', 'ENG-2'])
+        ->and($list['cutOff'])->toBe(['rest']);
+    Http::assertSentCount($requests);
+})->with([
+    'a later page fails' => [['page-2' => [['ENG-2'], 'page-3']], 4],
+    'a backlog without an end' => [['page-2' => [['ENG-2'], 'page-2']], 8],
+]);
 
 it('keeps the last list when Linear fails, and asks again at once after a retry', function (): void {
     linearConnection();
@@ -213,7 +257,7 @@ it('shows the text of a ticket on the list only', function (): void {
     $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'loading');
     $ticket = $this->getJson(route('threads.linear-tickets.show', 'ENG-1'))->assertJsonPath('state', 'ready')->json('data');
 
-    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '<img data-linear-image="/threads/new/linear-tickets/ENG-1/images/')->not->toContain('<script>', 'uploads.linear.app', '[Image #1]')
+    expect($ticket['bodyHtml'])->toContain('<strong>Broken</strong>', '<img data-linear-image="/threads/new/linear-tickets/ENG-1/images/')->not->toContain('<script>')->not->toContain('uploads.linear.app')->not->toContain('[Image #1]')
         ->and($ticket['takenBy'])->toBe('Priya Shah')
         ->and(array_column($ticket['comments'], 'author'))->toBe(['Robot', 'Sam Reyes']);
 
@@ -526,4 +570,38 @@ it('keeps how a person arranged the tickets, one change at a time', function ():
     $save(['filters' => ['mood' => ['good']]])->assertUnprocessable();
 
     expect(linearTickets()['arrangement'])->toBe(['group' => 'project', 'subgroup' => null, 'collapsed' => ['project:Billing'], 'filters' => ['labels' => ['Bug', '__none__'], 'hasThread' => true]]);
+});
+
+it('tells a page to link to the tickets only for a person who has a list', function (): void {
+    config()->set('yak.channels.linear.oauth_client_id', 'cid-test');
+
+    $this->get(route('home'))->assertInertia(fn ($page) => $page->missing('nav.hasLinearTickets'));
+
+    linearConnection();
+
+    $this->get(route('home'))->assertInertia(fn ($page) => $page->where('nav.hasLinearTickets', true));
+});
+
+it('shows a callout with its icon, with and without line numbers', function (bool $hasLines, string $markdown, array $contains, array $lacks = []): void {
+    $html = (new ReflectionMethod(LinearTickets::class, 'html'))->invoke(null, 'ENG-1', $markdown, [], $hasLines);
+
+    foreach ($contains as $pattern) {
+        expect($html)->toMatch($pattern);
+    }
+
+    foreach (['[!', 'linear:callout', ...$lacks] as $text) {
+        expect($html)->not->toContain($text);
+    }
+})->with([false, true])->with([
+    'a known icon' => ["<!-- linear:callout icon=:scales: -->\n> [!NOTE]\n> Read this.", ['#<blockquote[^>]* data-callout="note" data-icon="⚖️">\s*<p[^>]*>Read this\.#u']],
+    'no icon' => ["> [!WARNING]\n> One.\n>\n> Two.", ['#<blockquote[^>]* data-callout="warning">\s*<p[^>]*>One\.</p>\s*<p[^>]*>Two\.#'], ['data-icon']],
+    'an unknown icon' => ["<!-- linear:callout icon=:my_secret_icon: -->\n\n> [!NOTE]\n> Read this.", ['#data-callout="note">#'], ['data-icon', 'secret']],
+    'a list' => ["> [!NOTE]\n>\n> - one\n> - two", ['#<blockquote[^>]* data-callout="note">\s*<ul#'], ['<p></p>']],
+    'a plain quote' => ["<!-- linear:callout icon=:scales: -->\n> Just a quote.", ['#<blockquote[^>]*>\s*<p[^>]*>Just a quote\.#'], ['data-callout', 'data-icon']],
+]);
+
+it('keeps the line of every block of a callout', function (): void {
+    $html = (new ReflectionMethod(LinearTickets::class, 'html'))->invoke(null, 'ENG-1', "<!-- linear:callout icon=:bulb: -->\n> [!NOTE]\n>\n> Read this.", [], true);
+
+    expect($html)->toContain('<p data-line="4">Read this.');
 });

@@ -9,11 +9,24 @@ use App\Models\Repository;
 use App\Models\SentryAlert;
 use App\Services\Automations\BuiltInAutomations;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 
 require_once __DIR__ . '/helpers.php';
 
 beforeEach(fn () => configureSentryAlerts());
+
+/** Runs the sync on the repository as it is saved now. */
+function syncSentryAlerts(Repository $repository): void
+{
+    app(SentryAlertSync::class)->sync($repository->fresh());
+}
+
+/** @return array<string, mixed> an alert in Sentry that calls the integration `$target` */
+function sentryWebhookAlert(string $id, string $target): array
+{
+    return ['id' => $id, 'name' => "Alert {$id}", 'actionFilters' => [['actions' => [['type' => 'webhook', 'config' => ['targetIdentifier' => $target]]]]]];
+}
 
 it('resolves the policy from the defaults, the global values and the repository overrides', function () {
     $repository = linkedRepository();
@@ -22,17 +35,18 @@ it('resolves the policy from the defaults, the global values and the repository 
 
     SentryPolicy::saveGlobal(['minimumLevel' => 'fatal', 'eventCount' => 10, 'window' => '1w', 'dailyLimit' => 3, 'includeBacklog' => false]);
     $repository->update(['sentry_policy' => ['eventCount' => 2, 'includeBacklog' => true]]);
+    $repository = $repository->fresh();
 
-    expect(SentryPolicy::for($repository->fresh())->values)->toBe(['minimumLevel' => 'fatal', 'eventCount' => 2, 'window' => '1w', 'dailyLimit' => 3, 'includeBacklog' => true])
-        ->and(SentryPolicy::overridesOf($repository->fresh()))->toBe(['minimumLevel' => null, 'eventCount' => 2, 'window' => null, 'dailyLimit' => null, 'includeBacklog' => true])
-        ->and(SentryPolicy::for($repository->fresh())->levels())->toBe(['fatal']);
+    expect(SentryPolicy::for($repository)->values)->toBe(['minimumLevel' => 'fatal', 'eventCount' => 2, 'window' => '1w', 'dailyLimit' => 3, 'includeBacklog' => true])
+        ->and(SentryPolicy::overridesOf($repository))->toBe(['minimumLevel' => null, 'eventCount' => 2, 'window' => null, 'dailyLimit' => null, 'includeBacklog' => true])
+        ->and(SentryPolicy::for($repository)->levels())->toBe(['fatal']);
 });
 
 it('creates one alert per linked project with the exact body for the policy', function () {
     fakeSentryWorkflows();
     $repository = linkedRepository(['sentry_policy' => ['minimumLevel' => 'warning', 'eventCount' => 7, 'window' => '1w']]);
 
-    app(SentryAlertSync::class)->sync($repository);
+    syncSentryAlerts($repository);
 
     $sent = sentrySent('POST', '/workflows/');
     expect($sent)->toHaveCount(1)
@@ -60,115 +74,119 @@ it('creates one alert per linked project with the exact body for the policy', fu
     expect($alert->status)->toBe('active')->and($alert->workflow_id)->toBe('777')->and($alert->project_slug)->toBe('backend');
 });
 
-it('updates the alert when the policy changes and leaves it alone when nothing changed', function () {
+it('updates the alert only when the policy changed, and removes it when the project is unlinked', function () {
     fakeSentryWorkflows();
     $repository = linkedRepository();
-    $sync = app(SentryAlertSync::class);
 
-    $sync->sync($repository);
-    $sync->sync($repository);
+    syncSentryAlerts($repository);
+    syncSentryAlerts($repository);
     expect(sentrySent('PUT', '/workflows/'))->toHaveCount(0)->and(sentrySent('POST', '/workflows/'))->toHaveCount(1);
 
     $repository->update(['sentry_policy' => ['eventCount' => 20]]);
-    $sync->sync($repository->fresh());
+    syncSentryAlerts($repository);
 
     $updates = sentrySent('PUT', '/workflows/777/');
     expect($updates)->toHaveCount(1)
         ->and($updates[0]->data()['actionFilters'][0]['conditions'][1]['comparison']['value'])->toBe(20)
         ->and(SentryAlert::sole()->synced_policy['eventCount'])->toBe(20);
-});
-
-it('deletes the alert of a project that is no longer linked', function () {
-    fakeSentryWorkflows();
-    $repository = linkedRepository();
-    app(SentryAlertSync::class)->sync($repository);
 
     $repository->update(['sentry_projects' => null]);
-    app(SentryAlertSync::class)->sync($repository->fresh());
+    syncSentryAlerts($repository);
 
     expect(sentrySent('DELETE', '/workflows/777/'))->toHaveCount(1)->and(SentryAlert::count())->toBe(0);
 });
 
-it('deletes every alert of a repository while the job is off', function () {
+it('deletes the alerts when they are no longer wanted', function (Closure $stop) {
     fakeSentryWorkflows();
     $repository = linkedRepository();
-    app(SentryAlertSync::class)->sync($repository);
+    syncSentryAlerts($repository);
 
-    app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
-    app(SentryAlertSync::class)->sync($repository->fresh());
+    $stop($repository);
 
     expect(sentrySent('DELETE', '/workflows/777/'))->toHaveCount(1)->and(SentryAlert::count())->toBe(0);
+})->with([
+    'the job is off' => [function (Repository $repository) {
+        app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
+        syncSentryAlerts($repository);
+    }],
+    'the repository is inactive' => [function (Repository $repository) {
+        $repository->update(['is_active' => false]);
+        syncSentryAlerts($repository);
+    }],
+    'the repository is deleted' => [fn (Repository $repository) => $repository->delete()],
+]);
+
+it('makes the alert again when someone deleted it in Sentry', function () {
+    Http::fake([
+        SENTRY_API . '/detectors/*' => Http::response([['id' => '4046664', 'type' => 'issue_stream']]),
+        SENTRY_API . '/workflows/*/' => Http::response(['detail' => 'Not found'], 404),
+        SENTRY_API . '/workflows/' => fn (Request $request) => $request->method() === 'POST' ? Http::response(['id' => '888'], 201) : Http::response([]),
+    ]);
+    $repository = linkedRepository();
+    SentryAlert::factory()->create(['repository_id' => $repository->id, 'project_slug' => 'backend', 'workflow_id' => '777', 'synced_policy' => []]);
+
+    syncSentryAlerts($repository);
+
+    expect(SentryAlert::sole()->workflow_id)->toBe('888')->and(SentryAlert::sole()->status)->toBe('active');
 });
 
-it('keeps the text Sentry gives when it refuses', function () {
+it('keeps the text Sentry gives when it refuses, and deletes no hand-made alert', function () {
     Http::fake([SENTRY_API . '/detectors/*' => Http::response(['detail' => 'You do not have permission to perform this action.'], 403)]);
     $repository = linkedRepository();
+    SentryAlert::factory()->create(['project_slug' => 'other', 'status' => 'active']);
 
-    app(SentryAlertSync::class)->sync($repository);
+    syncSentryAlerts($repository);
 
-    $alert = SentryAlert::sole();
-    expect($alert->status)->toBe('failed')->and($alert->error)->toBe('You do not have permission to perform this action.');
+    $alert = SentryAlert::where('project_slug', 'backend')->sole();
+    expect($alert->status)->toBe('failed')->and($alert->error)->toBe('You do not have permission to perform this action.')
+        ->and(sentrySent('GET', '/workflows/'))->toHaveCount(0);
 });
 
 it('sets nothing up in Sentry without the app slug and says so', function () {
     configureSentryAlerts(null);
     Http::fake();
-    $repository = linkedRepository();
 
-    app(SentryAlertSync::class)->sync($repository);
+    syncSentryAlerts(linkedRepository());
 
     Http::assertNothingSent();
     expect(SentryAlert::sole()->status)->toBe('disabled')->and(SentryAlert::sole()->error)->toContain('YAK_SENTRY_APP_SLUG');
 });
 
 it('replaces a hand-made alert that calls Yak but not an alert that calls another service', function () {
-    $webhook = fn (string $id, string $name, string $target) => ['id' => $id, 'name' => $name, 'actionFilters' => [['actions' => [['type' => 'webhook', 'config' => ['targetIdentifier' => $target]]]]]];
-    fakeSentryWorkflows([$webhook('55', 'Send to Yak', 'yak-app'), $webhook('56', 'Page the team', 'incident-io'), $webhook('777', 'Yak: fix new issues', 'yak-app')]);
-    $repository = linkedRepository();
+    fakeSentryWorkflows([sentryWebhookAlert('55', 'yak-app'), sentryWebhookAlert('56', 'incident-io'), sentryWebhookAlert('777', 'yak-app')]);
 
-    app(SentryAlertSync::class)->sync($repository);
+    syncSentryAlerts(linkedRepository());
 
     expect(sentrySent('DELETE', '/workflows/55/'))->toHaveCount(1)
-        ->and(sentrySent('DELETE', '/workflows/56/'))->toHaveCount(0)
-        ->and(sentrySent('DELETE', '/workflows/777/'))->toHaveCount(0)
+        ->and(sentrySent('DELETE', '/workflows/'))->toHaveCount(1)
         ->and(Observation::where('kind', 'sentry.alert_replaced')->sole()->subject)->toBe('55');
 });
 
 it('leaves hand-made alerts alone when Yak has no alert of its own to put in their place', function () {
-    fakeSentryWorkflows([['id' => '55', 'name' => 'Send to Yak', 'actionFilters' => [['actions' => [['type' => 'webhook', 'config' => ['targetIdentifier' => 'yak-app']]]]]]]);
+    fakeSentryWorkflows([sentryWebhookAlert('55', 'yak-app')]);
     app(BuiltInAutomations::class)->switch(BuiltInAutomation::SentryIssues, false);
 
-    app(SentryAlertSync::class)->sync(linkedRepository());
+    syncSentryAlerts(linkedRepository());
 
     expect(sentrySent('DELETE', '/workflows/'))->toHaveCount(0);
-});
-
-it('deletes the alerts in Sentry when a repository is deleted', function () {
-    fakeSentryWorkflows();
-    $repository = linkedRepository();
-    app(SentryAlertSync::class)->sync($repository);
-
-    $repository->delete();
-
-    expect(sentrySent('DELETE', '/workflows/777/'))->toHaveCount(1)->and(SentryAlert::count())->toBe(0);
 });
 
 it('keeps one alert for a project that moves to another repository, whichever repository syncs first', function (bool $oldRepositoryFirst) {
     fakeSentryWorkflows();
     $old = linkedRepository();
-    app(SentryAlertSync::class)->sync($old);
+    syncSentryAlerts($old);
     $new = Repository::factory()->create();
 
     $old->update(['sentry_projects' => null]);
     $new->update(['sentry_projects' => ['backend']]);
 
     foreach ($oldRepositoryFirst ? [$old, $new] : [$new, $old] as $repository) {
-        app(SentryAlertSync::class)->sync($repository->fresh());
+        syncSentryAlerts($repository);
     }
 
     $alert = SentryAlert::sole();
     expect($alert->repository_id)->toBe($new->id)->and($alert->status)->toBe('active')
-        // Either the alert was re-pointed (one create in all) or replaced (one delete, one more create); never two alive.
+        // Re-pointed or replaced, never two alive.
         ->and(count(sentrySent('POST', '/workflows/')) - count(sentrySent('DELETE', '/workflows/')))->toBe(1);
 })->with([true, false]);
 

@@ -55,6 +55,29 @@ function TextPreview({ url, fileName }: { url: string; fileName: string }) {
     );
 }
 
+function ImagePreview({ item }: { item: MediaItem }) {
+    const [state, setState] = useState<'loading' | 'shown' | 'failed'>('loading');
+
+    if (state === 'failed') {
+        return (
+            <p role="alert" className="m-0 rounded-card border border-hair bg-panel p-5 text-[13px] text-body shadow-overlay" data-testid="media-lightbox-image-failed">
+                This image could not be loaded.
+            </p>
+        );
+    }
+
+    return (
+        <>
+            {state === 'loading' && (
+                <p role="status" className="pointer-events-none absolute m-0 rounded-pill bg-black/40 px-3 py-1 text-[12px] text-white/90" data-testid="media-lightbox-image-loading">
+                    Loading…
+                </p>
+            )}
+            <img src={item.url} alt={item.caption ?? ''} onLoad={() => setState('shown')} onError={() => setState('failed')} className="max-h-full max-w-full rounded-card object-contain shadow-overlay" />
+        </>
+    );
+}
+
 function Preview({ item }: { item: MediaItem }) {
     switch (item.kind) {
         case 'video':
@@ -84,8 +107,15 @@ function Preview({ item }: { item: MediaItem }) {
             return <iframe src={item.url} sandbox="allow-scripts" title={item.caption ?? 'Page'} className="h-full w-full rounded-card border border-hair bg-white shadow-overlay" data-testid="media-lightbox-page" />;
         case 'text':
             return <TextPreview url={item.url} fileName={item.fileName ?? item.caption ?? 'file.txt'} />;
+        case 'diagram':
+            // At its own size, not fitted: on a phone a fitted diagram is as small here as it was in the text.
+            return (
+                <div tabIndex={0} role="region" aria-label="Diagram" className="max-h-full max-w-full overflow-auto rounded-card border border-hair bg-panel p-4 shadow-overlay" data-testid="media-lightbox-diagram">
+                    <img src={item.url} alt="Diagram" style={{ width: item.width }} className="block h-auto max-w-none" />
+                </div>
+            );
         default:
-            return <img src={item.url} alt={item.caption ?? ''} className="max-h-full max-w-full rounded-card object-contain shadow-overlay" />;
+            return <ImagePreview item={item} />;
     }
 }
 
@@ -125,8 +155,9 @@ export function MediaLightbox({
                 onIndexChange(Math.max(0, index - 1));
             }
         };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
+        // The dialog stops arrow keys from bubbling to the window, so this listens on the way down.
+        window.addEventListener('keydown', onKey, true);
+        return () => window.removeEventListener('keydown', onKey, true);
     }, [open, index, media, onIndexChange]);
 
     if (!open || !media) {
@@ -155,7 +186,7 @@ export function MediaLightbox({
         >
             <div className="flex h-full flex-col" onClick={closeOnBackdrop}>
                 <div className="flex shrink-0 items-center justify-end gap-2 p-3" onClick={closeOnBackdrop}>
-                    {(item.downloadUrl ?? item.kind !== 'image') && (
+                    {(item.downloadUrl ?? (item.kind !== 'image' && item.kind !== 'diagram')) && (
                         <a
                             href={item.downloadUrl ?? item.url}
                             download={item.downloadName ?? ''}

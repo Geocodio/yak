@@ -5,6 +5,7 @@ use App\Models\AskMessage;
 use App\Models\AskPicture;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -12,11 +13,10 @@ use App\Models\YakTask;
 use Tests\Support\SavedPage;
 
 /*
- * Pages with Ask Yak on, for the page tests in tests/Pages/ask. UPDATE_PAGE_FIXTURES=1 saves them again.
+ * Pages of Ask Yak, for the page tests in tests/Pages/ask. UPDATE_PAGE_FIXTURES=1 saves them again.
  */
 beforeEach(function (): void {
     SavedPage::start();
-    config(['yak.ask.enabled' => true]);
     $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     Repository::factory()->create(['slug' => 'acme/app', 'name' => 'app', 'is_default' => true]);
     Repository::factory()->create(['slug' => 'acme/billing', 'name' => 'billing']);
@@ -33,7 +33,9 @@ function askedBefore(User $person): Thread
     $asked = fn (string $question, string $answer, int $hoursAgo, array $more = []) => AskMessage::factory()->answered($answer)->create([
         'user_id' => $person->id, 'question' => $question, 'answer_ms' => 1400, 'seen_at' => now(), 'created_at' => now()->subHours($hoursAgo), ...$more,
     ]);
-    $asked('Why is the nightly export slow?', "The export reads every row twice.\n\nIt loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.", 20, ['thread_id' => $thread->id]);
+    $export = $asked('Why is the nightly export slow? The times are in [Image #1] and [File #2]', "The export reads every row twice.\n\nIt loads the full list to count it, and then loads it again to write the file. A cursor does both in one pass.", 20, ['thread_id' => $thread->id]);
+    TaskAttachment::factory()->ofQuestion($export)->create(['original_name' => 'export-times.png', 'reference' => 'Image #1', 'size_bytes' => 48_000]);
+    TaskAttachment::factory()->ofQuestion($export)->file('export.log')->create(['reference' => 'File #2', 'size_bytes' => 9_400]);
     $asked('How long do we keep the logs?', "**30 days.** The value is `retention_days` in `config/logging.php`.\n\n- Errors stay 90 days.\n- Audit lines never expire.", 2);
     $invoices = $asked('When do we send the invoices?', 'Placeholder', 1);
     $picture = fn (string $title, bool $isDrawing, int $width, int $height) => AskPicture::factory()->create(['ask_message_id' => $invoices->id, 'title' => $title, 'is_drawing' => $isDrawing, 'width' => $width, 'height' => $height])->id;

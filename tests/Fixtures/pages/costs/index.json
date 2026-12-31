@@ -43,13 +43,76 @@
                 "state": "unreachable",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
+            "errorFixes": [
+                {
+                    "id": "wnr2a15d",
+                    "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
+                    "repo": "a-repository-with-a-deliberately-long-slug-name",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "sentry",
+                        "label": "Sentry",
+                        "reference": "flaky-test:commit:a1b2c3d4e5f60718293a4b5c6d7e8f90",
+                        "url": "https://sentry.example.com/organizations/acme/issues/7012345678/"
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "working",
+                    "errorKind": "alert",
+                    "errorOwner": null
+                }
+            ],
             "views": []
         },
         "nav": {
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 1,
+                "deployments": 1,
+                "prReviews": 0,
+                "observations": 2
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 2,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
@@ -139,9 +202,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -150,7 +214,7 @@
         },
         "summary": {
             "claudeCode": {
-                "amount": 5.7,
+                "amount": 8.16,
                 "tasks": 2,
                 "questions": 0
             },
@@ -159,8 +223,8 @@
                 "calls": 0
             },
             "taskCount": 2,
-            "avgCost": 2.85,
-            "avgDuration": "3m",
+            "avgCost": 4.08,
+            "avgDuration": "4m",
             "successRate": 100,
             "clarificationRate": 0
         },
@@ -180,10 +244,10 @@
                 "date": "Mar 2",
                 "tasks": 2,
                 "sources": {
-                    "manual": 1.62,
-                    "sentry": 4.08
+                    "manual": 4,
+                    "sentry": 4.16
                 },
-                "total": 5.7
+                "total": 8.16
             }
         ],
         "apiSpend": [],
@@ -211,7 +275,7 @@
         }
     },
     "url": "/costs",
-    "version": "84432b61d101f371748b83bf0c664223",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -225,6 +289,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

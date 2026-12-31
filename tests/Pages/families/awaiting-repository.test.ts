@@ -35,6 +35,21 @@ test('picks a repository and continues without a reload', async ({ yak, page }) 
     await expect(page.getByTestId('card-repository-question')).toHaveCount(0);
 });
 
+test('outlines a repository for the keyboard, and not after a click', async ({ yak, page }) => {
+    await yak.open(awaiting);
+    const option = page.getByTestId('repository-option').first();
+    await option.click();
+    await page.keyboard.press('Shift');
+    await expect(option).toBeFocused();
+    await expect(option).toHaveCSS('box-shadow', 'none');
+    await expect(option).toHaveCSS('outline-style', 'none');
+
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(option).toBeFocused();
+    await expect(option).toHaveCSS('outline-style', 'solid');
+});
+
 test('keeps the card, the error and Another repository when the repository became inactive', async ({ yak, page }) => {
     await yak.open(awaiting);
     await page.getByTestId('repository-option').first().click();

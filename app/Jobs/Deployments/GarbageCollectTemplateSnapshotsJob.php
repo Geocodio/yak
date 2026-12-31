@@ -86,7 +86,8 @@ class GarbageCollectTemplateSnapshotsJob implements ShouldQueue
             ->pluck('sandbox_snapshot')
             ->each(fn ($stored) => $pinned->push((string) $stored));
 
-        BranchDeployment::query()
+        // The copies of reviewers are clones of a snapshot too.
+        BranchDeployment::query()->withoutGlobalScopes()
             ->whereNotIn('status', [
                 DeploymentStatus::Destroyed->value,
                 DeploymentStatus::Destroying->value,

@@ -174,7 +174,7 @@ it('holds draft, Yak-authored and findings without calling the classifier', func
 })->with([
     'draft' => [['draft' => true], null, 'Pull request is a draft.'],
     'yak' => [['user' => ['login' => 'yak[bot]']], null, 'Yak opened this pull request on its own.'],
-    'findings' => [[], 'should_fix', 'Review contains findings.'],
+    'findings' => [[], 'should_fix', 'The check has findings.'],
 ]);
 
 it('holds a repository without required checks only as a repository hold and skips the classifier', function () {
@@ -301,7 +301,7 @@ it('refuses to review a closed pull request', function () {
     $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
 
     $run = runQueuedReview(7);
-    expect($run->status)->toBe('failed')->and($run->message)->toBe('Pull request #7 is not open for review.');
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('Pull request #7 is not open for a check.');
 });
 
 it('fails the review request when GitHub cannot load the pull request', function () {
@@ -325,8 +325,8 @@ it('requests a review through the same path as the review-open-prs action and di
     $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]));
     $second = runQueuedReview(7);
 
-    expect($first->status)->toBe('done')->and($first->result['message'])->toBe('Review of pull request #7 requested.')
-        ->and($second->status)->toBe('failed')->and($second->message)->toBe('A review of pull request #7 is already queued for this commit.')
+    expect($first->status)->toBe('done')->and($first->result['message'])->toBe('Check of pull request #7 requested.')
+        ->and($second->status)->toBe('failed')->and($second->message)->toBe('A check of pull request #7 is already queued for this commit.')
         ->and(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
     Queue::assertPushed(RunYakReviewJob::class, 1);
 });
@@ -484,7 +484,7 @@ it('holds while a deep review is pending or running, without calling the classif
 
     $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
 
-    expect($outcome['holds'])->toBe(['A deep review is still running.'])
+    expect($outcome['holds'])->toBe(['A deep check is still running.'])
         ->and($outcome['waiting'])->toBeFalse()
         ->and($outcome['changeKind'])->toBeNull();
     ConcernClassifier::assertNeverPrompted();
@@ -496,5 +496,5 @@ it('does not hold for a finished deep review', function () {
 
     $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
 
-    expect($outcome['holds'])->not->toContain('A deep review is still running.');
+    expect($outcome['holds'])->not->toContain('A deep check is still running.');
 });

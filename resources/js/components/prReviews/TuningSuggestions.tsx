@@ -6,7 +6,7 @@ import { apply, applyPrompts, dismiss, openPullRequest } from '@/routes/pr-revie
 import { show as showPrompt } from '@/routes/prompts';
 import type { ReviewTuning, ReviewTuningAppliedRow, ReviewTuningMetrics, ReviewTuningSuggestion } from '@/types/prReviews';
 
-const KIND_LABEL: Record<ReviewTuningSuggestion['kind'], string> = { prompt: 'Prompt', deep_review: 'Deep review', path_excludes: 'Path filters', tier: 'Tier' };
+const KIND_LABEL: Record<ReviewTuningSuggestion['kind'], string> = { prompt: 'Prompt', deep_review: 'Deep check', path_excludes: 'Path filters', tier: 'Tier' };
 const VERDICT: Record<ReviewTuningAppliedRow['verdict'], { label: string; tone: 'ok' | 'fail' | 'neutral' }> = {
     helping: { label: 'Helping', tone: 'ok' },
     worse: { label: 'Worse', tone: 'fail' },
@@ -40,11 +40,11 @@ function PromptNote({ suggestion }: { suggestion: ReviewTuningSuggestion }) {
     if (suggestion.repositoryRule === 'remove') {
         note = `This takes the rule out of the .yak/AGENTS.md of ${suggestion.scope}.`;
     } else if (suggestion.repositoryRule === 'add') {
-        note = `Every repository shares the review prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`;
+        note = `Every repository shares the check prompts, so this goes in the .yak/AGENTS.md of ${suggestion.scope} instead.`;
     } else if (!suggestion.canPrefillPrompt) {
         note = 'This edit does not fit the prompt as it is now, so make it by hand.';
     } else if (suggestion.scope !== 'global') {
-        note = 'Every repository shares this prompt, so a change in the editor affects all their reviews.';
+        note = 'Every repository shares this prompt, so a change in the editor affects all their checks.';
     }
 
     return note === null ? null : (
@@ -131,7 +131,7 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
     }, [hasPendingPullRequest]);
 
     return (
-        <div className="flex flex-col gap-6 px-4 py-4 sm:px-5" data-testid="tuning-suggestions">
+        <div className="flex flex-col gap-6" data-testid="tuning-suggestions">
             <section aria-labelledby="suggestions-heading">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                     <h2 id="suggestions-heading" className="m-0 text-[14px] font-semibold">
@@ -145,7 +145,7 @@ export function TuningSuggestions({ tuning }: { tuning: ReviewTuning }) {
                 </div>
                 {tuning.suggestions.length === 0 ? (
                     <p className="m-0 text-[13px] text-muted" data-testid="suggestions-empty">
-                        Nothing to answer. Yak checks the reviews every Monday and suggests changes when it finds a pattern. Nothing changes until an admin applies a suggestion.
+                        Nothing to answer. Yak looks at its checks every Monday and suggests changes when it finds a pattern. Nothing changes until an admin applies a suggestion.
                     </p>
                 ) : (
                     <ul className="m-0 flex list-none flex-col gap-3 p-0">

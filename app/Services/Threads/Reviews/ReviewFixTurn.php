@@ -70,6 +70,7 @@ class ReviewFixTurn
             'repo' => $row->repo,
             'items' => $items,
             'requests' => $requests,
+            'earlierFixes' => ReviewAddressItem::fixesOf($url, array_values([...$keys, ...$requests->where('request', 'fix')->pluck('item_key')->all()])),
             'answers' => $answers['text'] ?? null,
             'rules' => ReviewAddressRules::text($thread),
         ])->render();
@@ -80,7 +81,7 @@ class ReviewFixTurn
                 $prompt,
                 null,
                 null,
-                shownText: "Fix the review feedback on #{$number}",
+                shownText: "Fix the feedback on #{$number}",
                 intent: ReviewAddressFlow::INTENT_ADDRESS,
                 answeredQuestions: $answers['answeredQuestions'] ?? null,
                 speaker: TurnSpeaker::nobody(),

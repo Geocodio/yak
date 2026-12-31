@@ -25,6 +25,7 @@ use App\Enums\TurnState;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Concerns\RecordsThreadStates;
 use App\Models\Scopes\VisibleThreadScope;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\Preview\ThreadPreviewRestore;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
@@ -62,6 +63,7 @@ use Illuminate\Support\Str;
  * @property string|null $branch
  * @property string|null $effort
  * @property string|null $runner_effort
+ * @property int|null $runner_claude_account_id the account the runner was started with; a thread that switched differs until its next turn
  * @property bool $fresh_session_pending
  * @property array{project?: string}|null $settings_baseline
  * @property string|null $settings_baseline_commit
@@ -73,9 +75,11 @@ use Illuminate\Support\Str;
  * @property array{file: string|null, content: string|null, isAbsent: bool, isTooLarge: bool, isRedacted?: bool, toolUseId: string|null, stepLabel?: string|null, isChangedInSession?: bool, threadId: int, at: string, inspection: array{variant: string, changedInCommit: array{sha: string, message: string, branch: string, url: string}|null, mainChangedIn: array{prNumber: int|null, title: string, mergedAt: string|null}|null}|null}|null $settings_stop
  * @property int $sandbox_oom_kills_seen
  * @property bool $needs_sandbox_restart
- * @property array{memory_limit: ?string, note: string, occurrence: int}|null $oom_restart
+ * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
+ * @property int|null $project_id the project of a main thread; a sub-thread is in the project of its main thread
+ * @property string|null $runner_project_fingerprint what the live runner knows of the project, see ProjectRules::fingerprint()
  * @property int|null $parent_thread_id
  * @property string|null $spawn_key
  * @property int|null $root_thread_id
@@ -148,7 +152,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $publish_acknowledged_at
  * @property int|null $brief_by_user_id The person who wrote the brief of a sub-thread anew; null while it has the brief it started with.
  * @property list<string>|null $brief_files Names from the shared folder of the parent that the sub-thread gets a copy of with its brief.
- * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread besides the one it works for.
+ * @property list<int>|null $asked_by_user_ids People who asked for the sub-thread, also after they deleted their account.
  * @property list<array{title: string, state: 'pending'|'active'|'done'}>|null $steps
  * @property string|null $remaining_work what the agent says is still to do after the open pull requests; a merge then keeps the family open. Only on the main thread
  * @property list<array{id: string, userId: ?int, runId: ?int, questions: list<array{text: string, options: list<string>}>}>|null $open_questions
@@ -167,8 +171,11 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
- * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
+ * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, it goes on from a thread that may hold private text, or it is or was in a project.
  * @property bool $is_idea
+ * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
+ * @property string|null $idea_request the file of that text, such as `build.md`
+ * @property int|null $idea_request_version the version of that file that the thread was started with; null when nobody knows
  * @property CarbonImmutable|null $idea_let_go_at
  * @property CarbonImmutable|null $idea_rested_at since when it rests; kept after its day came until somebody opens it or writes in it
  * @property int|null $idea_rested_by_user_id
@@ -230,6 +237,7 @@ class Thread extends Model
             'destroy_after_hours' => 'integer',
             'last_note_number' => 'integer',
             'fresh_session_pending' => 'boolean',
+            'runner_claude_account_id' => 'integer',
             'settings_baseline' => 'array',
             'settings_baseline_skills' => 'array',
             'settings_changed_at' => 'datetime',
@@ -294,7 +302,19 @@ class Thread extends Model
 
     protected static function booted(): void
     {
-        static::saving(fn (self $thread) => $thread->settlePublicRepoLimits());
+        static::saving(function (self $thread): void {
+            $thread->settlePublicRepoLimits();
+
+            // Other threads write the text of a project, and the session keeps it after the thread left.
+            if ($thread->isDirty('project_id') && $thread->project_id !== null) {
+                $thread->holds_text_of_another_thread = true;
+            }
+        });
+        static::saved(function (self $thread): void {
+            if ($thread->wasRecentlyCreated || $thread->wasChanged(['repo', 'root_thread_id', 'owner_user_id'])) {
+                app(RepositoryPeople::class)->forgetFamilies();
+            }
+        });
     }
 
     /**
@@ -1028,6 +1048,24 @@ class Thread extends Model
     }
 
     /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * The project of the whole family, which hangs on the main thread.
+     */
+    public function currentProject(): ?Project
+    {
+        $projectId = $this->rootThread()->project_id;
+
+        return $projectId === null ? null : Project::query()->find($projectId);
+    }
+
+    /**
      * The top of this thread's stack; the thread itself when it has no parent.
      */
     public function rootThread(): self
@@ -1070,7 +1108,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at', 'project_id'];
     }
 
     protected function threadIdForStates(): ?int

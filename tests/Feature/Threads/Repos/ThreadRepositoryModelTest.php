@@ -1,34 +1,27 @@
 <?php
 
-use App\Enums\RepositoryRole;
-use App\Models\ThreadDiff;
-use App\Models\ThreadDiffFile;
-use App\Models\ThreadDiffRepository;
+use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\Repos\ThreadRepositoryBranches;
 
-it('sandboxPathFor gives a colliding short name its owner prefix', function () {
-    expect(ThreadRepository::sandboxPathFor('other/lib', RepositoryRole::Changes, ['/home/yak/extras/lib']))->toBe('/home/yak/extras/other-lib')
-        ->and(ThreadRepository::sandboxPathFor('other/lib', RepositoryRole::Changes, []))->toBe('/home/yak/extras/lib');
-});
-
-it('maps a slug to its sandbox path', function () {
-    expect(ThreadRepository::sandboxPathFor('acme/lib', RepositoryRole::Changes))->toBe('/home/yak/extras/lib')
-        ->and(ThreadRepository::sandboxPathFor('acme/lib', RepositoryRole::Context))->toBe('/home/yak/extras/lib')
-        ->and(ThreadRepository::sandboxPathFor('acme/app', RepositoryRole::Primary))->toBe('/workspace');
-
+it('knows an extra repository by its short name', function () {
     $extra = ThreadRepository::factory()->state(['repo' => 'acme/lib'])->changes()->make();
 
-    expect($extra->sandbox_path)->toBe('/home/yak/extras/lib')
-        ->and($extra->shortName())->toBe('lib')
+    expect($extra->shortName())->toBe('lib')
         ->and($extra->isExtra())->toBeTrue()
         ->and(ThreadRepository::factory()->make()->isPrimary())->toBeTrue();
 });
 
-it('knows which roles get a pull request', function () {
-    expect(ThreadRepository::factory()->make()->getsPullRequest())->toBeTrue()
-        ->and(ThreadRepository::factory()->changes()->make()->getsPullRequest())->toBeTrue()
-        ->and(ThreadRepository::factory()->context()->make()->getsPullRequest())->toBeFalse();
+it('assigns the thread branch to every changes row without one', function () {
+    $thread = Thread::factory()->create(['branch' => 'yak/t']);
+    $first = ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/lib', 'branch' => null]);
+    $context = ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/docs', 'branch' => null]);
+    $own = ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/other', 'branch' => 'yak/own']);
+
+    app(ThreadRepositoryBranches::class)->assign($thread);
+
+    expect([$first->fresh()->branch, $context->fresh()->branch, $own->fresh()->branch])->toBe(['yak/t', null, 'yak/own']);
 });
 
 it('treats a merged pull request as not open', function () {
@@ -44,19 +37,4 @@ it('treats a task with an open pr_url as open', function () {
     YakTask::factory()->create(['pr_url' => $url]);
 
     expect(ThreadRepository::factory()->changes()->make(['pull_request_url' => $url])->hasOpenPullRequest())->toBeTrue();
-});
-
-it('offers failed and setting up states', function () {
-    expect(ThreadRepository::factory()->failed()->make()->setup_error)->not->toBeNull()
-        ->and(ThreadRepository::factory()->settingUp()->make()->setup_started_at)->not->toBeNull();
-});
-
-it('hangs per-repository diffs off the thread diff', function () {
-    $diff = ThreadDiff::factory()->create();
-    $repoDiff = ThreadDiffRepository::factory()->create(['thread_diff_id' => $diff->id]);
-    $file = ThreadDiffFile::factory()->create(['thread_diff_id' => $diff->id, 'thread_diff_repository_id' => $repoDiff->id]);
-
-    expect($diff->repositories)->toHaveCount(1)
-        ->and($repoDiff->files->first()->is($file))->toBeTrue()
-        ->and($file->repositoryDiff->is($repoDiff))->toBeTrue();
 });

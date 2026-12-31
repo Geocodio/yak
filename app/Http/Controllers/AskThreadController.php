@@ -23,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -60,7 +61,7 @@ class AskThreadController extends Controller
             // Data of a sensitive connection makes a thread private, as a call in the thread itself does.
             $visibility = $sensitive->isNotEmpty() ? ThreadVisibility::Private : ($request->enum('visibility', ThreadVisibility::class) ?? $person->default_thread_visibility);
             $hasSeenTitle = $request->boolean('has_seen_title');
-            $attachments = $this->attachPictures($request, $person);
+            $attachments = $this->attachFiles($request, $person)->concat($this->attachPictures($request, $person))->concat(TaskAttachment::storeFromRequest($request));
 
             try {
                 $thread = $threads->start(
@@ -99,6 +100,28 @@ class AskThreadController extends Controller
     }
 
     /**
+     * Copies of the files the person ticked. The conversation keeps its own.
+     *
+     * @return Collection<int, TaskAttachment>
+     */
+    private function attachFiles(StartAskThreadRequest $request, User $person): Collection
+    {
+        /** @var list<int> $ids */
+        $ids = $request->validated('files', []);
+        $files = TaskAttachment::query()->whereIn('ask_message_id', $person->askMessages()->select('id'))->whereKey($ids)->get()->keyBy('id');
+
+        return collect($ids)->map(function (int|string $id, int $index) use ($files, $request, $person): TaskAttachment {
+            $contents = ($file = $files->get((int) $id)) === null ? null : Storage::disk('artifacts')->get($file->disk_path);
+
+            if ($file === null || $contents === null) {
+                throw ValidationException::withMessages(['files' => 'A file of the conversation is gone. Leave it out and try again.']);
+            }
+
+            return TaskAttachment::storeContent($file->original_name, $contents, $file->mime_type, ['reference' => $request->validated("file_refs.{$index}") ?? $file->reference, 'uploaded_by_user_id' => $person->id]);
+        });
+    }
+
+    /**
      * The pictures the person ticked, as files of the first message. Their text names them in the same order.
      *
      * @return Collection<int, TaskAttachment>
@@ -108,10 +131,12 @@ class AskThreadController extends Controller
         /** @var list<int> $ids */
         $ids = $request->validated('pictures', []);
         $pictures = AskPicture::query()->whereIn('ask_message_id', $person->askMessages()->select('id'))->whereKey($ids)->get()->keyBy('id');
+        // By picture, because one that is gone must not move the labels of the others.
+        $references = collect($ids)->mapWithKeys(fn (int|string $id, int $index): array => [(int) $id => $request->validated("picture_refs.{$index}")])->all();
         /** @var array<int, UploadedFile> $drawings */
         $drawings = $request->file('drawings', []);
 
-        return collect($ids)->map(fn (int|string $id): ?AskPicture => $pictures->get((int) $id))->filter()->values()->map(function (AskPicture $picture, int $index) use ($drawings, $person): TaskAttachment {
+        return collect($ids)->map(fn (int|string $id): ?AskPicture => $pictures->get((int) $id))->filter()->values()->map(function (AskPicture $picture, int $index) use ($drawings, $references, $person): TaskAttachment {
             $name = Str::slug($picture->title) ?: 'picture';
             $drawing = $picture->is_drawing ? ($drawings[$picture->id] ?? null) : null;
             $contents = $drawing === null ? $picture->contents() : (string) $drawing->get();
@@ -121,7 +146,7 @@ class AskThreadController extends Controller
                 default => ['png', 'image/png'],
             };
 
-            return TaskAttachment::storeContent("{$name}.{$extension}", $contents, $type, ['reference' => 'Image #' . ($index + 1), 'uploaded_by_user_id' => $person->id]);
+            return TaskAttachment::storeContent("{$name}.{$extension}", $contents, $type, ['reference' => $references[$picture->id] ?? 'Image #' . ($index + 1), 'uploaded_by_user_id' => $person->id]);
         });
     }
 }

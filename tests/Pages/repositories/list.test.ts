@@ -9,8 +9,8 @@ test('a filter hides the repositories that do not fit, and one click brings them
     await page.getByTestId('repositories-view').click();
     await page.getByTestId('view-filter').click();
     await page.getByTestId('filter-review').click();
-    await expect(page.getByTestId('filter-review-Review on-count')).toHaveText('1');
-    await page.getByTestId('filter-review-Review on').click();
+    await expect(page.getByTestId('filter-review-Yak checks on-count')).toHaveText('1');
+    await page.getByTestId('filter-review-Yak checks on').click();
 
     await expect(other).toHaveCount(0);
     await expect(reviewed).toBeVisible();

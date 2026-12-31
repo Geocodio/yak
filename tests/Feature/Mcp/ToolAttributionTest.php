@@ -9,89 +9,75 @@ use App\Models\ThreadEvent;
 use App\Models\User;
 use App\Services\Threads\ThreadEventFeed;
 use App\Services\Threads\ThreadParticipants;
+use Illuminate\Support\Collection;
 
-function attributionActions(Thread $thread)
+/** @return Collection<int, ThreadEvent> */
+function mcpAttributionActions(Thread $thread): Collection
 {
     return ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->get();
 }
 
+/** @return array<string, mixed> */
+function mcpAttributionSeenBy(?User $viewer, Thread $target): array
+{
+    return app(ThreadEventFeed::class)->one($target, mcpAttributionActions($target)->sole()->sequence, $viewer)['data']['via'];
+}
+
+/** A thread where a second person has worked. */
+function mcpAttributionTarget(): Thread
+{
+    $target = Thread::factory()->create();
+    app(ThreadParticipants::class)->record($target, User::factory()->create());
+
+    return $target;
+}
+
 beforeEach(function () {
-    $this->target = Thread::factory()->create();
     $this->caller = Thread::factory()->create(['title' => 'fix-login-bug']);
     $this->ana = User::factory()->create(['name' => 'Ana Example']);
-    app(ThreadParticipants::class)->record($this->target, User::factory()->create());
 });
 
-it('stores the calling thread by its internal id and no title', function () {
-    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
+it('stores where each call came from, and nothing without a person', function () {
+    $record = function (?User $person, ?Thread $from, Thread $target, ToolSource $source = ToolSource::Thread): Collection {
+        ToolAttribution::record(new ToolCaller($person, $from, $source), $target, 'review.requested');
 
-    $payload = attributionActions($this->target)->sole()->payload;
+        return mcpAttributionActions($target);
+    };
+
+    $payload = $record($this->ana, $this->caller, mcpAttributionTarget())->sole()->payload;
     expect($payload['kind'])->toBe('review.requested')
         ->and($payload['actor']['name'])->toBe('Ana Example')
         ->and($payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
+
+    expect($record($this->ana, null, mcpAttributionTarget(), ToolSource::Device)->sole()->payload['via'])->toBe(['source' => 'device']);
+
+    $itself = mcpAttributionTarget();
+    expect($record($this->ana, $itself, $itself)->sole()->payload)->not->toHaveKey('via')
+        ->and($record(null, $this->caller, mcpAttributionTarget()))->toHaveCount(0)
+        // A target where only one person has acted gets the line too.
+        ->and($record($this->ana, $this->caller, Thread::factory()->create())->sole()->payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
 });
 
-function viaSeenBy(?User $viewer, Thread $target): array
-{
-    $event = ThreadEvent::query()->where('thread_id', $target->id)->where('type', 'action')->sole();
+it('names the calling thread only to a viewer who can see it, and never in the broadcast', function () {
+    $from = function (Thread $calling): Thread {
+        $target = mcpAttributionTarget();
+        ToolAttribution::record(new ToolCaller($this->ana, $calling, ToolSource::Thread), $target, 'review.requested');
 
-    return app(ThreadEventFeed::class)->one($target, $event->sequence, $viewer)['data']['via'];
-}
+        return $target;
+    };
 
-it('names the calling thread to a viewer who can see it', function () {
-    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
+    $target = $from($this->caller);
+    $event = mcpAttributionActions($target)->sole();
+    $sent = (new ThreadEventBroadcast($target->id, $event->sequence, 'action', $event->payload, now()->toIso8601String()))->broadcastWith();
+    expect(mcpAttributionSeenBy($this->ana, $target))->toBe(['source' => 'thread', 'threadId' => $this->caller->public_id, 'title' => 'fix-login-bug'])
+        ->and($sent['data']['via'])->toBe(['source' => 'thread']);
 
-    expect(viaSeenBy($this->ana, $this->target))->toBe(['source' => 'thread', 'threadId' => $this->caller->public_id, 'title' => 'fix-login-bug']);
-});
+    // The later viewer was not part of the target when the line was written.
+    $secret = $from(Thread::factory()->private($this->ana)->create(['title' => 'secret-work']));
+    expect(mcpAttributionSeenBy(User::factory()->create(), $secret))->toBe(['source' => 'thread'])
+        ->and(mcpAttributionSeenBy(null, $secret))->toBe(['source' => 'thread'])
+        ->and(mcpAttributionSeenBy($this->ana, $secret)['title'])->toBe('secret-work');
 
-it('names no private calling thread to a viewer who cannot see it, even one added to the target later', function () {
-    $private = Thread::factory()->private($this->ana)->create(['title' => 'secret-work']);
-    ToolAttribution::record(new ToolCaller($this->ana, $private, ToolSource::Thread), $this->target, 'review.requested');
-    $later = User::factory()->create();
-
-    expect(viaSeenBy($later, $this->target))->toBe(['source' => 'thread'])
-        ->and(viaSeenBy(null, $this->target))->toBe(['source' => 'thread'])
-        ->and(viaSeenBy($this->ana, $this->target)['title'])->toBe('secret-work');
-});
-
-it('sends no title or id in the broadcast', function () {
-    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
-    $event = ThreadEvent::query()->where('thread_id', $this->target->id)->where('type', 'action')->sole();
-
-    $sent = (new ThreadEventBroadcast($this->target->id, $event->sequence, 'action', $event->payload, now()->toIso8601String()))->broadcastWith();
-
-    expect($sent['data']['via'])->toBe(['source' => 'thread']);
-});
-
-it('stores a device call as Claude Code on a computer', function () {
-    ToolAttribution::record(new ToolCaller($this->ana, null, ToolSource::Device), $this->target, 'refresh.requested');
-
-    expect(attributionActions($this->target)->sole()->payload['via'])->toBe(['source' => 'device']);
-});
-
-it('stores no via when the thread acts on itself', function () {
-    ToolAttribution::record(new ToolCaller($this->ana, $this->target, ToolSource::Thread), $this->target, 'turn.stopped');
-
-    expect(attributionActions($this->target)->sole()->payload)->not->toHaveKey('via');
-});
-
-it('records nothing without a person', function () {
-    ToolAttribution::record(new ToolCaller(null, $this->caller, ToolSource::Thread), $this->target, 'review.requested');
-
-    expect(attributionActions($this->target))->toHaveCount(0);
-});
-
-it('falls back to the display name of an untitled calling thread', function () {
     $untitled = Thread::factory()->create(['title' => '']);
-    ToolAttribution::record(new ToolCaller($this->ana, $untitled, ToolSource::Thread), $this->target, 'review.requested');
-
-    expect(viaSeenBy($this->ana, $this->target)['title'])->toBe($untitled->name)->not->toBe('');
-});
-
-it('records a tool action also while only one person has acted in the target', function () {
-    $target = Thread::factory()->create();
-
-    ToolAttribution::record(new ToolCaller($this->ana, $this->caller, ToolSource::Thread), $target, 'review.requested');
-
-    expect(attributionActions($target)->sole()->payload['via'])->toBe(['source' => 'thread', 'threadId' => $this->caller->id]);
+    expect(mcpAttributionSeenBy($this->ana, $from($untitled))['title'])->toBe($untitled->name)->not->toBe('');
 });

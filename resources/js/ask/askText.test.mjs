@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, kindFrom, paletteOrder, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
+import { answerParts, askedBefore, dayLabel, descriptionFrom, factsFrom, isAllInTitle, isWork, kindFrom, paletteOrder, pictureLabels, picturesIn, repositoryFrom, repositoryOfAnswer, shortAnswer, titleFrom } from './askText.ts';
 
 test('a question asks, work starts a thread and a search shows its results', () => {
     assert.equal(paletteOrder('how long is a reset link valid', [], true), 'ask');
@@ -10,6 +10,17 @@ test('a question asks, work starts a thread and a search shows its results', () 
     assert.equal(paletteOrder('Add CSV export to the orders page', [], true), 'thread');
     assert.equal(paletteOrder('can you fix the flaky test', [], true), 'thread');
     assert.equal(paletteOrder('fix login', [], true), 'results');
+});
+
+test('a wish for a thread about the conversation goes to Yak, which writes the thread', () => {
+    for (const text of ['Make a thread for that', 'please create a new thread for the docs search', 'make that into a thread', 'start another thread', 'Make me a thread for that', 'make a private thread for that', 'make this into its own thread', 'can you create us a new private thread', 'make a thread.', 'create a thread to fix the export', 'make a thread in web-shop for that', 'create a thread on the login bug', 'make a thread now', 'add a thread for this']) {
+        assert.equal(paletteOrder(text, [], true), 'ask', text);
+        assert.equal(isWork(text), false, text);
+    }
+    for (const text of ['make the thread list faster', 'add a thread filter to the list', 'build a thread view for phones', 'create a new thread filter', 'add a button to the thread page', 'make its own page for a thread']) {
+        assert.equal(isWork(text), true, text);
+        assert.equal(kindFrom(text), 'fix', text);
+    }
 });
 
 test('a command that starts with the text wins over a thread that Enter would start', () => {
@@ -103,4 +114,18 @@ test('a picture without an empty line around it shows after the text it stands i
     assert.deepEqual(answerParts('<p>One</p>\n<hr />\n<p>Two</p>'), [{ html: '<p>One</p>\n<hr />\n<p>Two</p>' }]);
     assert.deepEqual(picturesIn('See ![How](/ask/pictures/7) here.', [drawing]), [drawing]);
     assert.deepEqual(factsFrom('Does it?', 'See this now ![How](/ask/pictures/7)', [drawing]).map((fact) => fact.text), ['I asked: Does it?', 'See this now', 'How invoices go out']);
+});
+
+test('files go along with the label that the words use, and one left behind takes its label with it', () => {
+    const file = (id, reference, name) => ({ id, reference, name, url: '', mimeType: '', size: 1, isImage: reference.startsWith('Image'), previewKind: null, downloadUrl: '' });
+    const facts = factsFrom('What is [Image #1]?', 'A form.\n\n![Page](/ask/pictures/9)', [shot], [file(1, 'Image #1', 'login.png'), file(2, 'File #2', 'app.log')]);
+    assert.deepEqual(pictureLabels(facts), ['Image #3']);
+    assert.equal(descriptionFrom('Fix it', facts), 'Fix it\n\nWhat we know:\n- I asked: What is [Image #1]?\n- A form.\n- [File #2] app.log\n- [Image #3] The page');
+    facts.find((fact) => fact.file?.id === 1).isTaken = false;
+    assert.match(descriptionFrom('Fix it', facts), /- I asked: What is\?\n- A form\.\n- \[File #2\] app\.log\n- \[Image #3\] The page$/);
+});
+
+test('a title has no labels, so text with a file goes along whole', () => {
+    assert.equal(titleFrom('fix the login page [Image #1]'), 'Fix the login page');
+    assert.equal(isAllInTitle('fix the login page [Image #1]'), false);
 });

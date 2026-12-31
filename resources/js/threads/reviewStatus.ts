@@ -8,7 +8,7 @@ export type ReviewStatus = {
     key: ReviewStatusKey;
     /** idle: nothing to do now. work: Yak works. you: a person's turn. good: it can merge. */
     tone: 'idle' | 'work' | 'you' | 'good';
-    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number };
+    counts: { done: number; total: number; questions: number; stuck: number; replies: number; toFix: number; newCommits: number; round: number; /** How many of the total had a fix before that did not work. */ retries: number; /** How many are a fix that a person wants reverted or made another way. */ asked: number };
     at: string | null;
     reason: string | null;
     /** What stands before the merge, the one to act on first. Each failed check is one, with its page on GitHub as `url`, and the `fix` that Yak makes for it in another thread. */
@@ -32,7 +32,7 @@ export function waitingFor({ blockers }: Pick<ReviewStatus, 'blockers'>): string
     return blockers.flatMap(({ kind, name }) => (kind === 'teammate' && name !== null ? [name] : []));
 }
 
-/** The failed checks to name beside "Checks failed", and how many more there are. Empty when nobody knows which failed. */
+/** The failed checks to name beside "CI failed", and how many more there are. Empty when nobody knows which failed. */
 export function failedChecks({ blockers }: Pick<ReviewStatus, 'blockers'>): { shown: { name: string; url: string }[]; more: number } {
     const failed = blockers.flatMap(({ kind, name, url }) => (kind === 'checks' && name !== null && url !== undefined ? [{ name, url }] : []));
 
@@ -63,25 +63,25 @@ function blockedTitle(status: ReviewStatus): string {
     const fixes = fixesOf(status);
 
     switch (status.blockers[0]?.kind) {
-        case 'checks': return fixes === null ? 'Checks failed' : fixedElsewhereTitle(fixes);
+        case 'checks': return fixes === null ? 'CI failed' : fixedElsewhereTitle(fixes);
         case 'conflict': return 'Merge conflict';
         case 'draft': return 'Still a draft';
         case 'teammate': return `Waiting for ${namesOf(waitingFor(status))} to review`;
         case 'approval': return status.people.canAssign ? 'Assign a reviewer' : 'Approval needed';
         case 'behind': return 'Branch is behind';
         case 'github': return 'GitHub blocks the merge';
-        case 'checks_running': return 'Waiting for checks';
-        default: return 'Reviewed';
+        case 'checks_running': return 'Waiting for CI';
+        default: return 'Checked';
     }
 }
 
 /** What a stop with open items is about; `didNotWork` counts fixes that Yak tried and gave up on. */
-function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string } {
+function stopWords({ stop, counts }: ReviewStatus): { title: string; detail: string | null } {
     const left = `${stop?.count ?? 0} not fixed`;
     const didNotWork = (count: number): string => `${plural(count, 'fix', 'fixes')} did not work`;
 
     switch (stop?.reason) {
-        case 'returned': return { title: didNotWork(stop.count), detail: 'The review found the same problems again' };
+        case 'returned': return { title: `${plural(stop.count, 'fix needs', 'fixes need')} your call`, detail: counts.newCommits > 0 || counts.stuck > stop.count ? null : 'Everything else is fixed and checked' };
         case 'rounds': return { title: left, detail: `Stopped after ${plural(stop.rounds, 'round')}` };
         case 'no_push': return { title: `${plural(stop.count, 'fix is', 'fixes are')} not on GitHub`, detail: `Yak could not push ${stop.count === 1 ? 'it' : 'them'}` };
         case 'failed': return { title: 'Yak stopped while fixing', detail: left };
@@ -100,19 +100,31 @@ function notFixed(status: ReviewStatus): string {
     }
 }
 
+/** Why Yak fixes after a later review: what is new, and what gets another try. */
+function fixingWhy({ counts: { total, retries, asked, round } }: ReviewStatus): string | null {
+    const added = total - retries - asked;
+    const fresh = plural(added, 'new problem');
+
+    if (retries === 0) {
+        return round > 1 && added > 0 ? fresh : null;
+    }
+
+    return added > 0 ? `${fresh}, and another way for ${retries}` : 'trying another way, because the last fix did not work';
+}
+
 function title(status: ReviewStatus): string {
     const { key, counts, people } = status;
 
     switch (key) {
         case 'merged': return 'Merged';
         case 'closed': return 'Closed';
-        case 'reviewing': return counts.newCommits > 0 ? 'Reviewing the new commits' : 'Reviewing';
+        case 'reviewing': return counts.newCommits > 0 ? 'Yak is checking the new commits' : 'Yak is checking it';
         case 'resolving': return 'Fixing a merge conflict';
         case 'fixing': return `Fixing ${Math.min(counts.done + 1, counts.total)} of ${counts.total}`;
         case 'checking': return 'Checking the fixes';
-        case 'deep_waiting': return 'Deep review waits';
+        case 'deep_waiting': return 'Deep check waits';
         case 'paused': return 'Paused at the usage limit';
-        case 'failed': return 'Review failed';
+        case 'failed': return 'Yak could not finish its check';
         case 'needs_you': return counts.questions > 0 ? `${plural(counts.questions, 'question')} for you` : stopWords(status).title;
         case 'reply': {
             const to = people.replyTo.length === 1 ? ` to ${people.replyTo[0]}` : '';
@@ -120,10 +132,10 @@ function title(status: ReviewStatus): string {
             return counts.replies === 1 ? `Check Yak's reply${to}` : `Check ${counts.replies} replies${to}`;
         }
         case 'blocked': return `${counts.toFix} to fix`;
-        case 'unreviewed_commits': return 'New commits to review';
+        case 'unreviewed_commits': return 'New commits to check';
         case 'ready': return 'Ready to merge';
         case 'reviewed': return blockedTitle(status);
-        default: return 'Not reviewed';
+        default: return 'Not checked yet';
     }
 }
 
@@ -160,7 +172,7 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
     switch (key) {
         case 'fixing':
         case 'checking':
-        case 'reviewing': return [counts.round > 0 ? `Round ${counts.round}` : null, question].filter(Boolean).join(' · ') || null;
+        case 'reviewing': return [counts.round > 0 ? `Round ${counts.round}` : null, key === 'fixing' ? fixingWhy(status) : null, question].filter(Boolean).join(' · ') || null;
         case 'deep_waiting': return at === null ? question : `Starts at ${time(at)}`;
         case 'paused': {
             const done = counts.total > 0 ? `${counts.done} of ${counts.total} fixed` : null;
@@ -184,7 +196,7 @@ function detail(status: ReviewStatus, time: (iso: string) => string): string | n
             }
 
             return counts.total > 0 && counts.round > 0 ? `${plural(counts.total, 'item')} settled in ${plural(counts.round, 'round')}` : null;
-        case 'unreviewed_commits': return at === null ? null : `Waiting for the thread to settle · Review at ${time(at)}`;
+        case 'unreviewed_commits': return at === null ? null : `Waiting for the thread to settle · Yak checks at ${time(at)}`;
         case 'reviewed': return blockedDetail(status, time);
         default: return reason;
     }
@@ -197,13 +209,13 @@ export function chipText(status: ReviewStatus): string {
     }
 
     if (status.key === 'reviewed' && status.tone === 'you' && status.blockers[0]?.kind === 'checks') {
-        return 'Checks failed';
+        return 'CI failed';
     }
 
     return status.key === 'reply' && status.counts.replies === 1 && status.people.replyTo.length === 1 ? `Check a reply to ${status.people.replyTo[0]}` : title(status);
 }
 
-/** The words of a review status, the same on the header, the bar above the message box and the Review tab. */
+/** The words of a review status, the same on the header, the bar above the message box and the Feedback tab. */
 export function reviewStatusText(status: ReviewStatus, time: (iso: string) => string): { title: string; detail: string | null } {
     return { title: title(status), detail: detail(status, time) };
 }

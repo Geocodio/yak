@@ -29,10 +29,10 @@ test.describe('adding several repositories', () => {
 
         await page.getByRole('checkbox', { name: 'Select acme/widgets' }).click();
         await page.getByRole('checkbox', { name: 'Select acme/gadgets' }).click();
-        await expect(page.getByTestId('selection-summary')).toHaveText('2 repositories selected · PR review on 2 of 2');
+        await expect(page.getByTestId('selection-summary')).toHaveText('2 repositories selected · Yak checks on 2 of 2');
 
         await page.getByTestId('add-row-acme/gadgets').getByRole('switch').first().click();
-        await expect(page.getByTestId('selection-summary')).toHaveText('2 repositories selected · PR review on 1 of 2');
+        await expect(page.getByTestId('selection-summary')).toHaveText('2 repositories selected · Yak checks on 1 of 2');
         await expect(page.getByTestId('add-row-acme/widgets')).toContainText('GitHub Actions');
 
         await page.getByTestId('save-repository').click();
@@ -57,7 +57,7 @@ test.describe('adding several repositories', () => {
         await expect(page.getByTestId('row-errors-acme/gadgets')).toContainText('"acme-web" is already linked to widgets.');
         await expect(page.getByTestId('details-acme/gadgets')).toBeVisible();
         await expect(page.getByTestId('added-banner')).toContainText('1 added');
-        await expect(page.getByTestId('selection-summary')).toHaveText('1 repository selected · PR review on 1 of 1');
+        await expect(page.getByTestId('selection-summary')).toHaveText('1 repository selected · Yak checks on 1 of 1');
     });
 
     test('shows the error of a selected repository that the search hides', async ({ yak, page }) => {

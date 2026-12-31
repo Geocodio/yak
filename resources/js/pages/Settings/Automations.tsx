@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { DigestSettings, type DigestValues } from '@/components/automations/DigestSettings';
 import { PrBudgets } from '@/components/automations/PrBudgets';
 import { TeamLimits, type Guardrails } from '@/components/automations/TeamLimits';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import type { PageProps } from '@/types/shared';
 
@@ -11,7 +12,7 @@ type Props = PageProps<{ canEditTeam: boolean; guardrails: Guardrails; repositor
 export default function Automations({ canEditTeam, guardrails, repositories, digest }: Props) {
     return (
         <>
-            <Head title="Automations" />
+            <Head title="Automation limits" />
             <div className="flex flex-col gap-8 text-[13px]">
                 <DigestSettings digest={digest} />
                 <TeamLimits guardrails={guardrails} canEdit={canEditTeam} />
@@ -21,4 +22,4 @@ export default function Automations({ canEditTeam, guardrails, repositories, dig
     );
 }
 
-Automations.layout = (page: ReactNode) => <SettingsLayout slug="automations">{page}</SettingsLayout>;
+Automations.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="automations">{page}</SettingsLayout></AppLayout>;

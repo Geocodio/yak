@@ -52,6 +52,8 @@ final class AppEmbedRoutes
         'threads.reopen',
         'shared-files.show',
         'shared-files.raw',
+        // The picture and the link of a file that Claude gave the project.
+        'projects.files.show',
         'tasks.pr-images.show',
         'task-attachments.show',
         'artifacts.viewer',
@@ -98,6 +100,8 @@ final class AppEmbedRoutes
         'threads.ci.rerun',
         'threads.ci.refresh',
         'threads.usage-limit.check',
+        'threads.account.update',
+        'threads.claude.try-now',
         'threads.plan.start',
         'threads.plan.parts.update',
         'threads.plan.parts.destroy',

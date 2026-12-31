@@ -25,7 +25,7 @@ public struct LiveActivityLook: Equatable, Sendable {
     /// Finished, failed or stopped.
     public let isEnded: Bool
 
-    /// A private thread never shows its title or step. An unknown state reads as working.
+    /// Content marked private shows no title or step. An unknown state reads as working.
     public static func make(
         content: ThreadActivityContentState, title: String, isStale: Bool, isLimitedWidth: Bool
     ) -> LiveActivityLook {

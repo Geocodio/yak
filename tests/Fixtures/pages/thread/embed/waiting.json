@@ -30,7 +30,7 @@
         "version": null,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -256,13 +256,21 @@
                         "state": "running",
                         "idleMinutes": null,
                         "isMine": false,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": false,
+                        "threadId": "h71yvv59",
+                        "title": "Commodi fugiat debitis voluptatum occaecati.",
+                        "runningSeconds": null
                     },
                     {
                         "state": "paused",
                         "idleMinutes": 3,
                         "isMine": true,
-                        "isThis": false
+                        "isThis": false,
+                        "isOfOwner": true,
+                        "threadId": "pk4t17sk",
+                        "title": "Qui itaque voluptatem quis numquam.",
+                        "runningSeconds": null
                     }
                 ],
                 "ownSlotsUsed": null,
@@ -379,15 +387,23 @@
         "waitingForPlace": {
             "place": 1,
             "total": 1,
-            "since": "2026-03-02T09:30:00+00:00",
-            "running": [],
             "canRunNext": false,
-            "isNext": true
+            "isNext": true,
+            "since": "2026-03-02T09:30:00+00:00",
+            "running": []
         },
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -402,7 +418,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/app/embed/threads/thread01",
     "version": "54ddffe2080a2296f9b338eae6150fe9",

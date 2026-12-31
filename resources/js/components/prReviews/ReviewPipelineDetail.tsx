@@ -112,7 +112,7 @@ function RunBody({ run, now }: { run: PrReviewPipelineRun; now: number | null })
                 ['State', <StateBadge key="s" state={run.state} />],
                 run.startedAt !== null && ['Time', <Tnum key="t">{span(run.startedAt, run.finishedAt, run.state === 'running' ? now : null) ?? '–'}</Tnum>],
                 ['Steps', <Tnum key="n">{run.steps === null ? `limit ${run.stepLimit}` : `${run.steps} of ${run.stepLimit}`}</Tnum>],
-                ['Candidates', run.candidates !== null ? run.candidates : run.state === 'running' ? 'Not reported yet' : 'Counted when the review is stored'],
+                ['Candidates', run.candidates !== null ? run.candidates : run.state === 'running' ? 'Not reported yet' : 'Counted when the check is stored'],
             ]}
         />
     );
@@ -131,7 +131,7 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
     const single = owner ?? (specialist?.runs.length === 1 ? { specialist, run: specialist.runs[0] } : undefined);
 
     if (selected === 'first') {
-        head = [first.state, 'First review', modelBadge(first.model)];
+        head = [first.state, 'First check', modelBadge(first.model)];
         body = (
             <>
                 <KeyValues
@@ -141,37 +141,37 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
                         first.costUsd !== null && ['Cost', `$${first.costUsd.toFixed(2)}`],
                     ]}
                 />
-                <Muted>One agent reads the whole change and writes the first review. It runs on every pull request.</Muted>
+                <Muted>One agent reads the whole change and writes the first check. It runs on every pull request.</Muted>
             </>
         );
     } else if (selected === 'decision') {
-        head = [decision.state, 'Deep review?', decision.result !== null && <Badge tone={decision.result === 'yes' ? 'info' : 'neutral'}>{DECISION_LABEL[decision.result]}</Badge>];
+        head = [decision.state, 'Deep check?', decision.result !== null && <Badge tone={decision.result === 'yes' ? 'info' : 'neutral'}>{DECISION_LABEL[decision.result]}</Badge>];
         body =
             decision.result === 'yes' ? (
                 <>
-                    <Text>A deep review runs because:</Text>
+                    <Text>A deep check runs because:</Text>
                     <Reasons reasons={decision.reasons} icon="done" />
                 </>
             ) : decision.result === 'not_needed' ? (
                 <>
-                    <Text>The deep review is on for this repository, but nothing asked for it:</Text>
+                    <Text>The deep check is on for this repository, but nothing asked for it:</Text>
                     <Reasons reasons={decision.reasons} icon="skipped" />
                 </>
             ) : decision.result !== null ? (
-                <Text>{decision.reasons[0] ?? (decision.result === 'off' ? 'This repository has the deep review off.' : 'Yak could not plan a deep review, so the first review stands alone.')}</Text>
+                <Text>{decision.reasons[0] ?? (decision.result === 'off' ? 'This repository has the deep check off.' : 'Yak could not plan a deep check, so the first check stands alone.')}</Text>
             ) : (
-                <Muted>Yak decides after the first review whether a deep review follows.</Muted>
+                <Muted>Yak decides after the first check whether a deep check follows.</Muted>
             );
     } else if (selected === 'post-first') {
-        head = [postFirst.state, 'Post first review'];
+        head = [postFirst.state, 'Post first check'];
         body =
             postFirst.state === 'done' ? (
                 <>
-                    <KeyValues pairs={[postFirst.at !== null && ['Posted at', clock(postFirst.at)], postFirst.event !== null && ['GitHub review', <EventBadge key="e" event={postFirst.event} />]]} />
-                    <Muted>{isDeep ? 'Yak posts the first review right away and does not wait for the deep review.' : 'The first review is the only review on this pull request.'}</Muted>
+                    <KeyValues pairs={[postFirst.at !== null && ['Posted at', clock(postFirst.at)], postFirst.event !== null && ['On GitHub', <EventBadge key="e" event={postFirst.event} />]]} />
+                    <Muted>{isDeep ? 'Yak posts the first check right away and does not wait for the deep check.' : 'The first check is the only one on this pull request.'}</Muted>
                 </>
             ) : (
-                <Muted>Yak posts the first review as soon as it is written.</Muted>
+                <Muted>Yak posts the first check as soon as it is written.</Muted>
             );
     } else if (single !== undefined) {
         const { specialist: owned, run } = single;
@@ -182,7 +182,7 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
         body = <Text>{specialist.reason ?? 'Did not run.'}</Text>;
     } else if (selected === 'specialists') {
         head = [isDeep ? 'waiting' : 'skipped', 'Specialists'];
-        body = <Text>{isDeep ? 'The lead agent picks and starts the specialists.' : decision.result === 'off' ? 'This repository has the deep review off.' : 'No deep review ran, so no specialist ran.'}</Text>;
+        body = <Text>{isDeep ? 'The lead agent picks and starts the specialists.' : decision.result === 'off' ? 'This repository has the deep check off.' : 'No deep check ran, so no specialist ran.'}</Text>;
     } else if (selected === 'lead') {
         head = [lead.state, 'Lead agent', modelBadge(lead.model)];
         body = !isDeep ? (
@@ -231,26 +231,26 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
             <>
                 <KeyValues pairs={[prove.total !== null && ['Candidates', prove.total], ['Proven', prove.done]]} />
                 {prove.candidates.length > 0 ? <CandidateTable pipeline={pipeline} highlighted={highlighted} /> : <Muted>The lead agent has not listed the candidates yet.</Muted>}
-                {prove.state === 'failed' && <Muted className="mt-2.5">The deep review stopped while proving. Nothing from the deep review was posted.</Muted>}
-                {prove.state === 'done' && refuted > 0 && <Muted className="mt-2.5">Refuted candidates are left out of the review.</Muted>}
+                {prove.state === 'failed' && <Muted className="mt-2.5">The deep check stopped while proving. Nothing from the deep check was posted.</Muted>}
+                {prove.state === 'done' && refuted > 0 && <Muted className="mt-2.5">Refuted candidates are left out of what Yak posts.</Muted>}
             </>
         );
     } else if (selected === 'post-deep') {
-        head = [postDeep.state, 'Post deep review'];
+        head = [postDeep.state, 'Post deep check'];
         body =
             postDeep.state === 'done' ? (
-                <KeyValues pairs={[postDeep.at !== null && ['Posted at', clock(postDeep.at)], postDeep.event !== null && ['GitHub review', <EventBadge key="e" event={postDeep.event} />]]} />
+                <KeyValues pairs={[postDeep.at !== null && ['Posted at', clock(postDeep.at)], postDeep.event !== null && ['On GitHub', <EventBadge key="e" event={postDeep.event} />]]} />
             ) : postDeep.state === 'waiting' ? (
-                <Text>Yak posts a second GitHub review when proving ends.</Text>
+                <Text>Yak posts a second time on GitHub when proving ends.</Text>
             ) : postDeep.state === 'running' ? (
-                <Text>Yak is posting the deep review.</Text>
+                <Text>Yak is posting the deep check.</Text>
             ) : lead.state === 'failed' ? (
-                <Text>Skipped because the deep review did not finish. Nothing from the deep review was posted. The first review stands alone.</Text>
+                <Text>Skipped because the deep check did not finish. Nothing from the deep check was posted. The first check stands alone.</Text>
             ) : (
-                <Text>Skipped: no deep review ran.</Text>
+                <Text>Skipped: no deep check ran.</Text>
             );
     } else {
-        head = [check.state, '"Yak review" check'];
+        head = [check.state, '"Yak check" on GitHub'];
         body =
             check.state === 'skipped' ? (
                 <Text>Yak did not add a check to this commit.</Text>
@@ -262,7 +262,7 @@ export function ReviewPipelineDetail({ pipeline, selected, model, now }: { pipel
                             check.title !== null && ['Title', check.title],
                         ]}
                     />
-                    <Muted>A GitHub check on the commit. It finishes when every review Yak runs on this commit has ended.</Muted>
+                    <Muted>A GitHub check on the commit. It finishes when every check Yak runs on this commit has ended.</Muted>
                 </>
             );
     }

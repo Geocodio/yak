@@ -1,4 +1,4 @@
-import { useForm, usePage } from '@inertiajs/react';
+import { router, useForm, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
 import { ArrowUpRight, CornerDownRight } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -11,6 +11,7 @@ import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/compone
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useIdeaFiles } from '@/components/ideas/screen/useIdeaFiles';
+import { ProjectPick } from '@/components/projects/ProjectPick';
 import { PublicRepoStrip } from '@/components/repositories/PublicRepoStrip';
 import { RunsOnStrip } from './RunsOnStrip';
 import { AtRepositoryMenu, filterRepositories, findAtMention, findRepositoryMentions } from './AtRepositoryMenu';
@@ -23,6 +24,7 @@ import { WorkPicker } from './WorkPicker';
 import { useWarmSandbox } from './useWarmSandbox';
 import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, accountMismatches, draftOfForm, onRepository, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
+import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
@@ -32,8 +34,9 @@ import { claudeAccounts } from '@/routes/settings';
 import { addedPullRequestLink, startWorkLabel, workNote, workOfPullRequest, type PullRequestLink } from '@/threads/existingWork';
 import type { OpenWorkList, PickedWork } from '@/types/existing-work';
 import type { LinearTicketText, PickedTicket } from '@/types/linear';
+import type { ProjectRef } from '@/types/projects';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData, SharedFile } from '@/types/threads';
+import type { IdeaStart, NewThreadPageData } from '@/types/threads';
 
 /** Mirrors `RepositoryMix::ONE_THREAD_EACH`. */
 const ONE_THREAD_EACH = 'Start one thread for each public repo.';
@@ -71,14 +74,15 @@ export function StartThreadForm({
     initialDescription = '',
     initialMode,
     initialPullRequest,
+    initialProject,
     isEmbedded = false,
     isSheet = false,
-    ideaFiles,
+    idea,
 }: Omit<NewThreadPageData, 'emailToYakAddress'> & {
     /** Shown in a bottom sheet: the form fills it and Start is a wide button pinned to its bottom. */
     isSheet?: boolean;
-    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. These are the files the text names. */
-    ideaFiles?: SharedFile[];
+    /** The description is the text of an idea, which may be private: the form neither starts from the draft kept in this browser nor writes to it. The new thread is a build of it. */
+    idea?: IdeaStart;
     onStarted?: () => void;
     autoFocus?: boolean;
     /** Renders without its own card edge, for a host that already draws one (the New thread dialog). */
@@ -102,10 +106,12 @@ export function StartThreadForm({
     initialMode?: StartMode;
     /** A pull request the thread continues, looked up and picked once the composer opens. */
     initialPullRequest?: PullRequestLink;
+    /** The project the form was opened for. */
+    initialProject?: ProjectRef;
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
     const field = useStartField();
-    const isFromIdea = ideaFiles !== undefined;
+    const isFromIdea = idea !== undefined;
     const [firstInitialRepository] = useState(latestInitialRepository);
     /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
     const initialRepository = isFromIdea ? latestInitialRepository : firstInitialRepository;
@@ -137,9 +143,10 @@ export function StartThreadForm({
     /** An idea is for the person alone until they say otherwise, whatever their default is. */
     const [ideaVisibility, setIdeaVisibility] = useState<typeof defaultVisibility>('private');
     const isIdea = form.data.mode === 'idea';
+    const [project, setProject] = useState<ProjectRef | null>(initialProject ?? null);
     /** A ticket of a private Linear team, or of one that the list says nothing about, starts a thread for the person alone, unless they pick Team after they picked the ticket. */
     const isPrivateForTicket = !isIdea && pickedTicket !== null && pickedTicket.ticket.isTeamPrivate !== false && pickedVisibility === null;
-    const visibility = follows?.isPrivate === true ? 'private' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
+    const visibility = follows?.isPrivate === true ? 'private' : project !== null ? 'team' : isIdea ? ideaVisibility : isPrivateForTicket ? 'private' : (pickedVisibility ?? startVisibility);
     const [isBlocked, setIsBlocked] = useState(false);
     /** Extra repositories restored from the draft are checked again: access can change while the draft waits. */
     const [isCheckingRestored, setIsCheckingRestored] = useState(() => form.data.repositories.length > 0);
@@ -213,7 +220,7 @@ export function StartThreadForm({
      */
     const pendingCaret = useRef<number | null>(null);
     const draft = useAttachmentDraft({ enabled: true, onAdd: (added) => editorRef.current?.insertTokens(added) });
-    const broughtFiles = useIdeaFiles(ideaFiles, (files) => {
+    const broughtFiles = useIdeaFiles(idea?.files, (files) => {
         // The marks of the files go behind the request, so its first words stay the first words of the thread.
         const end = textareaRef.current?.value.length ?? 0;
         textareaRef.current?.setSelectionRange(end, end);
@@ -323,6 +330,8 @@ export function StartThreadForm({
         const suggested = repos.find(({ slug }) => slug === pickedTicket.repository)?.slug ?? (repos.length === 1 ? repos[0].slug : '');
         if (pickedTicket.ticket.isTeamPrivate !== false) {
             setPickedVisibility((picked) => (picked === 'team' ? null : picked));
+            // The whole team sees the threads of a project, so that takes a pick after the ticket too.
+            setProject(null);
         }
         form.clearErrors();
         form.setData((data) => ({ ...onRepository(data, suggested), mode: data.mode === 'idea' ? 'fix' : data.mode }));
@@ -465,18 +474,26 @@ export function StartThreadForm({
             attachment_refs: draft.refs,
             visibility,
             ...(follows === null ? {} : { follows: follows.id }),
+            ...(project === null ? {} : { project: project.id }),
+            ...(idea === undefined ? {} : { idea: idea.id, idea_request: idea.request, idea_request_version: idea.version }),
             ...(ticket === null ? {} : { linear_issue: ticket.ticket.identifier }),
             ...(work === null ? {} : work.pullRequest === null ? { branch: work.branch } : { pull_request: work.pullRequest.number }),
         }));
-        form.post(store.url(), {
-            onSuccess: () => {
-                setHasSent(true);
-                if (!isFromIdea) {
-                    saveStartDraft(EMPTY_DRAFT);
-                }
-                onStarted?.();
-            },
+        const finishStart = () => {
+            setHasSent(true);
+            if (!isFromIdea) {
+                saveStartDraft(EMPTY_DRAFT);
+            }
+            onStarted?.();
+        };
+        // When Yak was updated since this page loaded, Inertia loads the new thread as a whole page and never calls `onSuccess`.
+        // A start that failed leads back to this page, and one without a session to the login page: those keep the draft.
+        const stopWatching = router.on('location', ({ detail: { url } }) => {
+            if (threadIdOfUrl(url.pathname) !== null && url.pathname !== window.location.pathname) {
+                finishStart();
+            }
         });
+        form.post(store.url(), { onSuccess: finishStart, onFinish: stopWatching });
     };
 
     const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -505,7 +522,7 @@ export function StartThreadForm({
         }
     };
 
-    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.linear_issue ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
+    const error = Object.entries(errors).find(([key]) => key.startsWith('repositories'))?.[1] ?? errors.repos ?? errors.claude_account_id ?? errors.pull_request ?? errors.branch ?? errors.repo ?? errors.linear_issue ?? errors.project ?? errors.description ?? errors.model ?? errors.effort ?? errors.mode ?? errors.follows;
 
     const startLabel = isIdea ? 'Start idea' : work !== null ? startWorkLabel(work, isResearch, isQueueing) : `${isQueueing ? 'Queue' : 'Start'} ${isResearch ? 'research' : 'change'}`;
     const isStartDisabled = !canSubmit || isStarting;
@@ -578,7 +595,7 @@ export function StartThreadForm({
                         })}
                     </div>
                     {/* The sheet has Start at its bottom, so without its icons the switch fits beside the modes. */}
-                    <VisibilitySwitch className={isSheet ? 'max-sm:[&>button]:px-[7px] max-sm:[&_svg]:hidden' : undefined} value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true} />
+                    <VisibilitySwitch className={isSheet ? 'max-sm:[&>button]:px-[7px] max-sm:[&_svg]:hidden' : undefined} value={visibility} onChange={isIdea ? setIdeaVisibility : setPickedVisibility} isLocked={follows?.isPrivate === true || project !== null} lockedReason={project === null ? undefined : 'The whole team sees the threads of a project.'} />
                     <div className="ml-auto flex items-center gap-2">
                         <AttachButton draft={draft} disabled={form.processing} size={17} className="size-[34px] rounded-[9px] text-muted hover:text-body active:scale-[0.94]" />
                         {existingThread === null && !isSheet && (
@@ -615,6 +632,7 @@ export function StartThreadForm({
                 {mismatches.map(({ account, repos: set }) => (
                     <AccountMismatchNote key={account.id} accountName={account.name} repos={set} disabled={form.processing} onUse={() => form.setData('claude_account_id', account.id === defaultAccount?.id ? '' : String(account.id))} />
                 ))}
+                {follows?.isPrivate !== true && <ProjectPick value={project} onChange={(next) => { setProject(next); form.clearErrors(); }} disabled={form.processing} />}
                 {!noRepos && !isIdea && (
                     <div className="border-t border-hair px-3 py-2">
                         <RepositoryPicker

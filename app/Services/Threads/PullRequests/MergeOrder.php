@@ -24,7 +24,7 @@ class MergeOrder
      *
      * @return list<int>
      */
-    private function stackThreadIds(Thread $thread): array
+    public function setThreadIds(Thread $thread): array
     {
         $root = $thread->rootThread();
         $repoChildIds = Thread::query()->withoutGlobalScopes()
@@ -41,18 +41,60 @@ class MergeOrder
         return $repoChildIds === [] || ! in_array($thread->id, $stackIds, true) ? [$thread->id] : $stackIds;
     }
 
+    public function isInSet(Thread $thread, ThreadRepository $row): bool
+    {
+        return in_array($row->thread_id, $this->setThreadIds($thread), true);
+    }
+
     /**
      * @return Collection<int, ThreadRepository>
      */
     public function forThread(Thread $thread): Collection
     {
         return ThreadRepository::query()
-            ->whereIn('thread_id', $this->stackThreadIds($thread))
+            ->whereIn('thread_id', $this->setThreadIds($thread))
             ->where('role', '!=', 'context')
             ->whereNotNull('pull_request_url')
             ->orderByRaw('merge_position is null, merge_position')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * The pull requests that the merge menu of a thread lists and merges, in merge order: its set and, on a main thread,
+     * those of the sub-threads that work in its own repository.
+     *
+     * @return Collection<int, ThreadRepository>
+     */
+    public function forMenu(Thread $thread): Collection
+    {
+        $set = $this->forThread($thread);
+
+        if (! $thread->isRoot()) {
+            return $set;
+        }
+
+        // A sub-thread can work on a pull request that the set lists already.
+        $others = ThreadRepository::query()
+            ->whereIn('thread_id', Thread::query()->withoutGlobalScopes()->where('root_thread_id', $thread->id)->where('repo', $thread->repo)->select('id'))
+            ->where('role', '!=', 'context')
+            ->whereNotNull('pull_request_url')
+            ->whereNotIn('pull_request_url', $set->pluck('pull_request_url'))
+            ->orderBy('id')
+            ->get()
+            ->unique('pull_request_url');
+
+        return $set->concat($others)->sortBy(fn (ThreadRepository $row): array => [$row->merge_position ?? PHP_INT_MAX, $row->id])->values();
+    }
+
+    /**
+     * The thread that works on a pull request of this menu: the sub-thread, when that works in the main thread's own repository.
+     */
+    public function threadOf(Thread $thread, int $rowId): Thread
+    {
+        $row = $this->forMenu($thread)->firstWhere('id', $rowId);
+
+        return $row === null || $row->thread_id === $thread->id ? $thread : Thread::query()->withoutGlobalScopes()->findOrFail($row->thread_id);
     }
 
     /**
@@ -102,9 +144,11 @@ class MergeOrder
      */
     public function set(Thread $thread, array $orderedRowIds): void
     {
-        $expected = $this->forThread($thread)->pluck('id')->all();
+        $given = collect($orderedRowIds)->sort()->values()->all();
+        $isWhole = fn (Collection $rows): bool => $given === $rows->pluck('id')->sort()->values()->all();
 
-        if (count($orderedRowIds) !== count($expected) || array_diff($orderedRowIds, $expected) !== [] || count(array_unique($orderedRowIds)) !== count($orderedRowIds)) {
+        // The agent orders the set of the thread, and a page all that its menu lists.
+        if (! $isWhole($this->forThread($thread)) && ! $isWhole($this->forMenu($thread))) {
             throw ValidationException::withMessages(['order' => 'The order must list each pull request of this thread exactly once.']);
         }
 

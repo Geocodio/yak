@@ -80,7 +80,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -121,6 +121,10 @@
             "unthreadedPullRequests": {
                 "state": "loading",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "views": []
         },
@@ -218,9 +222,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -628,9 +633,17 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -689,7 +702,7 @@
                         "reasons": [
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             },
                             {
                                 "code": "changes_requested",
@@ -731,7 +744,9 @@
                             "replies": 0,
                             "toFix": 4,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,
@@ -1263,7 +1278,9 @@
                             "replies": 0,
                             "toFix": 4,
                             "newCommits": 0,
-                            "round": 1
+                            "round": 1,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": "2026-03-02T11:30:00+00:00",
                         "reason": null,
@@ -1290,7 +1307,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
     "version": "f5280eb752be18e3ee3b48a70b1d37de",
@@ -1307,6 +1327,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -1388,6 +1409,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {

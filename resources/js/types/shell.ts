@@ -1,10 +1,11 @@
 import type { BoardRowState, PullRequestLink } from './redesign';
+import type { ProjectRef, SidebarProjects } from './projects';
 import type { ReviewGlyph } from './reviews';
 
 export type ThreadListFilter = 'mine' | 'yak' | 'everyone' | 'closed';
 
 /** What the sidebar groups its rows by: the state each thread has for the viewer, the day of its last activity, or where it comes from. */
-export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'none';
+export type ThreadListGrouping = 'state' | 'date' | 'repo' | 'source' | 'starter' | 'project' | 'none';
 
 export type ThreadListOrder = 'newest' | 'activity' | 'title';
 
@@ -50,6 +51,8 @@ export type ThreadListRow = {
     id: string;
     title: string;
     repo: string;
+    /** The project of a main thread; absent without one, and from an older server. */
+    project?: ProjectRef;
     /** Null on a sub-thread, and for setup and reviews; absent from an older server. */
     workType?: ThreadWorkType | null;
     step: string | null;
@@ -75,6 +78,8 @@ export type ThreadListRow = {
     startedAt?: string | null;
     group: 'today' | 'this_week' | 'older';
     children: ThreadListRow[];
+    /** The threads that were started from this idea, each a main thread of its own. Absent without any, and from an older server. */
+    builds?: ThreadListRow[];
     /** The pull requests of the thread and, on a main thread, of its sub-threads, in merge order. */
     pullRequests: (PullRequestLink & { review?: ReviewGlyph | null })[];
     /** The latest task failed; it needs the viewer only when `needsYouReason` says so. */
@@ -97,11 +102,17 @@ export type ThreadListRow = {
     /** Quiet longer than the viewer's dust setting: the row fades and shows `idleDays`. */
     isDusty?: boolean;
     idleDays?: number | null;
-    /** One short line that says who and why, such as "Checks passed · your review". */
+    /** One short line that says who and why, such as "CI passed · your review". */
     stateLine?: string | null;
     /** The person put the thread aside until then. Absent on any other row. */
     snoozedUntil?: string;
 };
+
+/** Where an error thread stands for the whole team. Mirrors PHP `ErrorFixSection`; one with nothing to merge has no row. */
+export type ErrorFixSection = 'asks' | 'look' | 'ready' | 'working' | 'done';
+
+/** The row of a thread that Yak started for an error. What it asks is for everybody, whoever owns it. */
+export type ErrorFixRow = ThreadListRow & { section: ErrorFixSection; errorKind: 'alert' | 'check' | 'preview'; errorOwner: { name: string; isYou: boolean } | null };
 
 export type NeedsYouTaskItem = {
     type: 'task';
@@ -128,11 +139,15 @@ export type ThreadListData = {
     collapsedGroups?: string[];
     /** Mine only: threads that nobody owns and that wait for a person. Absent while there are none, and from an older server. */
     needsOwner?: ThreadListRow[];
+    /** Mine only: every open error that Yak works on, for the whole team. The list does not show them: they feed the count on Observations and the alerts of the desktop app. One the viewer owns is in their own lists too. Absent while there are none, and from an older server. */
+    errorFixes?: ErrorFixRow[];
     /** Mine only: threads merged within the last 24 hours. */
     merged?: ThreadListRow[];
     /** Threads the person snoozed, soonest back first. Absent while there are none, and from an older server. */
     snoozed?: ThreadListRow[];
     unthreadedPullRequests?: { state: 'fresh' | 'stale' | 'loading' | 'failed'; items: UnthreadedPullRequest[] };
+    /** Absent from an older server. */
+    projects?: SidebarProjects;
     hasAnyThreads: boolean;
     facets: ThreadListFacets;
     views: ThreadListView[];

@@ -29,6 +29,11 @@ struct ShellScreen: View {
                 .ignoresSafeArea(.container, edges: pageEdges)
                 .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(model.notice != nil)
+                .overlay(alignment: .topTrailing) {
+                    if model.showsUpdatePage, model.notice == nil, model.kind == .yak, model.pane == nil {
+                        settingsButton
+                    }
+                }
             if let notice = model.notice {
                 NoticeView(
                     notice: notice,
@@ -51,7 +56,7 @@ struct ShellScreen: View {
         .animation(.easeInOut(duration: 0.2), value: model.notice == nil)
     }
 
-    /// The menu of the web app has the settings too, but it is gone while the page cannot show.
+    /// The menu of the web app has the settings too, but it is gone while the page cannot show or Yak is updating.
     private var settingsButton: some View {
         Button {
             app.showsSettings = true

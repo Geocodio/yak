@@ -14,7 +14,7 @@ use App\Support\TaskPageUrl;
 use Illuminate\Support\Facades\Log;
 
 /**
- * The "Yak review" check on the reviewed commit, for a repository that has the
+ * The "Yak check" check on the reviewed commit, for a repository that has the
  * deep pass on: running while the review runs, completed when it is done. The
  * check run id lives in the task's context (`review_check_run_id`). Every call
  * is best effort: a failure is logged and never reaches the review, the task
@@ -183,7 +183,7 @@ class ReviewCheck
                 return false;
             }
 
-            return app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, $changes);
+            return app(GitHubAppService::class)->updateCheckRun($this->installationId(), (string) $repositoryName, (int) $checkRunId, ['name' => ReviewWording::CHECK_NAME, ...$changes]);
         } catch (\Throwable $exception) {
             Log::warning('Could not update the Yak review check', ['task_id' => $task->id, 'error' => $exception->getMessage()]);
 

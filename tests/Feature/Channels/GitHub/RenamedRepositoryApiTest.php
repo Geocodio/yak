@@ -7,144 +7,60 @@ use App\Enums\DeploymentStatus;
 use App\Enums\NotificationType;
 use App\Jobs\CreatePullRequestJob;
 use App\Models\BranchDeployment;
+use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\DeploymentGitHubSync;
 use App\Services\HealthCheck\RepositoriesCheck;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 
 beforeEach(function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
-
-    config()->set('yak.channels.github.app_id', '12345');
-    config()->set('yak.channels.github.private_key', $privateKey);
-    config()->set('yak.channels.github.installation_id', 99999);
-
+    config()->set('yak.channels.github.installation_id', 42);
+    GitHubInstallationToken::factory()->create(['installation_id' => 42]);
+    // Yak still knows the repository by its original slug.
+    $this->repository = Repository::factory()->create(['slug' => 'acme/installer', 'github_full_name' => 'acme/infrastructure', 'default_branch' => 'main']);
     Http::fake([
-        'api.github.com/app/installations/*/access_tokens' => Http::response([
-            'token' => 'ghs_token',
-            'expires_at' => now()->addHour()->toIso8601String(),
-        ]),
-        'api.github.com/repos/*/pulls' => Http::response([
-            'number' => 42,
-            'html_url' => 'https://github.com/acme/infrastructure/pull/42',
-        ]),
+        'api.github.com/repos/*/pulls' => Http::response(['number' => 42, 'html_url' => 'https://github.com/acme/infrastructure/pull/42']),
         'api.github.com/*' => Http::response([]),
     ]);
 });
 
-/**
- * A repository Yak still knows by its original slug, renamed on GitHub.
- */
-function renamedRepository(array $attributes = []): Repository
-{
-    return Repository::factory()->create(array_merge([
-        'slug' => 'acme/installer',
-        'github_repo_id' => 555,
-        'github_full_name' => 'acme/infrastructure',
-        'path' => '/home/yak/repos/installer',
-        'default_branch' => 'main',
-        'is_active' => true,
-    ], $attributes));
-}
+it('calls GitHub under the current name of a renamed repository', function (Closure $act, string $path) {
+    $act->call($this);
 
-it('opens pull requests against the current GitHub name, not the slug', function () {
-    Process::fake(['git diff --name-only *' => Process::result('src/Thing.php')]);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), "api.github.com/repos/acme/infrastructure{$path}"));
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'repos/acme/installer'));
+})->with([
+    'opening a pull request' => [function () {
+        Process::fake(['git diff --name-only *' => Process::result('src/Thing.php')]);
+        $task = YakTask::factory()->awaitingCi()->create(['repo' => 'acme/installer', 'branch_name' => 'yak/FIX-1', 'source' => 'slack', 'result_summary' => 'Fixed it', 'attempts' => 1]);
+        app()->call([new CreatePullRequestJob($task), 'handle']);
+    }, '/pulls'],
+    'commenting on a pull request' => [function () {
+        $task = YakTask::factory()->create(['repo' => 'acme/installer', 'pr_url' => 'https://github.com/acme/infrastructure/pull/42']);
+        app(NotificationDriver::class)->send($task, NotificationType::Progress, 'still working');
+    }, '/issues/42/comments'],
+    'scanning Actions runs' => [function () {
+        app(ActionsBuildScanner::class)->getRecentFailures($this->repository, 24);
+    }, '/actions/runs'],
+    'the repository health check' => [function () {
+        app(RepositoriesCheck::class)->run();
+    }, ''],
+    'polling comment reactions' => [function () {
+        PrReviewComment::factory()->create(['pr_review_id' => PrReview::factory()->create(['repo' => 'acme/installer'])->id, 'github_comment_id' => 987]);
+        app()->call([new PollPullRequestReactionsJob, 'handle']);
+    }, '/pulls/comments/987/reactions'],
+    'creating a deployment' => [function () {
+        $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'current_commit_sha' => 'abc123', 'github_deployment_id' => null]);
+        app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Starting);
+    }, '/deployments'],
+]);
 
-    renamedRepository();
-
-    $task = YakTask::factory()->awaitingCi()->create([
-        'repo' => 'acme/installer',
-        'branch_name' => 'yak/FIX-1',
-        'source' => 'slack',
-        'description' => 'Fix a thing',
-        'result_summary' => 'Fixed it',
-        'attempts' => 1,
-    ]);
-
-    app()->call([new CreatePullRequestJob($task), 'handle']);
-
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/acme/infrastructure/pulls'));
-    Http::assertNotSent(fn ($request) => str_contains($request->url(), 'repos/acme/installer'));
-});
-
-it('comments on pull requests using the current GitHub name', function () {
-    renamedRepository();
-
-    $task = YakTask::factory()->create([
-        'repo' => 'acme/installer',
-        'pr_url' => 'https://github.com/acme/infrastructure/pull/42',
-    ]);
-
-    app(NotificationDriver::class)->send($task, NotificationType::Progress, 'still working');
-
-    Http::assertSent(fn ($request) => str_contains(
-        $request->url(),
-        'api.github.com/repos/acme/infrastructure/issues/42/comments',
-    ));
-});
-
-it('scans Actions runs under the current GitHub name', function () {
-    $repository = renamedRepository(['ci_system' => 'github_actions']);
-
-    app(ActionsBuildScanner::class)->getRecentFailures($repository, 24);
-
-    Http::assertSent(fn ($request) => str_contains(
-        $request->url(),
-        'api.github.com/repos/acme/infrastructure/actions/runs',
-    ));
-});
-
-it('health-checks repository reachability under the current GitHub name', function () {
-    renamedRepository();
-
-    app(RepositoriesCheck::class)->run();
-
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.github.com/repos/acme/infrastructure'));
-});
-
-it('polls review comment reactions under the current GitHub name', function () {
-    renamedRepository();
-
-    $review = PrReview::factory()->create(['repo' => 'acme/installer']);
-    PrReviewComment::factory()->create([
-        'pr_review_id' => $review->id,
-        'github_comment_id' => 987,
-    ]);
-
-    app()->call([new PollPullRequestReactionsJob, 'handle']);
-
-    Http::assertSent(fn ($request) => str_contains(
-        $request->url(),
-        'api.github.com/repos/acme/infrastructure/pulls/comments/987/reactions',
-    ));
-});
-
-it('maps an internal slug to the current GitHub name', function () {
-    renamedRepository();
-
+it('maps a slug to the current GitHub name and passes an unknown one through', function () {
     expect(Repository::githubNameFor('acme/installer'))->toBe('acme/infrastructure')
         ->and(Repository::githubNameFor('unknown/repo'))->toBe('unknown/repo');
-});
-
-it('creates GitHub deployments under the current GitHub name', function () {
-    $repository = renamedRepository(['deployments_enabled' => true]);
-
-    $deployment = BranchDeployment::factory()->create([
-        'repository_id' => $repository->id,
-        'branch_name' => 'feat/x',
-        'current_commit_sha' => 'abc123',
-        'github_deployment_id' => null,
-    ]);
-
-    app(DeploymentGitHubSync::class)->sync($deployment, DeploymentStatus::Starting);
-
-    Http::assertSent(fn ($request) => str_contains(
-        $request->url(),
-        'api.github.com/repos/acme/infrastructure/deployments',
-    ));
 });

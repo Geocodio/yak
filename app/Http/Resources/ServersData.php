@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\User;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\SandboxPoolUsage;
@@ -33,7 +34,7 @@ use Illuminate\Support\Collection;
  * @phpstan-import-type Template from TemplateCopies
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
- * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, placesSandboxes: bool}
+ * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, reviews: int}
  * @phpstan-type Copy array{id: int, name: string, state: 'pending'|'copying'|'ready'|'failed'|'deleting', error: ?string, note: ?string, at: ?string, attempts: int, nextTryAt: ?string, retry: ActionRunShape|null}
  */
 class ServersData
@@ -48,6 +49,7 @@ class ServersData
         private readonly SandboxCapacity $capacity,
         private readonly SandboxManager $sandboxes,
         private readonly SandboxPoolUsage $pool,
+        private readonly SandboxPlacement $placement,
     ) {}
 
     /**
@@ -59,8 +61,11 @@ class ServersData
         // One list and one query for all runners, so the queries do not grow with the repositories.
         $templates = count($names) > 1 ? $this->copies->templates() : [];
         $rows = SandboxTemplateCopy::query()->whereIn('server', array_diff($names, [SandboxReference::LOCAL]))->get()->toBase()->groupBy('server');
+        $reviews = $this->placement->reviewCounts();
         $servers = array_map(
-            fn (string $name): array => $name === SandboxReference::LOCAL ? $this->mainServer() : $this->runner($name, $this->wanted($rows->get($name), $templates)),
+            fn (string $name): array => $name === SandboxReference::LOCAL
+                ? $this->mainServer($reviews[$name] ?? 0)
+                : $this->runner($name, $this->wanted($rows->get($name), $templates), $reviews[$name] ?? 0),
             $names,
         );
 
@@ -85,7 +90,7 @@ class ServersData
     }
 
     /** @return Server */
-    private function mainServer(): array
+    private function mainServer(int $reviews): array
     {
         $total = $this->sandboxes->totalMemoryBytes();
         $usage = rescue(fn (): ?array => $this->pool->cached());
@@ -105,7 +110,7 @@ class ServersData
             'templates' => null,
             'problem' => $isFull ? $this->diskProblem() : null,
             'problemCount' => (int) $isFull,
-            'placesSandboxes' => true,
+            'reviews' => $reviews,
         ];
     }
 
@@ -113,7 +118,7 @@ class ServersData
      * @param  Collection<int, SandboxTemplateCopy>  $copies  the wanted ones
      * @return Server
      */
-    private function runner(string $name, Collection $copies): array
+    private function runner(string $name, Collection $copies, int $reviews): array
     {
         $reading = $this->servers->reading($name);
         $row = SandboxServer::query()->where('name', $name)->first();
@@ -122,10 +127,12 @@ class ServersData
         $isFull = $reading !== null && $this->isFull((int) $reading->poolUsed, (int) $reading->poolTotal);
         $answeredAt = $reading === null ? $this->servers->answeredAt($name) : null;
 
+        $isPaused = $reading !== null && $this->servers->isPaused($name);
+
         $state = match (true) {
             $reading === null && ! $this->servers->hasEverAnswered($name) => 'never',
             $reading === null => 'unreachable',
-            $failed > 0 || $isFull => 'problem',
+            $failed > 0 || $isFull || $isPaused => 'problem',
             $copies->isEmpty() || $ready < $copies->count() => 'preparing',
             default => 'active',
         };
@@ -146,10 +153,11 @@ class ServersData
             'problem' => $state !== 'problem' ? null : implode('. ', array_filter([
                 $failed > 0 ? ($failed === 1 ? '1 template copy failed' : "{$failed} template copies failed") : null,
                 $isFull ? $this->diskProblem() : null,
+                // Last, because it ends with its own full stop.
+                $isPaused ? 'Incus on this server does not respond. Yak tries again in a few minutes.' : null,
             ])),
-            'problemCount' => $failed + (int) $isFull,
-            // Yak starts no sandbox on a runner yet.
-            'placesSandboxes' => false,
+            'problemCount' => $failed + (int) $isFull + (int) $isPaused,
+            'reviews' => $reviews,
         ];
     }
 

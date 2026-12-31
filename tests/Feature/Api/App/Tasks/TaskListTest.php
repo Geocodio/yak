@@ -49,11 +49,11 @@ function taskListWorld(): User
     CoOwnerRequest::factory()->create(['task_id' => $sdk->id, 'root_task_id' => $sdk->id, 'asked_user_ids' => [$user->id]]);
 
     $retry = YakTask::factory()->create(array_merge($base, [
-        'public_id' => 'a1b2c3d4', 'description' => 'Retry failed uploads', 'source' => 'dashboard', 'external_id' => 'dashboard-1',
+        'public_id' => 'a1b2c3d4', 'description' => 'Retry `failed` uploads', 'source' => 'dashboard', 'external_id' => 'dashboard-1',
         'status' => TaskStatus::Success, 'branch_name' => 'yak/retry-failed-uploads', 'created_at' => now()->subHours(2),
     ]));
     YakTask::factory()->create(array_merge($base, [
-        'public_id' => 'f0110w01', 'description' => 'Handle the empty batch', 'source' => 'dashboard', 'external_id' => 'dashboard-1',
+        'public_id' => 'f0110w01', 'description' => '**Handle** the empty batch', 'source' => 'dashboard', 'external_id' => 'dashboard-1',
         'status' => TaskStatus::Success, 'parent_task_id' => $retry->id, 'branch_name' => 'yak/retry-failed-uploads', 'created_at' => now()->subHour(),
     ]));
 

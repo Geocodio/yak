@@ -141,7 +141,7 @@ test('a refused re-run shows its message', function () {
 
     $this->post(route('pr-reviews.for-pr.runs.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))
         ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
-        ->assertSessionHas('error', 'A review is already queued for this PR.');
+        ->assertSessionHas('error', 'A check is already queued for this PR.');
 });
 
 test('a guest cannot read or re-run a run', function () {

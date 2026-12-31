@@ -2,7 +2,9 @@
 
 Astro + [Starlight](https://starlight.astro.build/) site that renders the markdown files in `../docs/` with a custom theme matching Yak's design system.
 
-Published to: https://geocodio.github.io/yak/
+Published to: https://geocodio.github.io/yak/docs/
+
+The front page of the site, https://geocodio.github.io/yak/, is the "How Yak works" page. It does not use Starlight: see [The front page](#the-front-page).
 
 ## How it works
 
@@ -14,8 +16,8 @@ On every dev start or build, `scripts/sync-docs.mjs`:
 2. Extracts the first `# Heading` as the page title
 3. Prepends YAML front matter with title, description, and sidebar order
 4. Rewrites relative `.md` links to Starlight slug routes
-5. Writes the transformed files to `src/content/docs/` (git-ignored)
-6. Copies Starlight-only pages (homepage, etc.) from `src/content/docs-static/`
+5. Writes the transformed files to `src/content/docs/docs/` (git-ignored)
+6. Copies Starlight-only pages (the docs front page) from `src/content/docs-static/`
 
 Sidebar order and descriptions are configured in the `PAGES` array inside `scripts/sync-docs.mjs`.
 
@@ -31,10 +33,19 @@ Edit the markdown files in `../docs/`. Run `npm run dev` here to see changes liv
 
 - **Visual theme** — `src/styles/yak-theme.css` (Yak design tokens, typography, components)
 - **Sidebar and top nav** — `astro.config.mjs`
-- **Homepage** — `src/content/docs-static/index.mdx` (uses Starlight's splash template)
+- **Docs front page** — `src/content/docs-static/index.mdx` (uses Starlight's splash template)
 - **Favicon and OG image** — `public/favicon.png`, `public/og-image.png`
 - **Logo** — `src/assets/mascot.png`
 - **Sidebar order** — the `PAGES` array in `scripts/sync-docs.mjs`
+
+### The front page
+
+`landing/build.mjs` writes one HTML file, `landing/how-yak-works.html` (git-ignored), and `src/pages/index.astro` serves it at `/yak/`. `npm run dev` and `npm run build` run it first. While the dev server runs, run `npm run sync` to see a change.
+
+- **Sections and TL;DR**: `landing/page.html.mjs`
+- **Questions**: `landing/slides.mjs`, which reuses scenes from `landing/stories.mjs`
+- **Behaviour and look**: `landing/page.js` and `landing/page.css`
+- **Yaks**: `docs/brand/character/`, plus the ones made for this page in `landing/yaks.js`
 
 ## Commands
 
@@ -44,7 +55,7 @@ npm install
 
 # Start the dev server (runs sync automatically, hot reloads on edits)
 npm run dev
-# → http://localhost:4321/yak/
+# → http://localhost:4321/yak/ and http://localhost:4321/yak/docs/
 
 # Build for production
 npm run build
@@ -70,6 +81,6 @@ To enable the first time:
 The default deployed URL is `https://geocodio.github.io/yak/`. To move to a custom domain:
 
 1. Add a `CNAME` file under `docs-site/public/` containing your domain
-2. In `astro.config.mjs`, change `site` to `https://your-domain` and remove the `base: '/yak'` line
+2. In `astro.config.mjs`, change `site` to `https://your-domain` and remove the `base: '/yak'` line. Remove the `/yak` prefix in `scripts/sync-docs.mjs`, `src/content/docs-static/index.mdx` and `landing/build.mjs` too
 3. Configure DNS: add a CNAME record pointing to `geocodio.github.io`
 4. In **Settings → Pages**, set the custom domain
