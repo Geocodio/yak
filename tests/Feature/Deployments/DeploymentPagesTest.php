@@ -58,6 +58,10 @@ it('filters and sorts the list', function () {
         ->and(listedDeploymentBranches(['status' => 'all', 'sort' => 'branch']))->toBe(['a', 'b', 'c'])
         ->and(listedDeploymentBranches(['status' => 'hibernated']))->toBe(['c'])
         ->and(listedDeploymentBranches(['repo' => 'acme/site']))->toBe(['b']);
+
+    $filtered = $this->get(route('deployments', ['status' => 'hibernated']))->inertiaProps();
+    expect($filtered['filters']['status'])->toBe(['hibernated'])
+        ->and($filtered['deployments']['data'][0]['longLived'])->toBeFalse();
 });
 
 it('orders the groups the person chose before the sort', function (string $group, array $branches) {
@@ -123,6 +127,12 @@ it('does not count a feature branch as one that stays on by itself', function ()
     $deployment = BranchDeployment::factory()->running()->create(['branch_name' => 'feat/x']);
 
     expect(deploymentProps($deployment, 'hibernation')['autoLongLived'])->toBeFalse();
+});
+
+it('shows a deployment a person keeps on as long-lived', function () {
+    $deployment = BranchDeployment::factory()->running()->longLived(720)->create(['branch_name' => 'feat/x']);
+
+    expect(deploymentProps($deployment, 'hibernation'))->toMatchArray(['longLived' => true, 'autoLongLived' => false, 'timeout' => '12h']);
 });
 
 it('gives a person who cannot manage the repository no recipe to edit', function () {
