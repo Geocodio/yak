@@ -3,56 +3,33 @@
 use App\Channels\Sentry\HealthCheck;
 use App\Channels\Sentry\InputDriver;
 use App\Channels\Sentry\SentryChannel;
+use Illuminate\Routing\Router;
 
-beforeEach(function (): void {
-    config()->set('yak.channels.sentry', [
-        'auth_token' => 'token',
-        'webhook_secret' => 'secret',
-        'org_slug' => 'acme',
-    ]);
+require_once __DIR__ . '/helpers.php';
+
+beforeEach(fn () => configureSentryAlerts());
+
+it('is an input channel with a health check and a webhook route', function () {
+    $channel = new SentryChannel;
+    $router = new Router(app('events'), app());
+    $channel->registerRoutes($router);
+    $route = $router->getRoutes()->getRoutes()[0];
+
+    expect($channel->name())->toBe('sentry')
+        ->and($channel->requiredConfig())->toBe(['auth_token', 'webhook_secret', 'org_slug'])
+        ->and($channel->enabled())->toBeTrue()
+        ->and($channel->inputDriver())->toBeInstanceOf(InputDriver::class)
+        ->and($channel->notificationDriver())->toBeNull()
+        ->and($channel->ciDriver())->toBeNull()
+        ->and($channel->ciBuildScanner())->toBeNull()
+        ->and($channel->healthChecks())->toHaveCount(1)
+        ->and($channel->healthChecks()[0])->toBeInstanceOf(HealthCheck::class)
+        ->and([$route->methods()[0], $route->uri(), $route->getName()])->toBe(['POST', 'sentry', 'webhooks.sentry']);
 });
 
-it('has the expected name', function (): void {
-    expect((new SentryChannel)->name())->toBe('sentry');
-});
-
-it('declares required credentials', function (): void {
-    expect((new SentryChannel)->requiredConfig())
-        ->toBe(['auth_token', 'webhook_secret', 'org_slug']);
-});
-
-it('is enabled when all credentials are set', function (): void {
-    expect((new SentryChannel)->enabled())->toBeTrue();
-});
-
-it('is disabled when any credential is missing', function (): void {
-    config()->set('yak.channels.sentry.org_slug', '');
+// Without a webhook secret anyone could sign a payload, so the channel must stay off and get no route.
+it('stays off while a credential is missing', function (string $key) {
+    config()->set("yak.channels.sentry.{$key}", '');
 
     expect((new SentryChannel)->enabled())->toBeFalse();
-});
-
-it('exposes the input driver as a capability', function (): void {
-    expect((new SentryChannel)->inputDriver())->toBeInstanceOf(InputDriver::class);
-});
-
-it('returns null for non-applicable capabilities', function (): void {
-    $channel = new SentryChannel;
-
-    expect($channel->notificationDriver())->toBeNull();
-    expect($channel->ciDriver())->toBeNull();
-    expect($channel->ciBuildScanner())->toBeNull();
-});
-
-it('provides a health check', function (): void {
-    expect((new SentryChannel)->healthChecks())
-        ->toHaveCount(1)
-        ->sequence(fn ($check) => $check->toBeInstanceOf(HealthCheck::class));
-});
-
-it('registers the webhook route', function (): void {
-    $router = app('router');
-    (new SentryChannel)->registerRoutes($router);
-    $router->getRoutes()->refreshNameLookups();
-
-    expect($router->getRoutes()->getByName('webhooks.sentry'))->not->toBeNull();
-});
+})->with(['auth_token', 'webhook_secret', 'org_slug']);

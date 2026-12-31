@@ -4,6 +4,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/yak-runner-telemetry/{$path}");
 
@@ -12,6 +13,25 @@ $main = fn (string $path): string => base_path("ansible/roles/telemetryd/{$path}
 $withoutAnsible = fn () => Process::run('command -v ansible-playbook')->failed();
 
 $withoutCollector = fn () => Process::run('command -v otelcol-contrib')->failed() || $withoutAnsible();
+
+/**
+ * Runs the collector until its standard output holds every one of the texts, then stops it.
+ *
+ * @param  list<string>  $texts
+ */
+function runnerCollectorOutput(string $config, array $texts): string
+{
+    $sent = '';
+    $collector = Process::timeout(30)->start(['otelcol-contrib', "--config={$config}"]);
+    $collector->waitUntil(function (string $type, string $output) use (&$sent, $texts): bool {
+        $sent .= $type === 'out' ? $output : '';
+
+        return str_ends_with($sent, "\n") && collect($texts)->every(fn (string $text): bool => str_contains($sent, $text));
+    });
+    $collector->stop();
+
+    return $sent;
+}
 
 /**
  * Runs tasks as one server with real Ansible on this machine, with stand-ins for commands first on the PATH.
@@ -59,32 +79,42 @@ $run = function (string $host, array $tasks, array $vars, array $stubs = []): ar
 
 /** The collector config and unit drop-in as a runner gets them. */
 $render = function (string $host) use ($run, $role): array {
+    static $rendered = [];
+    if (isset($rendered[$host])) {
+        return $rendered[$host];
+    }
+
     $result = $run($host, array_map(fn (string $name): array => [
         'ansible.builtin.template' => ['src' => $role("templates/{$name}.j2"), 'dest' => "{{ out }}/{$name}"],
     ], ['config.yaml', 'override.conf']), ['telemetryd_ingest_token' => 'ingest-secret']);
 
     expect($result['ok'])->toBeTrue($result['output']);
 
-    return $result['files'];
+    return $rendered[$host] = $result['files'];
 };
 
 $ufwStub = fn (array $rules): array => ['ufw' => "if [ \"\$1\" = show ]; then cat <<'END'\n" . implode("\n", $rules) . "\nEND\nelse echo \"\$*\" >> \"\$(dirname \"\$0\")/../deleted\"; fi"];
 
 $rule = fn (string $from): string => "ufw allow in on wg-yak from {$from} to 10.90.0.1 port 4319 proto tcp comment 'Yak telemetry link'";
 
-it('publishes telemetryd on loopback only while there are runners', function (array $runners, array $ports) use ($run, $main) {
+it('publishes telemetryd on loopback only while there are runners', function () use ($run, $main) {
     $container = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Run telemetryd container')['community.docker.docker_container'];
-    $result = $run('yak', [['ansible.builtin.copy' => ['content' => "{{ {'ports': ports} | to_json }}", 'dest' => '{{ out }}/ports'], 'vars' => ['ports' => $container['published_ports']]]], ['yak_runner_names' => $runners]);
+    $cases = ['none' => [], 'one' => ['runner-1'], 'two' => ['runner-1', 'runner-2']];
+    $result = $run('yak', array_map(function (string $case) use ($cases, $container): array {
+        $task = AnsibleRender::content($case, "{{ {'ports': ports} | to_json }}");
+        $task['vars'] += ['yak_runner_names' => $cases[$case], 'ports' => $container['published_ports']];
+
+        return $task;
+    }, array_keys($cases)), []);
+    $published = fn (string $case): array => json_decode(AnsibleRender::files($result['output'])[$case], true)['ports'];
 
     expect($result['ok'])->toBeTrue($result['output'])
-        ->and(json_decode($result['files']['ports'], true))->toBe(['ports' => $ports])
+        ->and($published('none'))->toBe([])
+        ->and($published('one'))->toBe(['127.0.0.1:4319:4319'])
+        ->and($published('two'))->toBe(['127.0.0.1:4319:4319'])
         // The default comparison would keep the port of a runner that left.
         ->and($container['comparisons'])->toBe(['published_ports' => 'strict']);
-})->with([
-    'none' => [[], []],
-    'one' => [['runner-1'], ['127.0.0.1:4319:4319']],
-    'two' => [['runner-1', 'runner-2'], ['127.0.0.1:4319:4319']],
-])->skip($withoutAnsible);
+})->skip($withoutAnsible);
 
 it('raises the swap limit of telemetryd together with its memory limit', function () use ($run, $main) {
     $container = collect(Yaml::parseFile($main('tasks/main.yml')))->firstWhere('name', 'Run telemetryd container')['community.docker.docker_container'];
@@ -218,6 +248,8 @@ it('fails the runner with a clear message when the download fails', function () 
     $block = collect(Yaml::parseFile($role('tasks/main.yml')))->firstWhere('name', 'Install the collector');
     $block['block'][0]['ansible.builtin.get_url']['url'] = 'file:///nonexistent/otelcol.deb';
     $block['block'][0]['ansible.builtin.get_url']['dest'] = '{{ out }}/otelcol.deb';
+    // The role looks every 5 seconds; the time limit itself is checked above.
+    $block['block'][0]['poll'] = 1;
     $result = $run('runner-1', [$block], ['yak_otelcol_version' => '0.0.0', 'yak_otelcol_sha256' => str_repeat('0', 64)]);
 
     expect($result['ok'])->toBeFalse()
@@ -281,7 +313,7 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
     File::ensureDirectoryExists($dir);
 
     $record = fn (string $message, array $fields = []): string => json_encode($fields + [
-        '__CURSOR' => uniqid(), '__REALTIME_TIMESTAMP' => (string) (time() * 1_000_000), 'PRIORITY' => '6',
+        '__CURSOR' => uniqid(), '__REALTIME_TIMESTAMP' => (string) (now()->getTimestamp() * 1_000_000), 'PRIORITY' => '6',
         '_PID' => '812', '_SYSTEMD_UNIT' => 'yak-broker.service', '_CMDLINE' => 'secret-command-line', 'MESSAGE' => $message,
     ], JSON_UNESCAPED_SLASHES);
     $broker = fn (array $line): string => $record(json_encode(['time' => '2026-01-01T00:00:00Z'] + $line));
@@ -311,12 +343,15 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         $record('Copy yak-tpl-secret-repo-r7-v3 of yak-tpl-secret-repo/ready-v3, yak-tpl-secret-organisation-secret-na-1a2b3c4d-r12-v4 and yak-tpl-secret-', ['_SYSTEMD_UNIT' => 'incus.service']),
         // The same as bytes, which the replacement would not see.
         $record('', ['_SYSTEMD_UNIT' => 'incus.service', 'MESSAGE' => array_values(unpack('C*', 'yak-tpl-secret'))]),
+        // The last line of each journal: once it left, all lines before it have.
+        $record('zz units read', ['_SYSTEMD_UNIT' => 'incus.service']),
     ]) . "\n");
     $kernel = ['_TRANSPORT' => 'kernel', '_SYSTEMD_UNIT' => null, 'PRIORITY' => '4'];
     File::put("{$dir}/kernel", implode("\n", [
         $record('[UFW BLOCK] IN=eth0 SRC=203.0.113.9', $kernel),
         $record('EXT4-fs error', $kernel),
         $record('audit: apparmor="DENIED" profile="incus-yak-tpl-secret-repo-r7-v3_</var/lib/incus>" comm="yak-tpl-secret-"', $kernel),
+        $record('zz kernel read', $kernel),
     ]) . "\n");
     File::put("{$dir}/journalctl", "#!/bin/sh\ncase \"\$*\" in *--version*) echo 'systemd 257'; exit ;; *--dmesg*) cat {$dir}/kernel ;; *) cat {$dir}/units ;; esac\nexec sleep 30\n");
     chmod("{$dir}/journalctl", 0755);
@@ -327,14 +362,13 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
         $config['receivers'][$receiver]['journalctl_path'] = "{$dir}/journalctl";
     }
     unset($config['receivers']['host_metrics'], $config['service']['pipelines']['metrics'], $config['processors']['transform']);
-    $config['exporters'] = ['file' => ['path' => "{$dir}/sent"]];
+    $config['exporters'] = ['file' => ['path' => '/dev/stdout']];
     unset($config['extensions'], $config['service']['extensions']);
     $config['service']['pipelines']['logs']['exporters'] = ['file'];
     File::put("{$dir}/config.yaml", Yaml::dump($config, 10, 2));
 
     try {
-        $result = Process::run(['timeout', '6', 'otelcol-contrib', "--config={$dir}/config.yaml"]);
-        $sent = File::exists("{$dir}/sent") ? File::get("{$dir}/sent") : '';
+        $sent = runnerCollectorOutput("{$dir}/config.yaml", ['zz units read', 'zz kernel read']);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -362,6 +396,8 @@ it('sends only chosen parts of the journal lines', function () use ($render) {
             ['start refused: credential_exposure', 'WARN', $unit('yak-broker.service')],
             ['start runner failed: exit status 1', 'ERROR', $unit('yak-broker.service')],
             ['yak-broker.service: Failed with result exit-code.', 'INFO', $unit('yak-broker.service')],
+            ['zz kernel read', 'WARN', $unit('kernel')],
+            ['zz units read', 'INFO', $unit('incus.service')],
         ]);
 })->skip($withoutCollector);
 
@@ -372,14 +408,13 @@ it('sends memory and CPU use with the labels of the main server', function () us
 
     $config = Yaml::parse($render('runner-1')['config.yaml']);
     $config['receivers'] = ['host_metrics' => ['collection_interval' => '1s'] + $config['receivers']['host_metrics']];
-    $config['exporters'] = ['file' => ['path' => "{$dir}/sent"]];
+    $config['exporters'] = ['file' => ['path' => '/dev/stdout']];
     unset($config['extensions'], $config['service']['extensions'], $config['service']['pipelines']['logs']);
     $config['service']['pipelines']['metrics']['exporters'] = ['file'];
     File::put("{$dir}/config.yaml", Yaml::dump($config, 10, 2));
 
     try {
-        $result = Process::run(['timeout', '5', 'otelcol-contrib', "--config={$dir}/config.yaml"]);
-        $sent = File::exists("{$dir}/sent") ? File::get("{$dir}/sent") : '';
+        $sent = runnerCollectorOutput("{$dir}/config.yaml", ['system.memory.usage', 'system.memory.utilization', 'system.cpu.utilization']);
     } finally {
         File::deleteDirectory($dir);
     }
@@ -394,7 +429,7 @@ it('sends memory and CPU use with the labels of the main server', function () us
         ->and($labels['system.memory.usage'])->toContain('system.memory.state=used', 'system.memory.state=buffers')
         ->and($labels['system.memory.utilization'])->toContain('system.memory.state=used')
         ->and($labels['system.cpu.utilization'])->toContain('system.cpu.state=idle')
-        ->and($labels->flatten()->filter(fn (string $label): bool => str_starts_with($label, 'state='))->all())->toBe([], $result->errorOutput());
+        ->and($labels->flatten()->filter(fn (string $label): bool => str_starts_with($label, 'state='))->all())->toBe([]);
 })->skip($withoutCollector);
 
 it('keeps the sandboxes of a runner away from the telemetry port', function () use ($run) {

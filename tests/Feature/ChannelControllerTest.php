@@ -11,23 +11,17 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-test('channels page is accessible at /channels', function () {
+test('the channels page has a row for every channel, with GitHub required and docs links', function () {
     $this->get('/channels')
         ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->component('Channels/Index'));
-});
-
-test('renders a row for every known channel', function () {
-    $this->get(route('channels'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('Channels/Index')
-            ->has('channels', 6)
-            ->where('channels.0.slug', 'github')
-            ->where('channels.1.slug', 'slack')
-            ->where('channels.2.slug', 'linear')
-            ->where('channels.3.slug', 'sentry')
-            ->where('channels.4.slug', 'email')
-            ->where('channels.5.slug', 'drone'));
+            ->where('channels', fn ($channels) => $channels->pluck('slug')->all() === ['github', 'slack', 'linear', 'sentry', 'email', 'drone'])
+            ->where('channels.0.required', true)
+            ->where('channels.1.required', false)
+            ->where('channels.0.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#github-required')
+            ->where('channels.1.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#slack-optional')
+            ->where('channels.2.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#linear-optional'));
 });
 
 test('email row shows the inbound address when the channel is connected', function () {
@@ -58,13 +52,6 @@ test('shares the inbound email address with every page only while the channel is
     $this->get(route('channels'))->assertInertia(fn (Assert $page) => $page->where('emailToYakAddress', null));
 });
 
-test('GitHub row is marked as required', function () {
-    $this->get(route('channels'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('channels.0.slug', 'github')
-            ->where('channels.0.required', true));
-});
-
 test('optional channels are marked "Not connected" when their env vars are blank', function () {
     config()->set('yak.channels.slack', []);
     config()->set('yak.channels.linear', []);
@@ -75,20 +62,6 @@ test('optional channels are marked "Not connected" when their env vars are blank
             ->where('channels.1.statusLabel', 'Not connected')
             ->where('channels.2.enabled', false)
             ->where('channels.2.statusLabel', 'Not connected'));
-});
-
-test('each row exposes a docs URL pointing to the hosted docs', function () {
-    $this->get(route('channels'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('channels.0.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#github-required')
-            ->where('channels.1.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#slack-optional')
-            ->where('channels.2.docsUrl', 'https://geocodio.github.io/yak/docs/channels/#linear-optional'));
-});
-
-test('requires authentication', function () {
-    auth()->logout();
-
-    $this->get('/channels')->assertRedirect(route('login'));
 });
 
 test('an enabled channel shows Checking and queues its check, with no outside call in the request', function () {

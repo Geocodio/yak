@@ -14,6 +14,7 @@ function rateLimitLine(array $windows, string $status = 'allowed'): array
 beforeEach(function (): void {
     $this->account = ClaudeAccount::factory()->system()->create();
     $this->at = CarbonImmutable::parse('2026-12-15 14:52:30');
+    $this->travelTo($this->at);
 });
 
 it('keeps both windows of a reading', function (): void {
@@ -51,6 +52,7 @@ it('ignores lines without readings and malformed readings', function (array $lin
     'no utilization' => [rateLimitLine(['seven_day' => ['resetsAt' => 1794571200]])],
     'text utilization' => [rateLimitLine(['seven_day' => ['utilization' => 'high', 'resetsAt' => 1794571200]])],
     'no reset time' => [rateLimitLine(['seven_day' => ['utilization' => 0.5]])],
+    'a 5-hour reset more than 6 hours away' => [rateLimitLine(['five_hour' => ['utilization' => 0.5, 'resetsAt' => 1797368010]])],
 ]);
 
 it('updates the row of the same 5-minute bucket and adds a row for the next one', function (): void {

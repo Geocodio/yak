@@ -103,7 +103,8 @@ it('commits and pushes a dirty extra and records its head', function () {
     expect($teleport->state)->toBe(TeleportState::Ready)
         ->and($teleport->branch_heads)->toEqual($this->pushedHeads)
         ->and($teleport->payload['wip_commit_made'])->toBe(['acme/widgets' => true, 'acme/api' => true])
-        ->and($teleport->payload['repo_failures'])->toBe([]);
+        ->and($teleport->payload['repo_failures'])->toBe([])
+        ->and(array_filter($this->sandboxes->calls, fn (array $call): bool => str_contains(implode(' ', $call['arguments']['command'] ?? []), '/home/yak/extras/docs')))->toBe([]);
 });
 
 it('commits the edits of a start-time changes extra once it has been assigned the thread branch', function () {
@@ -122,17 +123,10 @@ it('commits the edits of a start-time changes extra once it has been assigned th
         ->and($teleport->branch_heads)->toHaveKey('acme/lib');
 });
 
-it('does not touch a context repo', function () {
-    $this->pushedHeads = ['acme/widgets' => ($this->headOfPath)('/workspace'), 'acme/api' => ($this->headOfPath)('/home/yak/extras/api')];
-
-    ($this->run)();
-
-    expect(collect($this->sandboxes->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->filter(fn (string $line): bool => str_contains($line, '/home/yak/extras/docs')))->toBeEmpty();
-});
-
 it('keeps going when an extra push fails and records the failure', function () {
     $this->sandboxes->failingPushPath = '/home/yak/extras/api';
     $this->pushedHeads = ['acme/widgets' => ($this->headOfPath)('/workspace')];
+    $this->heads->shouldReceive('headOf')->with('acme/api', Mockery::any())->never();
 
     $teleport = ($this->run)();
 
@@ -159,12 +153,4 @@ it('fails the whole teleport when the primary push fails', function () {
     $teleport = ($this->run)();
 
     expect($teleport->state)->toBe(TeleportState::Failed);
-});
-
-it('verifies heads on GitHub only for repos that pushed', function () {
-    $this->sandboxes->failingPushPath = '/home/yak/extras/api';
-    $this->pushedHeads = ['acme/widgets' => ($this->headOfPath)('/workspace')];
-    $this->heads->shouldReceive('headOf')->with('acme/api', Mockery::any())->never();
-
-    expect(($this->run)()->state)->toBe(TeleportState::Ready);
 });

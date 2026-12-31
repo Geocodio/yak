@@ -25,7 +25,7 @@ beforeEach(function (): void {
     $this->actingAs($this->user);
 });
 
-it('renders for a person without any account', function (): void {
+it('renders for a person without any account, and sends guests to the login', function (): void {
     $this->get(route('usage'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -33,11 +33,8 @@ it('renders for a person without any account', function (): void {
             ->where('accounts', [])
             ->where('hasOwnAccount', false)
             ->where('firstSampleAt', null));
-});
 
-it('redirects guests to the login', function (): void {
     auth()->logout();
-
     $this->get(route('usage'))->assertRedirect('/login');
 });
 
@@ -59,14 +56,10 @@ it('lists the own and the shared accounts and nobody elses', function (): void {
             ->where('accounts.2.isShared', false)
             ->has('accounts', 3)
             ->where('hasOwnAccount', true));
-});
 
-it('does not show another persons accounts to an admin', function (): void {
-    $admin = User::factory()->admin()->create();
-    ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'name' => 'Work']);
-    $this->actingAs($admin);
-
-    $this->get(route('usage'))->assertInertia(fn (Assert $page) => $page->has('accounts', 0));
+    // An admin sees the shared accounts only, not those of other people.
+    $this->actingAs(User::factory()->admin()->create())->get(route('usage'))
+        ->assertInertia(fn (Assert $page) => $page->has('accounts', 1)->where('accounts.0.name', 'Yak'));
 });
 
 it('has no 5-hour data for an account that reports a weekly limit only', function (): void {

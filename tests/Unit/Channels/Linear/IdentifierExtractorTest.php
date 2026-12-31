@@ -1,20 +1,15 @@
 <?php
 
-use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
+use App\Channels\Linear\IdentifierExtractor;
 
-it('extracts a ticket id from body text', function () {
-    expect(LinearIdentifierExtractor::firstFrom('Fixes GEO-1234.'))->toBe('GEO-1234');
-});
-
-it('extracts a ticket id from a linear.app URL', function () {
-    expect(LinearIdentifierExtractor::firstFrom('See https://linear.app/acme/issue/GEO-42/foo'))->toBe('GEO-42');
-});
-
-it('returns null when no identifier is present', function () {
-    expect(LinearIdentifierExtractor::firstFrom('No ticket here'))->toBeNull();
-});
-
-it('does not match lowercase or malformed ids', function () {
-    expect(LinearIdentifierExtractor::firstFrom('geo-1234'))->toBeNull();
-    expect(LinearIdentifierExtractor::firstFrom('GEO1234'))->toBeNull();
-});
+it('reads the first ticket id of a text', function (?string $text, ?string $id): void {
+    expect(IdentifierExtractor::firstFrom($text))->toBe($id);
+})->with([
+    'in a sentence' => ['Fixes GEO-1234.', 'GEO-1234'],
+    'in a linear.app URL' => ['See https://linear.app/acme/issue/GEO-42/foo', 'GEO-42'],
+    'no id' => ['No ticket here', null],
+    'lowercase' => ['geo-1234', null],
+    'no dash' => ['GEO1234', null],
+    'empty' => ['', null],
+    'no text' => [null, null],
+]);

@@ -18,17 +18,13 @@ use Laravel\Ai\Ai;
  * it via `$this->mock(...)` still passes — the mock short-circuits the
  * container. Only a direct `app(...)` call exercises the real binding.
  */
-it('can resolve VideoRenderer through the container', function () {
-    expect(app(VideoRenderer::class))->toBeInstanceOf(VideoRenderer::class);
-});
-
-it('can resolve AgentRunner through the container', function () {
-    expect(app(AgentRunner::class))->toBeInstanceOf(BrokerAgentRunner::class);
-});
-
-it('can resolve IncusSandboxManager through the container', function () {
-    expect(app(IncusSandboxManager::class))->toBeInstanceOf(IncusSandboxManager::class);
-});
+it('resolves a service through the container', function (string $abstract, string $concrete) {
+    expect(app($abstract))->toBeInstanceOf($concrete);
+})->with([
+    'video renderer' => [VideoRenderer::class, VideoRenderer::class],
+    'agent runner' => [AgentRunner::class, BrokerAgentRunner::class],
+    'sandbox manager' => [IncusSandboxManager::class, IncusSandboxManager::class],
+]);
 
 it('reads the broker channels of every configured sandbox server', function () {
     config(['yak.sandbox.servers' => 'runner-1']);
