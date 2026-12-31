@@ -46,3 +46,10 @@ it('shows an image at its place and leaves the rest to the end', function () {
     expect($html)->toContain('data-attachment-ref="Image #1"')
         ->and($html)->toContain('[Image #7]')->not->toContain('data-attachment-ref="Image #7"');
 });
+
+it('reads a mail with Windows line breaks, blank lines of spaces and a header that runs on', function () {
+    $mail = "Note\r\n\r\n---\r\n\r\n---------- Forwarded message ---------\r\nFrom: Ann\r\nTo: a@example.com,\r\n b@example.com\r\nSent: Monday\r\n\r\nBody\r\n";
+
+    expect(EmailBody::split($mail))->toBe(['note' => 'Note', 'forwarded' => ['from' => 'Ann', 'date' => 'Monday', 'subject' => null, 'body' => 'Body']])
+        ->and(EmailBody::html("one\r\ntwo\r\n\r\n   \r\n\r\n- a\r\n   \r\n- b"))->toBe("<p>one<br>\ntwo</p>\n<ul><li>a</li><li>b</li></ul>");
+});

@@ -9,9 +9,10 @@ it('renders markdown to html', function () {
 });
 
 it('strips embedded html and unsafe links', function () {
-    $html = Markdown::toHtml('Hi <script>alert(1)</script> [x](javascript:alert(1))');
+    $html = Markdown::toHtml('Hi <script>alert(1)</script> <img src=x onerror=alert(1)> [x](javascript:alert(1))');
 
     expect($html)->not->toContain('<script>')
+        ->and($html)->not->toContain('<img')
         ->and($html)->not->toContain('javascript:');
 });
 
@@ -53,6 +54,9 @@ it('renders a title with only its code spans formatted, like GitHub does', funct
     'no links' => ['See [docs](https://example.com) and https://example.com', 'See [docs](https://example.com) and https://example.com'],
     'unclosed backtick' => ['A ` alone', 'A ` alone'],
     'empty' => [null, ''],
+    'padded code span' => ['  Run `` `ls` ``  ', 'Run <code>`ls`</code>'],
+    'a space on one side stays' => ['Keep ` a` as is', 'Keep <code> a</code> as is'],
+    'two code spans' => ['`a` and `b`', '<code>a</code> and <code>b</code>'],
 ]);
 
 it('counts the blank lines at the start in the line of a block', function (): void {

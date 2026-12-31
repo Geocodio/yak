@@ -31,6 +31,8 @@ it('renders minutes to a human string', function () {
     expect(HibernationDuration::humanize(720))->toBe('12 hours');
     expect(HibernationDuration::humanize(10080))->toBe('1 week');
     expect(HibernationDuration::humanize(90))->toBe('90 minutes');
+    expect(HibernationDuration::humanize(1))->toBe('1 minute');
+    expect(HibernationDuration::humanize(0))->toBe('0 minutes');
 });
 
 it('renders minutes to shorthand', function () {
@@ -38,4 +40,5 @@ it('renders minutes to shorthand', function () {
     expect(HibernationDuration::toShorthand(720))->toBe('12h');
     expect(HibernationDuration::toShorthand(20160))->toBe('2w');
     expect(HibernationDuration::toShorthand(15))->toBe('15m');
+    expect(HibernationDuration::toShorthand(0))->toBe('0m');
 });
