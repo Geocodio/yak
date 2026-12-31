@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 import { boxOf } from './helpers.ts';
 
 /* The iPhone Duo: 466 px wide folded, 669 px unfolded and upright, 951 px unfolded on its side. */
@@ -115,6 +115,81 @@ test.describe('a thread on a phone that folds', () => {
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByRole('button', { name: 'Show thread', exact: true })).toBeVisible();
         await expect(page.getByTestId('thread-dock-needs-you')).toHaveCount(0);
+    });
+
+    test('lets the review card scroll away with the thread, so the thread keeps the height', async ({ yak, page }) => {
+        const { reviews } = savedPage('thread/reviews/state-tried').props;
+        await yak.open('thread/conversation/long', (props) => Object.assign(props, { reviews }));
+        const scroller = page.getByTestId('thread-conversation-scroller');
+        const card = page.getByTestId('review-bar');
+        await expect(card).toBeInViewport({ ratio: 0.99 });
+
+        await scroller.evaluate((element) => element.scrollBy(0, -600));
+        await expect(card).not.toBeInViewport();
+        const [thread, composer] = [await boxOf(scroller), await boxOf(page.getByTestId('thread-composer'))];
+        expect(composer.y - thread.y - thread.height).toBeLessThan(30);
+    });
+
+    test('keeps the review card of an older thread, which has no footer to scroll with', async ({ yak, page }) => {
+        await yak.open('thread/reviews/state-tried', (props) => {
+            props.isLegacy = true;
+        });
+        await expect(page.getByTestId('review-bar')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('rests the message box as one line, which opens for a message and folds again', async ({ yak, page }) => {
+        await yak.open('thread/conversation/long');
+        const composer = page.getByTestId('thread-composer');
+        const input = page.getByTestId('thread-composer-input');
+        await expect(composer).toHaveAttribute('data-collapsed', 'true');
+        const resting = (await boxOf(composer)).height;
+        expect(resting).toBeLessThan(80);
+
+        await input.click();
+        await expect(page.getByTestId('thread-send')).toBeVisible();
+        await expect.poll(async () => (await boxOf(composer)).height).toBeGreaterThan(resting + 50);
+        await input.fill('Half a message');
+        await page.getByTestId('thread-title').click({ position: { x: 1, y: 1 } });
+        await expect(composer).toHaveAttribute('data-collapsed', 'false');
+
+        await input.fill('');
+        await page.getByTestId('thread-conversation-scroller').click({ position: { x: 5, y: 5 } });
+        await expect(composer).toHaveAttribute('data-collapsed', 'true');
+    });
+
+    test('scrolls the sub-thread tabs and the brief away with the first message', async ({ yak, page }) => {
+        const { brief } = savedPage('thread/changes/child').props;
+        const { messages, runs } = savedPage('thread/conversation/long').props;
+        await yak.open('thread/phone/sub-thread', (props) => Object.assign(props, { brief, messages, runs }));
+        const scroller = page.getByTestId('thread-conversation-scroller');
+        await expect(scroller.getByTestId('child-brief')).not.toBeInViewport();
+
+        await scroller.evaluate((element) => element.scrollTo(0, 0));
+        await expect(scroller.getByTestId('child-brief')).toBeInViewport({ ratio: 0.99 });
+        await expect(scroller.getByTestId('sibling-tab-thread02')).toBeInViewport({ ratio: 0.99 });
+    });
+
+    test('shows the tab of the open sub-thread when the row is too long', async ({ yak, page }) => {
+        const stack = savedPage('thread/phone/sub-thread').answers?.['/threads/thread02/stack'];
+        const others = Array.from({ length: 12 }, (_, index) => ({ ...stack.children[1], id: `other${index}`, name: `part-${index}` }));
+        yak.answer('GET', '/threads/thread02/stack', { json: { ...stack, children: [...others, ...stack.children] } });
+        await yak.open('thread/phone/sub-thread');
+        await expect(page.getByTestId('sibling-tab-other0')).toBeAttached();
+        await page.getByTestId('thread-conversation-scroller').evaluate((element) => element.scrollTo(0, 0));
+        await expect(page.getByTestId('sibling-tab-thread02')).toBeInViewport({ ratio: 0.99 });
+        await expect(page.getByTestId('sibling-tab-other0')).not.toBeInViewport();
+    });
+
+    test('keeps the header at two rows: the menu beside the title, the views and pull requests below', async ({ yak, page }) => {
+        await yak.open('thread/families/pull-requests');
+        const middleOf = async (testId: string) => {
+            const { y, height } = await boxOf(page.getByTestId(testId));
+
+            return y + height / 2;
+        };
+        const views = await middleOf('thread-dock-toggles');
+        expect(await middleOf('thread-menu')).toBeLessThan(views - 20);
+        expect(Math.abs((await middleOf('thread-header-pull-requests')) - views)).toBeLessThan(4);
     });
 
     test('keeps the whole title beside the thread list', async ({ yak, page }) => {
