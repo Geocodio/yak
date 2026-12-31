@@ -110,6 +110,15 @@ it('deletes on a runner only finished sandboxes with exact task names', function
         ->and($deleted->getArrayCopy())->toBe(['runner-1:task-9', 'runner-1:task-7']);
 });
 
+it('sends no command to a runner that is not reachable', function () {
+    $deleted = cleanupIncus(['local' => [], 'runner-1' => ['task-9,STOPPED'], 'runner-2' => ['task-10,STOPPED']]);
+    unset(app('test.reachable-servers')['broker:host@runner-2']);
+
+    expect(app(IncusSandboxManager::class)->cleanupStale())->toBe(1)
+        ->and($deleted->getArrayCopy())->toBe(['runner-1:task-9']);
+    Process::assertDidntRun(fn ($process) => str_contains(implode(' ', (array) $process->command), 'runner-2'));
+});
+
 it('takes no name with a line break in it from a runner', function () {
     $deleted = cleanupIncus(['local' => [], 'runner-1' => ["\"task-9\n\",STOPPED"]]);
 
