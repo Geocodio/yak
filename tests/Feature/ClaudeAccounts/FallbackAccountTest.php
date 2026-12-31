@@ -144,6 +144,7 @@ it('runs the stopped reviews of an active repository again on the fallback, once
     ($this->continueWork)();
 
     Queue::assertPushed(RerunPullRequestReviewJob::class, 1);
+    Queue::assertPushed(RerunPullRequestReviewJob::class, fn (RerunPullRequestReviewJob $job): bool => $job->number === 41);
 });
 
 it('moves and starts a waiting thread that Yak opened and that never ran, and no other', function (): void {

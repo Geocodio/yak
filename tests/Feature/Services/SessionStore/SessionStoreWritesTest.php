@@ -82,7 +82,7 @@ it('refuses a wrong hash, a bad path or the wrong kind of write and leaves nothi
         ->and(is_dir($this->storePath))->toBeFalse();
 })->with([
     'chunk hash' => [fn (SessionStore $store, Thread $thread, string $sid) => $store->append($thread, $sid, "{$sid}.jsonl", 0, "x\n", str_repeat('0', 64), hash('sha256', ''))],
-    'traversing append' => [fn (SessionStore $store, Thread $thread, string $sid) => $store->append($thread, $sid, "{$sid}/tool-results/../x.jsonl", 0, "x\n", hash('sha256', "x\n"), hash('sha256', ''))],
+    'append to another session' => [fn (SessionStore $store, Thread $thread, string $sid) => $store->append($thread, $sid, 'b0b0b0b0-0000-4000-8000-000000000002.jsonl', 0, "x\n", hash('sha256', "x\n"), hash('sha256', ''))],
     'append to a whole file' => [fn (SessionStore $store, Thread $thread, string $sid) => $store->append($thread, $sid, "{$sid}/subagents/a.meta.json", 0, "x\n", hash('sha256', "x\n"), hash('sha256', ''))],
     'traversing whole write' => [fn (SessionStore $store, Thread $thread) => $store->putWhole($thread, '_memory', 'memory/../x', 'x')],
     'overwrite of a transcript' => [fn (SessionStore $store, Thread $thread, string $sid) => $store->putWhole($thread, $sid, "{$sid}.jsonl", 'x')],
