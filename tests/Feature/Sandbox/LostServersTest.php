@@ -1495,6 +1495,30 @@ describe('the files of a turn on another server', function (): void {
         Queue::assertPushed(CollectTurnArtifactsJob::class, 1);
     });
 
+    test('a finisher that died copies them before the sandbox of a sub-thread goes', function (bool $isCut, int $deletes): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part'], onCopy: fn () => $isCut ? throw SandboxServerUnreachable::named('runner-1') : null);
+
+        (new FinishRunYakTurnJob($run->id))->failed(new RuntimeException('The worker died.'));
+
+        $order = array_values(array_filter($this->commands, fn (string $command): bool => $command === 'the copy' || str_starts_with($command, 'incus delete')));
+        expect($order[0])->toBe('the copy')->and($order)->toHaveCount(1 + $deletes);
+        Queue::assertPushed(CollectTurnArtifactsJob::class, 1 - $deletes);
+    })->with(['copied' => [false, 1], 'the copy has to wait' => [true, 0]]);
+
+    test('they are copied too when the task of the turn is not there or in another thread', function (Closure $change, bool $isCut): void {
+        [, $run] = endedTurnOn(onCopy: fn () => $isCut ? throw SandboxServerUnreachable::named('runner-1') : null);
+        $change($run);
+
+        finishesTurn($run)->assertNotReleased();
+
+        expect(ranFor('the copy'))->toHaveCount(1);
+        Queue::assertPushed(CollectTurnArtifactsJob::class, $isCut ? 1 : 0);
+    })->with([
+        'no task' => [fn (TaskRun $run) => $run->forceFill(['yak_task_id' => null])->save()],
+        'in another thread' => [fn (TaskRun $run) => $run->task->forceFill(['thread_id' => Thread::factory()->create()->id])->saveQuietly()],
+    ])->with(['at once' => [false], 'by the job for the files' => [true]]);
+
     test('a finished recording is there before the walkthrough is settled', function (): void {
         $this->mock(PullRequestBodyUpdater::class)->shouldNotReceive('setWalkthroughUnavailable');
         [$thread, $run] = endedTurnOn(['walkthrough_requested_at' => now()], intent: 'record_walkthrough', onCopy: function (TaskRun $run): void {
