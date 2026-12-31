@@ -1,168 +1,158 @@
 <?php
 
+use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\ClaudeAccountWork;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
-use App\Models\Repository;
 use App\Models\User;
 use App\Models\UserRepositorySetting;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 
 beforeEach(function () {
-    $this->user = User::factory()->create();
-    $this->repo = Repository::factory()->create(['slug' => 'acme/widgets']);
-    $this->resolver = new ClaudeAccountResolver;
     config(['yak.default_model' => 'opus']);
+    $this->user = User::factory()->create();
+    $this->own = fn (array $attributes = []): ClaudeAccount => ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, ...$attributes]);
+    $this->setting = fn (ClaudeAccount $account, array $attributes = []) => UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => $account->id, ...$attributes]);
+    $this->route = fn (ClaudeAccount $account, ClaudeAccountWork $work = ClaudeAccountWork::Observations, string $repo = 'acme/widgets') => ClaudeAccountRoute::factory()->create(['repo' => $repo, 'work' => $work, 'claude_account_id' => $account->id]);
 });
 
-/** A page that resolves many at a time gets the same answer from rows it read once. */
-function resolveAccount(?User $user, ?int $chosen = null, ?string $model = null)
+/** Resolves once row by row and once from preloaded rows, as a page does; both must agree. */
+function resolvedBothWays(?User $user, ?int $chosen = null, ?string $model = null, ?string $effort = null): ResolvedAccount
 {
-    $resolved = (new ClaudeAccountResolver)->forNewThread($user, 'acme/widgets', $chosen, $model);
-    $preloaded = (new ClaudeAccountResolver)->preloaded(collect([$user?->id])->filter(), collect(['acme/widgets']))->forNewThread($user, 'acme/widgets', $chosen, $model);
+    $resolved = (new ClaudeAccountResolver)->forNewThread($user, 'acme/widgets', $chosen, $model, $effort);
+    $preloaded = (new ClaudeAccountResolver)->preloaded(collect([$user?->id])->filter(), collect(['acme/widgets']))->forNewThread($user, 'acme/widgets', $chosen, $model, $effort);
     expect([$preloaded->account?->id, $preloaded->model, $preloaded->effort])->toBe([$resolved->account?->id, $resolved->model, $resolved->effort]);
 
     return $resolved;
 }
 
-it('prefers the chosen account', function () {
-    $chosen = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
-    ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->user->id]);
-    expect(resolveAccount($this->user, $chosen->id)->account->id)->toBe($chosen->id);
-});
+it('takes the chosen account, then the repository setting, the default, the routed and the shared one', function () {
+    ClaudeAccount::factory()->create();
+    expect(resolvedBothWays($this->user))->account->toBeNull()->model->toBe('opus');
 
-it('allows a chosen system account', function () {
-    $system = ClaudeAccount::factory()->system()->create();
-    expect(resolveAccount($this->user, $system->id)->account->id)->toBe($system->id);
-});
-
-it('ignores a chosen account of another person', function () {
-    $foreign = ClaudeAccount::factory()->create();
-    $own = ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->user->id]);
-    expect(resolveAccount($this->user, $foreign->id)->account->id)->toBe($own->id);
-});
-
-it('falls through the ladder one rung at a time', function () {
     $global = ClaudeAccount::factory()->system()->default()->create();
-    expect(resolveAccount($this->user)->account->id)->toBe($global->id);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($global->id);
 
-    $unattended = ClaudeAccount::factory()->system()->create();
-    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $unattended->id]);
-    expect(resolveAccount($this->user)->account->id)->toBe($unattended->id)
-        ->and(resolveAccount(null)->account->id)->toBe($unattended->id);
+    $observations = ClaudeAccount::factory()->system()->create();
+    ($this->route)($observations);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($observations->id)
+        ->and(resolvedBothWays(null)->account->id)->toBe($observations->id);
 
-    $default = ClaudeAccount::factory()->default()->create(['owner_user_id' => $this->user->id]);
-    expect(resolveAccount($this->user)->account->id)->toBe($default->id);
+    $default = ($this->own)(['is_default' => true]);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($default->id);
 
-    $setting = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
-    UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => $setting->id]);
-    expect(resolveAccount($this->user)->account->id)->toBe($setting->id);
+    // A setting of another repository counts for nothing here.
+    ($this->setting)(($this->own)(), ['repo' => 'acme/other']);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($default->id);
 
-    $chosen = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
-    expect(resolveAccount($this->user, $chosen->id)->account->id)->toBe($chosen->id);
+    $setting = ($this->own)();
+    ($this->setting)($setting);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($setting->id);
+
+    $chosen = ($this->own)();
+    expect(resolvedBothWays($this->user, $chosen->id)->account->id)->toBe($chosen->id)
+        ->and(resolvedBothWays($this->user, $global->id)->account->id)->toBe($global->id);
 });
 
-it('skips unusable candidates at each rung', function () {
+it('skips an unusable account at every step', function () {
     $global = ClaudeAccount::factory()->system()->default()->create();
-    $bad = ClaudeAccount::factory()->invalid()->create(['owner_user_id' => $this->user->id, 'is_default' => true]);
-    UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => ClaudeAccount::factory()->expired()->create(['owner_user_id' => $this->user->id])->id]);
-    $unattended = ClaudeAccount::factory()->system()->invalid()->create();
-    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $unattended->id]);
+    $chosen = ClaudeAccount::factory()->invalid()->create(['owner_user_id' => $this->user->id, 'is_default' => true]);
+    ($this->setting)(ClaudeAccount::factory()->expired()->create(['owner_user_id' => $this->user->id]));
+    ($this->route)(ClaudeAccount::factory()->system()->invalid()->create());
 
-    expect(resolveAccount($this->user, $bad->id)->account->id)->toBe($global->id);
+    expect(resolvedBothWays($this->user, $chosen->id)->account->id)->toBe($global->id);
 });
 
-it('returns a null account with a model when nothing is usable', function () {
-    $result = resolveAccount($this->user);
-    expect($result->account)->toBeNull()->and($result->model)->toBe('opus');
-});
-
-it('orders the model: chosen, repo setting, account default, config', function () {
-    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'default_model' => 'haiku']);
-    $account->markDefaultFor($this->user);
-    expect(resolveAccount($this->user)->model)->toBe('haiku')
-        ->and(resolveAccount($this->user, null, 'sonnet')->model)->toBe('sonnet');
-
-    UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => $account->id, 'model' => 'opus']);
-    expect(resolveAccount($this->user)->model)->toBe('opus')
-        ->and(resolveAccount($this->user, null, 'sonnet')->model)->toBe('sonnet');
-
-    $account->update(['default_model' => null]);
-    UserRepositorySetting::query()->update(['model' => null]);
-    expect(resolveAccount($this->user)->model)->toBe('opus');
-});
-
-it('does not apply the repo setting model when another account is used', function () {
-    $setting = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id]);
-    UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => $setting->id, 'model' => 'haiku']);
-    $chosen = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'default_model' => 'sonnet']);
-
-    expect(resolveAccount($this->user, $chosen->id)->model)->toBe('sonnet');
-});
-
-it('applies the repo setting model whenever the setting account is the account used', function (string $via) {
-    $account = ClaudeAccount::factory()->create(['owner_user_id' => $this->user->id, 'default_model' => 'sonnet']);
-    if ($via === 'default') {
-        $account->markDefaultFor($this->user);
-    }
-    UserRepositorySetting::factory()->create(['user_id' => $this->user->id, 'repo' => 'acme/widgets', 'claude_account_id' => $account->id, 'model' => 'haiku']);
-
-    $chosenId = $via === 'chosen' ? $account->id : null;
-
-    expect(resolveAccount($this->user, $chosenId)->model)->toBe('haiku');
-})->with(['chosen', 'default']);
-
-it('never gives a person the routed account of somebody else', function () {
+it('never gives a person the account of somebody else, chosen, set or routed', function () {
     $shared = ClaudeAccount::factory()->system()->default()->create();
-    $theirs = ClaudeAccount::factory()->create();
+    $theirs = ClaudeAccount::factory()->create(['default_model' => 'haiku']);
+    ($this->setting)($theirs, ['model' => 'fable', 'effort' => 'max']);
     foreach (ClaudeAccountWork::cases() as $work) {
-        ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => $work, 'claude_account_id' => $theirs->id]);
-        ClaudeAccountRoute::factory()->create(['work' => $work, 'claude_account_id' => $theirs->id]);
+        ($this->route)($theirs, $work);
+        ($this->route)($theirs, $work, ClaudeAccountRoute::ALL_REPOSITORIES);
     }
 
-    expect(resolveAccount($this->user)->account->id)->toBe($shared->id)
-        ->and(resolveAccount($this->user, $theirs->id)->account->id)->toBe($shared->id)
-        ->and(resolveAccount(null)->account->id)->toBe($shared->id);
+    expect(resolvedBothWays($this->user)->account->id)->toBe($shared->id)
+        ->and(resolvedBothWays($this->user, $theirs->id)->account->id)->toBe($shared->id)
+        ->and(resolvedBothWays(null)->account->id)->toBe($shared->id);
+
+    $own = ($this->own)(['is_default' => true]);
+    expect(resolvedBothWays($this->user, $theirs->id)->account->id)->toBe($own->id);
 });
 
-it('routes each kind of work: the repository, then all repositories, then the shared default', function () {
-    $resolver = app(ClaudeAccountResolver::class);
-    $shared = ClaudeAccount::factory()->system()->default()->create();
-    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($shared->id);
+it('orders the model and the effort: chosen, repository setting, account default, config', function (bool $chosenAccount) {
+    $account = ($this->own)(['default_model' => 'haiku', 'default_effort' => 'low', 'is_default' => ! $chosenAccount]);
+    $id = $chosenAccount ? $account->id : null;
 
-    $everywhere = ClaudeAccount::factory()->create();
-    ClaudeAccountRoute::factory()->create(['claude_account_id' => $everywhere->id]);
-    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($everywhere->id)
-        ->and($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Setup)->id)->toBe($shared->id);
+    expect(resolvedBothWays($this->user, $id))->model->toBe('haiku')->effort->toBe('low')
+        ->and(resolvedBothWays($this->user, $id, 'sonnet', 'max'))->model->toBe('sonnet')->effort->toBe('max');
 
-    $broken = ClaudeAccount::factory()->invalid()->create();
-    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'claude_account_id' => $broken->id]);
-    expect($resolver->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($broken->id);
+    $setting = ($this->setting)($account, ['model' => 'fable', 'effort' => 'medium']);
+    expect(resolvedBothWays($this->user, $id))->model->toBe('fable')->effort->toBe('medium')
+        ->and(resolvedBothWays($this->user, $id, 'sonnet', 'max'))->model->toBe('sonnet')->effort->toBe('max');
+
+    $account->update(['default_model' => null, 'default_effort' => null]);
+    $setting->update(['model' => null, 'effort' => null]);
+    expect(resolvedBothWays($this->user, $id))->model->toBe('opus')->effort->toBeNull();
+})->with(['chosen account' => true, 'default account' => false]);
+
+it('leaves the model and effort of the repository setting out when another account runs', function () {
+    ($this->setting)(($this->own)(), ['model' => 'haiku', 'effort' => 'medium']);
+    $chosen = ($this->own)(['default_model' => 'sonnet', 'default_effort' => null]);
+
+    expect(resolvedBothWays($this->user, $chosen->id))->model->toBe('sonnet')->effort->toBeNull();
 });
 
-it('runs team work on a shared account that works when none is the default', function () {
+it('routes each kind of work: the repository, then all repositories, then a shared account', function () {
+    $routed = fn (ClaudeAccountWork $work): ?int => app(ClaudeAccountResolver::class)->routedAccountFor('acme/widgets', $work)?->id;
     ClaudeAccount::factory()->system()->invalid()->create();
     $working = ClaudeAccount::factory()->system()->create();
+    expect($routed(ClaudeAccountWork::Reviews))->toBe($working->id);
 
-    expect(app(ClaudeAccountResolver::class)->routedAccountFor('acme/widgets', ClaudeAccountWork::Reviews)->id)->toBe($working->id);
+    $default = ClaudeAccount::factory()->system()->default()->create();
+    expect($routed(ClaudeAccountWork::Reviews))->toBe($default->id);
+
+    $everywhere = ClaudeAccount::factory()->create();
+    ($this->route)($everywhere, ClaudeAccountWork::Reviews, ClaudeAccountRoute::ALL_REPOSITORIES);
+    expect($routed(ClaudeAccountWork::Reviews))->toBe($everywhere->id)
+        ->and($routed(ClaudeAccountWork::Setup))->toBe($default->id);
+
+    $broken = ClaudeAccount::factory()->invalid()->create();
+    ($this->route)($broken, ClaudeAccountWork::Reviews);
+    expect($routed(ClaudeAccountWork::Reviews))->toBe($broken->id);
 });
 
 it('opens the threads of Yak on the routed account, and moves them only to a shared account that stands in', function () {
     $shared = ClaudeAccount::factory()->system()->default()->create();
-    $personal = ClaudeAccount::factory()->create();
-    ClaudeAccountRoute::factory()->create(['repo' => 'acme/widgets', 'work' => ClaudeAccountWork::Observations, 'claude_account_id' => $personal->id]);
-    $resolve = fn () => app(ClaudeAccountResolver::class)->forObservation('acme/widgets')->account->id;
-    expect($resolve())->toBe($personal->id);
+    $personal = ClaudeAccount::factory()->create(['default_model' => 'haiku', 'default_effort' => 'high']);
+    ($this->route)($personal);
+    $observed = fn (): ResolvedAccount => app(ClaudeAccountResolver::class)->forObservation('acme/widgets');
+    expect($observed())->model->toBe('haiku')->effort->toBe('high')
+        ->and($observed()->account->id)->toBe($personal->id);
 
     $personal->forceFill(['covered_by_account_id' => $shared->id, 'covered_until' => now()->addHour()])->save();
-    expect($resolve())->toBe($shared->id);
+    expect($observed()->account->id)->toBe($shared->id);
 });
 
 it('never opens a thread on the account of a person who covers the shared one', function () {
-    $shared = ClaudeAccount::factory()->system()->create(['is_default' => true]);
+    $shared = ClaudeAccount::factory()->system()->default()->create();
     $cover = ClaudeAccount::factory()->create();
     $shared->forceFill(['covered_by_account_id' => $cover->id, 'covered_until' => now()->addHour()])->save();
 
     expect($shared->standIn()->id)->toBe($cover->id)
         ->and(app(ClaudeAccountResolver::class)->forObservation('acme/widgets')->account->id)->toBe($shared->id);
+});
+
+it('runs a conversation on the picked account, also a broken one, and never on that of somebody else', function () {
+    $shared = ClaudeAccount::factory()->system()->default()->create();
+    $conversation = function (ClaudeAccount $picked): int {
+        $this->user->forceFill(['ask_claude_account_id' => $picked->id])->save();
+
+        return app(ClaudeAccountResolver::class)->forConversation($this->user)->id;
+    };
+
+    expect($conversation(ClaudeAccount::factory()->create()))->toBe($shared->id);
+
+    $broken = ClaudeAccount::factory()->invalid()->create(['owner_user_id' => $this->user->id]);
+    expect($conversation($broken))->toBe($broken->id);
 });
