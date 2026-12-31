@@ -35,7 +35,7 @@ beforeEach(function () {
     $this->row = ThreadRepository::factory()->for($this->thread)->changes()->create(['repo' => 'o-r', 'sandbox_path' => '/home/yak/extras/r', 'branch' => "yak/thread-{$this->thread->id}", 'ci_status' => 'passing']);
 });
 
-function workspaceGateFakes(): void
+function restWorkspaceGateFakes(): void
 {
     Http::fake([
         'api.github.com/repos/o/r/branches/*' => fn () => cache('gate-unreadable') ? Http::response([], 500) : Http::response(['commit' => ['sha' => cache('gate-head', 'aaa')]]),
@@ -51,8 +51,8 @@ function workspaceGateFakes(): void
     ]);
 }
 
-it('the co-owner gate runs for that pull request', function () {
-    workspaceGateFakes();
+it('holds the pull request of a joined repository for a co-owner', function () {
+    restWorkspaceGateFakes();
 
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
 
@@ -65,7 +65,7 @@ it('the co-owner gate runs for that pull request', function () {
 });
 
 it('opens the pull request of the repository that joined once a co-owner approves', function () {
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
     $request = CoOwnerRequest::query()->where('task_id', $this->task->id)->sole();
     $approver = User::factory()->withGitHub()->create();
@@ -79,7 +79,7 @@ it('opens the pull request of the repository that joined once a co-owner approve
 
 it('opens the pull request at once when the gate is off', function () {
     fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: off\n", 'risk-profile.yml' => concernsYaml()]);
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
 
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
 
@@ -88,7 +88,7 @@ it('opens the pull request at once when the gate is off', function () {
 });
 
 it('holds a joined repository in a thread that started in research mode', function () {
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
     $this->task->update(['mode' => TaskMode::Research]);
 
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
@@ -98,7 +98,7 @@ it('holds a joined repository in a thread that started in research mode', functi
 });
 
 it('judges new commits again after a request is pending', function () {
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
     cache(['gate-head' => 'aaa']);
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
     cache(['gate-head' => 'bbb']);
@@ -113,7 +113,7 @@ it('judges new commits again after a request is pending', function () {
 });
 
 it('does not open a pull request for commits that came after the approved commit', function () {
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
     cache(['gate-head' => 'aaa']);
     OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
     $request = CoOwnerRequest::query()->where('task_id', $this->task->id)->sole();
@@ -126,7 +126,7 @@ it('does not open a pull request for commits that came after the approved commit
 });
 
 it('holds the second pull request of a primary repository for a co-owner when a person without write access made the new commit', function () {
-    workspaceGateFakes();
+    restWorkspaceGateFakes();
     $thread = Thread::factory()->create(['repo' => 'o-r', 'branch' => 'yak/after-merge']);
     $task = YakTask::factory()->create(['repo' => 'o-r', 'thread_id' => $thread->id, 'branch_name' => 'yak/after-merge', 'status' => TaskStatus::Success, 'source' => 'slack', 'mode' => TaskMode::Fix, 'started_by_user_id' => null, 'result_summary' => 'Changed the docs']);
     $primary = ThreadRepository::factory()->for($thread)->create(['repo' => 'o-r', 'branch' => 'yak/after-merge', 'ci_status' => 'passing', 'pull_request_url' => null]);
@@ -138,7 +138,7 @@ it('holds the second pull request of a primary repository for a co-owner when a 
     Http::assertNotSent(fn ($r) => $r->method() === 'POST' && str_ends_with($r->url(), '/pulls'));
 });
 
-function primaryRowOfOwnRepository(string $taskBranch, string $rowBranch): array
+function restOwnRepositoryRow(string $taskBranch, string $rowBranch): array
 {
     $thread = Thread::factory()->create(['repo' => 'o-r', 'branch' => $rowBranch]);
     $task = YakTask::factory()->create(['repo' => 'o-r', 'thread_id' => $thread->id, 'branch_name' => $taskBranch, 'status' => TaskStatus::Success, 'source' => 'slack', 'mode' => TaskMode::Fix, 'started_by_user_id' => null, 'result_summary' => 'Changed the docs']);
@@ -148,8 +148,8 @@ function primaryRowOfOwnRepository(string $taskBranch, string $rowBranch): array
 }
 
 it('does not open the pull request of a primary repository for commits that came after the approved commit, and judges them again', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/after-merge', 'yak/after-merge');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/after-merge', 'yak/after-merge');
     cache(['gate-head' => 'aaa']);
     OpenRepositoryPullRequestJob::dispatchSync($row->id);
     $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
@@ -166,8 +166,8 @@ it('does not open the pull request of a primary repository for commits that came
 });
 
 it('judges the branch that gets published, not the branch of the task', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/task-branch', 'yak/row-branch');
 
     OpenRepositoryPullRequestJob::dispatchSync($row->id);
 
@@ -178,8 +178,8 @@ it('judges the branch that gets published, not the branch of the task', function
 });
 
 it('opens the pull request of an approved primary row for the branch that was judged', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/task-branch', 'yak/row-branch');
     OpenRepositoryPullRequestJob::dispatchSync($row->id);
     $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
 
@@ -190,8 +190,8 @@ it('opens the pull request of an approved primary row for the branch that was ju
 });
 
 it('judges a primary row again when the head could not be read at the request', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/after-merge', 'yak/after-merge');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/after-merge', 'yak/after-merge');
     cache(['gate-unreadable' => true]);
     OpenRepositoryPullRequestJob::dispatchSync($row->id);
     $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole();
@@ -208,8 +208,8 @@ it('judges a primary row again when the head could not be read at the request', 
 });
 
 it('names the branch of the row in the messages, the panel and the compare link, from the first message on', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/task-branch', 'yak/row-branch');
     $markAtCreation = null;
     CoOwnerRequest::creating(function (CoOwnerRequest $request) use (&$markAtCreation): void {
         $markAtCreation = $request->thread_repository_id;
@@ -226,8 +226,8 @@ it('names the branch of the row in the messages, the panel and the compare link,
 });
 
 it('tells the co-owner panel that the GitHub account is taken, from the failed connect run', function () {
-    workspaceGateFakes();
-    [$task, $row] = primaryRowOfOwnRepository('yak/task-branch', 'yak/row-branch');
+    restWorkspaceGateFakes();
+    [$task, $row] = restOwnRepositoryRow('yak/task-branch', 'yak/row-branch');
     OpenRepositoryPullRequestJob::dispatchSync($row->id);
     $request = CoOwnerRequest::query()->where('task_id', $task->id)->sole()->load('task', 'repository');
     $viewer = User::factory()->create();
@@ -237,4 +237,18 @@ it('tells the co-owner panel that the GitHub account is taken, from the failed c
 
     expect(CoOwnerPanelData::forRequest($request, $viewer)['linkError'])
         ->toBe(['kind' => 'taken', 'code' => null, 'ownerName' => 'Casey Brown', 'ownerLogin' => 'amorgan']);
+});
+
+it('never opens a pull request for a repository that is only context, or for the workspace', function () {
+    restWorkspaceGateFakes();
+    config()->set('yak.co_owner_gate.default_mode', 'off');
+    fakeYakFiles(['config.yml' => "version: 1\nco_owner_gate:\n  mode: off\n", 'risk-profile.yml' => concernsYaml()]);
+    $workspaceRow = ThreadRepository::factory()->for($this->thread)->create(['repo' => Repository::WORKSPACE_SLUG, 'role' => 'primary', 'sandbox_path' => '/workspace', 'branch' => 'yak/scratch']);
+    $this->row->update(['role' => 'context']);
+
+    OpenRepositoryPullRequestJob::dispatchSync($this->row->id);
+    OpenRepositoryPullRequestJob::dispatchSync($workspaceRow->id);
+
+    Http::assertNothingSent();
+    expect($this->row->refresh()->pull_request_url)->toBeNull();
 });
