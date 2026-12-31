@@ -2,11 +2,17 @@
 
 use App\Enums\GitHubVisibility;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Threads\PullRequests\OpenPullRequest;
+use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\ThreadPublishGuard;
+use Illuminate\Support\Facades\Queue;
+
+require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
 
 it('lets only the owner publish a private thread until that was confirmed, then everybody who can open it', function (): void {
     $owner = User::factory()->create();
@@ -44,3 +50,15 @@ it('sends nothing to GitHub from a repository that the thread may not publish', 
     'an unknown repository' => [false, 'acme/unknown', false],
     'its repository that became public' => [true, null, false],
 ]);
+
+it('starts the recording that was asked for once the pull request is open', function (): void {
+    Queue::fake();
+    fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn');
+    [$thread] = threadWithTask();
+    $thread->update(['walkthrough_requested_at' => now()]);
+    $row = ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo]);
+
+    app(ThreadPullRequestSync::class)->recordOpened($row, 5, "https://github.com/{$thread->repo}/pull/5", 'Add the report');
+
+    expect(TaskRun::query()->where('thread_id', $thread->id)->count())->toBe(1);
+});

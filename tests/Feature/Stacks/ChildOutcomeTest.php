@@ -6,6 +6,7 @@ use App\Enums\StackThreadMessageKind;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
@@ -17,7 +18,10 @@ use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Push\PushEvent;
+use App\Services\Push\ThreadPush;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\Mail;
@@ -226,8 +230,11 @@ it('records the outcome on a new try when the recorder threw', function (): void
 });
 
 it('reports work that stopped after its turn once, and leaves a failed turn to its own report', function (): void {
+    $asker = User::factory()->create();
     $child = stackNewsWorker();
-    stackNewsResult($child);
+    ThreadTurnMessage::factory()->create(['task_run_id' => stackNewsResult($child)->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $asker->id]);
+    $this->mock(ThreadPush::class)->shouldReceive('send')->once()
+        ->withArgs(fn (PushEvent $event, Thread $root, array $people, string $body): bool => $event === PushEvent::NeedsYou && $people[0]->is($asker) && $body === 'Sub-thread scout failed and needs you.');
     $stop = TaskStop::ciStillFailing(3, ['tests'], "## tests (https://github.com/acme/web/runs/7)\nReportTest failed");
 
     app(ChildOutcomeRecorder::class)->recordStopped($child, $stop);

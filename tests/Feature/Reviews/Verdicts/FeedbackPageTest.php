@@ -143,9 +143,11 @@ test('the comments on a review of another person\'s private thread stay out, wit
 test('a person sees nothing of a repository they cannot open', function () {
     $open = Repository::factory()->create(['slug' => 'acme/api']);
     Repository::factory()->create(['slug' => 'acme/secret']);
-    reviewsG3Comment(['file_path' => 'open.php'], ['yak_task_id' => YakTask::factory()->create(['repo' => 'acme/api'])->id]);
-    reviewsG3Comment(['file_path' => 'secret.php', 'category' => 'Secrets', 'is_suggestion' => true], ['repo' => 'acme/secret', 'yak_task_id' => YakTask::factory()->create(['repo' => 'acme/secret'])->id]);
+    $shown = reviewsG3Comment(['file_path' => 'open.php'], ['yak_task_id' => YakTask::factory()->create(['repo' => 'acme/api'])->id]);
+    $secret = reviewsG3Comment(['file_path' => 'secret.php', 'category' => 'Secrets', 'is_suggestion' => true], ['repo' => 'acme/secret', 'yak_task_id' => YakTask::factory()->create(['repo' => 'acme/secret'])->id]);
     reviewsG3ReviewTask(21, ['repo' => 'acme/secret']);
+    PrReviewCommentReaction::factory()->create(['pr_review_comment_id' => $shown->id, 'github_user_login' => 'octocat']);
+    PrReviewCommentReaction::factory()->create(['pr_review_comment_id' => $secret->id, 'github_user_login' => 'insider']);
     askGitHubWhoOpensRepositories();
     letOpen($open, RepositoryPermission::Read, $this->viewer);
 
@@ -156,5 +158,7 @@ test('a person sees nothing of a repository they cannot open', function () {
         ->has('inProgress', 0)
         ->where('stats.reviews', 1)
         ->where('stats.suggestions', 0)
+        ->has('reviewerStats', 1, fn (Assert $row) => $row->where('login', 'octocat')->etc())
+        ->where('filters.options.reviewers', ['octocat'])
         ->where('filters.options', fn ($options) => ! in_array('acme/secret', collect($options['repos'])->all(), true) && ! in_array('Secrets', collect($options['categories'])->all(), true)));
 });

@@ -52,14 +52,15 @@ it('takes a job from the email to the merge, past a dead Claude and a red CI', f
 });
 
 it('takes a plan from its parts to one ready message when a part needed no change', function (): void {
-    $world = reviewsG1Story($this, 'acme/api', 'acme/site', 'acme/docs');
-    reviewsG1Plan($this, ['site', 'docs'], needsJointTest: true);
-    $world->claude('site', reviewsG1Commits('page.html'));
+    $world = reviewsG1Story($this, 'acme/api', 'acme/docs');
+    reviewsG1Plan($this, ['api', 'docs'], needsJointTest: true);
+    $world->claude('api', reviewsG1Commits('page.html'));
     $world->claude('docs', fn (): string => 'The docs are right already, nothing to change.');
     $world->claude('main', fn (): string => 'Both parts reported.');
     reviewsG1Email($this);
 
-    expect(reviewsG1Part('site')->headTask()->status)->toBe(TaskStatus::AwaitingCi)
+    // A part waits for CI also in the repository of the main thread.
+    expect(reviewsG1Part('api')->headTask()->status)->toBe(TaskStatus::AwaitingCi)
         ->and($world->github->pulls)->toBe([])
         ->and(reviewsG1Main()->all_ready_notified_at)->toBeNull();
 
@@ -68,7 +69,7 @@ it('takes a plan from its parts to one ready message when a part needed no chang
 
         return 'The page works.';
     });
-    reviewsG1Green($this, 'acme/site', reviewsG1Part('site'));
+    reviewsG1Green($this, 'acme/api', reviewsG1Part('api'));
 
     expect(reviewsG1Main()->plan->joint_test_state)->toBe(JointTestState::Passed)
         ->and(collect($world->turns)->where('thread', 'main')->last()['text'])->toContain('Not part of this test: docs needed no change.')
@@ -105,7 +106,7 @@ it('keeps a second request through a stop until a person goes on, and runs it in
         ->and($world->github->pulls)->toHaveCount(1);
 });
 
-it('keeps work from during a merge, and opens a new pull request for work after a reopen', function (): void {
+it('keeps work from during a merge and opens a second pull request for it', function (): void {
     $world = reviewsG1Story($this, 'acme/api');
     $world->claude('main', reviewsG1Commits('src/report.php'));
     reviewsG1Email($this);
@@ -127,8 +128,14 @@ it('keeps work from during a merge, and opens a new pull request for work after 
         ->and(reviewsG1Main()->isOpen())->toBeTrue()
         ->and(reviewsG1Main()->primaryRepository)->pull_request_number->toBe(102)->pull_request_state->toBe('open')->ci_status->toBe('passing')
         ->and(reviewsG1Main()->pullRequestTask())->pr_number->toBe(102)->pr_merged_at->toBeNull();
+});
 
-    $world->merge('acme/api', 102);
+it('opens a new pull request for new work in a merged thread that was opened again', function (): void {
+    $world = reviewsG1Story($this, 'acme/api');
+    $world->claude('main', reviewsG1Commits('src/report.php'));
+    reviewsG1Email($this);
+    reviewsG1Green($this, 'acme/api', reviewsG1Main());
+    $world->merge('acme/api', 101);
     $world->settle();
     $world->later(2, 'yak:thread-sandboxes');
     expect(reviewsG1Main()->isOpen())->toBeFalse();
@@ -138,8 +145,16 @@ it('keeps work from during a merge, and opens a new pull request for work after 
     reviewsG1Say($this, $this->jane, reviewsG1Main(), 'What is left?');
     $world->settle();
     // A question alone leaves the merged pull request where it is.
+    expect($world->github->pulls)->toHaveCount(1)
+        ->and(reviewsG1Main()->primaryRepository)->pull_request_number->toBe(101)->pull_request_state->toBe('merged');
+
+    $world->claude('main', reviewsG1Commits('src/yearly.php'));
+    reviewsG1Say($this, $this->jane, reviewsG1Main(), 'Add a yearly report too.');
+    $world->settle();
+    reviewsG1Green($this, 'acme/api', reviewsG1Main());
+
     expect($world->github->pulls)->toHaveCount(2)
-        ->and(reviewsG1Main()->primaryRepository)->pull_request_number->toBe(102)->pull_request_state->toBe('merged');
+        ->and(reviewsG1Main()->primaryRepository)->pull_request_number->toBe(102)->pull_request_state->toBe('open');
 });
 
 it('sends nothing of a private family to GitHub until its owner agrees', function (): void {
