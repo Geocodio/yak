@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Enums\DiffFileStatus;
 use App\Events\ThreadDiffUpdated;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -38,7 +39,7 @@ class ThreadDiffCapture
     }
 
     /**
-     * Replaces the thread's previous diff. A failure is reported and leaves the previous diff in place; a sandbox paused under the capture is not a failure.
+     * Replaces the thread's previous diff. A failure is reported and leaves the previous diff in place; a sandbox that Yak pauses, stops or removes under the capture is not a failure.
      */
     public function capture(Thread $thread): ?ThreadDiff
     {
@@ -46,13 +47,13 @@ class ThreadDiffCapture
 
         try {
             $diff = $this->captureWithIndex($thread, $index);
-        } catch (SandboxFrozen $exception) {
-            // The turn-end pause froze the sandbox while the capture ran; like a paused sandbox, it keeps the previous diff.
-            Log::info('The diff capture stopped because the sandbox was paused', ['thread' => $thread->id]);
-
-            return null;
         } catch (Throwable $exception) {
-            report($exception);
+            if ($this->isSandboxGoingAway($thread, $exception)) {
+                // The end of a turn can pause or remove the sandbox while the capture runs; like a paused sandbox, it keeps the previous diff.
+                Log::info('The diff capture stopped because the sandbox went away', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+            } else {
+                report($exception);
+            }
 
             return null;
         } finally {
@@ -66,6 +67,12 @@ class ThreadDiffCapture
         ThreadDiffUpdated::dispatch($thread, $diff);
 
         return $diff;
+    }
+
+    public function isSandboxGoingAway(Thread $thread, Throwable $exception): bool
+    {
+        return $exception instanceof SandboxFrozen
+            || ($exception instanceof SandboxCommandFailed && app(ThreadSandbox::class)->isChangingOrGone($thread));
     }
 
     private function captureWithIndex(Thread $thread, string $index): ThreadDiff

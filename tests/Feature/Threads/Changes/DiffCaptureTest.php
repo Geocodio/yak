@@ -2,6 +2,7 @@
 
 use App\Enums\DiffFileStatus;
 use App\Events\ThreadDiffUpdated;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -10,6 +11,7 @@ use App\Models\ThreadDiff;
 use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadDiffCapture;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\File;
@@ -233,6 +235,34 @@ it('keeps the previous diff without a report when the sandbox is paused under th
     Exceptions::assertNothingReported();
     Event::assertNotDispatched(ThreadDiffUpdated::class);
 })->with(['in the primary' => 'rev-parse', 'while sizing a binary file' => 'cat-file', 'in another repository' => '-C /extras/lib rev-parse']);
+
+it('reports a sandbox that cannot run a command only when Yak is not stopping or deleting it', function (string $failsAt, ?Closure $arrange, bool $isReported) {
+    Exceptions::fake();
+    Event::fake([ThreadDiffUpdated::class]);
+    $thread = Thread::factory()->create(['sandbox_state' => 'running']);
+    ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'acme/lib', 'sandbox_path' => '/extras/lib']);
+    $previous = ThreadDiff::factory()->for($thread)->create();
+    ScriptedSandboxManager::repository([], function (array $command) use ($failsAt, $arrange, $thread) {
+        if (str_contains(implode(' ', $command), $failsAt)) {
+            $arrange?->__invoke($thread);
+
+            throw SandboxCommandFailed::for('exec', Process::result(errorOutput: 'Error: Failed to retrieve PID of executing child process', exitCode: 255));
+        }
+
+        return null;
+    });
+
+    expect(app(ThreadDiffCapture::class)->capture($thread))->toBeNull()
+        ->and(ThreadDiff::query()->pluck('id')->all())->toBe([$previous->id]);
+
+    $isReported ? Exceptions::assertReported(SandboxCommandFailed::class) : Exceptions::assertNothingReported();
+    Event::assertNotDispatched(ThreadDiffUpdated::class);
+})->with([
+    'the removal still runs' => ['rev-parse', fn (Thread $thread) => Cache::lock("thread-sandbox:{$thread->id}", 60)->get(), false],
+    'the removal has ended' => ['rev-parse', fn (Thread $thread) => Thread::query()->whereKey($thread->id)->update(['sandbox_state' => 'destroyed']), false],
+    'the removal reaches another repository' => ['-C /extras/lib rev-parse', fn (Thread $thread) => Cache::lock("thread-sandbox:{$thread->id}", 60)->get(), false],
+    'nobody removes it' => ['rev-parse', null, true],
+]);
 
 it('stores each ready repository beside the primary and skips one it cannot read', function () {
     Exceptions::fake();

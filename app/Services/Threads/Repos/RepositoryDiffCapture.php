@@ -4,7 +4,6 @@ namespace App\Services\Threads\Repos;
 
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
-use App\Exceptions\SandboxFrozen;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadRepository;
@@ -38,10 +37,12 @@ class RepositoryDiffCapture
         foreach ($extras as $repository) {
             try {
                 $snapshots[] = ['repository' => $repository, 'snapshot' => $this->capture->inspect($thread, $index, $repository->repo, $repository->sandbox_path)];
-            } catch (SandboxFrozen $exception) {
-                // A paused sandbox ends the whole capture, so the previous diff stays.
-                throw $exception;
             } catch (Throwable $exception) {
+                // A sandbox that goes away ends the whole capture, so the previous diff stays.
+                if ($this->capture->isSandboxGoingAway($thread, $exception)) {
+                    throw $exception;
+                }
+
                 report($exception);
             }
         }

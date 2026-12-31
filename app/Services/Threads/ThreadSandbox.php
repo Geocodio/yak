@@ -25,6 +25,7 @@ use App\Services\Threads\Repos\RepositorySetupProgress;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Closure;
+use Illuminate\Cache\Lock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
@@ -114,6 +115,25 @@ class ThreadSandbox
     public function isHeld(Thread $thread): bool
     {
         return $this->liveHolds($thread) !== [];
+    }
+
+    /**
+     * Whether Yak is changing the sandbox now, or has already put it to sleep or removed it. Incus calls a container
+     * running until its stop has ended, so a command that fails in it does not say why. The lock is read first: an
+     * operation records the new state before it lets go of the lock.
+     */
+    public function isChangingOrGone(Thread $thread): bool
+    {
+        $owner = $thread->sharesParentSandbox() ? $thread->sandboxParent() : $thread;
+
+        if ($owner === null) {
+            return true;
+        }
+
+        $lock = Cache::lock($this->lockName($owner), self::LOCK_SECONDS);
+
+        return ($lock instanceof Lock && $lock->isLocked())
+            || $owner->fresh()?->sandbox_state !== ThreadSandboxState::Running;
     }
 
     public function pauseIfIdle(Thread $thread): void
