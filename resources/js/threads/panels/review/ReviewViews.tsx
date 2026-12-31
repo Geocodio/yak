@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { ChevronRight, CircleCheck, ExternalLink, GitCompareArrows } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { RichTooltip, TipHint, TipTitle } from '@/components/RichTooltip';
 import { SEVERITY_DOT, clockTime } from '@/components/threads/reviews/reviewWords';
 import type { ReviewFindingDetail, ReviewTabItem, ReviewTabRound } from '@/types/reviews';
@@ -173,7 +174,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
                                     </a>
                                 </RichTooltip>
                             </div>
-                            {isOpen && (
+                            <Fold isOpen={isOpen}>
                                 <div className="flex flex-col gap-2 p-3">
                                     <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
                                         Resolves
@@ -192,7 +193,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
                                         return change === null ? null : <ChangeDiff key={item.key} change={change} />;
                                     })}
                                 </div>
-                            )}
+                            </Fold>
                         </div>
                     );
                 })}

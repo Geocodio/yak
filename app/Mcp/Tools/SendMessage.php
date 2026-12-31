@@ -7,12 +7,16 @@ use App\Enums\EffortLevel;
 use App\Enums\MessageDelivery;
 use App\Enums\StackThreadMessageKind;
 use App\Exceptions\StackRuleViolation;
+use App\Exceptions\ThreadActionRefused;
 use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\CoOwner\OutsideText;
 use App\Services\Stacks\StackMessenger;
+use App\Services\Stacks\StackResultBatcher;
 use App\Services\Stacks\StackRules;
 use App\Services\Teleport\HeldEvents;
 use App\Services\Threads\ThreadMessageSender;
@@ -57,7 +61,7 @@ class SendMessage extends YakTool
         $person = $caller->requirePerson();
 
         if ($caller->thread?->hasPublicRepoLimits()) {
-            throw new ToolRefused('This thread may message only the threads of its own stack.');
+            $caller->requirePersonsWords('This thread works in a public repo, so it messages a thread outside its stack only when a person asks for it, and no person wrote the request of this turn. You may suggest it in your reply.');
         }
 
         try {
@@ -81,8 +85,35 @@ class SendMessage extends YakTool
 
         ThreadTarget::carryFromCaller($caller, $target);
 
-        $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
+        // Before the message goes out, so no push of the target slips in between.
+        $marks = $caller->thread !== null && app(OutsideText::class)->started($caller->thread);
+        $markedBefore = null;
+
+        if ($marks) {
+            // The call of a thread runs in one transaction, so the lock keeps the mark of another send out until this one is settled.
+            $markedBefore = Thread::query()->withoutGlobalScopes()->whereKey($target->id)->lockForUpdate()->value('outside_text_at');
+            $target->forceFill(['outside_text_at' => now()])->save();
+        }
+
+        $text = $caller->thread === null ? $text : StackResultBatcher::marked($caller->thread, $target, $text);
+
+        try {
+            $result = app(ThreadMessageSender::class)->send($target, $person, new ThreadMessageInput($text, $model, null, null, MessageDelivery::Steer, null, effort: $effort, source: $caller->messageSource()));
+        } catch (ThreadActionRefused $refusal) {
+            // The target never got the text. After any other failure it may have, so the mark stays.
+            if ($marks) {
+                Thread::query()->withoutGlobalScopes()->whereKey($target->id)->update(['outside_text_at' => $markedBefore]);
+            }
+
+            throw $refusal;
+        }
+
         ToolAttribution::record($caller, $target, 'message.sent');
+
+        // A public id also reaches a thread of the caller's own stack, whose text is not of another one.
+        if ($caller->thread !== null && ! $this->rules->inSameStack($caller->thread, $target)) {
+            $target->rootThread()->forceFill(['holds_text_of_another_thread' => true])->save();
+        }
 
         return Response::text($result->notice ?? 'Sent.');
     }

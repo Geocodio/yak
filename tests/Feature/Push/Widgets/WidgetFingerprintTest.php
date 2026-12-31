@@ -46,6 +46,16 @@ it('changes when the needs-you count changes, also through a task', function () 
     expect(WidgetFingerprint::for($this->user))->not->toBe($before);
 });
 
+it('changes when another thread needs the person while the count stays the same', function () {
+    $asking = needyTask($this->user, 'First question');
+    $before = WidgetFingerprint::for($this->user);
+
+    $asking->delete();
+    needyTask($this->user, 'Second question');
+
+    expect(WidgetFingerprint::for($this->user))->not->toBe($before);
+});
+
 it('does not change for another person\'s private thread', function () {
     $before = WidgetFingerprint::for($this->user);
     $other = User::factory()->create();

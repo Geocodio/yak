@@ -186,6 +186,20 @@ test('the keys of the files do nothing while the app covers them', async ({ yak,
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a fold between parts with a gap opens from nothing, without a jump by the gap', async ({ yak, page }) => {
+    await openReview(yak);
+    const toggle = page.getByRole('button', { name: 'Why these cases?' });
+    await expect(toggle).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    const bar = page.getByTestId('review-cases');
+    const shut = (await bar.boundingBox())!.height;
+
+    await toggle.click();
+    await expect.poll(() => page.getByTestId('review-cases-why').evaluate((element) => element.closest('.fold')!.getAnimations().length)).toBeGreaterThan(0);
+
+    expect((await bar.boundingBox())!.height).toBeCloseTo(shut, 0);
+});
+
 test('a place in the app takes a question and a comment, which show below the app and under Questions', async ({ yak, page }) => {
     await openReview(yak);
     await expect(page.getByTestId('review-app-ask')).toBeEnabled();
@@ -205,7 +219,7 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-app-ask').click();
     await frame(page).getByRole('heading', { name: 'Monstera' }).click();
     await page.getByLabel('Comment', { exact: true }).fill('Show the nickname too.');
-    await page.getByRole('button', { name: 'Add to review' }).click();
+    await page.getByTestId('review-comment-editor').getByRole('button', { name: 'Add to review' }).click();
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ quote: 'Monstera', is_kept: true });
     await expect(page.getByTestId('review-app-notes').getByTestId('review-draft-comment')).toContainText('Show the nickname too.');
 
@@ -215,6 +229,26 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-questions').getByRole('button', { name: 'App', exact: true }).click();
     await expect(tab(page, 'app')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('review-app-notes').getByTestId('review-question')).toBeVisible();
+});
+
+test('the notes below the app open smoothly to the height they keep, and scroll when they are long', async ({ yak, page }) => {
+    await openReview(yak, undefined, (props) => {
+        props.draft.comments = Array.from({ length: 12 }, (_, index) => ({ id: `note-${index}`, place: `app:/plants/${index}`, startLine: null, body: `Show nickname ${index} too.`, quote: `Plant ${index}`, state: 'kept', error: null }));
+    });
+    const notes = page.getByTestId('review-app-notes');
+    await expect(notes.getByRole('button', { name: /Show/ })).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    await notes.getByRole('button', { name: /Show/ }).click();
+    const panel = notes.locator('.fold');
+    await expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
+    const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
+
+    await panel.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(target, 0);
+    expect(target).toBeGreaterThan((await notes.boundingBox())!.height);
+    await notes.getByText('Show nickname 11 too.').scrollIntoViewIfNeeded();
+    await expect(notes.getByText('Show nickname 11 too.')).toBeInViewport();
 });
 
 test('the keyboard goes from the tabs to a case, and Escape leaves the pick and the editor', async ({ yak, page }) => {

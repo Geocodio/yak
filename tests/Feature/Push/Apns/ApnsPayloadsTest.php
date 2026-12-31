@@ -79,8 +79,8 @@ it('builds the start push of a team thread', function () {
     ]]);
 });
 
-it('keeps the title of a private thread out of the start push', function () {
-    $thread = Thread::factory()->private()->create(['public_id' => 'd0e515ef', 'title' => 'Secret plan']);
+it('keeps the title of a private thread that read a sensitive connection out of the start push', function () {
+    $thread = readsSensitiveConnection(Thread::factory()->private()->create(['public_id' => 'd0e515ef', 'title' => 'Secret plan']));
 
     $payload = app(ApnsPayloads::class)->liveActivityStart($thread, contentState(true, ''), 'dGVzdC1jaGFubmVs', 1794830400);
 

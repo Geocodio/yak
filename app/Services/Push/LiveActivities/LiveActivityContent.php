@@ -4,6 +4,7 @@ namespace App\Services\Push\LiveActivities;
 
 use App\Enums\LiveActivityState;
 use App\Models\Thread;
+use App\Services\Threads\ThreadNotificationGuard;
 use Carbon\CarbonImmutable;
 
 /**
@@ -13,7 +14,7 @@ final class LiveActivityContent
 {
     /**
      * `turnStartedAt` is an ISO 8601 string on purpose: ActivityKit would read a number as seconds since 2001.
-     * A private thread shows no step, for every viewer.
+     * `isPrivate` makes the phone hide the title and the step, for a thread whose content may not go through Apple.
      *
      * @return array{state: string, step: string, turnStartedAt: string, isPrivate: bool}
      */
@@ -21,13 +22,13 @@ final class LiveActivityContent
     {
         $run = $thread->runs()->latest('id')->first();
         $startedAt = $run !== null ? $run->started_at : ($thread->created_at ?? now());
-        $isPrivate = $thread->isPrivate();
+        $isHidden = app(ThreadNotificationGuard::class)->hidesContent($thread);
 
         return [
             'state' => $state->value,
-            'step' => $isPrivate ? '' : $step,
+            'step' => $isHidden ? '' : $step,
             'turnStartedAt' => CarbonImmutable::instance($startedAt)->utc()->toIso8601String(),
-            'isPrivate' => $isPrivate,
+            'isPrivate' => $isHidden,
         ];
     }
 }
