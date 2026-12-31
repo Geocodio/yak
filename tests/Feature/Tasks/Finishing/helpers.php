@@ -6,6 +6,7 @@ use App\Models\ThreadRepository;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Storage;
 use Tests\Support\LocalGitSandboxManager;
 
 require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
@@ -38,6 +39,8 @@ function tasksG7Git(?LocalGitSandboxManager $manager = null): LocalGitSandboxMan
     $credentials = Mockery::mock(ThreadGitHubCredentials::class);
     $credentials->shouldReceive('ensureFresh', 'expire', 'refresh');
     app()->instance(ThreadGitHubCredentials::class, $credentials);
+    // A finished turn collects artifacts into a folder named by the task id, which processes running at once share.
+    Storage::fake('artifacts');
 
     return $manager;
 }
