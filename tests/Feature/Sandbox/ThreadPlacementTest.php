@@ -364,6 +364,7 @@ test('idle sandboxes on a server that does not answer leave the share of a perso
     TaskRun::factory()->create(['thread_id' => $busy->id, 'turn_state' => TurnState::Running]);
     runningOn(null, ['owner_user_id' => $owner->id]);
     $capacity = app(SandboxCapacity::class);
+    app(SandboxServers::class)->pause('runner-1');
     expect($capacity->awakeCountFor($owner->id))->toBe(3);
 
     unset(app('test.reachable-servers')['broker:host@runner-1']);

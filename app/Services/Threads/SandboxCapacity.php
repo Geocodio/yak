@@ -581,7 +581,8 @@ class SandboxCapacity
 
     /**
      * The used places of a person or of automations. An idle sandbox on a server that does not answer is left out: nothing
-     * can stop it, so it would keep the share full until that server is back.
+     * can stop it, so it would keep the share full until that server is back. A paused server is back within minutes, so
+     * its sandboxes still count.
      *
      * @param  Closure(Builder<Thread>): Builder<Thread>  $isOfShare
      */
@@ -589,7 +590,7 @@ class SandboxCapacity
     {
         $places = $this->countPlaces($this->withOwners()->where($isOfShare));
         $silent = $this->awakeThreads()->distinct()->pluck('threads.sandbox_host')
-            ->filter(fn (?string $server): bool => filled($server) && ! $this->answers($server))
+            ->filter(fn (?string $server): bool => filled($server) && ! app(SandboxServers::class)->isReachable($server))
             ->all();
 
         if ($silent === []) {
