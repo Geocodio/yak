@@ -69,7 +69,8 @@ function postLinearReply(string $text, string $secret): TestResponse
     ]);
 }
 
-it('tells the Slack thread about a live question and answers it from a reply', function () {
+it('tells the Slack thread about a live question, answers it from a reply and credits the person', function () {
+    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
     [$thread, , $task] = threadWithRunningTurn();
     $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
 
@@ -81,18 +82,8 @@ it('tells the Slack thread about a live question and answers it from a reply', f
 
     expect((array) liveRunnerCommands($thread, 'answer_question')[0]['answers'])->toBe(['Which width?' => 'Laptop'])
         ->and($task->refresh()->liveClarificationRound())->toBeNull()
-        ->and($task->status)->toBe(TaskStatus::Running);
-});
-
-it('credits the Yak user behind the Slack account that answered a live question', function () {
-    $jonas = User::factory()->create(['name' => 'Jonas Lund', 'slack_user_id' => 'U_REPLY_USER']);
-    [$thread, , $task] = threadWithRunningTurn();
-    $task->update(['source' => 'slack', 'slack_channel' => 'C_LIVE', 'slack_thread_ts' => '1700000000.000100', 'slack_user_id' => 'U_REPLY_USER']);
-    questionLineFor($thread, [widthQuestion()]);
-
-    postSlackReply('2');
-
-    expect(ThreadTurnMessage::query()->where('author_user_id', $jonas->id)->exists())->toBeTrue();
+        ->and($task->status)->toBe(TaskStatus::Running)
+        ->and(ThreadTurnMessage::query()->where('author_user_id', $jonas->id)->exists())->toBeTrue();
 });
 
 it('passes a Slack reply to a multi-question live round to Claude in words', function () {

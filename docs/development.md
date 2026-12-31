@@ -227,7 +227,7 @@ The `ChecksRequiredConfig` trait implements `enabled()` and `config()`: a channe
 4. Add the entry class to `channel_classes` in `config/yak.php`. `ChannelServiceProvider` registers every class there in the `ChannelRegistry`.
 5. If the source needs its own task prompt, add a Blade template in `resources/views/prompts/tasks/`, declare it in `app/Prompts/PromptDefinitions.php`, add a sample to `PromptFixtures`, and route the source to it in `YakPromptBuilder::taskPrompt()`.
 6. Add provisioning in `ansible/` if the channel needs setup on the host.
-7. Write tests under `tests/Feature/Channels/<Name>/` (valid payload creates a task, bad signature is rejected, duplicates are ignored, `Http::fake()` for outbound calls).
+7. Write tests under `tests/Feature/<Name>Channel/` (valid payload creates a task, bad signature is rejected, duplicates are ignored, `Http::fake()` for outbound calls).
 8. Document the channel in [Channels](channels.md).
 
 ## Working On The Docs

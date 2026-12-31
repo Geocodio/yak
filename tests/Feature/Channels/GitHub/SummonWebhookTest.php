@@ -1,143 +1,65 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\TriageReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
-use App\Models\GitHubInstallationToken;
 use App\Models\YakTask;
-use App\Providers\ChannelServiceProvider;
-use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Testing\TestResponse;
+use Illuminate\Support\Facades\Queue;
 
-beforeEach(function () {
+require_once __DIR__ . '/../../../Support/CommentWebhookHelpers.php';
+
+beforeEach(function (): void {
     linkGitHubPerson();
-
-    config()->set('yak.channels.github', [
-        'app_id' => '123',
-        'private_key' => 'key',
-        'webhook_secret' => 'secret',
-        'app_bot_login' => 'yak-bot[bot]',
-        'installation_id' => 99,
-    ]);
-    config()->set('yak.followup.github_prefixes', '/yak,@yak-bot[bot],yak:');
+    useCommentWebhooks();
     config()->set('yak.followup.github_review_triage_enabled', true);
-
-    GitHubInstallationToken::create([
-        'installation_id' => 99,
-        'token' => 'test-token',
-        'expires_at' => now()->addHour(),
-    ]);
-
-    (new ChannelServiceProvider(app()))->boot();
-
-    Bus::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['api.github.com/*' => Http::response([], 200)]);
+    Queue::fake()->except(ProcessWebhookJob::class);
 });
 
-function signSummonPayload(string $payload): string
-{
-    return 'sha256=' . hash_hmac('sha256', $payload, 'secret');
-}
+it('sends a review to the summon job unless Yak owns the pull request', function (?array $task, string $job) {
+    if ($task !== null) {
+        YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/web/pull/9', ...$task]);
+    }
 
-/**
- * @param  array<string, mixed>  $overrides
- */
-function postSummonReview(array $overrides = []): TestResponse
-{
-    $payload = array_replace_recursive([
-        'action' => 'submitted',
-        'review' => [
-            'id' => 500,
-            'state' => 'commented',
-            'body' => 'A few thoughts.',
-            'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
-        ],
-        'pull_request' => [
-            'number' => 9,
-            'html_url' => 'https://github.com/acme/web/pull/9',
-        ],
-        'repository' => ['full_name' => 'acme/web'],
-        'installation' => ['id' => 99],
-    ], $overrides);
-    $body = json_encode($payload);
+    postCommentDelivery('pull_request_review', submittedReviewEvent('A few thoughts.'))->assertOk();
 
-    return test()->postJson('/webhooks/github', $payload, [
-        'X-GitHub-Event' => 'pull_request_review',
-        'X-Hub-Signature-256' => signSummonPayload($body),
-    ]);
-}
+    Queue::assertPushed(HandlePullRequestSummonJob::class, $job === HandlePullRequestSummonJob::class ? 1 : 0);
+    Queue::assertPushed(TriageReviewJob::class, $job === TriageReviewJob::class ? 1 : 0);
+    Queue::assertPushed($job, fn (object $pushed): bool => $pushed->reviewId === 500 && $pushed->prNumber === 9);
+    Http::assertNothingSent();
+})->with([
+    'no task' => [null, HandlePullRequestSummonJob::class],
+    'an earlier summon' => [['mode' => TaskMode::Fix, 'targets_external_pr' => true], HandlePullRequestSummonJob::class],
+    'work of Yak' => [['mode' => TaskMode::Fix], TriageReviewJob::class],
+]);
 
-function postSummonIssueComment(string $body): TestResponse
-{
-    $payload = [
-        'action' => 'created',
-        'issue' => [
-            'number' => 9,
-            'pull_request' => ['html_url' => 'https://github.com/acme/web/pull/9'],
-        ],
-        'comment' => [
-            'id' => 42,
-            'user' => ['login' => 'michael', 'id' => TEST_GITHUB_PERSON_ID],
-            'body' => $body,
-        ],
-        'repository' => ['full_name' => 'acme/web'],
-        'installation' => ['id' => 99],
-    ];
-    $encoded = json_encode($payload);
+it('sends a prefixed comment on a pull request of a person to the summon job', function (bool $hasReviewTask) {
+    if ($hasReviewTask) {
+        YakTask::factory()->success()->create(['mode' => TaskMode::Review, 'pr_url' => 'https://github.com/acme/web/pull/9']);
+    }
 
-    return test()->postJson('/webhooks/github', $payload, [
-        'X-GitHub-Event' => 'issue_comment',
-        'X-Hub-Signature-256' => signSummonPayload($encoded),
-    ]);
-}
+    postCommentDelivery('issue_comment', pullRequestCommentEvent('/yak add a test'))->assertOk()->assertWebhookJsonPath('summon', true);
 
-it('sends a review on a PR with no Yak task to the summon job', function () {
-    $response = postSummonReview();
-
-    $response->assertOk()->assertWebhookJsonPath('summon', true);
-    Bus::assertDispatched(HandlePullRequestSummonJob::class, fn ($job): bool => $job->reviewId === 500
+    Queue::assertPushed(HandlePullRequestSummonJob::class, fn (HandlePullRequestSummonJob $job): bool => $job->repoFullName === 'acme/web'
         && $job->prNumber === 9
-        && $job->summonerLogin === 'michael');
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('sends a review on a PR with a summon task to the summon job, not triage', function () {
-    YakTask::factory()->success()->create([
-        'pr_url' => 'https://github.com/acme/web/pull/9', 'mode' => TaskMode::Fix, 'targets_external_pr' => true,
-    ]);
-
-    postSummonReview()->assertOk();
-
-    Bus::assertDispatched(HandlePullRequestSummonJob::class);
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('keeps triage for Yak-owned PRs', function () {
-    YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/web/pull/9', 'mode' => TaskMode::Fix]);
-
-    postSummonReview()->assertOk();
-
-    Bus::assertDispatched(TriageReviewJob::class);
-    Bus::assertNotDispatched(HandlePullRequestSummonJob::class);
-});
-
-it('sends a prefixed top-level comment on a human PR to the summon job', function () {
-    postSummonIssueComment('/yak add a test')->assertOk();
-
-    Bus::assertDispatched(HandlePullRequestSummonJob::class, fn ($job): bool => $job->issueCommentId === 42
+        && $job->summonerLogin === 'alex'
+        && $job->issueCommentId === 42
         && $job->issueCommentBody === '/yak add a test');
-});
+    Queue::assertNotPushed(FlushFollowUpBatchJob::class);
+    $this->assertDatabaseCount('follow_up_pending_comments', 0);
+    Http::assertNothingSent();
+})->with(['Yak never worked on it' => false, 'Yak only reviewed it' => true]);
 
-it('ignores an unprefixed top-level comment on a human PR', function () {
-    postSummonIssueComment('looks good')->assertOk()->assertWebhookJsonPath('skipped', 'no yak prefix');
+it('leaves the rest of a pull request of a person alone', function (string $event, array $payload, string $reason) {
+    postCommentDelivery($event, $payload)->assertOk()->assertWebhookJsonPath('skipped', $reason);
 
-    Bus::assertNotDispatched(HandlePullRequestSummonJob::class);
-});
-
-it('ignores bot reviews on human PRs', function () {
-    postSummonReview(['review' => ['user' => ['login' => 'other-bot[bot]', 'type' => 'Bot']]])->assertOk();
-
-    Bus::assertNotDispatched(HandlePullRequestSummonJob::class);
-});
+    Queue::assertNotPushed(HandlePullRequestSummonJob::class);
+    Http::assertNothingSent();
+})->with(fn (): array => [
+    'a comment without the prefix' => ['issue_comment', pullRequestCommentEvent('looks good'), 'no yak prefix'],
+    // The id of a linked person, so only the bot guard stops them.
+    'a comment of a bot' => ['issue_comment', pullRequestCommentEvent('/yak do it', commentAuthor('other[bot]', type: 'Bot')), 'yak authored comment'],
+    'a review of a bot' => ['pull_request_review', submittedReviewEvent('/yak do it', commentAuthor('other[bot]', type: 'Bot')), 'yak authored review'],
+]);

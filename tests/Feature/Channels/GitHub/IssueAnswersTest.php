@@ -22,7 +22,6 @@ use App\Services\PullRequestFinisher;
 use App\Services\Tasks\StopMessage;
 use App\Support\ChannelCard;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Exceptions;
@@ -35,8 +34,13 @@ beforeEach(function () {
     config()->set('yak.channels.github.installation_id', 99);
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     $this->repository = Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'github_visibility' => GitHubVisibility::Private]);
-    Http::fake(['api.github.com/*' => Http::response(['id' => 1], 201)]);
 });
+
+/** GitHub takes every comment on an issue or a pull request. */
+function fakeIssueComments(): void
+{
+    Http::fake(['api.github.com/repos/*/comments' => Http::response(['id' => 1], 201)]);
+}
 
 /**
  * @param  array<string, mixed>  $attributes
@@ -61,6 +65,7 @@ function issueAnswerComments(): array
 const ISSUE_ANSWER_PULL_REQUEST = ['pr_url' => 'https://github.com/acme/web/pull/30', 'pr_number' => 30];
 
 it('posts what changed and the pull request on the issue', function () {
+    fakeIssueComments();
     $task = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'result_summary' => "## Summary\n\nThe export works again. It leaves archived rows out.\n\n```\nexport()\n```\n\n## Merge danger\n\n**Door:** two-way.\n\n## Verified\n\n- **After:** green"]);
 
     app(NotificationDriver::class)->send($task, NotificationType::Result, 'PR created: https://github.com/acme/web/pull/30 ✅');
@@ -72,12 +77,14 @@ it('posts what changed and the pull request on the issue', function () {
 });
 
 it('posts the whole answer to a question', function () {
+    fakeIssueComments();
     app(NotificationDriver::class)->send(issueAnswerTask(['mode' => TaskMode::Research, 'result_summary' => "The API rounds each line.\n\nThe website rounds the sum."]), NotificationType::Result, 'Short version 🐃');
 
     expect(issueAnswerComments()[0][1])->toStartWith("The API rounds each line.\n\nThe website rounds the sum.\n\n[Open in Yak](");
 });
 
 it('keeps the link to a research report under the answer, but not on a public issue', function (GitHubVisibility $visibility, bool $hasLink) {
+    fakeIssueComments();
     $this->repository->update(['github_visibility' => $visibility]);
 
     app(NotificationDriver::class)->send(issueAnswerTask(['mode' => TaskMode::Research, 'result_summary' => 'The API rounds each line.']), NotificationType::Result, "Short 🐃\n\n📑 **[View research report](https://yak.example.com/report)**");
@@ -87,6 +94,7 @@ it('keeps the link to a research report under the answer, but not on a public is
 })->with(['private' => [GitHubVisibility::Private, true], 'public' => [GitHubVisibility::Public, false]]);
 
 it('posts a question and a stop reason on the issue', function (NotificationType $type, TaskStatus $status) {
+    fakeIssueComments();
     app(NotificationDriver::class)->send(issueAnswerTask(['status' => $status]), $type, 'What Yak says');
 
     expect(issueAnswerComments()[0][0])->toBe(12)->and(issueAnswerComments()[0][1])->toStartWith('What Yak says');
@@ -97,8 +105,7 @@ it('posts a question and a stop reason on the issue', function (NotificationType
 
 it('tries again when GitHub is down, and reports a refusal', function (int $status, bool $isTriedAgain) {
     Exceptions::fake();
-    Http::swap(new Factory);
-    Http::fake(['api.github.com/*' => Http::response([], $status)]);
+    Http::fake(['api.github.com/repos/acme/web/issues/12/comments' => Http::response([], $status)]);
     $send = fn () => app(NotificationDriver::class)->send(issueAnswerTask(['result_summary' => 'Done.']), NotificationType::Result, 'x');
 
     if ($isTriedAgain) {
@@ -114,8 +121,7 @@ it('tells a linked Linear ticket once, on whichever try reaches it', function (i
     $task = issueAnswerTask(['result_summary' => 'Done.']);
     $this->mock(ThreadLinearIssues::class)->shouldReceive('forTask')->andReturn(new Collection([new ThreadLinearIssue]));
     $this->mock(LinearIssueSync::class)->shouldReceive('notify')->once();
-    Http::swap(new Factory);
-    Http::fake(['api.github.com/*' => Http::sequence()->push([], 502)->push(['id' => 1], 201)]);
+    Http::fake(['api.github.com/repos/acme/web/issues/12/comments' => Http::sequence()->push([], 502)->push(['id' => 1], 201)]);
     $job = (new SendNotificationJob($task, NotificationType::Result, 'x', personalize: false))->withFakeQueueInteractions();
     $job->job->attempts = $firstTry;
     $send = fn () => app()->call([$job, 'handle']);
@@ -128,6 +134,7 @@ it('tells a linked Linear ticket once, on whichever try reaches it', function (i
 })->with(['the first' => 1, 'a later one, after the first died early' => 2]);
 
 it('names the pull request that a follow-up on held work opened', function () {
+    fakeIssueComments();
     $held = issueAnswerTask();
     $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'parent_task_id' => $held->id, 'external_id' => 'acme/web#12-followup-9', 'result_summary' => 'Null works too.']);
 
@@ -137,6 +144,7 @@ it('names the pull request that a follow-up on held work opened', function () {
 });
 
 it('says on the issue what a follow-up from the issue pushed', function (bool $pushedNothing, ?string $summary, string $expected) {
+    fakeIssueComments();
     $root = issueAnswerTask(ISSUE_ANSWER_PULL_REQUEST);
     $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'parent_task_id' => $root->id, 'external_id' => 'acme/web#12-followup-9', 'result_summary' => $summary, 'pushed_nothing' => $pushedNothing]);
 
@@ -150,26 +158,26 @@ it('says on the issue what a follow-up from the issue pushed', function (bool $p
 ]);
 
 it('keeps progress away from the issue', function (NotificationType $type) {
+    fakeIssueComments();
     app(NotificationDriver::class)->send(issueAnswerTask(ISSUE_ANSWER_PULL_REQUEST), $type, 'Working on it');
 
     expect(issueAnswerComments())->toBe([]);
 })->with([NotificationType::Acknowledgment, NotificationType::Progress, NotificationType::Retry]);
 
-it('answers a comment on the pull request there, not on the issue', function () {
-    $followUp = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, 'channel_card' => null]);
+it('writes on the pull request about what the issue did not ask for', function (?array $card, NotificationType $type) {
+    fakeIssueComments();
+    $task = issueAnswerTask([...ISSUE_ANSWER_PULL_REQUEST, ...($card === null ? ['channel_card' => null] : [])]);
 
-    app(NotificationDriver::class)->send($followUp, NotificationType::Result, 'Done');
+    app(NotificationDriver::class)->send($task, $type, 'What Yak says');
 
-    expect(issueAnswerComments()[0][0])->toBe(30);
-});
-
-it('reports a walkthrough that failed after the work on the pull request', function () {
-    app(NotificationDriver::class)->send(issueAnswerTask(ISSUE_ANSWER_PULL_REQUEST), NotificationType::Error, 'The walkthrough video could not be rendered.');
-
-    expect(issueAnswerComments()[0][0])->toBe(30);
-});
+    expect(issueAnswerComments())->toHaveCount(1)->and(issueAnswerComments()[0][0])->toBe(30);
+})->with([
+    'a follow-up asked on the pull request' => [null, NotificationType::Result],
+    'a walkthrough that failed after the work' => [['from the issue'], NotificationType::Error],
+]);
 
 it('links nothing of this Yak in a public repository', function () {
+    fakeIssueComments();
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
 
     app(NotificationDriver::class)->send(issueAnswerTask(['mode' => TaskMode::Research, 'result_summary' => 'See [the thread](' . url('/threads/abc') . ').']), NotificationType::Result, 'x');
@@ -222,6 +230,7 @@ it('closes nothing for work that did not start on an issue', function () {
 });
 
 it('answers on the original issue after the work moved to another repository, and closes no issue there', function () {
+    fakeIssueComments();
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'github_visibility' => GitHubVisibility::Private]);
     $task = issueAnswerTask(['repo' => 'acme/api', 'pr_url' => 'https://github.com/acme/api/pull/30', 'pr_number' => 30, 'author_name' => 'jane', 'result_summary' => 'The export works again.']);
 
@@ -233,6 +242,7 @@ it('answers on the original issue after the work moved to another repository, an
 });
 
 it('says nothing on a public issue about work that moved to another repository', function () {
+    fakeIssueComments();
     $this->repository->update(['github_visibility' => GitHubVisibility::Public]);
     Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'github_visibility' => GitHubVisibility::Private]);
 
