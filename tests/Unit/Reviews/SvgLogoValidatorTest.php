@@ -42,7 +42,7 @@ it('rejects a foreignObject element', function (): void {
     <svg xmlns="http://www.w3.org/2000/svg">
         <foreignObject>
             <body xmlns="http://www.w3.org/1999/xhtml">
-                <script>alert(document.cookie)</script>
+                <p>HTML inside the drawing</p>
             </body>
         </foreignObject>
     </svg>

@@ -52,6 +52,13 @@ it('merges the two runs: every concern with its first evidence, the riskiest kin
         ->and($result->isClear())->toBeFalse();
 });
 
+it('counts an answer that does not say whether it is sure as uncertain', function (): void {
+    $answer = array_diff_key(reviewsG2Answer(), ['is_uncertain' => 0]);
+    Ai::fakeAgent(ConcernClassifier::class, [$answer, $answer]);
+
+    expect((new ConcernCheck)->check(reviewsG2Concerns(), reviewsG2Files()))->isUncertain->toBeTrue()->failure->toBeNull();
+});
+
 it('takes a concern without evidence, and still asks with no concerns at all', function (): void {
     Ai::fakeAgent(ConcernClassifier::class, [reviewsG2Answer([['name' => 'Docs']]), reviewsG2Answer(), reviewsG2Answer(), reviewsG2Answer()]);
 

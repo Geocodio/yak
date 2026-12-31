@@ -13,7 +13,7 @@ use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
-// No test here runs ffmpeg, ffprobe or Remotion: the fakes record the command and leave the files a real run would.
+// Fakes record each command and leave the files a real run would. Only the last test runs the installed ffmpeg.
 
 beforeEach(function (): void {
     $this->dir = sys_get_temp_dir() . '/yak-g4-render-' . bin2hex(random_bytes(6));
@@ -377,6 +377,9 @@ function reviewsG4Qa(?float $actual, string $frames = '', ?ArrayObject $written 
         $path = $process->command[array_key_last($process->command)];
         $written?->append($path);
 
+        // A frame ffmpeg cannot extract passes the gate, so one wrong argument would let every static cut through.
+        expect($process->command)->toBe(['ffmpeg', '-y', '-ss', $process->command[3], '-i', '/tmp/x.mp4', '-frames:v', '1', '-q:v', '5', $path]);
+
         if ($picture !== '-') {
             $image = imagecreatetruecolor(9, 8);
             for ($x = 0; $x < 9; $x++) {
@@ -422,9 +425,22 @@ it('compares each shot with its neighbours on the timeline', function (string $f
         ->and(array_filter($written->getArrayCopy(), file_exists(...)))->toBe([]);
 })->with([
     'a static cut' => ['aaa', 'shots shot-0 and shot-1 render identical frames'],
+    'a static cut of two shots' => ['aa', 'shots shot-0 and shot-1 render identical frames'],
     'a last shot like its only neighbour' => ['abb', 'shots shot-2 and shot-1 render identical frames'],
     'a pair inside the cut' => ['abba', null, 36.0],
     // The two equal shots are not neighbours: the frame between them is missing, not gone from the timeline.
     'a missing frame between equals' => ['a-ab', null],
     'one shot' => ['a', null],
 ]);
+
+it('rejects a static cut with the installed ffmpeg, so the frame command is one it accepts', function (): void {
+    $mp4 = $this->dir . '/static.mp4';
+    // One small frame a second, long enough for the samples at 10 s and 18 s.
+    Process::run(['ffmpeg', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=1', '-t', '20', $mp4])->throw();
+    config()->set('yak.video.duration_bounds', [30, 180]);
+    $renderer = Mockery::mock(VideoRenderer::class);
+    $renderer->shouldReceive('probeDurationSeconds')->andReturn(40.0);
+
+    expect(fn () => (new RenderQaCheck($renderer))->assertPasses($mp4, reviewsG4Shots(2)))
+        ->toThrow(RenderQaFailure::class, 'shots shot-0 and shot-1 render identical frames');
+});

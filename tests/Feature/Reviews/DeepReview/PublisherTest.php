@@ -442,6 +442,16 @@ it('posts a stale review as a comment on the live head, with no line comment and
         ->and($review->findings()->where('source', 'fast')->where('finding_number', 2)->sole()->resolution_status)->toBe('withdrawn');
 });
 
+it('only comments on a stale change it would have asked to change', function () {
+    reviewsG2PublisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(reviewsG2PublisherPullRequest(REVIEWS_G2_NEWER));
+
+    ($this->publish)($review = reviewsG2PublisherReview($this->task), reviewsG2PublisherResult([reviewsG2PublisherCandidate(['severity' => 'must_fix'])]), ['pr_url' => $this->task->pr_url]);
+
+    expect($this->posted[0][4])->toBe('COMMENT')
+        ->and($review->fresh()->risk_assessment)->toMatchArray(['candidate' => 'REQUEST_CHANGES', 'event' => 'COMMENT']);
+});
+
 it('posts a stale review without a commit id when the live head cannot be read', function () {
     $this->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('GitHub is down'));
 
@@ -525,13 +535,17 @@ it('does not double the finding rows on a second publish', function () {
 });
 
 it('posts a body-only comment when GitHub rejects the line comments', function () {
+    // The rejected submission asks for changes, which the retry must not repeat.
+    reviewsG2PublisherApprovalSetup();
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(reviewsG2PublisherPullRequest());
     reviewsG2RejectLineComments();
 
     ($this->publish)($review = reviewsG2PublisherReview($this->task), reviewsG2PublisherResult([reviewsG2PublisherCandidate(['severity' => 'must_fix'])]));
 
     $this->github->shouldNotHaveReceived('listReviewComments');
     expect($this->posted)->toHaveCount(2)
-        ->and($this->posted[0][5])->toHaveCount(1)
+        ->and($this->posted[0][5])->toHaveCount(1)->and($this->posted[0][4])->toBe('REQUEST_CHANGES')
+        ->and($review->fresh()->risk_assessment['event'])->toBe('COMMENT')
         ->and($this->posted[1][5])->toBe([])->and($this->posted[1][4])->toBe('COMMENT')
         ->and($this->posted[1][3])->toContain('#### Findings')->toContain('A second refund request pays out twice.')->toContain('GitHub rejected the original comments')
         ->and(PrReviewComment::count())->toBe(0)

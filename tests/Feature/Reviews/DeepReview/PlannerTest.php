@@ -1,6 +1,7 @@
 <?php
 
 use App\Ai\Agents\ConcernClassifier;
+use App\Channels\GitHub\AppService;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
@@ -108,6 +109,8 @@ it('judges the touched concerns of the classification the policy made', function
     $cases = [
         'always human' => [reviewsG2Classified([REVIEWS_G2_MONEY]), ['risk_area'], true],
         'when tested' => [reviewsG2Classified(['Usage metering and credit accounting']), ['risk_area'], false],
+        // Renamed or removed from the file since the classification, so nothing says testing is enough.
+        'a concern the file no longer lists' => [reviewsG2Classified(['Gone']), ['risk_area'], true],
         'no runtime change' => [reviewsG2Classified([REVIEWS_G2_MONEY], 'no_runtime_change'), [], false],
         'failed' => [reviewsG2Classified([], failure: 'Classifier returned an unexpected answer.'), ['risk_unclassified'], false],
         'unsure' => [['is_uncertain' => true] + reviewsG2Classified([REVIEWS_G2_MONEY]), ['risk_unclassified'], false],
@@ -135,6 +138,20 @@ it('classifies the change itself when the policy did not, and not without a conc
     reviewsG2Classifier([REVIEWS_G2_MONEY]);
 
     expect(reviewsG2Plan()->isCritical)->toBeTrue();
+});
+
+it('classifies only the reviewed files, with the patches GitHub left out filled in', function () {
+    reviewsG2Classifier([REVIEWS_G2_MONEY]);
+    $this->mock(AppService::class)->shouldReceive('getCompareDiff')->andReturn("diff --git a/app/Charge.php b/app/Charge.php\n@@ -1 +1 @@\n+filled in\n");
+
+    $plan = app(DeepReviewPlanner::class)->plan($this->repo, new ParsedReview('s', 'Comment', '', []), '', ['app/Charge.php'],
+        ['lines_added' => 1, 'lines_removed' => 0, 'files_changed' => 2],
+        [['filename' => 'app/Charge.php', 'status' => 'modified', 'additions' => 1], ['filename' => 'storage/app.log', 'status' => 'modified', 'patch' => '+excluded']],
+        null, ['base' => ['sha' => 'base'], 'head' => ['sha' => 'head']]);
+
+    expect(array_column($plan->reasons, 'code'))->toBe(['risk_area']);
+    Ai::assertAgentWasPrompted(ConcernClassifier::class, fn ($prompt) => str_contains((string) $prompt->prompt, '+filled in')
+        && ! str_contains((string) $prompt->prompt, '+excluded'));
 });
 
 it('ignores the concerns when the risk trigger is off, unless the repository turns it on again', function () {
