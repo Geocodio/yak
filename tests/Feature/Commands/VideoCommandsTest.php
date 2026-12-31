@@ -229,6 +229,7 @@ it('prunes raw footage, shots and voiceover once the cut is past retention', fun
             'shot' => storedArtifact($task, 'file', 'shot', 'shots/a.webm'),
             'voiceover' => storedArtifact($task, 'file', 'voiceover', 'vo/a.mp3'),
             'still' => storedArtifact($task, 'file', 'still', 'stills/a.png'),
+            'manifest' => storedArtifact($task, 'file', 'manifest', 'storyboard.json'),
         ];
         if ($cutDaysAgo !== null) {
             $files['cut'] = storedArtifact($task, 'video_cut', 'cut', 'reviewer-cut.mp4', ['created_at' => now()->subDays($cutDaysAgo)]);
@@ -243,13 +244,13 @@ it('prunes raw footage, shots and voiceover once the cut is past retention', fun
         ->expectsOutput("Task #{$old['raw']->yak_task_id}: {$old['raw']->disk_path}")
         ->expectsOutputToContain('Would prune 3 artifact(s)')
         ->assertSuccessful();
-    expect($remaining($old))->toBe(['raw', 'shot', 'voiceover', 'still', 'cut']);
+    expect($remaining($old))->toBe(['raw', 'shot', 'voiceover', 'still', 'manifest', 'cut']);
 
     $this->artisan('yak:video:prune')->expectsOutputToContain('Pruned 3 artifact(s) (cut older than 30 days)')->assertSuccessful();
 
-    expect($remaining($old))->toBe(['still', 'cut'])
+    expect($remaining($old))->toBe(['still', 'manifest', 'cut'])
         ->and(Storage::disk('artifacts')->exists($old['raw']->disk_path))->toBeFalse()
         ->and(Storage::disk('artifacts')->exists($old['shot']->disk_path))->toBeFalse()
-        ->and($remaining($fresh))->toBe(['raw', 'shot', 'voiceover', 'still', 'cut'])
-        ->and($remaining($uncut))->toBe(['raw', 'shot', 'voiceover', 'still']);
+        ->and($remaining($fresh))->toBe(['raw', 'shot', 'voiceover', 'still', 'manifest', 'cut'])
+        ->and($remaining($uncut))->toBe(['raw', 'shot', 'voiceover', 'still', 'manifest']);
 });
