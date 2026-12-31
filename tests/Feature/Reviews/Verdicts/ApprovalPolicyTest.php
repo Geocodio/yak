@@ -399,7 +399,7 @@ it('holds when the pull request author is unknown', function (bool $keyPresent) 
 it('holds when the live pull request no longer matches the review', function () {
     Ai::fakeAgent(ConcernClassifier::class, [reviewsG3Answer()]);
     $unchanged = $this->livePullRequest;
-    // The rows that replace what GitHub answers come after the ones that only change the pull request.
+    // The row that makes the call throw stays last: it replaces the answer for good.
     foreach ([
         [fn ($t) => $t->livePullRequest['head']['sha'] = 'new', 'Pull request changed since the check; Yak will check again.'],
         [fn ($t) => $t->livePullRequest['base']['ref'] = 'dev', 'Pull request changed since the check; Yak will check again.'],
@@ -408,10 +408,10 @@ it('holds when the live pull request no longer matches the review', function () 
         [fn ($t) => $t->livePullRequest['auto_merge'] = ['enabled_by' => []], 'Pull request has auto-merge on.'],
         [fn ($t) => $t->livePullRequest['head']['repo']['full_name'] = 'x/api', 'Pull request comes from a fork.'],
         [fn ($t) => $t->livePullRequest['changed_files'] = 2, 'Changed file list is incomplete.'],
-        [fn ($t) => $t->github->shouldReceive('getPullRequestOrFail')->andReturn(null), 'Could not verify the pull request on GitHub.'],
-        [fn ($t) => $t->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('500')), 'Could not verify the pull request on GitHub.'],
         [fn ($t) => $t->livePullRequest['user']['login'] = 'yak[bot]', 'Yak opened this pull request on its own.'],
         [fn ($t) => $t->livePullRequest['user'] = [], 'Pull request author is unknown.'],
+        [fn ($t) => $t->livePullRequest = null, 'Could not verify the pull request on GitHub.'],
+        [fn ($t) => $t->github->shouldReceive('getPullRequestOrFail')->andThrow(new RuntimeException('500')), 'Could not verify the pull request on GitHub.'],
     ] as [$change, $reason]) {
         $this->livePullRequest = $unchanged;
         $change($this);
