@@ -55,7 +55,8 @@ it('renders a traced proof without a command', function () {
 
 it('renders raised-by with run counts', function () {
     expect(DeepReviewBody::raisedBy(bodyCandidate(), bodyPlan()))->toBe('logic (3 of 3 runs), security')
-        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['security#1']])))->toBe('security');
+        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['security#1']])))->toBe('security')
+        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['logic#1']]), new DeepReviewPlan(true, [], true, [['name' => 'logic', 'model' => 'fable', 'runs' => 2, 'file_orders' => []]], [])))->toBe('logic (1 of 2 runs)');
 });
 
 it('labels a consider finding as a nitpick', function () {
@@ -78,7 +79,7 @@ it('appends the suggestion fences after the claim', function () {
 it('builds fast replies for each outcome', function () {
     $fast = ['source' => 'fast', 'fast_finding' => 1];
 
-    expect(DeepReviewBody::fastReply(bodyCandidate($fast)))->toStartWith('**Reproduced.**')
+    expect(DeepReviewBody::fastReply(bodyCandidate($fast)))->toStartWith('**Reproduced.**')->not->toContain('Found by')
         ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'traced', 'proof_command' => null])))->toStartWith('**Confirmed by tracing.**')
         ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'refuted', 'evidence' => 'The guard sits two lines up.'])))
         ->toStartWith('**Withdrawn.** The guard sits two lines up.')->toContain('Please resolve this thread.')
@@ -147,7 +148,18 @@ it('adds the sentence about a withdrawn blocking review right after the first li
     $without = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '');
 
     expect($withSentence)->toStartWith("**Deep check.** It ran because the change touches billing code.\n\nThe first check requested changes for a finding that this check withdrew. A person should confirm and dismiss that request.\n\nNo further findings.")
-        ->and($without)->not->toContain('A person should confirm and dismiss');
+        ->and($without)->not->toContain('A person should confirm and dismiss')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', true, 'plain'))->toContain('A person should confirm and dismiss')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', style: 'plain'))->not->toContain('A person should confirm and dismiss');
+});
+
+it('lists only the questions of specialists, numbered from one in a plain review', function () {
+    $unproven = ['outcome' => 'unproven', 'question' => 'Why?'];
+    $result = new DeepReviewResult('x', [], [bodyCandidate($unproven + ['source' => 'fast', 'fast_finding' => 1, 'line' => 1]), bodyCandidate($unproven + ['line' => 12])]);
+
+    expect(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', style: 'plain'))
+        ->toContain("**Questions**\n\n1. `app/Billing/Refunds.php:12` Why?")->not->toContain('Refunds.php:1`')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, ''))->not->toContain('Refunds.php:1`');
 });
 
 it('mentions the commit when the head moved', function () {

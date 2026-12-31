@@ -132,7 +132,8 @@ it('keeps slow and unsteady patterns out of rewritten tests', function (): void 
 });
 
 it('keeps the app out of rewritten unit tests', function (): void {
-    expect(brokenTestRules(rewrittenTestFolders('Unit'), [
+    // This file names the patterns it looks for.
+    expect(brokenTestRules(array_diff(rewrittenTestFolders('Unit'), ['Unit/TestRulesTest.php']), [
         '/TestCase::class|RefreshDatabase|(?<![\w>:$])(?:app|config|resolve)\(|::factory\(/' => 'needs the app, which costs 25 ms. Pass plain objects, or move the test to tests/Feature.',
     ]))->toBe([]);
 });
