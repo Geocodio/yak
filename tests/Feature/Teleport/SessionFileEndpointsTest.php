@@ -3,13 +3,10 @@
 use App\Enums\TeleportDirection;
 use App\Enums\TeleportState;
 use App\Http\Controllers\Api\Cli\SessionFileController;
-use App\Models\Device;
 use App\Models\Teleport;
 use App\Models\Thread;
 use Illuminate\Cache\RateLimiter as CacheRateLimiter;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
@@ -62,43 +59,16 @@ function teleportQuery(string $rel): string
     return '?session_id=' . TELEPORT_SESSION_ID . '&rel_path=' . $rel;
 }
 
-it('appends from zero and reports the length', function () {
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "a\n"), cliHeaders($this->token))
-        ->assertOk()->assertExactJson(['length' => 2]);
+it('appends in order and answers a gap or a changed tail with 409', function () {
+    $append = fn (int $offset, string $chunk, string $tail = '') => $this->postJson("{$this->base}/append", teleportAppend($this->rel, $offset, $chunk, $tail), cliHeaders($this->token));
 
-    $this->getJson("{$this->base}/length" . teleportQuery($this->rel), cliHeaders($this->token))
-        ->assertOk()->assertExactJson(['length' => 2]);
-});
+    $append(50, "a\n")->assertStatus(409)->assertJsonPath('error', 'session_conflict')->assertJsonPath('reason', 'gap')->assertJsonPath('length', 0);
+    $first = $append(0, "a\nunfinished")->assertOk()->assertExactJson(['length' => 2]);
+    $append(0, "a\n")->assertOk()->assertExactJson(['length' => 2]);
+    $append(2, "b\n", 'not the tail')->assertStatus(409)->assertJsonPath('error', 'session_conflict')->assertJsonPath('reason', 'diverged')->assertJsonPath('length', 2);
 
-it('accepts the same append twice without growing the file', function () {
-    $payload = teleportAppend($this->rel, 0, "a\n");
-    $this->postJson("{$this->base}/append", $payload, cliHeaders($this->token))->assertOk();
-
-    $this->postJson("{$this->base}/append", $payload, cliHeaders($this->token))
-        ->assertOk()->assertExactJson(['length' => 2]);
-});
-
-it('answers a gap with 409 and the stored length', function () {
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 50, "a\n"), cliHeaders($this->token))
-        ->assertStatus(409)
-        ->assertJsonPath('error', 'session_conflict')
-        ->assertJsonPath('reason', 'gap')
-        ->assertJsonPath('length', 0);
-});
-
-it('answers a tail mismatch with diverged', function () {
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "a\n"), cliHeaders($this->token))->assertOk();
-
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 2, "b\n", 'not the tail'), cliHeaders($this->token))
-        ->assertStatus(409)
-        ->assertJsonPath('error', 'session_conflict')
-        ->assertJsonPath('reason', 'diverged')
-        ->assertJsonPath('length', 2);
-});
-
-it('stores a partial last line only up to the newline', function () {
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "a\nunfinished"), cliHeaders($this->token))
-        ->assertOk()->assertExactJson(['length' => 2]);
+    $this->getJson("{$this->base}/length" . teleportQuery($this->rel), cliHeaders($this->token))->assertOk()->assertExactJson(['length' => 2]);
+    expect($first->headers->getCookies())->toBe([]);
 });
 
 it('checkpoints matched and unmatched', function () {
@@ -115,48 +85,38 @@ it('checkpoints matched and unmatched', function () {
         ->assertJsonPath('length', 2);
 });
 
-it('writes an immutable file once', function () {
-    $rel = TELEPORT_SESSION_ID . '/tool-results/out.txt';
-    $payload = fn (string $content): array => ['session_id' => TELEPORT_SESSION_ID, 'rel_path' => $rel, 'content' => base64_encode($content)];
+it('writes an immutable file once and replaces a whole file, also from a raw body', function () {
+    $put = fn (string $session, string $rel, string $content) => $this->putJson("{$this->base}/file", ['session_id' => $session, 'rel_path' => $rel, 'content' => base64_encode($content)], cliHeaders($this->token))->assertOk();
+    $memory = "{$this->base}/read?session_id=_memory&rel_path=memory/notes.md";
+    $immutable = TELEPORT_SESSION_ID . '/tool-results/out.txt';
 
-    $this->putJson("{$this->base}/file", $payload('first'), cliHeaders($this->token))->assertOk()->assertExactJson(['stored' => true]);
-    $this->putJson("{$this->base}/file", $payload('second'), cliHeaders($this->token))->assertOk()->assertExactJson(['stored' => false]);
+    $put(TELEPORT_SESSION_ID, $immutable, 'first')->assertExactJson(['stored' => true]);
+    $put(TELEPORT_SESSION_ID, $immutable, 'second')->assertExactJson(['stored' => false]);
+
+    $put('_memory', 'memory/notes.md', 'one');
+    $put('_memory', 'memory/notes.md', 'two')->assertExactJson(['stored' => true]);
+    $this->get($memory, cliHeaders($this->token))->assertOk()->assertStreamedContent('two');
+
+    teleportRaw('PUT', "{$this->base}/file", ['session_id' => '_memory', 'rel_path' => 'memory/notes.md'], "raw \x00 bytes", $this->token)
+        ->assertOk()->assertExactJson(['stored' => true]);
+    $this->get($memory, cliHeaders($this->token))->assertOk()->assertStreamedContent("raw \x00 bytes");
 });
 
-it('replaces a whole file', function () {
-    $payload = fn (string $content): array => ['session_id' => '_memory', 'rel_path' => 'memory/notes.md', 'content' => base64_encode($content)];
-
-    $this->putJson("{$this->base}/file", $payload('one'), cliHeaders($this->token))->assertOk();
-    $this->putJson("{$this->base}/file", $payload('two'), cliHeaders($this->token))->assertOk()->assertExactJson(['stored' => true]);
-
-    $this->get("{$this->base}/read?session_id=_memory&rel_path=memory/notes.md", cliHeaders($this->token))
-        ->assertOk()->assertStreamedContent('two');
-});
-
-it('reads from an offset and lists files', function () {
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "ab\ncd\n"), cliHeaders($this->token))->assertOk();
-
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=3', cliHeaders($this->token))
-        ->assertOk()->assertStreamedContent("cd\n")->assertHeader('Content-Type', 'application/octet-stream');
-
-    $this->getJson("{$this->base}/files?session_id=" . TELEPORT_SESSION_ID, cliHeaders($this->token))
-        ->assertOk()->assertJsonPath('files.0.rel_path', $this->rel)->assertJsonPath('files.0.length', 6);
-
-    $this->getJson("{$this->base}/tree?session_id=" . TELEPORT_SESSION_ID, cliHeaders($this->token))
-        ->assertOk()->assertJsonStructure(['entries']);
-});
-
-it('caps a read at the limit and continues from the offset', function () {
+it('reads a window of a file and lists files', function () {
+    $read = fn (string $window = '') => $this->get("{$this->base}/read" . teleportQuery($this->rel) . $window, cliHeaders($this->token));
+    $read()->assertNotFound();
     $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "ab\ncd\nef\n"), cliHeaders($this->token))->assertOk();
 
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&limit=4', cliHeaders($this->token))->assertOk()->assertStreamedContent("ab\nc");
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=4&limit=4', cliHeaders($this->token))->assertOk()->assertStreamedContent("d\nef");
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&offset=7&limit=100', cliHeaders($this->token))->assertOk()->assertStreamedContent("f\n");
-    $this->get("{$this->base}/read" . teleportQuery($this->rel) . '&limit=0', cliHeaders($this->token))->assertStatus(422);
-});
+    $read('&offset=3')->assertOk()->assertStreamedContent("cd\nef\n")->assertHeader('Content-Type', 'application/octet-stream');
+    $read('&limit=4')->assertOk()->assertStreamedContent("ab\nc");
+    $read('&offset=4&limit=4')->assertOk()->assertStreamedContent("d\nef");
+    $read('&offset=7&limit=100')->assertOk()->assertStreamedContent("f\n");
+    $read('&limit=0')->assertStatus(422);
 
-it('answers 404 for an unknown file', function () {
-    $this->get("{$this->base}/read" . teleportQuery($this->rel), cliHeaders($this->token))->assertNotFound();
+    $this->getJson("{$this->base}/files?session_id=" . TELEPORT_SESSION_ID, cliHeaders($this->token))
+        ->assertOk()->assertJsonPath('files.0.rel_path', $this->rel)->assertJsonPath('files.0.length', 9);
+    $this->getJson("{$this->base}/tree?session_id=" . TELEPORT_SESSION_ID, cliHeaders($this->token))
+        ->assertOk()->assertJsonStructure(['entries']);
 });
 
 it('appends a raw chunk with a line longer than 1 MiB', function () {
@@ -165,14 +125,6 @@ it('appends a raw chunk with a line longer than 1 MiB', function () {
 
     teleportRaw('POST', "{$this->base}/append", $query, $chunk, $this->token)
         ->assertOk()->assertExactJson(['length' => strlen($chunk)]);
-});
-
-it('writes a raw whole file', function () {
-    teleportRaw('PUT', "{$this->base}/file", ['session_id' => '_memory', 'rel_path' => 'memory/notes.md'], "raw \x00 bytes", $this->token)
-        ->assertOk()->assertExactJson(['stored' => true]);
-
-    $this->get("{$this->base}/read?session_id=_memory&rel_path=memory/notes.md", cliHeaders($this->token))
-        ->assertOk()->assertStreamedContent("raw \x00 bytes");
 });
 
 it('answers 413 for a raw chunk over the limit', function () {
@@ -188,11 +140,20 @@ it('answers 422 for an invalid path', function () {
         ->assertStatus(422)->assertJsonPath('error', 'validation_failed');
 });
 
-it('refuses writes once the teleport is preparing', function () {
+it('allows only reads once the teleport is preparing', function () {
     $this->teleport->update(['state' => TeleportState::Preparing]);
+    $body = ['session_id' => TELEPORT_SESSION_ID, 'rel_path' => $this->rel, 'sha256' => hash('sha256', '')];
 
-    $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "a\n"), cliHeaders($this->token))
-        ->assertStatus(409)->assertJsonPath('error', 'no_open_teleport');
+    foreach ([['POST', 'append'], ['POST', 'checkpoint'], ['PUT', 'file']] as [$method, $endpoint]) {
+        $this->json($method, "{$this->base}/{$endpoint}", $body, cliHeaders($this->token))
+            ->assertStatus(409)->assertJsonPath('error', 'no_open_teleport');
+    }
+
+    foreach (['length', 'files', 'tree'] as $endpoint) {
+        $this->getJson("{$this->base}/{$endpoint}" . teleportQuery($this->rel), cliHeaders($this->token))->assertOk();
+    }
+
+    $this->getJson("{$this->base}/read" . teleportQuery($this->rel), cliHeaders($this->token))->assertNotFound();
 });
 
 it('refuses another device and allows reads of a ready down teleport', function () {
@@ -204,49 +165,27 @@ it('refuses another device and allows reads of a ready down teleport', function 
     $this->getJson("{$this->base}/length" . teleportQuery($this->rel), cliHeaders($this->token))->assertOk();
 });
 
-it('registers the cli-session limiter at 1200 per minute per device', function () {
-    $callback = RateLimiter::limiter('cli-session');
-    $request = fn (int $deviceId) => tap(request()->duplicate(), fn ($copy) => $copy->attributes->set('device', Device::query()->find($deviceId)));
-
-    $limit = $callback($request($this->device->id));
-    [$otherDevice] = makeDevice();
-
-    expect($limit->maxAttempts)->toBe(1200)
-        ->and($limit->decaySeconds)->toBe(60)
-        ->and($limit->key)->toBe('device:' . $this->device->id)
-        ->and($callback($request($otherDevice->id))->key)->not->toBe($limit->key);
-});
-
-it('rate limits session calls at 1200 per device and spares a second device', function () {
-    Carbon::setTestNow('2026-11-13 09:00:00');
+it('limits session calls to 1200 a minute for each device', function () {
     [$otherDevice, $otherToken] = makeDevice($this->device->user);
     $otherThread = Thread::factory()->create();
     Teleport::factory()->up()->create(['thread_id' => $otherThread->id, 'device_id' => $otherDevice->id]);
     $url = "{$this->base}/length" . teleportQuery($this->rel);
-    $limiter = app(CacheRateLimiter::class);
-    $key = md5('cli-session' . 'device:' . $this->device->id);
-    $limiter->clear($key);
 
-    for ($call = 0; $call < 1200; $call++) {
-        $limiter->hit($key, 60);
+    foreach (range(1, 1199) as $call) {
+        app(CacheRateLimiter::class)->hit(md5('cli-session' . 'device:' . $this->device->id), 60);
     }
 
+    $this->getJson($url, cliHeaders($this->token))->assertOk();
     $this->getJson($url, cliHeaders($this->token))
         ->assertStatus(429)->assertJsonPath('error', 'rate_limited')->assertHeader('Retry-After');
-
-    $otherBase = '/api/cli/v1/threads/' . $otherThread->public_id . '/session';
-    $this->getJson("{$otherBase}/length" . teleportQuery($this->rel), cliHeaders($otherToken))->assertOk();
+    $this->getJson("/api/cli/v1/threads/{$otherThread->public_id}/session/length" . teleportQuery($this->rel), cliHeaders($otherToken))->assertOk();
 });
 
-it('keeps session calls out of the 120 per minute device limit', function () {
-    for ($call = 0; $call < 130; $call++) {
-        $this->getJson("{$this->base}/length" . teleportQuery($this->rel), cliHeaders($this->token))->assertOk();
+it('keeps session calls out of the 120 a minute device limit', function () {
+    foreach (range(1, 120) as $call) {
+        app(CacheRateLimiter::class)->hit(md5('cli-device' . 'device:' . $this->device->id), 60);
     }
-});
 
-it('sets no cookie and accepts a POST without a CSRF token', function () {
-    $response = $this->postJson("{$this->base}/append", teleportAppend($this->rel, 0, "a\n"), cliHeaders($this->token));
-
-    $response->assertOk();
-    expect($response->headers->getCookies())->toBe([]);
+    $this->getJson('/api/cli/v1/me', cliHeaders($this->token))->assertStatus(429);
+    $this->getJson("{$this->base}/length" . teleportQuery($this->rel), cliHeaders($this->token))->assertOk();
 });

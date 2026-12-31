@@ -34,16 +34,11 @@ test('direct messages are on by default', function () {
         ->and($user->fresh()->direct_messages_enabled)->toBeTrue();
 });
 
-test('finds a user by email ignoring case and surrounding spaces', function () {
+test('finds a user by email ignoring case and spaces, and nobody for an empty or unknown one', function () {
     $user = User::factory()->create(['email' => 'jane@example.com']);
 
-    expect(User::findByEmail('  Jane@Example.COM ')?->is($user))->toBeTrue();
-});
-
-test('finds nobody for a missing or unknown email', function () {
-    User::factory()->create(['email' => 'jane@example.com']);
-
-    expect(User::findByEmail(null))->toBeNull()
+    expect(User::findByEmail('  Jane@Example.COM ')?->is($user))->toBeTrue()
+        ->and(User::findByEmail(null))->toBeNull()
         ->and(User::findByEmail(''))->toBeNull()
         ->and(User::findByEmail('nobody@example.com'))->toBeNull();
 });
