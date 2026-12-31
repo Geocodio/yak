@@ -39,6 +39,13 @@ it('pads each half of a signature to 32 bytes', function () {
         ->toBe(str_pad("\x80", 32, "\x00", STR_PAD_LEFT) . str_pad("\x01\x02", 32, "\x00", STR_PAD_LEFT));
 });
 
+it('writes a signature back as two DER integers, with a zero byte only before a high bit', function () {
+    $raw = str_pad("\x7F", 32, "\x01") . str_pad("\x80", 32, "\x01");
+
+    expect(ApnsProviderToken::rawToDer($raw))
+        ->toBe("\x30\x45\x02\x20" . substr($raw, 0, 32) . "\x02\x21\x00" . substr($raw, 32));
+});
+
 it('hashes a collapse id to 32 hex characters', function () {
     $id = ApnsPayloads::collapseId('run-7');
 

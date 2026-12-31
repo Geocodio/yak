@@ -46,6 +46,10 @@ it('walks a person from the code entry to an approved device with the name they 
 
     ($this->page)(['code' => $code, 'result' => 'approved'], ['state' => 'approved', 'name' => 'Home desktop']);
     ($this->page)(['code' => $code], ['state' => 'enter-error']);
+
+    // The success page stays after the device collected its token.
+    $authorization->refresh()->forceFill(['redeemed_at' => now()])->save();
+    ($this->page)(['code' => $code, 'result' => 'approved'], ['state' => 'approved', 'name' => 'Home desktop']);
     $this->user = User::factory()->create();
     ($this->page)(['code' => $code, 'result' => 'approved'], ['state' => 'enter-error']);
 });
