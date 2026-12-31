@@ -180,7 +180,7 @@ it('waits a minute after a failed read before it asks GitHub again', function (s
         ->and($this->repository->refresh()->config_read_error)->toBeNull();
 
     // A push is news, so it does not wait out the minute.
-    $this->github->branchStatus = 503;
+    $this->github->branchStatus = 0;
     reviewsG5Push(2, []);
     $this->github->branchStatus = 200;
     expect(reviewsG5Push(3, reviewsG5Ci('none'))->ciSystem())->toBe('none');
