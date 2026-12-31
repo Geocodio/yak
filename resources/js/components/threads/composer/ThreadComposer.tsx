@@ -39,6 +39,7 @@ import { Elapsed } from '@/components/activity/Elapsed';
 import { TerrainMark } from '@/components/terrain/TerrainWait';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
 import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand, type SlashCommand, type SlashCommandsData } from './slashCommands';
+import { useFoldMotion } from './useFoldMotion';
 
 const DISABLED_COPY: Partial<Record<ThreadComposerData['state'], string>> = {
     disabled_closed: 'This thread is closed.',
@@ -65,11 +66,12 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const [mode, setMode] = useState<ComposerMode>('ask');
     const isPhone = useMediaQuery('(max-width: 899px)');
-    // Below desktop width, and beside an open question (`isSlim`), the composer rests as one slim bar. Focusing the field opens it with Send, the attach button,
+    // Below desktop width, and beside an open question or in a short window (`isSlim`), the composer rests as one slim bar. Focusing the field opens it with Send, the attach button,
     // the model picker and the hint. It stays open while a picker's popup takes the focus, and folds again after a send
     // or a tap outside it with nothing typed.
     const [isOpen, setIsOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
+    const boxRef = useRef<HTMLDivElement>(null);
     const [highlightedCommand, setHighlightedCommand] = useState<string | null>(null);
     const [isMenuDismissed, setIsMenuDismissed] = useState(false);
     const [caret, setCaret] = useState(0);
@@ -189,6 +191,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
     const rests = isPhone || isSlim;
     const isCollapsed = rests && !isOpen && !disabled && empty && draft.files.length === 0;
     const showTools = !isCollapsed;
+    useFoldMotion(boxRef, isCollapsed, isSlim && !isPhone);
 
     useEffect(() => {
         if (!rests || !isOpen || !empty || draft.files.length > 0) {
@@ -370,9 +373,9 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
     const chipRoom = joinChip === null ? '' : isTypingShown ? 'mt-[84px]' : 'mt-12';
 
     return (
-        <div ref={rootRef} data-collapsed={isCollapsed ? 'true' : 'false'} className={`shrink-0 bg-app px-4 pt-1 pb-4 max-lg:border-t max-lg:border-hair max-lg:px-3.5 max-lg:pt-2.5 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 ${chipRoom}`} data-testid="thread-composer">
+        <div ref={rootRef} data-collapsed={isCollapsed ? 'true' : 'false'} className={`shrink-0 bg-app px-4 pt-1 pb-4 max-lg:border-t max-lg:border-hair max-lg:px-3.5 max-lg:pt-2.5 max-lg:pb-[max(1rem,env(safe-area-inset-bottom))] lg:px-8 ${isSlim ? 'relative lg:before:pointer-events-none lg:before:absolute lg:before:inset-x-0 lg:before:bottom-full lg:before:h-3 lg:before:bg-linear-to-t lg:before:from-app lg:before:to-transparent' : ''} ${chipRoom}`} data-testid="thread-composer">
             <div className="mx-auto max-w-[820px]">
-                <div className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-lg:flex max-lg:flex-wrap max-lg:items-center data-[slim=true]:flex data-[slim=true]:flex-wrap data-[slim=true]:items-center" data-slim={isCollapsed} {...draft.dropzoneProps}>
+                <div ref={boxRef} className="@container relative rounded-card border border-hair bg-panel shadow-card focus-within:border-accent max-lg:flex max-lg:flex-wrap max-lg:items-center data-[slim=true]:flex data-[slim=true]:flex-wrap data-[slim=true]:items-center" data-slim={isCollapsed} {...draft.dropzoneProps}>
                     {joinChip !== null && (
                         <div className={`absolute right-0 left-0 z-[6] mx-auto flex w-max justify-center ${isTypingShown ? 'top-[-82px]' : 'top-[-48px]'}`}>{joinChip}</div>
                     )}
@@ -437,7 +440,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
                             {errors.message ?? errors.model}
                         </p>
                     )}
-                    <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-lg:basis-full', !showTools && 'hidden')} data-testid="thread-composer-tools-row">
+                    <div className={cn('flex items-center justify-between gap-3 border-t border-hair px-3 py-2 max-lg:basis-full', !showTools && 'hidden', isSlim && 'dock-view-enter')} data-testid="thread-composer-tools-row">
                         {/* A tool without room wraps out of sight: first the hint, then the ring. */}
                         <div className={cn('flex min-w-0 items-center gap-3 @max-md:gap-x-2 max-lg:flex-1 max-lg:flex-wrap max-lg:gap-x-1 max-lg:[&_button]:min-h-11 max-lg:[&_button]:min-w-11', hasModeSwitch ? 'flex-wrap gap-y-1' : draftStatus === 'idle' && 'lg:h-7 lg:flex-wrap lg:content-start lg:gap-y-2 lg:overflow-clip lg:[overflow-clip-margin:4px]')} data-testid="thread-composer-tools">
                             {hasModeSwitch && <ComposerModeSwitch mode={mode} onChange={setMode} />}
