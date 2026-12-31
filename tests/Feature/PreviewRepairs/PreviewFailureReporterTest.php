@@ -67,8 +67,9 @@ it('opens a repair task for the first failure', function () {
 });
 
 it('attaches a second failure with the same cause to the one task', function () {
-    $first = restReportPreview(restBrokenPreview($this->repository));
-    $second = restReportPreview(restBrokenPreview($this->repository));
+    $reason = 'deploy: bad token ghp_' . str_repeat('a', 36);
+    $first = restReportPreview(restBrokenPreview($this->repository, $reason));
+    $second = restReportPreview(restBrokenPreview($this->repository, $reason));
 
     expect($second->id)->toBe($first->id)
         ->and(PreviewRepair::count())->toBe(1)
@@ -77,7 +78,8 @@ it('attaches a second failure with the same cause to the one task', function () 
         ->and(Observation::where('kind', 'preview_repair.duplicate')->sole())
         ->yak_task_id->toBe($first->yak_task_id)
         ->reference_url->not->toBeNull()
-        ->metadata->toHaveKeys(['branch', 'phase', 'error']);
+        ->metadata->toHaveKeys(['branch', 'phase'])
+        ->metadata->toMatchArray(['error' => 'bad token [redacted]']);
 });
 
 it('starts a separate repair for a different cause', function () {
