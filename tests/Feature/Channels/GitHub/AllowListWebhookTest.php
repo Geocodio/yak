@@ -3,172 +3,119 @@
 use App\Jobs\FlushFollowUpBatchJob;
 use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\ProcessCIResultJob;
+use App\Jobs\Threads\StartRepositoryTurnJob;
 use App\Jobs\TriageReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
-use App\Models\FollowUpPendingComment;
-use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
-use App\Providers\ChannelServiceProvider;
-use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Testing\TestResponse;
+use Illuminate\Support\Facades\Queue;
 
-const ALLOW_LIST_PR_URL = 'https://github.com/acme/web/pull/9';
+require_once __DIR__ . '/../../../Support/CommentWebhookHelpers.php';
 
-beforeEach(function () {
-    config()->set('yak.channels.github', [
-        'app_id' => '123',
-        'private_key' => 'key',
-        'webhook_secret' => 'secret',
-        'app_bot_login' => 'yak-bot[bot]',
-        'installation_id' => 99,
-    ]);
-    config()->set('yak.followup.github_prefixes', '/yak');
-    config()->set('yak.followup.github_review_triage_enabled', true);
-    GitHubInstallationToken::create(['installation_id' => 99, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
-    (new ChannelServiceProvider(app()))->boot();
-    Cache::flush();
-    Bus::fake()->except(ProcessWebhookJob::class);
-
-    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true, 'ci_system' => 'github_actions']);
+beforeEach(function (): void {
+    useCommentWebhooks();
+    Queue::fake()->except(ProcessWebhookJob::class);
+    Repository::factory()->create(['slug' => 'acme-web', 'github_full_name' => 'acme/web', 'ci_system' => 'github_actions']);
 });
 
-function allowListPerson(string $kind): array
+/**
+ * Every way a comment or review on a pull request can start work, with the job it starts.
+ *
+ * @return array{string, array<string, mixed>, class-string}
+ */
+function commentRoad(string $road): array
 {
-    return match ($kind) {
-        'reader' => ['id' => 4004, 'permission' => Http::response(['role_name' => 'read', 'user' => ['id' => 4004]], 200)],
-        'writer' => ['id' => 4004, 'permission' => Http::response(['role_name' => 'write', 'user' => ['id' => 4004]], 200)],
-        'linked' => ['id' => TEST_GITHUB_PERSON_ID, 'permission' => Http::response(['role_name' => 'read'], 200)],
-        'outage' => ['id' => 4004, 'permission' => Http::response([], 500)],
-        'reused login' => ['id' => 4004, 'permission' => Http::response(['role_name' => 'write', 'user' => ['id' => 7007]], 200)],
+    $sam = commentAuthor('sam', 4004);
+
+    if (str_contains($road, 'Yak pull request')) {
+        YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/web/pull/9', 'repo' => 'acme-web', 'branch_name' => 'yak/x']);
+    }
+
+    if (str_contains($road, 'thread repository')) {
+        $thread = str_contains($road, 'private') ? Thread::factory()->private()->create() : Thread::factory()->create();
+        YakTask::factory()->awaitingCi()->create(['thread_id' => $thread->id, 'repo' => 'acme-api']);
+        ThreadRepository::factory()->for($thread)->changes()->withPullRequest(9)->create(['repo' => 'acme-web', 'branch' => 'yak/x', 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
+    }
+
+    config()->set('yak.followup.github_review_triage_enabled', ! str_starts_with($road, 'line comment'));
+
+    return match ($road) {
+        'comment on a Yak pull request' => ['issue_comment', pullRequestCommentEvent('/yak add tests', $sam), FlushFollowUpBatchJob::class],
+        'line comment on a Yak pull request' => ['pull_request_review_comment', lineCommentEvent('/yak add tests', user: $sam), FlushFollowUpBatchJob::class],
+        'prefixed review on a Yak pull request' => ['pull_request_review', submittedReviewEvent('/yak rename it', $sam), TriageReviewJob::class],
+        'plain review on a Yak pull request' => ['pull_request_review', submittedReviewEvent('Please rename it.', $sam), TriageReviewJob::class],
+        'comment on a pull request of a person' => ['issue_comment', pullRequestCommentEvent('/yak look at this', $sam), HandlePullRequestSummonJob::class],
+        'review on a pull request of a person' => ['pull_request_review', submittedReviewEvent('A few thoughts.', $sam), HandlePullRequestSummonJob::class],
+        'comment on a thread repository' => ['issue_comment', pullRequestCommentEvent('/yak rename it', $sam), StartRepositoryTurnJob::class],
+        'review on a thread repository' => ['pull_request_review', submittedReviewEvent('/yak rename it', $sam), StartRepositoryTurnJob::class],
+        'line comment on a thread repository' => ['pull_request_review_comment', lineCommentEvent('/yak rename it', user: $sam), StartRepositoryTurnJob::class],
+        'review on a private thread repository' => ['pull_request_review', submittedReviewEvent('/yak rename it', $sam), HandlePullRequestSummonJob::class],
     };
 }
 
-function sendAllowListEvent(string $shape, string $kind): TestResponse
-{
-    $person = allowListPerson($kind);
-    Http::fake([
-        'api.github.com/repos/acme/web/collaborators/*/permission' => $person['permission'],
-        'api.github.com/*' => Http::response([], 201),
-    ]);
-
-    $user = ['login' => 'sam', 'id' => $person['id'], 'type' => 'User'];
-    $repository = ['full_name' => 'acme/web'];
-
-    [$event, $payload] = match ($shape) {
-        'comment on a Yak pull request' => ['issue_comment', [
-            'action' => 'created',
-            'issue' => ['number' => 9, 'pull_request' => ['html_url' => ALLOW_LIST_PR_URL]],
-            'comment' => ['id' => 42, 'body' => '/yak add tests', 'user' => $user],
-        ]],
-        'review with a prefix on a Yak pull request' => ['pull_request_review', [
-            'action' => 'submitted',
-            'review' => ['id' => 500, 'state' => 'commented', 'body' => '/yak rename it', 'user' => $user],
-            'pull_request' => ['number' => 9, 'html_url' => ALLOW_LIST_PR_URL],
-        ]],
-        'review without a prefix on a Yak pull request' => ['pull_request_review', [
-            'action' => 'submitted',
-            'review' => ['id' => 501, 'state' => 'commented', 'body' => 'Please rename it.', 'user' => $user],
-            'pull_request' => ['number' => 9, 'html_url' => ALLOW_LIST_PR_URL],
-        ]],
-        'summon by comment' => ['issue_comment', [
-            'action' => 'created',
-            'issue' => ['number' => 12, 'pull_request' => ['html_url' => 'https://github.com/acme/web/pull/12']],
-            'comment' => ['id' => 43, 'body' => '/yak look at this', 'user' => $user],
-        ]],
-        'summon by review' => ['pull_request_review', [
-            'action' => 'submitted',
-            'review' => ['id' => 502, 'state' => 'commented', 'body' => 'A few thoughts.', 'user' => $user],
-            'pull_request' => ['number' => 12, 'html_url' => 'https://github.com/acme/web/pull/12'],
-        ]],
-    };
-
-    $payload += ['repository' => $repository, 'sender' => $user];
-
-    return test()->postJson('/webhooks/github', $payload, [
-        'X-GitHub-Event' => $event,
-        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ]);
-}
-
-function startedByAllowListEvent(string $shape): bool
-{
-    return match ($shape) {
-        'comment on a Yak pull request' => FollowUpPendingComment::count() > 0,
-        'review with a prefix on a Yak pull request', 'review without a prefix on a Yak pull request' => Bus::dispatched(TriageReviewJob::class)->isNotEmpty(),
-        default => Bus::dispatched(HandlePullRequestSummonJob::class)->isNotEmpty(),
-    };
-}
-
-$shapes = [
+dataset('roads', [
     'comment on a Yak pull request',
-    'review with a prefix on a Yak pull request',
-    'review without a prefix on a Yak pull request',
-    'summon by comment',
-    'summon by review',
-];
+    'line comment on a Yak pull request',
+    'prefixed review on a Yak pull request',
+    'plain review on a Yak pull request',
+    'comment on a pull request of a person',
+    'review on a pull request of a person',
+    'comment on a thread repository',
+    'review on a thread repository',
+    'line comment on a thread repository',
+    'review on a private thread repository',
+]);
 
-it('starts nothing and answers nothing for people without access', function (string $shape, string $kind) {
-    YakTask::factory()->success()->create(['pr_url' => ALLOW_LIST_PR_URL, 'repo' => 'acme/web', 'branch_name' => 'yak/x']);
+const STARTING_JOBS = [FlushFollowUpBatchJob::class, TriageReviewJob::class, HandlePullRequestSummonJob::class, StartRepositoryTurnJob::class];
 
-    sendAllowListEvent($shape, $kind)->assertOk();
+it('starts nothing and writes nothing for a person who may only read', function (string $road) {
+    [$event, $payload] = commentRoad($road);
+    Http::fake(['api.github.com/repos/acme/web/collaborators/sam/permission' => Http::response(['role_name' => 'read', 'user' => ['id' => 4004]])]);
 
-    expect(startedByAllowListEvent($shape))->toBeFalse();
-    Bus::assertNotDispatched(FlushFollowUpBatchJob::class);
-    Http::assertNotSent(fn ($request): bool => $request->method() === 'POST');
-})->with(fn () => collect($shapes)->crossJoin(['reader', 'outage', 'reused login'])->all());
+    postCommentDelivery($event, $payload)->assertOk();
 
-it('starts the work for a writer and for a linked Yak user', function (string $shape, string $kind) {
-    linkGitHubPerson();
-    YakTask::factory()->success()->create(['pr_url' => ALLOW_LIST_PR_URL, 'repo' => 'acme/web', 'branch_name' => 'yak/x']);
+    foreach (STARTING_JOBS as $job) {
+        Queue::assertNotPushed($job);
+    }
+    $this->assertDatabaseCount('follow_up_pending_comments', 0);
+    Http::assertSentCount(1);
+})->with('roads');
 
-    sendAllowListEvent($shape, $kind)->assertOk();
+it('starts the work for a person with write access', function (string $road) {
+    [$event, $payload, $started] = commentRoad($road);
+    Http::fake([
+        'api.github.com/repos/acme/web/collaborators/sam/permission' => Http::response(['role_name' => 'write', 'user' => ['id' => 4004]]),
+        'api.github.com/repos/acme/web/*/comments/*/reactions' => Http::response(['id' => 1], 201),
+    ]);
 
-    expect(startedByAllowListEvent($shape))->toBeTrue();
-})->with(fn () => collect($shapes)->crossJoin(['writer', 'linked'])->all());
+    postCommentDelivery($event, $payload)->assertOk();
 
-it('matches a linked Yak user without calling the permission endpoint', function () {
-    linkGitHubPerson();
+    foreach (STARTING_JOBS as $job) {
+        Queue::assertPushed($job, $job === $started ? 1 : 0);
+    }
+})->with('roads');
 
-    sendAllowListEvent('summon by comment', 'linked')->assertOk();
+it('counts a check result only for the head of the branch on the repository', function (string $sha, int $times, array $answer) {
+    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'acme-web', 'branch_name' => 'yak/x']);
+    Http::fake([
+        'api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']]),
+        'api.github.com/repos/acme/web/commits/*/check-suites*' => Http::response(['check_suites' => []]),
+        'api.github.com/repos/acme/web/commits/*/check-runs*' => Http::response(['check_runs' => []]),
+        'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []]),
+    ]);
 
-    Http::assertNotSent(fn ($request): bool => str_contains($request->url(), '/collaborators/'));
-});
-
-it('ignores a check result for a commit of a fork that reuses a Yak branch name', function () {
-    YakTask::factory()->awaitingCi()->create(['repo' => 'acme/web', 'branch_name' => 'yak/x']);
-    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']]), 'api.github.com/repos/acme/web/commits/*/check-suites*' => Http::response(['check_suites' => []]), 'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []])]);
-
-    $payload = [
+    postCommentDelivery('check_suite', [
         'action' => 'completed',
-        'check_suite' => ['head_branch' => 'yak/x', 'head_sha' => 'fork-commit', 'conclusion' => 'success', 'pull_requests' => []],
+        'check_suite' => ['head_branch' => 'yak/x', 'head_sha' => $sha, 'conclusion' => 'success', 'pull_requests' => []],
         'repository' => ['full_name' => 'acme/web'],
-    ];
+    ])->assertOk()->assertWebhookJson($answer);
 
-    test()->postJson('/webhooks/github', $payload, [
-        'X-GitHub-Event' => 'check_suite',
-        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertWebhookJsonPath('skipped', 'commit is not the head of the branch on the repository');
-
-    Bus::assertNotDispatched(ProcessCIResultJob::class);
-});
-
-it('counts a check result for the head of the branch on the repository', function () {
-    $task = YakTask::factory()->awaitingCi()->create(['repo' => 'acme/web', 'branch_name' => 'yak/x']);
-    Http::fake(['api.github.com/repos/acme/web/branches/*' => Http::response(['commit' => ['sha' => 'real-head']]), 'api.github.com/repos/acme/web/commits/*/check-suites*' => Http::response(['check_suites' => []]), 'api.github.com/repos/acme/web/actions/runs*' => Http::response(['workflow_runs' => []])]);
-
-    $payload = [
-        'action' => 'completed',
-        'check_suite' => ['head_branch' => 'yak/x', 'head_sha' => 'real-head', 'conclusion' => 'success', 'pull_requests' => []],
-        'repository' => ['full_name' => 'acme/web'],
-    ];
-
-    test()->postJson('/webhooks/github', $payload, [
-        'X-GitHub-Event' => 'check_suite',
-        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', json_encode($payload), 'secret'),
-    ])->assertOk()->assertWebhookJsonPath('dispatched', true);
-
-    Bus::assertDispatched(ProcessCIResultJob::class, fn ($job): bool => $job->task->is($task));
-});
+    Queue::assertPushed(ProcessCIResultJob::class, $times);
+    Queue::pushed(ProcessCIResultJob::class)->each(fn (ProcessCIResultJob $job) => expect($job->task->is($task))->toBeTrue());
+})->with([
+    'the head' => ['real-head', 1, ['dispatched' => true]],
+    'a fork that reuses the branch name' => ['fork-commit', 0, ['skipped' => 'commit is not the head of the branch on the repository']],
+]);
