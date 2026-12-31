@@ -50,13 +50,13 @@ beforeEach(function (): void {
 });
 
 /** A person who cannot open the repository: a teammate, an administrator of Yak, somebody without GitHub, or one the thread is shared with. */
-function stranger(object $test, string $name): User
+function accessStranger(object $test, string $name): User
 {
     return $name === 'unlinked' ? $test->unlinked : $test->world->{$name};
 }
 
 /** What a page must never hold for somebody who cannot open the repository. */
-function assertHoldsNoSecret(string $content, string $where, bool $isAskedByName = false): void
+function accessAssertHoldsNoSecret(string $content, string $where, bool $isAskedByName = false): void
 {
     $content = str_replace('\/', '/', $content);
 
@@ -66,7 +66,7 @@ function assertHoldsNoSecret(string $content, string $where, bool $isAskedByName
 }
 
 /** @return array<string, Route> the GET routes that take no required parameter */
-function plainPages(): array
+function accessPlainPages(): array
 {
     return array_filter(VisibilityRoutes::applicationRoutes(), fn (Route $route, string $name): bool => in_array('GET', $route->methods(), true)
         && preg_match('/\{[^}?]+\}/', $route->uri()) !== 1
@@ -76,49 +76,55 @@ function plainPages(): array
         && ! in_array($name, ['auth.google', 'auth.google.callback', 'settings.github.connect', 'settings.github.callback', 'install', 'shared-files.mermaid'], true), ARRAY_FILTER_USE_BOTH);
 }
 
-it('answers every surface of the thread like a missing one', function (string $name, string $stranger) {
-    $world = $this->world;
-    $probe = VisibilityRoutes::probes($world)[$name];
-    $send = fn (string $uri) => $this->actingAs(stranger($this, $stranger))->call($probe['method'], $uri, $probe['payload'] ?? []);
+it('answers every surface of the thread like a missing one', function (string $stranger, int $part) {
+    $probes = VisibilityRoutes::probes($this->world);
 
-    $missing = $send($probe['missingUri']);
-    $hidden = $send($probe['uri']);
-
-    expect($hidden->getStatusCode())->toBe($missing->getStatusCode(), $name);
-    assertHoldsNoSecret((string) $hidden->getContent(), "{$name} as {$stranger}", str_contains($probe['uri'], VisibilityWorld::REPO));
-})->with(function () {
-    foreach (VisibilityRoutes::probeNames() as $name) {
-        foreach (['other', 'admin', 'unlinked', 'sharedViewer'] as $stranger) {
-            yield "{$name} as {$stranger}" => [$name, $stranger];
+    foreach (array_values(VisibilityRoutes::probeNames()) as $index => $name) {
+        if ($index % 12 !== $part) {
+            continue;
         }
-    }
-});
 
-it('answers every route of the repository like one that does not exist', function (string $stranger) {
+        $probe = $probes[$name];
+        $send = fn (string $uri) => $this->actingAs(accessStranger($this, $stranger))->call($probe['method'], $uri, $probe['payload'] ?? []);
+
+        $missing = $send($probe['missingUri']);
+        $hidden = $send($probe['uri']);
+
+        // A throttled request would answer the same for hidden and missing.
+        expect($hidden->getStatusCode())->toBe($missing->getStatusCode(), $name)->not->toBe(429, $name);
+        accessAssertHoldsNoSecret((string) $hidden->getContent(), "{$name} as {$stranger}", str_contains($probe['uri'], VisibilityWorld::REPO));
+    }
+})->with(['other', 'admin', 'unlinked', 'sharedViewer'])->with(range(0, 11));
+
+it('answers every route of the repository like one that does not exist', function (string $stranger, int $part) {
     $routes = array_filter(VisibilityRoutes::applicationRoutes(), fn (Route $route): bool => str_contains($route->uri(), 'repos/{repository}'));
     expect(count($routes))->toBeGreaterThan(20);
 
-    foreach ($routes as $name => $route) {
+    foreach (array_slice($routes, $part * (int) ceil(count($routes) / 2), (int) ceil(count($routes) / 2)) as $name => $route) {
         $uri = fn (string $slug): string => '/' . strtr($route->uri(), ['{repository}' => $slug, '{task}' => $this->world->task->public_id, '{section}' => 'review', '{number}' => '77']);
         $method = $route->methods()[0];
 
-        $missing = $this->actingAs(stranger($this, $stranger))->call($method, $uri('nobody/nothing'));
-        $hidden = $this->actingAs(stranger($this, $stranger))->call($method, $uri(VisibilityWorld::REPO));
+        $missing = $this->actingAs(accessStranger($this, $stranger))->call($method, $uri('nobody/nothing'));
+        $hidden = $this->actingAs(accessStranger($this, $stranger))->call($method, $uri(VisibilityWorld::REPO));
 
         expect($hidden->getStatusCode())->toBe($missing->getStatusCode(), "{$name} tells {$stranger} that the repository exists.")
             // 405 comes from a write route whose address another route reads.
             ->and($hidden->getStatusCode())->toBeIn([404, 405], $name);
     }
-})->with(['other', 'admin', 'unlinked']);
+})->with(['other', 'admin', 'unlinked'])->with([0, 1]);
 
-it('names the repository on no page', function (string $stranger) {
-    foreach (plainPages() as $name => $route) {
-        $response = $this->actingAs(stranger($this, $stranger))->get('/' . $route->uri());
+it('names the repository on no page', function (string $stranger, int $part) {
+    $pages = accessPlainPages();
+    $pages = array_filter($pages, fn (string $name): bool => array_search($name, array_keys($pages), true) % 6 === $part, ARRAY_FILTER_USE_KEY);
+    expect($pages)->not->toBeEmpty();
+
+    foreach ($pages as $name => $route) {
+        $response = $this->actingAs(accessStranger($this, $stranger))->get('/' . $route->uri());
 
         expect($response->getStatusCode())->toBeLessThan(500, $name);
-        assertHoldsNoSecret((string) $response->baseResponse->getContent(), "{$name} as {$stranger}");
+        accessAssertHoldsNoSecret((string) $response->baseResponse->getContent(), "{$name} as {$stranger}");
     }
-})->with(['other', 'admin', 'unlinked']);
+})->with(['other', 'admin', 'unlinked'])->with(range(0, 5));
 
 it('shows the repository to somebody who can open it', function () {
     $this->actingAs($this->world->owner);
@@ -130,20 +136,48 @@ it('shows the repository to somebody who can open it', function () {
 
 it('finds nothing of the repository in the palette', function (string $stranger) {
     foreach ([VisibilityWorld::TITLE, VisibilityWorld::REPO, VisibilityWorld::BRANCH, 'payroll', 'layoff', '#77', '77'] as $query) {
-        $answer = $this->actingAs(stranger($this, $stranger))->getJson(route('palette.search', ['query' => $query]))->assertOk();
-        assertHoldsNoSecret((string) json_encode(collect($answer->json())->except('query')->all(), JSON_UNESCAPED_SLASHES), "palette search for {$query}");
+        $answer = $this->actingAs(accessStranger($this, $stranger))->getJson(route('palette.search', ['query' => $query]))->assertOk();
+        accessAssertHoldsNoSecret((string) json_encode(collect($answer->json())->except('query')->all(), JSON_UNESCAPED_SLASHES), "palette search for {$query}");
     }
 })->with(['other', 'admin', 'unlinked']);
 
 it('starts no thread there', function (string $stranger) {
     $before = Thread::withoutGlobalScopes()->count();
 
-    $this->actingAs(stranger($this, $stranger))->post(route('threads.store'), ['repo' => VisibilityWorld::REPO, 'mode' => 'research', 'description' => 'List the salaries'])->assertSessionHasErrors(['repo' => 'The selected repo is invalid.']);
+    $this->actingAs(accessStranger($this, $stranger))->post(route('threads.store'), ['repo' => VisibilityWorld::REPO, 'mode' => 'research', 'description' => 'List the salaries'])->assertSessionHasErrors(['repo' => 'The selected repo is invalid.']);
 
     expect(Thread::withoutGlobalScopes()->count())->toBe($before);
 })->with(['other', 'admin', 'unlinked']);
 
-it('refuses the live channel of the repository', function () {
+it('answers the phone about a shared thread like a missing one', function (int $part) {
+    ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
+    foreach (['example/api', 'example/web'] as $slug) {
+        letOpen(Repository::query()->where('slug', $slug)->firstOrFail(), RepositoryPermission::Write, $owner);
+    }
+    $recipient = User::factory()->withGitHub(777, 'recipient')->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
+    $headers = phoneHeadersFor($recipient);
+
+    foreach (array_values(VisibilityRoutes::appThreadProbes()) as $index => $probe) {
+        if ($index % 2 !== $part) {
+            continue;
+        }
+
+        $missing = appRouteSweepRequest($this, $probe, 'zzzzzzzz', $headers, $placeholders)->assertNotFound();
+        appRouteSweepRequest($this, $probe, $thread->public_id, $headers, $placeholders)->assertNotFound()->assertExactJson($missing->json());
+    }
+})->with([0, 1]);
+
+it('names the repository in no list of the phone', function (string $stranger) {
+    foreach (['/threads', '/threads?filter=everyone', '/threads/new', '/search?query=payroll', '/search?query=layoff', '/me'] as $path) {
+        $response = $this->getJson("/api/app/v1{$path}", phoneHeadersFor(accessStranger($this, $stranger)));
+
+        expect($response->getStatusCode())->toBeLessThan(500, $path);
+        accessAssertHoldsNoSecret((string) $response->getContent(), "{$path} on the phone");
+    }
+})->with(['other', 'admin', 'unlinked']);
+
+it('lets only people who can open the repository use its live channel, shared files, branch preview and walkthroughs', function () {
     config(['broadcasting.default' => 'reverb', 'broadcasting.connections.reverb.key' => 'key', 'broadcasting.connections.reverb.secret' => 'secret', 'broadcasting.connections.reverb.app_id' => 'app']);
     Broadcast::purge();
     require base_path('routes/channels.php');
@@ -153,34 +187,10 @@ it('refuses the live channel of the repository', function () {
         $join($this->world->owner, $channel)->assertOk();
 
         foreach (['other', 'admin', 'unlinked'] as $stranger) {
-            $join(stranger($this, $stranger), $channel)->assertForbidden();
+            $join(accessStranger($this, $stranger), $channel)->assertForbidden();
         }
     }
-});
 
-it('answers the phone about a shared thread like a missing one', function (string $name) {
-    ['thread' => $thread, 'owner' => $owner, 'placeholders' => $placeholders] = sweepThread();
-    foreach (['example/api', 'example/web'] as $slug) {
-        letOpen(Repository::query()->where('slug', $slug)->firstOrFail(), RepositoryPermission::Write, $owner);
-    }
-    $recipient = User::factory()->withGitHub(777, 'recipient')->create();
-    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
-    $probe = VisibilityRoutes::appThreadProbes()[$name];
-
-    $missing = appRouteSweepRequest($this, $probe, 'zzzzzzzz', phoneHeadersFor($recipient), $placeholders)->assertNotFound();
-    appRouteSweepRequest($this, $probe, $thread->public_id, phoneHeadersFor($recipient), $placeholders)->assertNotFound()->assertExactJson($missing->json());
-})->with(array_keys(VisibilityRoutes::appThreadProbes()));
-
-it('names the repository in no list of the phone', function (string $stranger) {
-    foreach (['/threads', '/threads?filter=everyone', '/threads/new', '/search?query=payroll', '/search?query=layoff', '/me'] as $path) {
-        $response = $this->getJson("/api/app/v1{$path}", phoneHeadersFor(stranger($this, $stranger)));
-
-        expect($response->getStatusCode())->toBeLessThan(500, $path);
-        assertHoldsNoSecret((string) $response->getContent(), "{$path} on the phone");
-    }
-})->with(['other', 'admin', 'unlinked']);
-
-it('keeps a file that is shared with the team among people who can open the repository', function () {
     $file = $this->world->sharedFile;
     $file->forceFill(['shared_with_team' => true])->save();
     Storage::disk('artifacts')->put((string) $file->disk_path, 'Salaries');
@@ -188,11 +198,9 @@ it('keeps a file that is shared with the team among people who can open the repo
     $this->actingAs($this->world->owner)->get("/files/{$file->public_id}")->assertOk();
 
     foreach (['other', 'admin', 'unlinked', 'sharedViewer'] as $stranger) {
-        $this->actingAs(stranger($this, $stranger))->get("/files/{$file->public_id}")->assertNotFound();
+        $this->actingAs(accessStranger($this, $stranger))->get("/files/{$file->public_id}")->assertNotFound();
     }
-});
 
-it('keeps the preview of a branch without a thread among people who can open the repository', function () {
     $deployment = $this->world->deployment;
     $deployment->forceFill(['yak_task_id' => null])->save();
     $access = app(PreviewAccess::class);
@@ -201,9 +209,7 @@ it('keeps the preview of a branch without a thread among people who can open the
         ->and($access->mayEnter(VisibilityWorld::HOSTNAME, $this->world->other->id))->toBeFalse()
         ->and($access->mayEnter(VisibilityWorld::HOSTNAME, $this->world->admin->id))->toBeFalse();
     $this->actingAs($this->world->other)->get("/deployments/{$deployment->public_id}")->assertNotFound();
-});
 
-it('keeps the walkthrough of a pull request among people who can open the repository', function () {
     $task = $this->world->task;
     Artifact::factory()->for($task, 'task')->create(['type' => 'video_cut', 'role' => 'cut', 'filename' => 'cut.mp4', 'disk_path' => "{$task->id}/cut.mp4"]);
     Storage::disk('artifacts')->put("{$task->id}/cut.mp4", '0123456789');
@@ -212,7 +218,7 @@ it('keeps the walkthrough of a pull request among people who can open the reposi
         $this->actingAs($this->world->owner)->get(route($route, $task))->assertOk();
 
         foreach (['other', 'admin', 'unlinked', 'sharedViewer'] as $stranger) {
-            $this->actingAs(stranger($this, $stranger))->get(route($route, $task))->assertNotFound();
+            $this->actingAs(accessStranger($this, $stranger))->get(route($route, $task))->assertNotFound();
         }
     }
 });

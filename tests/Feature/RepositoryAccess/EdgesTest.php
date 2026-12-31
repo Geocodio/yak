@@ -62,7 +62,7 @@ beforeEach(function (): void {
     letOpen($this->secret, RepositoryPermission::Write, $this->jane);
 });
 
-function threadIn(string $repo, array $attributes = []): Thread
+function accessThreadIn(string $repo, array $attributes = []): Thread
 {
     $thread = Thread::factory()->create(['repo' => $repo, ...$attributes]);
     ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => $repo]);
@@ -71,7 +71,7 @@ function threadIn(string $repo, array $attributes = []): Thread
 }
 
 /** The person writes a message on the thread page; `$source` and `$runSource` make it a text that came another way. */
-function writeIn(Thread $thread, ?User $person, string $source = 'thread', ?string $runSource = null): void
+function accessWriteIn(Thread $thread, ?User $person, string $source = 'thread', ?string $runSource = null): void
 {
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => $thread->repo, 'source' => 'thread', 'author_user_id' => $person?->id, 'status' => TaskStatus::Running]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'source' => $runSource ?? 'thread']);
@@ -79,10 +79,10 @@ function writeIn(Thread $thread, ?User $person, string $source = 'thread', ?stri
 }
 
 test('Claude reads another thread only when everybody who sees its own can open that repository', function () {
-    $secret = threadIn('acme/secret');
-    $api = threadIn('acme/api');
-    $calling = threadIn('acme/api');
-    $callingSecret = threadIn('acme/secret');
+    $secret = accessThreadIn('acme/secret');
+    $api = accessThreadIn('acme/api');
+    $calling = accessThreadIn('acme/api');
+    $callingSecret = accessThreadIn('acme/secret');
 
     expect(ThreadReadAccess::mayRead($this->priya, null, $secret))->toBeFalse()
         ->and(ThreadReadAccess::mayRead($this->jane, null, $secret))->toBeTrue()
@@ -95,7 +95,7 @@ test('Claude reads another thread only when everybody who sees its own can open 
 });
 
 test('a message of somebody with only read access waits until the tokens are taken back', function () {
-    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
+    $thread = accessThreadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
     $this->mock(ThreadCommands::class)->shouldReceive('steer')->andReturnNull();
@@ -106,7 +106,7 @@ test('a message of somebody with only read access waits until the tokens are tak
 });
 
 test('an answer of somebody with only read access goes to the next turn, which takes the tokens back', function (string $how) {
-    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
+    $thread = accessThreadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
     $questions = [sampleQuestion('colour', ['Blue', 'Red']), ...($how === 'whatever you like' ? [sampleQuestion('size')] : [])];
@@ -130,7 +130,7 @@ test('an answer of somebody with only read access goes to the next turn, which t
 })->with(['Blue', 'decide', 'whatever you like']);
 
 test('an answer that Claude gives from another thread waits like its messages do, when it can carry an outside text', function (string $via, bool $hasOutsideText, bool $isLeft) {
-    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, ...($hasOutsideText ? ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id] : [])]);
+    $thread = accessThreadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, ...($hasOutsideText ? ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id] : [])]);
     $this->travel(1)->minutes();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
@@ -155,7 +155,7 @@ test('an answer that Claude gives from another thread waits like its messages do
 
 test('work that Yak started is exempt from the gate only while nobody asked in its thread', function () {
     Http::fake();
-    $thread = threadIn('acme/api');
+    $thread = accessThreadIn('acme/api');
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null, 'branch_name' => 'yak/fix']);
     $this->mock(AppService::class)->shouldReceive('compareFilesOrFail')->andReturn([['filename' => 'src/a.php', 'status' => 'modified']]);
     app()->forgetInstance(CoOwnerGate::class);
@@ -166,7 +166,7 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
         ->and(app(CoOwnerGate::class)->hold($task, $this->api))->toBeNull();
 
     $this->travel(1)->minutes();
-    writeIn($thread, $this->priya);
+    accessWriteIn($thread, $this->priya);
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue()
         ->and(app(CoOwnerGate::class)->hold($task->fresh(), $this->api)?->hold_reasons)->toBe(['no_profile']);
@@ -174,7 +174,7 @@ test('work that Yak started is exempt from the gate only while nobody asked in i
 
 test('an automation that an outside text started leaves pushes to Yak until a writer takes part', function (string $link) {
     $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
-    $thread = threadIn('acme/api');
+    $thread = accessThreadIn('acme/api');
     match ($link) {
         'run of the thread' => $thread->forceFill(['automation_run_id' => $run->id])->save(),
         'run that started it' => $thread->forceFill(['started_by_run_id' => $run->id])->save(),
@@ -186,44 +186,44 @@ test('an automation that an outside text started leaves pushes to Yak until a wr
     expect(app(PushHold::class)->applies($thread))->toBeTrue();
 
     $this->travel(1)->minutes();
-    writeIn($thread, $this->jane);
+    accessWriteIn($thread, $this->jane);
 
     expect(app(PushHold::class)->applies($thread))->toBeFalse()->and(app(OutsideText::class)->started($thread))->toBeTrue();
 
     // The next outside text takes the direction back, and a thread that continues this one knows of it.
     $this->travel(1)->minutes();
     AutomationRun::factory()->create(['payload' => 'Another text', 'thread_id' => $thread->id]);
-    $next = threadIn('acme/api', ['continued_from_thread_id' => $thread->id]);
+    $next = accessThreadIn('acme/api', ['continued_from_thread_id' => $thread->id]);
 
     expect(app(PushHold::class)->applies($thread))->toBeTrue()->and(app(OutsideText::class)->started($next))->toBeTrue();
 })->with(['run of the thread', 'run that started it', 'earlier run']);
 
 test('an outside text that reaches Claude after the message of a person directs the work', function () {
     $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
-    $thread = threadIn('acme/api', ['automation_run_id' => $run->id]);
+    $thread = accessThreadIn('acme/api', ['automation_run_id' => $run->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'automation', 'started_by_user_id' => $this->jane->id]);
     $this->travel(1)->minutes();
     $waiting = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $task->id, 'source' => 'automation', 'text' => 'From outside', 'author_user_id' => $this->jane->id]);
-    writeIn($thread, $this->jane);
+    accessWriteIn($thread, $this->jane);
 
     expect(app(OutsideText::class)->directs($thread))->toBeTrue();
 
     // The queue hands it over: now it is the newest message that Claude read.
     $waiting->delete();
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
-    writeIn($thread, $this->jane, 'automation');
+    accessWriteIn($thread, $this->jane, 'automation');
     expect(app(OutsideText::class)->directs($thread))->toBeTrue();
 });
 
 test('a text that Claude has read in the running turn does not wait any more', function () {
-    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $thread = accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
     // The queue keeps a steered message until the turn ends.
     $steered = PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'steer', 'root_task_id' => $task->id, 'source' => 'stack', 'text' => 'A report']);
     $sent = ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => $steered->uuid, 'kind' => 'steer', 'state' => 'sent', 'text' => 'A report', 'source' => 'stack', 'pending_steering_message_id' => $steered->id]);
-    writeIn($thread, $this->jane);
+    accessWriteIn($thread, $this->jane);
     expect(app(OutsideText::class)->directs($thread))->toBeTrue();
 
     $sent->update(['state' => 'started']);
@@ -232,7 +232,7 @@ test('a text that Claude has read in the running turn does not wait any more', f
 });
 
 test('a report that can carry an outside text waits until the tokens are taken back', function (string $source, bool $isInAName) {
-    $thread = threadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, 'automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $thread = accessThreadIn('acme/api', ['runner_state' => RunnerState::Busy, 'owner_user_id' => $this->jane->id, 'automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Running]);
     $run = TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
@@ -247,43 +247,44 @@ test('a report that can carry an outside text waits until the tokens are taken b
 })->with(['a sub-thread' => ['stack', false], 'a sub-thread in the name of a person' => ['stack', true], 'Claude for a person' => ['agent', true]]);
 
 test('a run that another automation caused carries what that one read, and one that nobody caused does not', function () {
-    $directs = fn (int $depth): bool => app(OutsideText::class)->directs(threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => null, 'trigger_depth' => $depth])->id]));
+    $directs = fn (int $depth): bool => app(OutsideText::class)->directs(accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => null, 'trigger_depth' => $depth])->id]));
 
     expect($directs(1))->toBeTrue()->and($directs(0))->toBeFalse();
 });
 
-test('a text that another thread passes on, or an alert that Yak wrote down, directs the work again', function (string $source, ?string $runSource) {
-    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
-    $this->travel(1)->minutes();
-    writeIn($thread, $this->jane);
-    expect(app(OutsideText::class)->directs($thread))->toBeFalse();
+test('a text that another thread passes on, or an alert that Yak wrote down, directs the work again', function () {
+    $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
+    $sources = [
+        'a message between threads' => ['stack', null], 'a message that Claude sent' => ['agent', null], 'an alert' => ['sentry', 'sentry'],
+        'the output of a check' => ['ci', 'thread'], 'a failed check' => ['system', 'ci-failure'], 'a flaky test' => ['system', 'flaky-test'],
+        'a preview repair' => ['system', 'preview-repair'],
+    ];
 
-    writeIn($thread, $runSource === null ? $this->jane : null, $source, $runSource);
-    expect(app(OutsideText::class)->directs($thread))->toBeTrue();
-})->with([
-    'a message between threads' => ['stack', null],
-    'a message that Claude sent' => ['agent', null],
-    'an alert' => ['sentry', 'sentry'],
-    'the output of a check' => ['ci', 'thread'],
-    'a failed check' => ['system', 'ci-failure'],
-    'a flaky test' => ['system', 'flaky-test'],
-    'a preview repair' => ['system', 'preview-repair'],
-]);
+    foreach ($sources as $case => [$source, $runSource]) {
+        $thread = accessThreadIn('acme/api', ['automation_run_id' => $run->id]);
+        $this->travel(1)->minutes();
+        accessWriteIn($thread, $this->jane);
+        expect(app(OutsideText::class)->directs($thread))->toBeFalse($case);
+
+        accessWriteIn($thread, $runSource === null ? $this->jane : null, $source, $runSource);
+        expect(app(OutsideText::class)->directs($thread))->toBeTrue($case);
+    }
+});
 
 test('a text that waits or arrives elsewhere in the family directs the work again', function (Closure $arrive) {
-    $first = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $first = accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $firstTask = YakTask::factory()->create(['thread_id' => $first->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Success]);
-    $second = threadIn('acme/api', ['continued_from_thread_id' => $first->id]);
-    $thread = threadIn('acme/api', ['continued_from_thread_id' => $second->id]);
+    $second = accessThreadIn('acme/api', ['continued_from_thread_id' => $first->id]);
+    $thread = accessThreadIn('acme/api', ['continued_from_thread_id' => $second->id]);
     $this->travel(1)->minutes();
-    writeIn($thread, $this->jane);
+    accessWriteIn($thread, $this->jane);
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
 
     $arrive($this, $thread, $firstTask);
 
     expect(app(OutsideText::class)->directs($thread))->toBeTrue();
 })->with([
-    'a run in a sub-thread' => [fn ($test, Thread $thread) => writeIn(Thread::factory()->child($thread)->create(['repo' => 'acme/api']), $test->jane, 'automation')],
+    'a run in a sub-thread' => [fn ($test, Thread $thread) => accessWriteIn(Thread::factory()->child($thread)->create(['repo' => 'acme/api']), $test->jane, 'automation')],
     'a message that waits on the first thread' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'stack', 'text' => 'A report'])],
     'a check result that waits' => [fn ($test, Thread $thread, YakTask $firstTask) => PendingSteeringMessage::query()->create(['uuid' => (string) Str::uuid(), 'mode' => 'queue', 'root_task_id' => $firstTask->id, 'source' => 'ci', 'text' => 'The CI failed'])],
     'an alert that tries again' => [function ($test, Thread $thread): void {
@@ -293,18 +294,18 @@ test('a text that waits or arrives elsewhere in the family directs the work agai
 ]);
 
 test('a note of Yak itself leaves the work with the person who took it up', function () {
-    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $thread = accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
-    writeIn($thread, $this->jane);
-    writeIn($thread, null, 'system', 'thread');
+    accessWriteIn($thread, $this->jane);
+    accessWriteIn($thread, null, 'system', 'thread');
 
     expect(app(OutsideText::class)->directs($thread))->toBeFalse();
 });
 
 test('a turn that goes on after its runner restarted leaves the work with the person who took it up', function () {
-    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $thread = accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $this->travel(1)->minutes();
-    writeIn($thread, $this->jane);
+    accessWriteIn($thread, $this->jane);
     $this->mock(ThreadCommands::class)->shouldReceive('turn');
 
     app(RunnerRecovery::class)->sendContinuation($thread, TaskRun::query()->where('thread_id', $thread->id)->sole());
@@ -313,11 +314,11 @@ test('a turn that goes on after its runner restarted leaves the work with the pe
 });
 
 test('a message in another sub-thread does not take the work up', function () {
-    $thread = threadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
+    $thread = accessThreadIn('acme/api', ['automation_run_id' => AutomationRun::factory()->create(['payload' => 'A text from outside'])->id]);
     $first = Thread::factory()->child($thread)->create(['repo' => 'acme/api']);
     $second = Thread::factory()->child($thread)->create(['repo' => 'acme/api']);
     $this->travel(1)->minutes();
-    writeIn($first, $this->jane);
+    accessWriteIn($first, $this->jane);
 
     expect(app(OutsideText::class)->directs($first))->toBeFalse()
         ->and(app(OutsideText::class)->directs($second))->toBeTrue()
@@ -326,7 +327,7 @@ test('a message in another sub-thread does not take the work up', function () {
 
 test('config files are held when an outside text started the work, also for people who can write', function (string $source) {
     $run = AutomationRun::factory()->create(['payload' => 'A text from outside']);
-    $thread = threadIn('acme/api', $source === 'automation' ? ['automation_run_id' => $run->id] : []);
+    $thread = accessThreadIn('acme/api', $source === 'automation' ? ['automation_run_id' => $run->id] : []);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => $source, 'author_user_id' => null, 'started_by_user_id' => $source === 'automation' ? $this->jane->id : null, 'branch_name' => 'yak/fix']);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
     $this->mock(GitHubWriteAccess::class)->shouldReceive('hasWriteAccess')->andReturnTrue()->shouldReceive('check')->andReturn('write');
@@ -343,7 +344,7 @@ test('config files are held when an outside text started the work, also for peop
 })->with(['sentry', 'automation']);
 
 test('the thread of an automation works with the access of its maker', function () {
-    $thread = threadIn('acme/api', ['source' => ThreadSource::Automation]);
+    $thread = accessThreadIn('acme/api', ['source' => ThreadSource::Automation]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'automation', 'author_user_id' => null, 'started_by_user_id' => $this->jane->id]);
 
     expect(app(PushHold::class)->applies($thread))->toBeFalse()
@@ -352,7 +353,7 @@ test('the thread of an automation works with the access of its maker', function 
 
 test('the thread of an alert may bring in only what everyone who sees it can open', function () {
     letOpen(Repository::factory()->create(['slug' => 'acme/docs']), RepositoryPermission::Read, $this->jane, $this->priya);
-    $thread = threadIn('acme/api', ['source' => ThreadSource::Sentry]);
+    $thread = accessThreadIn('acme/api', ['source' => ThreadSource::Sentry]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'sentry', 'author_user_id' => null, 'started_by_user_id' => null]);
 
     expect(app(RepositoryAccess::class)->refusalForThread($thread, 'ACME/Docs'))->toBeNull()
@@ -458,7 +459,7 @@ test('a repository that nobody can open any more is removed on the server', func
 });
 
 test('sharing with somebody who cannot open the repository says so', function () {
-    $thread = threadIn('acme/secret', ['owner_user_id' => $this->jane->id]);
+    $thread = accessThreadIn('acme/secret', ['owner_user_id' => $this->jane->id]);
 
     expect(fn () => app(ThreadSharing::class)->apply($thread, $this->jane, ThreadShareMode::People, [$this->priya->id]))
         ->toThrow(ValidationException::class, 'Priya Shah cannot open the repository of this thread on GitHub');
@@ -468,7 +469,7 @@ test('sharing with somebody who cannot open the repository says so', function ()
 });
 
 test('moving a thread answers a hidden repository like an unknown one', function () {
-    $thread = threadIn('acme/api', ['owner_user_id' => $this->priya->id]);
+    $thread = accessThreadIn('acme/api', ['owner_user_id' => $this->priya->id]);
     YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'status' => TaskStatus::Failed, 'started_by_user_id' => $this->priya->id]);
 
     foreach (['acme/secret', 'acme/nothing'] as $repo) {
@@ -477,7 +478,7 @@ test('moving a thread answers a hidden repository like an unknown one', function
 });
 
 test('a move that cannot happen leaves the running turn alone', function () {
-    $thread = threadIn('acme/api', ['owner_user_id' => $this->priya->id]);
+    $thread = accessThreadIn('acme/api', ['owner_user_id' => $this->priya->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/api', 'source' => 'dashboard', 'status' => TaskStatus::Running, 'started_by_user_id' => $this->priya->id]);
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'finished_at' => null, 'turn_state' => 'running']);
     $this->mock(ThreadTurns::class)->shouldNotReceive('stop');
@@ -490,7 +491,7 @@ test('a move that cannot happen leaves the running turn alone', function () {
 test('saving the people of a thread keeps the share of somebody who cannot open the repository now', function () {
     $sam = User::factory()->withGitHub(103, 'sam')->create();
     letOpen($this->secret, RepositoryPermission::Read, $sam);
-    $thread = threadIn('acme/secret', ['owner_user_id' => $this->jane->id, 'visibility' => 'private']);
+    $thread = accessThreadIn('acme/secret', ['owner_user_id' => $this->jane->id, 'visibility' => 'private']);
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->priya->id]);
     $sharedWith = fn (): array => ThreadShare::query()->where('thread_id', $thread->id)->pluck('user_id')->all();
 

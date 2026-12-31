@@ -15,7 +15,7 @@ use Inertia\Testing\AssertableInertia as Assert;
 /**
  * Runs the queued remote reads the page pushed, as the queue worker would.
  */
-function runPushedReads(): void
+function accessRunPushedReads(): void
 {
     Queue::pushed(RefreshRemoteReadJob::class)->each(fn (RefreshRemoteReadJob $job) => $job->handle());
 }
@@ -34,7 +34,7 @@ it('reads the required checks on the review tab in the background', function () 
     $url = route('repos.settings.show', ['repository' => $repo, 'section' => 'review']);
 
     $this->get($url)->assertInertia(fn (Assert $page) => $page->where('requiredChecks.state', 'loading'));
-    runPushedReads();
+    accessRunPushedReads();
 
     $this->get($url)->assertInertia(fn (Assert $page) => $page
         ->where('requiredChecks.state', 'ready')
@@ -48,7 +48,7 @@ it('reads the co-owner gate status in the background', function () {
     $url = route('repos.settings.show', ['repository' => $repo, 'section' => 'review']);
 
     $this->get($url)->assertInertia(fn (Assert $page) => $page->where('coOwnerGate.state', 'loading'));
-    runPushedReads();
+    accessRunPushedReads();
 
     $this->get($url)->assertInertia(fn (Assert $page) => $page->where('coOwnerGate.state', 'ready')->where('coOwnerGate.data.mode', 'off'));
 });
@@ -58,7 +58,7 @@ it('reads the Sentry projects in the background for the create and general pages
     $this->mock(SentryService::class)->shouldReceive('listProjects')->once()->andReturn([['slug' => 'web', 'name' => 'Web app']]);
 
     $this->get(route('repos.create'))->assertInertia(fn (Assert $page) => $page->where('sentryProjects.state', 'loading'));
-    runPushedReads();
+    accessRunPushedReads();
 
     $this->get(route('repos.edit', $repo))->assertInertia(fn (Assert $page) => $page
         ->where('sentryProjects.state', 'ready')
@@ -69,7 +69,7 @@ it('marks the Sentry projects unreachable when Sentry fails', function () {
     $this->mock(SentryService::class)->shouldReceive('listProjects')->andThrow(new RuntimeException('down'));
 
     $this->get(route('repos.create'));
-    runPushedReads();
+    accessRunPushedReads();
 
     $this->get(route('repos.create'))->assertInertia(fn (Assert $page) => $page
         ->where('sentryProjects.state', 'unreachable')

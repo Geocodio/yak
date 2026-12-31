@@ -46,30 +46,30 @@ beforeEach(function (): void {
 });
 
 /** @return array<string, mixed> */
-function installationOf(int $id, int $accountId, string $login, string $type = 'User', ?string $suspendedAt = null): array
+function accessInstallationOf(int $id, int $accountId, string $login, string $type = 'User', ?string $suspendedAt = null): array
 {
     return ['id' => $id, 'account' => ['id' => $accountId, 'login' => $login, 'type' => $type], 'suspended_at' => $suspendedAt];
 }
 
 /** @return array<string, mixed> */
-function repositoryOf(int $id, string $fullName, string $pushedAt = '2026-01-01T00:00:00Z'): array
+function accessRepositoryOf(int $id, string $fullName, string $pushedAt = '2026-01-01T00:00:00Z'): array
 {
     return ['id' => $id, 'full_name' => $fullName, 'name' => explode('/', $fullName)[1], 'default_branch' => 'main', 'private' => true, 'pushed_at' => $pushedAt, 'permissions' => ['admin' => true, 'pull' => true]];
 }
 
 /** @param list<array<string, mixed>> $installations */
-function gitHubWithAccounts(array $installations, int $appStatus = 200): void
+function accessGitHubWithAccounts(array $installations, int $appStatus = 200): void
 {
     Http::fake([
         'api.github.com/user/installations?*' => Http::response(['installations' => $installations]),
-        'api.github.com/user/installations/99999/repositories*' => Http::response(['repositories' => [repositoryOf(1, 'acme/site', '2026-01-02T00:00:00Z')]]),
-        'api.github.com/user/installations/7/repositories*' => Http::response(['repositories' => [repositoryOf(2, 'jane-cooper/trail-maps', '2026-01-03T00:00:00Z')]]),
+        'api.github.com/user/installations/99999/repositories*' => Http::response(['repositories' => [accessRepositoryOf(1, 'acme/site', '2026-01-02T00:00:00Z')]]),
+        'api.github.com/user/installations/7/repositories*' => Http::response(['repositories' => [accessRepositoryOf(2, 'jane-cooper/trail-maps', '2026-01-03T00:00:00Z')]]),
         'api.github.com/apps/yak-acme' => Http::response([], $appStatus),
     ]);
 }
 
 /** Every token names its installation, so a request shows which account it was made for. */
-function gitHubTokensByInstallation(): array
+function accessTokensByInstallation(): array
 {
     return ['api.github.com/app/installations/*/access_tokens' => fn (Request $request) => Http::response([
         'token' => 'token-of-' . explode('/', $request->url())[5],
@@ -80,13 +80,13 @@ function gitHubTokensByInstallation(): array
     ], 201)];
 }
 
-function personalRepository(string $fullName = 'jane-cooper/trail-maps', array $attributes = []): Repository
+function accessPersonalRepository(string $fullName = 'jane-cooper/trail-maps', array $attributes = []): Repository
 {
     return Repository::factory()->create(['slug' => $fullName, 'github_full_name' => $fullName, 'github_installation_id' => 7, ...$attributes]);
 }
 
 it('lists the personal repositories beside the company ones through the one GitHub connection', function (): void {
-    gitHubWithAccounts([installationOf(99999, 50, 'acme', 'Organization'), installationOf(8, 666, 'stranger'), installationOf(7, 101, 'jane-cooper')]);
+    accessGitHubWithAccounts([accessInstallationOf(99999, 50, 'acme', 'Organization'), accessInstallationOf(8, 666, 'stranger'), accessInstallationOf(7, 101, 'jane-cooper')]);
 
     $fetched = app(InstallationRepositories::class)->fetch($this->jane, 99999);
 
@@ -100,7 +100,7 @@ it('lists the personal repositories beside the company ones through the one GitH
 });
 
 it('says how the person gets their own repositories in', function (int $appStatus, array $installations, string $state, ?string $url): void {
-    gitHubWithAccounts([installationOf(99999, 50, 'acme', 'Organization'), ...$installations], $appStatus);
+    accessGitHubWithAccounts([accessInstallationOf(99999, 50, 'acme', 'Organization'), ...$installations], $appStatus);
 
     $fetched = app(InstallationRepositories::class)->fetch($this->jane, 99999);
 
@@ -108,22 +108,22 @@ it('says how the person gets their own repositories in', function (int $appStatu
         ->and(array_column($fetched['repositories'], 'full_name'))->toBe(['acme/site']);
 })->with([
     'nothing chosen yet' => [200, [], 'none', 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
-    'access suspended' => [200, [installationOf(7, 101, 'jane-cooper', 'User', '2026-01-01T00:00:00Z')], 'none', 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
+    'access suspended' => [200, [accessInstallationOf(7, 101, 'jane-cooper', 'User', '2026-01-01T00:00:00Z')], 'none', 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
     'the app is private to the company' => [404, [], 'private', null],
     'GitHub gives no clear answer' => [500, [], 'none', 'https://github.com/apps/yak-acme/installations/new/permissions?suggested_target_id=101'],
 ]);
 
 it('shows one account when the company installation is the person itself', function (): void {
-    gitHubWithAccounts([installationOf(99999, 101, 'jane-cooper')]);
+    accessGitHubWithAccounts([accessInstallationOf(99999, 101, 'jane-cooper')]);
 
     expect(app(InstallationRepositories::class)->fetch($this->jane, 99999)['accounts'])->toBe([['login' => 'jane-cooper', 'isPersonal' => true, 'state' => 'connected', 'url' => null]]);
 });
 
 it('follows a repository to a new installation and to another account', function (): void {
-    $reinstalled = personalRepository(attributes: ['github_repo_id' => 2, 'github_installation_id' => 5]);
-    $transferred = personalRepository('acme/site', ['github_repo_id' => 1]);
-    $untouched = personalRepository('priya/notes', ['github_repo_id' => 3, 'github_installation_id' => 9]);
-    gitHubWithAccounts([installationOf(99999, 50, 'acme', 'Organization'), installationOf(7, 101, 'jane-cooper')]);
+    $reinstalled = accessPersonalRepository(attributes: ['github_repo_id' => 2, 'github_installation_id' => 5]);
+    $transferred = accessPersonalRepository('acme/site', ['github_repo_id' => 1]);
+    $untouched = accessPersonalRepository('priya/notes', ['github_repo_id' => 3, 'github_installation_id' => 9]);
+    accessGitHubWithAccounts([accessInstallationOf(99999, 50, 'acme', 'Organization'), accessInstallationOf(7, 101, 'jane-cooper')]);
 
     app(InstallationRepositories::class)->fetch($this->jane, 99999);
 
@@ -134,7 +134,7 @@ it('follows a repository to a new installation and to another account', function
 
 it('follows a company repository that moved to the account of a person', function (): void {
     $moved = Repository::factory()->create(['slug' => 'jane-cooper/trail-maps', 'github_repo_id' => 2, 'github_installation_id' => null]);
-    gitHubWithAccounts([installationOf(99999, 50, 'acme', 'Organization'), installationOf(7, 101, 'jane-cooper')]);
+    accessGitHubWithAccounts([accessInstallationOf(99999, 50, 'acme', 'Organization'), accessInstallationOf(7, 101, 'jane-cooper')]);
 
     app(InstallationRepositories::class)->fetch($this->jane, 99999);
 
@@ -168,7 +168,7 @@ it('detects the CI system of a personal repository with the token of its account
     Queue::fake();
     offerRepositories($this->jane, ['full_name' => 'jane-cooper/trail-maps', 'installation_id' => 7]);
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/jane-cooper/trail-maps/contents/*' => fn (Request $request) => $request->hasHeader('Authorization', 'Bearer token-of-7') && str_ends_with($request->url(), 'workflows')
             ? Http::response([['name' => 'ci.yml']])
             : Http::response([], 404),
@@ -179,6 +179,11 @@ it('detects the CI system of a personal repository with the token of its account
     Queue::pushed(RefreshRemoteReadJob::class)->each->handle();
 
     $detect()->assertJson(['ciSystem' => 'github_actions', 'state' => 'ready']);
+
+    // The answer is cached now, and still only for somebody who may add the repository.
+    $other = User::factory()->withGitHub(555, 'other')->create();
+    offerRepositories($other, 'acme/widgets');
+    $this->actingAs($other)->getJson(route('repos.github-detect', ['full_name' => 'jane-cooper/trail-maps']))->assertExactJson(['ciSystem' => 'none', 'state' => 'ready']);
 });
 
 it('asks GitHub again in the background when the person comes back from choosing', function (): void {
@@ -198,9 +203,9 @@ it('asks GitHub again in the background when the person comes back from choosing
 });
 
 it('reads each repository with the token of its own account', function (): void {
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
-    Http::fake([...gitHubTokensByInstallation(), 'api.github.com/repos/*' => Http::response(['id' => 1])]);
+    Http::fake([...accessTokensByInstallation(), 'api.github.com/repos/*' => Http::response(['id' => 1])]);
 
     app(AppService::class)->getRepository(99999, 'jane-cooper/trail-maps');
     app(AppService::class)->getRepository(99999, 'acme/site');
@@ -210,8 +215,8 @@ it('reads each repository with the token of its own account', function (): void 
 });
 
 it('never uses the company token in a call about a personal repository', function (): void {
-    personalRepository();
-    Http::fake([...gitHubTokensByInstallation(), 'api.github.com/*' => Http::response([])]);
+    accessPersonalRepository();
+    Http::fake([...accessTokensByInstallation(), 'api.github.com/*' => Http::response([])]);
     $service = app(AppService::class);
     $called = 0;
 
@@ -243,13 +248,13 @@ it('never uses the company token in a call about a personal repository', functio
 });
 
 it('gives the sandbox of a personal repository a token that names no company repository', function (): void {
-    $repository = personalRepository();
+    $repository = accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/secret']);
     Process::fake();
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
-        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...repositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...accessRepositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...accessRepositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
     ]);
 
     app(IncusSandboxManager::class)->injectGitCredentials('box', $repository);
@@ -261,7 +266,7 @@ it('gives the sandbox of a personal repository a token that names no company rep
 });
 
 it('keeps a thread in one GitHub account', function (string $primary, string $extra): void {
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
     $refusal = "{$extra} belongs to another GitHub account. Start a new thread for it.";
     $thread = Thread::factory()->create(['repo' => $primary]);
@@ -275,7 +280,7 @@ it('keeps a thread in one GitHub account', function (string $primary, string $ex
 })->with([['acme/site', 'jane-cooper/trail-maps'], ['jane-cooper/trail-maps', 'acme/site']]);
 
 it('lets a thread without a repository take a personal one, and then no company one', function (): void {
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
     $mix = app(RepositoryMix::class);
     $thread = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG]);
@@ -293,7 +298,7 @@ it('lets a thread without a repository take a personal one, and then no company 
 });
 
 /** @param list<User> $people everyone who asked something in the thread */
-function threadAskedByPeople(array $people): Thread
+function accessThreadAskedBy(array $people): Thread
 {
     $thread = Thread::factory()->create(['repo' => Repository::workspace()->slug, 'owner_user_id' => $people[0]->id, 'created_by_user_id' => $people[0]->id]);
 
@@ -306,11 +311,11 @@ function threadAskedByPeople(array $people): Thread
 
 it('says that a personal repository is not on Yak yet only where that gives nothing away', function (int $installationId, int $accountId, bool $isPrivate, bool $isTeammateAsking, string $cause): void {
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => $installationId, 'account' => ['id' => $accountId]]),
-        'api.github.com/repos/*' => Http::response([...repositoryOf(2, 'jane-cooper/trail-maps'), 'private' => $isPrivate]),
+        'api.github.com/repos/*' => Http::response([...accessRepositoryOf(2, 'jane-cooper/trail-maps'), 'private' => $isPrivate]),
     ]);
-    $thread = threadAskedByPeople($isTeammateAsking ? [$this->jane, User::factory()->withGitHub()->create()] : [$this->jane]);
+    $thread = accessThreadAskedBy($isTeammateAsking ? [$this->jane, User::factory()->withGitHub()->create()] : [$this->jane]);
 
     expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps', $thread)->cause)->toBe($cause);
     Http::assertNotSent(fn (Request $request): bool => $request->hasHeader('Authorization', 'Bearer token-of-99999') || $request->hasHeader('Authorization', 'Bearer token-of-8'));
@@ -323,11 +328,11 @@ it('says that a personal repository is not on Yak yet only where that gives noth
 
 it('shows the owner the card that connects their repository when Yak wants to add it', function (): void {
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
-        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+        'api.github.com/repos/*' => Http::response(accessRepositoryOf(2, 'jane-cooper/trail-maps')),
     ]);
-    $thread = threadAskedByPeople([$this->jane]);
+    $thread = accessThreadAskedBy([$this->jane]);
 
     app(AddRepository::class)->add($thread, 'jane-cooper/trail-maps', RepositoryRole::Context, 'needs it');
 
@@ -336,9 +341,9 @@ it('shows the owner the card that connects their repository when Yak wants to ad
 
 it('keeps a private personal repository a secret in work that nobody asked for', function (): void {
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
-        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+        'api.github.com/repos/*' => Http::response(accessRepositoryOf(2, 'jane-cooper/trail-maps')),
     ]);
     $thread = Thread::factory()->create(['repo' => Repository::workspace()->slug, 'owner_user_id' => null, 'created_by_user_id' => null]);
 
@@ -346,12 +351,12 @@ it('keeps a private personal repository a secret in work that nobody asked for',
 });
 
 it('reaches a repository on Yak through its stored installation only, also when its owner disconnected GitHub', function (int $stored, bool $isOwnerConnected, bool $isAllowed): void {
-    personalRepository(attributes: ['github_installation_id' => $stored]);
+    accessPersonalRepository(attributes: ['github_installation_id' => $stored]);
     $isOwnerConnected || $this->jane->forceFill(['github_id' => null])->save();
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/*/installation' => Http::response(['id' => 7, 'account' => ['id' => 101]]),
-        'api.github.com/repos/*' => Http::response(repositoryOf(2, 'jane-cooper/trail-maps')),
+        'api.github.com/repos/*' => Http::response(accessRepositoryOf(2, 'jane-cooper/trail-maps')),
     ]);
 
     expect(app(RepositoryAccess::class)->check('jane-cooper/trail-maps')->allowed)->toBe($isAllowed);
@@ -362,7 +367,7 @@ it('reaches a repository on Yak through its stored installation only, also when 
 ]);
 
 it('refuses an upload that brings another GitHub account into a thread', function (): void {
-    $personal = personalRepository();
+    $personal = accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
     $company = Repository::factory()->create(['slug' => 'acme/api']);
     $thread = Thread::factory()->create(['repo' => 'acme/site']);
@@ -374,7 +379,7 @@ it('refuses an upload that brings another GitHub account into a thread', functio
 });
 
 it('knows the account of a repository whose name is typed in another case', function (): void {
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
 
     expect(app(RepositoryMix::class)->otherAccount('ACME/site', 'Jane-Cooper/Trail-Maps'))->not->toBeNull()
@@ -382,11 +387,11 @@ it('knows the account of a repository whose name is typed in another case', func
 });
 
 it('syncs the other repositories when a personal account removed the app', function (string $command, string $column, mixed $expected): void {
-    personalRepository(attributes: ['github_repo_id' => 2, 'description' => null]);
+    accessPersonalRepository(attributes: ['github_repo_id' => 2, 'description' => null]);
     $company = Repository::factory()->create(['slug' => 'acme/site', 'github_repo_id' => null, 'description' => null]);
     Http::fake([
         'api.github.com/app/installations/7/access_tokens' => Http::response([], 404),
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/repos/acme/site' => Http::response(['id' => 1, 'full_name' => 'acme/site', 'description' => 'The site']),
     ]);
 
@@ -396,11 +401,11 @@ it('syncs the other repositories when a personal account removed the app', funct
 })->with([['yak:sync-github-repo-identity', 'github_repo_id', 1], ['yak:sync-repo-descriptions', 'description', 'The site']]);
 
 it('still lists the company pull requests when a personal account no longer answers', function (): void {
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/site']);
     Http::fake([
         'api.github.com/app/installations/7/access_tokens' => Http::response([], 404),
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/graphql' => function (Request $request) {
             // GitHub refuses a search that names an account the token cannot see.
             expect($request['variables']['search'])->not->toContain('user:jane-cooper');
@@ -413,19 +418,19 @@ it('still lists the company pull requests when a personal account no longer answ
 });
 
 it('names a personal repository in the sandbox token as soon as its owner chose it, and no longer once they took it away', function (): void {
-    $dotfiles = personalRepository('jane-cooper/dotfiles');
+    $dotfiles = accessPersonalRepository('jane-cooper/dotfiles');
     $listed = ['jane-cooper/dotfiles'];
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper']]),
         'api.github.com/installation/repositories*' => function () use (&$listed) {
-            return Http::response(['total_count' => count($listed), 'repositories' => array_map(fn (string $fullName): array => [...repositoryOf(2, $fullName), 'clone_url' => ''], $listed)]);
+            return Http::response(['total_count' => count($listed), 'repositories' => array_map(fn (string $fullName): array => [...accessRepositoryOf(2, $fullName), 'clone_url' => ''], $listed)]);
         },
     ]);
     $reach = new RepositoryReach(app(AppService::class), 7);
     expect($reach->namesFor($dotfiles))->toBe(['dotfiles']);
 
-    $trailMaps = personalRepository();
+    $trailMaps = accessPersonalRepository();
     $listed = ['jane-cooper/dotfiles', 'jane-cooper/trail-maps'];
     expect($reach->namesFor($trailMaps))->toEqualCanonicalizing(['dotfiles', 'trail-maps']);
 
@@ -434,12 +439,12 @@ it('names a personal repository in the sandbox token as soon as its owner chose 
 });
 
 it('names no repository in a personal sandbox token that its owner took the app off', function (): void {
-    $repository = personalRepository();
-    personalRepository('jane-cooper/dotfiles');
+    $repository = accessPersonalRepository();
+    accessPersonalRepository('jane-cooper/dotfiles');
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper']]),
-        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => '']]]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 1, 'repositories' => [[...accessRepositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => '']]]),
     ]);
 
     expect((new RepositoryReach(app(AppService::class), 7))->namesFor($repository))->toBe(['trail-maps']);
@@ -447,12 +452,12 @@ it('names no repository in a personal sandbox token that its owner took the app 
 
 it('gives a thread with a personal repository tokens of that account only', function (string $primary): void {
     Repository::workspace();
-    personalRepository();
+    accessPersonalRepository();
     Repository::factory()->create(['slug' => 'acme/secret']);
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/app/installations/7' => Http::response(['account' => ['login' => 'jane-cooper'], 'permissions' => ['contents' => 'write', 'metadata' => 'read']]),
-        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...repositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...repositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
+        'api.github.com/installation/repositories*' => Http::response(['total_count' => 2, 'repositories' => [[...accessRepositoryOf(2, 'jane-cooper/trail-maps'), 'clone_url' => ''], [...accessRepositoryOf(3, 'jane-cooper/diary'), 'clone_url' => '']]]),
     ]);
     $sandbox = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandbox);
@@ -474,21 +479,21 @@ it('gives a thread with a personal repository tokens of that account only', func
 })->with(['as the primary' => 'jane-cooper/trail-maps', 'in a thread that started without a repository' => Repository::WORKSPACE_SLUG]);
 
 /** @return array<string, mixed> a pull request as the GraphQL search answers it */
-function foundPullRequest(string $fullName, int $number, string $updatedAt): array
+function accessFoundPullRequest(string $fullName, int $number, string $updatedAt): array
 {
     return ['number' => $number, 'title' => 'Fix', 'url' => "https://github.com/{$fullName}/pull/{$number}", 'state' => 'OPEN', 'isDraft' => false, 'isCrossRepository' => false, 'headRefName' => 'fix', 'author' => ['login' => 'jane-cooper'], 'updatedAt' => $updatedAt, 'repository' => ['nameWithOwner' => $fullName]];
 }
 
 it('lists the personal and the company pull requests of a person, the newest first', function (): void {
     askGitHubWhoOpensRepositories();
-    letOpen(personalRepository(), RepositoryPermission::Admin, $this->jane);
-    personalRepository('priya/notes', ['github_installation_id' => 9, 'people_read_at' => now()]);
+    letOpen(accessPersonalRepository(), RepositoryPermission::Admin, $this->jane);
+    accessPersonalRepository('priya/notes', ['github_installation_id' => 9, 'people_read_at' => now()]);
     Repository::factory()->create(['slug' => 'acme/site']);
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/graphql' => fn (Request $request) => Http::response(['data' => ['search' => ['nodes' => $request->hasHeader('Authorization', 'Bearer token-of-7')
-            ? [foundPullRequest('jane-cooper/trail-maps', 1, '2026-01-03T00:00:00Z'), foundPullRequest('jane-cooper/trail-maps', 2, '2026-01-01T00:00:00Z')]
-            : [foundPullRequest('acme/site', 5, '2026-01-02T00:00:00Z')]]]]),
+            ? [accessFoundPullRequest('jane-cooper/trail-maps', 1, '2026-01-03T00:00:00Z'), accessFoundPullRequest('jane-cooper/trail-maps', 2, '2026-01-01T00:00:00Z')]
+            : [accessFoundPullRequest('acme/site', 5, '2026-01-02T00:00:00Z')]]]]),
     ]);
 
     $mine = app(OpenWorkList::class)->fetchMine($this->jane);
@@ -499,18 +504,18 @@ it('lists the personal and the company pull requests of a person, the newest fir
 
 it('stops asking personal accounts before the job runs out of time', function (): void {
     foreach (range(11, 20) as $installationId) {
-        personalRepository("person-{$installationId}/notes", ['github_installation_id' => $installationId]);
+        accessPersonalRepository("person-{$installationId}/notes", ['github_installation_id' => $installationId]);
     }
 
     Repository::factory()->create(['slug' => 'acme/site']);
     $asked = [];
     Http::fake([
-        ...gitHubTokensByInstallation(),
+        ...accessTokensByInstallation(),
         'api.github.com/graphql' => function (Request $request) use (&$asked) {
             $asked[] = $request->header('Authorization')[0];
             $this->travel(8)->seconds();
 
-            return Http::response(['data' => ['r0' => ['pullRequest' => ['state' => 'OPEN', ...array_diff_key(foundPullRequest('acme/site', 5, ''), ['repository' => true])]]]]);
+            return Http::response(['data' => ['r0' => ['pullRequest' => ['state' => 'OPEN', ...array_diff_key(accessFoundPullRequest('acme/site', 5, ''), ['repository' => true])]]]]);
         },
     ]);
 

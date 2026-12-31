@@ -76,6 +76,14 @@ it('shows a repository to whoever added it before GitHub was read', function () 
     Queue::assertPushed(SyncRepositoryPeopleJob::class);
 });
 
+it('shows the setup progress of a repository only to people who can open it', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::factory()->create(['slug' => 'acme/mine']), RepositoryPermission::Admin, $this->member);
+    $rows = fn (User $viewer): array => $this->actingAs($viewer)->get(route('repos.adding', ['ids' => ['acme/mine']]))->assertOk()->inertiaProps('repositories');
+
+    expect($rows($this->member))->toHaveCount(1)->and($rows($this->admin))->toBe([]);
+});
+
 it('keeps what reaches past one repository for admins of Yak, wherever in the request it is sent', function () {
     Http::fake();
     Queue::fake();
@@ -130,31 +138,23 @@ it('returns to the thread the link came from after saving, and to the settings w
     expect(Repository::query()->whereIn('slug', ['acme/docs', 'acme/lib'])->count())->toBe(2);
 });
 
-it('keeps every change to an existing repository from members', function (string $method, string $uri) {
-    Http::fake();
+it('keeps every change to an existing repository from members', function () {
     $repository = Repository::factory()->create(['slug' => 'acme-docs']);
+    $task = YakTask::factory()->create(['repo' => $repository->slug]);
+    $routes = [
+        'PATCH ', 'DELETE ', 'POST /toggle-active', 'POST /rerun-setup', 'POST /config/refresh', 'POST /config/migrate', 'POST /review-open-prs',
+        'POST /concerns/draft', 'POST /rebuild-deployments', 'PUT /manifest', 'PUT /approvals', 'POST /approvals/check', 'POST /approvals/review/1',
+        'PUT /automation-budget', 'POST /dataset/enable', 'POST /dataset/disable', 'POST /dataset/retry', 'POST /sentry-alerts/retry', "POST /runs/{$task->public_id}/retry",
+    ];
 
-    $this->actingAs($this->member)->call($method, str_replace('{r}', $repository->slug, $uri))->assertForbidden();
-})->with([
-    ['PATCH', '/repos/{r}'],
-    ['DELETE', '/repos/{r}'],
-    ['POST', '/repos/{r}/toggle-active'],
-    ['POST', '/repos/{r}/rerun-setup'],
-    ['POST', '/repos/{r}/config/refresh'],
-    ['POST', '/repos/{r}/config/migrate'],
-    ['POST', '/repos/{r}/review-open-prs'],
-    ['POST', '/repos/{r}/concerns/draft'],
-    ['POST', '/repos/{r}/rebuild-deployments'],
-    ['PUT', '/repos/{r}/manifest'],
-    ['PUT', '/repos/{r}/approvals'],
-    ['POST', '/repos/{r}/approvals/check'],
-    ['POST', '/repos/{r}/approvals/review/1'],
-    ['POST', '/repos/{r}/dataset/enable'],
-    ['POST', '/repos/{r}/sentry-alerts/retry'],
-]);
+    foreach ($routes as $route) {
+        [$method, $path] = explode(' ', $route);
+
+        expect($this->actingAs($this->member)->call($method, "/repos/{$repository->slug}{$path}")->status())->toBe(403, $route);
+    }
+});
 
 it('lets an admin past the gate of an existing repository and tells a member the settings are read-only', function () {
-    Http::fake();
     $repository = Repository::factory()->create(['slug' => 'acme-docs']);
 
     expect($this->actingAs($this->admin)->patch("/repos/{$repository->slug}", [])->status())->not->toBe(403);

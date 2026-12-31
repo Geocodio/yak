@@ -63,6 +63,16 @@ test('"Check again" reads every repository, and looks the person who asks up in 
         ->and(Repository::query()->withoutVisibilityScope()->whereKey($other->id)->value('people_read_at'))->not->toBeNull();
 });
 
+test('the repository picker answers a repository that the person cannot open like an unknown one', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen($this->api, RepositoryPermission::Write, $this->jane);
+    $answer = fn (User $viewer, string $repo): array => $this->actingAs($viewer)->getJson(route('threads.repository-access', ['repo' => $repo]))->assertOk()->json();
+    Queue::fake();
+
+    expect($answer($this->jane, 'acme/api')['state'])->toBe('loading')
+        ->and($answer($this->priya, 'acme/api'))->toBe(['allowed' => false, 'reason' => 'Install the Yak GitHub app on acme/api, or ask an admin.', 'state' => 'ready']);
+});
+
 test('"Check again" says so when GitHub does not answer', function () {
     $this->mock(AppService::class)->shouldReceive('repositoryCollaborators')->andThrow(new RuntimeException('GitHub is away'));
     askGitHubWhoOpensRepositories();

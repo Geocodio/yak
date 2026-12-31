@@ -32,7 +32,7 @@ beforeEach(function (): void {
 });
 
 /** Both answers of the thread rule, which must always agree: the one for a single thread and the one inside queries. */
-function seesThread(User $user, Thread $thread): bool
+function accessSeesThread(User $user, Thread $thread): bool
 {
     $access = app(ThreadAccess::class);
     $one = $access->canSee($user, $thread);
@@ -86,15 +86,15 @@ test('a thread follows its repositories, whoever shares it', function () {
     ThreadShare::factory()->create(['thread_id' => $shared->id, 'user_id' => $this->priya->id]);
     $workspace = Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG, 'visibility' => ThreadVisibility::Team]);
 
-    expect(seesThread($this->jane, $team))->toBeTrue()
-        ->and(seesThread($this->priya, $team))->toBeFalse()
-        ->and(seesThread($this->admin, $team))->toBeFalse()
-        ->and(seesThread($this->priya, $shared))->toBeFalse()
-        ->and(seesThread($this->unlinked, $workspace))->toBeTrue();
+    expect(accessSeesThread($this->jane, $team))->toBeTrue()
+        ->and(accessSeesThread($this->priya, $team))->toBeFalse()
+        ->and(accessSeesThread($this->admin, $team))->toBeFalse()
+        ->and(accessSeesThread($this->priya, $shared))->toBeFalse()
+        ->and(accessSeesThread($this->unlinked, $workspace))->toBeTrue();
 
     letOpen($this->notes, RepositoryPermission::Read, $this->priya);
 
-    expect(seesThread($this->priya, $team))->toBeTrue()->and(seesThread($this->priya, $shared))->toBeTrue();
+    expect(accessSeesThread($this->priya, $team))->toBeTrue()->and(accessSeesThread($this->priya, $shared))->toBeTrue();
 });
 
 test('one hidden repository hides the whole family of threads', function () {
@@ -103,13 +103,13 @@ test('one hidden repository hides the whole family of threads', function () {
     $root = Thread::factory()->create(['repo' => 'acme/api', 'owner_user_id' => $this->jane->id]);
     $child = Thread::factory()->child($root)->create(['repo' => 'acme/api']);
 
-    expect(seesThread($this->priya, $root))->toBeTrue()->and(seesThread($this->priya, $child))->toBeTrue();
+    expect(accessSeesThread($this->priya, $root))->toBeTrue()->and(accessSeesThread($this->priya, $child))->toBeTrue();
 
     ThreadRepository::factory()->context()->create(['thread_id' => $child->id, 'repo' => 'acme/janes-notes']);
 
-    expect(seesThread($this->priya, $root))->toBeFalse()
-        ->and(seesThread($this->priya, $child))->toBeFalse()
-        ->and(seesThread($this->jane, $root))->toBeTrue();
+    expect(accessSeesThread($this->priya, $root))->toBeFalse()
+        ->and(accessSeesThread($this->priya, $child))->toBeFalse()
+        ->and(accessSeesThread($this->jane, $root))->toBeTrue();
 });
 
 test('one page looks for the hidden families once, however many of its queries leave them out', function () {
@@ -133,11 +133,11 @@ test('a change of a thread counts at once for a person whose hidden families wer
     letOpen($open, RepositoryPermission::Write, $this->jane, $this->priya);
     $thread = Thread::factory()->create(['repo' => 'acme/api', 'owner_user_id' => $this->jane->id]);
     $changes = $change($thread, $this->priya);
-    expect(seesThread($this->priya, $thread))->toBe($seesBefore);
+    expect(accessSeesThread($this->priya, $thread))->toBe($seesBefore);
 
     $changes();
 
-    expect(seesThread($this->priya, $thread->refresh()))->toBe(! $seesBefore);
+    expect(accessSeesThread($this->priya, $thread->refresh()))->toBe(! $seesBefore);
 })->with([
     'another repository' => [fn (Thread $thread): Closure => fn () => $thread->fresh()->update(['repo' => 'acme/janes-notes']), true],
     'a sub-thread with a hidden repository' => [function (Thread $thread): Closure {
@@ -174,7 +174,7 @@ test('a new thread in a hidden repository is hidden at once', function () {
 test('the threads of a repository that Yak no longer has stay with their owner', function () {
     $thread = Thread::factory()->create(['repo' => 'acme/gone', 'visibility' => ThreadVisibility::Team, 'owner_user_id' => $this->jane->id]);
 
-    expect(seesThread($this->jane, $thread))->toBeTrue()->and(seesThread($this->priya, $thread))->toBeFalse();
+    expect(accessSeesThread($this->jane, $thread))->toBeTrue()->and(accessSeesThread($this->priya, $thread))->toBeFalse();
 });
 
 test('tasks follow their thread, and alone their repository', function () {
