@@ -88,7 +88,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | Tool | Handled by | Does |
 |---|---|---|
 | `spawn_thread` | `StackToolRouter` | Starts a sub-thread with its own sandbox |
-| `send_message` | `StackToolRouter` | Messages another thread in the stack |
+| `send_message` | `SendMessage` | Messages another thread, in the stack or outside it |
 | `list_threads` | `StackToolRouter` | Lists the stack |
 | `add_repository` | `MultiRepoToolRouter` (`AddRepository`) | Clones another repository into the sandbox |
 | `set_merge_order` | `MultiRepoToolRouter` (`MergeOrder`) | Records the order to merge the PRs |
