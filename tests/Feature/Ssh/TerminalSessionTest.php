@@ -27,6 +27,7 @@ use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -352,4 +353,13 @@ it('opens shells for everyone who can drive the thread while a person\'s turn ru
     terminalCheck($thread->id, $other->id)->assertOk();
     terminalRedeem(terminalToken($thread, $other))->assertOk();
     expect(app(SshAccess::class)->denial($other, $thread))->toBeNull();
+});
+
+it('answers the app like a missing thread when the policy hides it', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'view' ? false : null);
+
+    $this->postJson(appThreadPath($thread, '/terminal-sessions'), [], [...phoneHeadersFor($user), 'Origin' => SSH_TERMINAL_ORIGIN])
+        ->assertNotFound();
 });

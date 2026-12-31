@@ -71,7 +71,7 @@ it('refuses a move that does not fit who owns the thread or which way the telepo
     [$thread, $teleport, $device] = deviceOwnedThreadWithTeleport();
     Teleport::query()->whereKey($teleport->id)->update(['direction' => $direction]);
     Thread::query()->whereKey($thread->id)->update(match ($owner) {
-        'yak' => ['owner_side' => 'yak', 'owner_device_id' => null],
+        'yak' => ['owner_side' => 'yak'],
         'another device' => ['owner_device_id' => Device::factory()->create()->id],
         default => [],
     });

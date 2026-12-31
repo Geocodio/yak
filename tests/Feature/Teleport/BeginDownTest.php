@@ -169,3 +169,11 @@ it('does not resume an up of the same device as a down', function () {
 
     beginDown($this, ['visibility' => 'keep'])->assertStatus(409)->assertJsonPath('error', 'teleport_in_progress');
 });
+
+it('starts again once a thread that came down is back on Yak', function () {
+    $done = Teleport::factory()->down()->inState(TeleportState::Completed)->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id]);
+
+    $response = beginDown($this, ['visibility' => 'keep'])->assertOk()->assertJsonPath('resumed', false);
+
+    expect($response->json('teleport_id'))->not->toBe($done->id);
+});

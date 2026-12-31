@@ -14,6 +14,8 @@ use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\TeleportThreadCreator;
+use App\Services\Threads\PublicRepos\RepositoryMix;
+use Illuminate\Support\Facades\DB;
 
 const BEGIN_SESSION = 'c2c2c2c2-0000-4000-8000-000000000003';
 
@@ -74,7 +76,8 @@ it('yields continued_from for a closed thread', function () {
     $response = $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))->assertOk();
 
     $response->assertJsonPath('thread.is_new', true)->assertJsonPath('thread.continued_from_thread_id', $closed->id);
-    expect($response->json('thread.id'))->not->toBe($closed->id);
+    expect($response->json('thread.id'))->not->toBe($closed->id)
+        ->and(Thread::withoutGlobalScopes()->find($response->json('thread.id'))->holds_text_of_another_thread)->toBeTrue();
 });
 
 it('a session that goes on in a new thread keeps the rule of a sensitive connection', function () {
@@ -297,4 +300,66 @@ it('resumes only an up of the same session', function (string $direction, string
 })->with([
     'an up of another session' => ['up', 'd5d5d5d5-0000-4000-8000-000000000005'],
     'a down' => ['down', BEGIN_SESSION],
+]);
+
+it('decides whether a session goes on in a public repository by the limits of its earlier thread', function (string $repo, int $status, int $threads) {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    $earlier = Thread::factory()->closed()->create(['repo' => $repo, 'owner_user_id' => $this->device->user_id]);
+    ThreadSession::factory()->create(['thread_id' => $earlier->id, 'session_id' => BEGIN_SESSION]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(['repos' => [['repo' => 'acme/open']]]), cliHeaders($this->token))
+        ->assertStatus($status);
+
+    expect(Thread::withoutGlobalScopes()->count())->toBe($threads);
+})->with([
+    'it may hold private work' => ['acme/widgets', 422, 1],
+    'it worked under public limits' => ['acme/open', 200, 2],
+]);
+
+it('does not put an upload of a public repository into a private primary that Yak does not work in', function (string $slug, array $state) {
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    if ($state !== []) {
+        Repository::factory()->create(['slug' => $slug, 'github_full_name' => $slug, ...$state]);
+    }
+    $payload = beginPayload(['repos' => [['repo' => 'acme/open']]]);
+    $payload['repos'][] = ['repo' => $slug, 'role' => 'changes', 'branch' => 'x', 'head_sha' => 'abc'];
+
+    $this->postJson('/api/cli/v1/teleports', $payload, cliHeaders($this->token))
+        ->assertStatus(422)->assertJsonPath('error', 'repo_not_on_yak')->assertJsonPath('details.repo', $slug);
+
+    expect(Teleport::query()->count())->toBe(0);
+})->with([
+    'a switched off repository' => ['acme/lib', ['is_active' => false]],
+    'the workspace' => [Repository::WORKSPACE_SLUG, []],
+]);
+
+it('adds to a thread only the repositories that may work in it', function (array $thread, array $repos, string $message) {
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+    Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);
+    Repository::factory()->create(['slug' => 'other/elsewhere', 'github_full_name' => 'other/elsewhere', 'github_installation_id' => 4242]);
+    $held = Thread::factory()->ownedByDevice($this->device->id)->create(['owner_user_id' => $this->device->user_id, 'repo' => 'acme/widgets']);
+    // A thread gets its limits when it starts; write them as one that started in a public repository has them.
+    DB::table('threads')->where('id', $held->id)->update(['has_public_repo_limits' => $thread['hasLimits'] ?? false]);
+    ThreadSession::factory()->create(['thread_id' => $held->id, 'session_id' => BEGIN_SESSION]);
+    // The repository turns public after the thread started, so the thread has no limits.
+    if ($thread['isWidgetsPublic'] ?? false) {
+        Repository::query()->where('slug', 'acme/widgets')->update(['github_visibility' => 'public']);
+    }
+    $entries = array_map(
+        fn (string $repo, int $index): array => ['repo' => $repo, 'role' => $index === 0 ? 'primary' : 'changes', 'branch' => 'main', 'on_default_branch' => true, 'head_sha' => 'abc'],
+        $repos,
+        array_keys($repos),
+    );
+
+    $response = $this->postJson('/api/cli/v1/teleports', [...beginPayload(), 'repos' => $entries], cliHeaders($this->token))
+        ->assertStatus(422)->assertJsonPath('error', 'validation_failed');
+
+    expect($response->json('message'))->toContain($message)
+        ->and(Teleport::query()->count())->toBe(0);
+})->with([
+    'another GitHub account' => [[], ['other/elsewhere'], 'another GitHub account'],
+    'a thread under public limits, without its repository' => [['hasLimits' => true], ['acme/lib'], RepositoryMix::ONE_THREAD_EACH],
+    'a public repository instead of the one of the thread' => [[], ['acme/open'], RepositoryMix::ONE_THREAD_EACH],
+    'a thread under public limits, with a second repository' => [['hasLimits' => true], ['acme/widgets', 'acme/lib'], RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS],
+    'the repository of the thread is public and another one is private' => [['isWidgetsPublic' => true], ['acme/widgets', 'acme/lib'], 'This thread works in acme/widgets.'],
 ]);

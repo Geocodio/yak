@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Teleport\LocalTurns;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -149,4 +150,12 @@ it('shows the stretch from every later move to the computer, cut at each side', 
         ->and($stints[1]['movedAt'])->toBe('2026-11-14T12:00:00+00:00')
         ->and($stints[1]['count'])->toBe(1)
         ->and($stints[1]['turns'][0]['text'])->toBe('Laptop again');
+});
+
+it('answers the earlier turns like a missing thread when the policy hides it', function () {
+    [$thread, $user] = teleportedThread();
+    $stint = app(LocalTurns::class)->summaries($thread)[0]['stintId'];
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'view' ? false : null);
+
+    $this->actingAs($user)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => $stint, 'before' => 3]))->assertNotFound();
 });
