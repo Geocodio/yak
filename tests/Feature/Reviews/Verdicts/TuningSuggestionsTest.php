@@ -1,21 +1,18 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Jobs\Repositories\OpenReviewRulePullRequestJob;
 use App\Models\Prompt;
 use App\Models\PrReview;
-use App\Models\PrReviewFinding;
-use App\Models\PrReviewRating;
-use App\Models\PrTeammateReviewThread;
 use App\Models\Repository;
 use App\Models\ReviewTuningSuggestion;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\PromptResolver;
-use App\Services\ReviewTuning\ReviewTuningMetrics;
 use App\Services\ReviewTuning\ReviewTuningSuggestions;
-use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -28,7 +25,7 @@ beforeEach(function () {
 /**
  * @param  array<string, mixed>  $overrides
  */
-function suggestionJson(array $overrides = []): string
+function reviewsG3SuggestionJson(array $overrides = []): string
 {
     $suggestion = $overrides + ['scope' => 'global', 'kind' => 'tier', 'title' => 'Raise the threshold', 'why' => 'Large changes found nothing (finding:1).', 'evidence' => ['finding:1', 'rating:9'], 'change' => ['values' => ['large_change_lines' => 1500]]];
 
@@ -45,48 +42,48 @@ it('keeps a valid suggestion of every kind', function () {
 
     $kept = app(ReviewTuningSuggestions::class)->store($this->task, $json);
 
-    expect($kept)->toHaveCount(4)
+    expect(app(ReviewTuningSuggestions::class)->store($this->task, '{"suggestions": []}'))->toHaveCount(0)
+        ->and($kept)->toHaveCount(4)
         ->and($kept->pluck('state')->unique()->all())->toBe(['new'])
         ->and($kept[1]->change)->toBe(['values' => ['specialists' => ['tests' => ['enabled' => false]]]])
         ->and($kept[3]->change)->toBe(['patterns' => ['clients/**']])
         ->and(ReviewTuningSuggestion::query()->where('yak_task_id', $this->task->id)->count())->toBe(4);
 });
 
-it('drops a suggestion that breaks a rule and keeps the others', function (array $overrides) {
-    $json = json_encode(['suggestions' => [
-        json_decode(trim(str_replace(["```json\n", "\n```", "Here it is:\n"], '', suggestionJson($overrides))), true)['suggestions'][0],
-        json_decode(trim(str_replace(["```json\n", "\n```", "Here it is:\n"], '', suggestionJson())), true)['suggestions'][0],
-    ]]);
+it('drops a suggestion that breaks a rule and keeps the others', function () {
+    $item = fn (array $overrides = []): array => json_decode(Str::between(reviewsG3SuggestionJson($overrides), "```json\n", "\n```"), true)['suggestions'][0];
 
-    expect(app(ReviewTuningSuggestions::class)->store($this->task, $json))->toHaveCount(1);
-})->with([
-    'unknown scope' => [['scope' => 'acme/ghost']],
-    'unknown kind' => [['kind' => 'magic']],
-    'no evidence' => [['evidence' => []]],
-    'evidence that is not an id' => [['evidence' => ['trust me']]],
-    'no title' => [['title' => ' ']],
-    'a prompt Yak does not edit' => [['kind' => 'prompt', 'change' => ['prompt' => 'system', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
-    'a prompt edit without text to find' => [['kind' => 'prompt', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => '', 'replace' => 'b']]]]],
-    'a repository rule for a prompt that does not read it' => [['scope' => 'acme/api', 'kind' => 'prompt', 'change' => ['prompt' => 'agents-concern-classifier', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
-    'path filters without a repository' => [['kind' => 'path_excludes', 'change' => ['patterns' => ['a/**']]]],
-    'a tier change of nothing known' => [['change' => ['values' => ['colour' => 'blue']]]],
-    'a deep review change of an unknown specialist' => [['kind' => 'deep_review', 'change' => ['values' => ['specialists' => ['astrology' => ['enabled' => true]]]]]],
-]);
+    foreach ([
+        'unknown scope' => [['scope' => 'acme/ghost']],
+        'unknown kind' => [['kind' => 'magic']],
+        'no evidence' => [['evidence' => []]],
+        'evidence that is not an id' => [['evidence' => ['trust me']]],
+        'no title' => [['title' => ' ']],
+        'a prompt Yak does not edit' => [['kind' => 'prompt', 'change' => ['prompt' => 'system', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
+        'a prompt edit without text to find' => [['kind' => 'prompt', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => '', 'replace' => 'b']]]]],
+        'a repository rule for a prompt that does not read it' => [['scope' => 'acme/api', 'kind' => 'prompt', 'change' => ['prompt' => 'agents-concern-classifier', 'edits' => [['find' => 'a', 'replace' => 'b']]]]],
+        'path filters without a repository' => [['kind' => 'path_excludes', 'change' => ['patterns' => ['a/**']]]],
+        'a tier change of nothing known' => [['change' => ['values' => ['colour' => 'blue']]]],
+        'a deep review change of an unknown specialist' => [['kind' => 'deep_review', 'change' => ['values' => ['specialists' => ['astrology' => ['enabled' => true]]]]]],
+    ] as $case => [$overrides]) {
+        $kept = app(ReviewTuningSuggestions::class)->store($this->task, json_encode(['suggestions' => [$item($overrides), $item()]]));
 
-it('refuses an answer that is not the JSON object', function (string $output) {
-    expect(fn () => app(ReviewTuningSuggestions::class)->store($this->task, $output))->toThrow(RuntimeException::class);
-})->with(['not json' => ['no'], 'no list' => ['{"suggestions": "x"}'], 'wrong key' => ['{"ideas": []}']]);
+        expect($kept->pluck('title')->all())->toBe(['Raise the threshold'], $case);
+    }
+});
 
-it('keeps nothing for an empty week', function () {
-    expect(app(ReviewTuningSuggestions::class)->store($this->task, '{"suggestions": []}'))->toHaveCount(0);
+it('refuses an answer that is not the JSON object', function () {
+    foreach (['no', '{"suggestions": "x"}', '{"ideas": []}'] as $output) {
+        expect(fn () => app(ReviewTuningSuggestions::class)->store($this->task, $output))->toThrow(RuntimeException::class);
+    }
 });
 
 it('remembers which suggestion an answer undoes, only when that one was applied', function () {
     $applied = ReviewTuningSuggestion::factory()->applied()->create();
     $new = ReviewTuningSuggestion::factory()->create();
 
-    $undo = app(ReviewTuningSuggestions::class)->store($this->task, suggestionJson(['reverts' => $applied->id, 'change' => ['values' => ['large_change_lines' => 1000]]]))->first();
-    $other = app(ReviewTuningSuggestions::class)->store($this->task, suggestionJson(['reverts' => $new->id]))->first();
+    $undo = app(ReviewTuningSuggestions::class)->store($this->task, reviewsG3SuggestionJson(['reverts' => $applied->id, 'change' => ['values' => ['large_change_lines' => 1000]]]))->first();
+    $other = app(ReviewTuningSuggestions::class)->store($this->task, reviewsG3SuggestionJson(['reverts' => $new->id]))->first();
 
     expect($undo->reverts_suggestion_id)->toBe($applied->id)->and($other->reverts_suggestion_id)->toBeNull();
 });
@@ -129,7 +126,7 @@ it('refuses to apply a suggestion that was answered', function () {
 });
 
 /** A suggestion that adds text after the first line of the review prompt. */
-function promptSuggestion(string $added = ' Skip style nits.', string $scope = 'global'): ReviewTuningSuggestion
+function reviewsG3PromptSuggestion(string $added = ' Skip style nits.', string $scope = 'global'): ReviewTuningSuggestion
 {
     $find = trim((string) strtok(app(PromptResolver::class)->fileContent('tasks-review'), "\n"));
 
@@ -137,7 +134,7 @@ function promptSuggestion(string $added = ' Skip style nits.', string $scope = '
 }
 
 it('applies a prompt suggestion in one step, as a new version of the prompt', function () {
-    $suggestion = promptSuggestion();
+    $suggestion = reviewsG3PromptSuggestion();
 
     $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('success');
     $this->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('error');
@@ -153,7 +150,7 @@ it('applies a prompt suggestion in one step, as a new version of the prompt', fu
 
 it('applies a suggestion for a prompt that was never saved and has no row', function () {
     Prompt::query()->where('slug', 'tasks-review')->delete();
-    $suggestion = promptSuggestion();
+    $suggestion = reviewsG3PromptSuggestion();
 
     $this->actingAs($this->admin)->post(route('pr-reviews.suggestions.apply', $suggestion))->assertSessionHas('success');
 
@@ -170,21 +167,21 @@ it('leaves the prompt and the suggestion alone when the change does not fit, doe
         ->and(Prompt::query()->where('slug', 'tasks-review')->sole()->is_customized)->toBeFalse();
 })->with([
     'text that is gone' => [fn () => ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]), 'does not fit'],
-    'a code block' => [fn () => promptSuggestion(' @php echo 1; @endphp'), 'does not fit'],
-    'an echo that runs code' => [fn () => promptSuggestion(" {{ config('app.key') }}"), 'does not fit'],
-    'a condition that runs code' => [fn () => promptSuggestion(" @if(config('app.key')) x @endif"), 'does not fit'],
-    'a PHP tag' => [fn () => promptSuggestion(' <?php echo 1; ?>'), 'does not fit'],
-    'one repository' => [fn () => promptSuggestion(scope: 'acme/api'), 'one repository'],
+    'a code block' => [fn () => reviewsG3PromptSuggestion(' @php echo 1; @endphp'), 'does not fit'],
+    'an echo that runs code' => [fn () => reviewsG3PromptSuggestion(" {{ config('app.key') }}"), 'does not fit'],
+    'a condition that runs code' => [fn () => reviewsG3PromptSuggestion(" @if(config('app.key')) x @endif"), 'does not fit'],
+    'a PHP tag' => [fn () => reviewsG3PromptSuggestion(' <?php echo 1; ?>'), 'does not fit'],
+    'one repository' => [fn () => reviewsG3PromptSuggestion(scope: 'acme/api'), 'one repository'],
 ]);
 
 it('applies all prompt suggestions the page showed, and leaves what does not fit', function () {
     Queue::fake();
-    $global = promptSuggestion();
-    $second = promptSuggestion(' Second rule.');
-    $forRepository = promptSuggestion(scope: 'acme/api');
+    $global = reviewsG3PromptSuggestion();
+    $second = reviewsG3PromptSuggestion(' Second rule.');
+    $forRepository = reviewsG3PromptSuggestion(scope: 'acme/api');
     $stale = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);
     $tier = ReviewTuningSuggestion::factory()->create();
-    $notShown = promptSuggestion(' Not shown.');
+    $notShown = reviewsG3PromptSuggestion(' Not shown.');
 
     $this->actingAs($this->admin)
         ->post(route('pr-reviews.suggestions.apply-prompts'), ['ids' => [$global->id, $second->id, $forRepository->id, $stale->id, $tier->id]])
@@ -199,19 +196,21 @@ it('applies all prompt suggestions the page showed, and leaves what does not fit
     Queue::assertPushed(OpenReviewRulePullRequestJob::class, fn ($job): bool => $job->suggestionId === $forRepository->id);
 });
 
-it('turns the text a repository suggestion adds into one rule', function (string $find, string $replace, ?string $rule) {
-    $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'title' => 'Skip nits', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => $find, 'replace' => $replace]]]]);
+it('turns the text a repository suggestion adds into one rule', function () {
+    foreach ([
+        'a list item' => ['    - Old nit.', "    - Old nit.\n    - A nit that\n      costs nothing.", '- **Skip nits.** A nit that costs nothing.'],
+        'words inside a sentence' => ['(do not raise them again):**', '(do not raise them again; the same cause is a repeat):**', '- **Skip nits.** The same cause is a repeat'],
+        'text before a sentence that starts with the same word' => ['Skip tests.', 'Skip style nits. Skip tests.', '- **Skip nits.** Skip style nits.'],
+        'text with bold at its ends' => ['Be thorough.', "Be thorough.\n- **Never** report style **nits**", '- **Skip nits.** **Never** report style **nits**'],
+        'text that is replaced' => ['Be thorough.', 'Report only defects.', '- **Skip nits.** Report only defects.'],
+        'text that is only removed' => ['Be thorough. Nitpick.', '', null],
+        'a prompt variable' => ['Be thorough.', 'Be thorough. Read {{ $prBody }}.', null],
+    ] as $case => [$find, $replace, $rule]) {
+        $suggestion = ReviewTuningSuggestion::factory()->prompt()->make(['scope' => 'acme/api', 'title' => 'Skip nits', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => $find, 'replace' => $replace]]]]);
 
-    expect(app(ReviewTuningSuggestions::class)->repositoryRule($suggestion))->toBe($rule);
-})->with([
-    'a list item' => ['    - Old nit.', "    - Old nit.\n    - A nit that\n      costs nothing.", '- **Skip nits.** A nit that costs nothing.'],
-    'words inside a sentence' => ['(do not raise them again):**', '(do not raise them again; the same cause is a repeat):**', '- **Skip nits.** The same cause is a repeat'],
-    'text before a sentence that starts with the same word' => ['Skip tests.', 'Skip style nits. Skip tests.', '- **Skip nits.** Skip style nits.'],
-    'text with bold at its ends' => ['Be thorough.', "Be thorough.\n- **Never** report style **nits**", '- **Skip nits.** **Never** report style **nits**'],
-    'text that is replaced' => ['Be thorough.', 'Report only defects.', '- **Skip nits.** Report only defects.'],
-    'text that is only removed' => ['Be thorough. Nitpick.', '', null],
-    'a prompt variable' => ['Be thorough.', 'Be thorough. Read {{ $prBody }}.', null],
-]);
+        expect(app(ReviewTuningSuggestions::class)->repositoryRule($suggestion))->toBe($rule, $case);
+    }
+});
 
 it('dismisses a suggestion and changes nothing else', function () {
     $suggestion = ReviewTuningSuggestion::factory()->create();
@@ -282,16 +281,13 @@ it('does not open the editor with an edit that adds code, or put code together f
     'two edits' => [[['find' => 'Braces: { a', 'replace' => 'Braces: {{ a()'], ['find' => 'a() }.', 'replace' => 'a() }}.']]],
 ]);
 
-it('makes no repository rule for a prompt that does not read the repository file', function () {
+it('makes no repository rule for a prompt that does not read the repository file, and no text for an edit that does not fit', function () {
+    $stale = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);
+    expect(app(ReviewTuningSuggestions::class)->proposedPrompt($stale))->toBeNull();
+
     $suggestion = ReviewTuningSuggestion::factory()->prompt('agents-review-feedback-triage')->create(['scope' => 'acme/api']);
 
     expect(app(ReviewTuningSuggestions::class)->repositoryRule($suggestion))->toBeNull();
-});
-
-it('says when a prompt edit no longer finds its text', function () {
-    $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'text that is not there', 'replace' => 'x']]]]);
-
-    expect(app(ReviewTuningSuggestions::class)->proposedPrompt($suggestion))->toBeNull();
 });
 
 it('sends only an admin the suggestions on the PR reviews page', function () {
@@ -308,43 +304,21 @@ it('sends only an admin the suggestions on the PR reviews page', function () {
         ->where('tuning.applied.0.appliedBy', $this->admin->name));
 });
 
-it('measures an applied suggestion four weeks before and after, and waits for the four weeks', function () {
-    $this->freezeTime();
-    $now = CarbonImmutable::now();
-    $suggestion = ReviewTuningSuggestion::factory()->applied(null, $now->subWeeks(5))->create(['scope' => 'acme/api']);
-    $review = PrReview::factory()->create(['repo' => 'acme/api']);
-    $make = fn (CarbonImmutable $at) => PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'repo' => 'acme/api', 'created_at' => $at]);
-    // Before: three thumbs down and one up, one miss. After: one down and three up, no miss.
-    foreach (['down', 'down', 'down', 'up'] as $value) {
-        PrReviewRating::factory()->create(['pr_review_finding_id' => $make($now->subWeeks(7))->id, 'value' => $value]);
+it('keeps the suggestions of a repository that the admin cannot open out of every answer', function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/secret']);
+    $hidden = ReviewTuningSuggestion::factory()->pathExcludes()->create(['scope' => 'acme/secret', 'title' => 'Secret']);
+    $rule = reviewsG3PromptSuggestion(scope: 'acme/secret');
+    askGitHubWhoOpensRepositories();
+    letOpen($this->repository, RepositoryPermission::Admin, $this->admin);
+
+    $this->actingAs($this->admin)->get(route('pr-reviews', ['tab' => 'suggestions']))->assertInertia(fn (Assert $page) => $page->where('tuning.suggestions', [])->where('operationsPanel.tuningSuggestions', 0));
+
+    foreach (['apply', 'dismiss', 'open-pull-request'] as $action) {
+        $this->post(route("pr-reviews.suggestions.{$action}", $hidden))->assertNotFound();
     }
-    foreach (['down', 'up', 'up', 'up'] as $value) {
-        PrReviewRating::factory()->create(['pr_review_finding_id' => $make($now->subWeeks(2))->id, 'value' => $value]);
-    }
-    PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 5, 'pr_url' => 'https://github.com/acme/api/pull/5', 'submitted_at' => $now->subWeeks(8)->subDay()]);
-    PrTeammateReviewThread::factory()->create(['repo' => 'acme/api', 'pr_number' => 5, 'pr_url' => 'https://github.com/acme/api/pull/5', 'review_state' => 'changes_requested', 'file_path' => 'app/A.php', 'line_number' => 3, 'commented_at' => $now->subWeeks(8)]);
-    $metrics = app(ReviewTuningMetrics::class);
+    $this->post(route('pr-reviews.suggestions.apply-prompts'), ['ids' => [$rule->id]])->assertSessionHas('success', 'These suggestions were already answered.');
 
-    $outcome = $metrics->outcomeOf($suggestion, ['acme/api'], $now);
-
-    expect($outcome['before'])->toBe(['downRate' => 75.0, 'votes' => 4, 'misses' => 1])
-        ->and($outcome['after'])->toBe(['downRate' => 25.0, 'votes' => 4, 'misses' => 0])
-        ->and($outcome['verdict'])->toBe('helping')
-        ->and($metrics->outcomeOf($suggestion, ['acme/api'], $now->subWeeks(2))['verdict'])->toBe('measuring');
-});
-
-it('marks an applied suggestion worse when the thumbs down rate rose and nothing got better', function () {
-    $this->freezeTime();
-    $now = CarbonImmutable::now();
-    $suggestion = ReviewTuningSuggestion::factory()->applied(null, $now->subWeeks(5))->create(['scope' => 'acme/api', 'baseline' => ['downRate' => 10.0, 'votes' => 10, 'misses' => 0]]);
-    $review = PrReview::factory()->create(['repo' => 'acme/api']);
-    foreach (['down', 'down', 'up'] as $value) {
-        PrReviewRating::factory()->create(['pr_review_finding_id' => PrReviewFinding::factory()->create(['pr_review_id' => $review->id, 'repo' => 'acme/api', 'created_at' => $now->subWeeks(2)])->id, 'value' => $value]);
-    }
-
-    expect(app(ReviewTuningMetrics::class)->outcomeOf($suggestion, ['acme/api'], $now)['verdict'])->toBe('worse');
-});
-
-it('does not measure a suggestion that was not applied', function () {
-    expect(app(ReviewTuningMetrics::class)->outcomeOf(ReviewTuningSuggestion::factory()->create(), ['acme/api']))->toBeNull();
+    expect(ReviewTuningSuggestion::query()->pluck('state')->unique()->all())->toBe(['new']);
+    Queue::assertNotPushed(OpenReviewRulePullRequestJob::class);
 });

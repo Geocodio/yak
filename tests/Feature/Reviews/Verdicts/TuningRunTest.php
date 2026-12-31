@@ -35,9 +35,19 @@ use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Tests\Support\FakeSandboxManager;
 
-require_once __DIR__ . '/../../Support/FinishTurnHelpers.php';
+require_once __DIR__ . '/../../../Support/FinishTurnHelpers.php';
 
-function tuningFeedback(string $slug = 'acme/api'): void
+/**
+ * The GitHub of a pull request that changes files under `.yak/`, where an open branch holds no commit of its own.
+ *
+ * @param  array<string, mixed>  $overrides
+ */
+function reviewsG3GitHub(array $overrides = []): void
+{
+    fakeGithubConfigPullRequestApi(overrides: $overrides + ['api.github.com/repos/acme/api/compare/*' => Http::response(['commits' => []])]);
+}
+
+function reviewsG3Feedback(string $slug = 'acme/api'): void
 {
     PrReview::factory()->create(['repo' => $slug, 'pr_number' => 42, 'pr_url' => "https://github.com/{$slug}/pull/42", 'submitted_at' => now()->subDays(6), 'created_at' => now()->subDays(6)]);
     PrTeammateReviewThread::factory()->create(['repo' => $slug, 'pr_number' => 42, 'pr_url' => "https://github.com/{$slug}/pull/42", 'review_state' => 'changes_requested', 'file_path' => 'app/A.php', 'line_number' => 4, 'commented_at' => now()->subDays(5)]);
@@ -50,17 +60,18 @@ describe('the weekly command', function () {
         $this->repository = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
     });
 
-    it('is on by default, a time trigger, and scheduled for Mondays at 08:00', function () {
+    it('is on by default and scheduled for Mondays at 08:00', function () {
         $event = collect(app(Schedule::class)->events())->first(fn ($event): bool => str_contains((string) $event->command, 'yak:tune-pr-reviews'));
 
         expect(app(BuiltInAutomations::class)->isOn(BuiltInAutomation::TunePrReviews))->toBeTrue()
-            ->and(BuiltInAutomation::TunePrReviews->value)->toBe('tune-pr-reviews')
             ->and(BuiltInAutomation::TunePrReviews->trigger()->value)->toBe('time')
             ->and($event?->expression)->toBe('0 8 * * 1');
     });
 
-    it('starts a research task with the feedback of the last weeks', function () {
-        tuningFeedback();
+    it('starts a research task with the feedback of the last weeks, for the person responsible', function () {
+        reviewsG3Feedback();
+        $owner = User::factory()->create();
+        $this->repository->update(['default_responsible_user_id' => $owner->id]);
 
         $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
 
@@ -68,25 +79,15 @@ describe('the weekly command', function () {
         expect($task->mode)->toBe(TaskMode::Research)
             ->and($task->repo)->toBe('acme/api')
             ->and(json_decode((string) $task->context, true))->toMatchArray(['tune_pr_reviews' => true])
-            ->and(AutomationRun::query()->sole()->automation->built_in)->toBe('tune-pr-reviews');
+            ->and(AutomationRun::query()->sole()->automation->built_in)->toBe('tune-pr-reviews')
+            ->and($task->external_id)->toBe('tune-pr-reviews-' . now()->format('o-\\WW'))
+            ->and($task->responsible_user_id)->toBe($owner->id)
+            ->and(json_decode((string) $task->context, true))->toHaveKeys(['tune_pr_reviews', 'window_end', 'weeks']);
         Queue::assertPushed(ResearchYakJob::class);
     });
 
-    it('starts from the item of its step, for the person responsible for the repository', function () {
-        tuningFeedback();
-        $owner = User::factory()->create();
-        $this->repository->update(['default_responsible_user_id' => $owner->id]);
-
-        $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
-
-        $task = YakTask::query()->where('source', 'tune-pr-reviews')->sole();
-        expect($task->external_id)->toBe('tune-pr-reviews-' . now()->format('o-\\WW'))
-            ->and($task->responsible_user_id)->toBe($owner->id)
-            ->and(json_decode((string) $task->context, true))->toHaveKeys(['tune_pr_reviews', 'window_end', 'weeks']);
-    });
-
     it('does nothing while the switch is off', function () {
-        tuningFeedback();
+        reviewsG3Feedback();
         app(BuiltInAutomations::class)->switch(BuiltInAutomation::TunePrReviews, false);
 
         $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
@@ -96,7 +97,7 @@ describe('the weekly command', function () {
     });
 
     it('does nothing for a repository left out of the allow list', function () {
-        tuningFeedback();
+        reviewsG3Feedback();
         app(BuiltInAutomations::class)->exclude(BuiltInAutomation::TunePrReviews, ['acme/api']);
 
         $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
@@ -108,7 +109,7 @@ describe('the weekly command', function () {
         $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
         expect(YakTask::query()->where('source', 'tune-pr-reviews')->count())->toBe(0);
 
-        tuningFeedback();
+        reviewsG3Feedback();
         YakTask::factory()->create(['source' => 'tune-pr-reviews', 'status' => TaskStatus::Running]);
         $this->artisan('yak:tune-pr-reviews')->assertSuccessful();
 
@@ -116,7 +117,7 @@ describe('the weekly command', function () {
     });
 
     it('says what it would do on a dry run, and does it not', function () {
-        tuningFeedback();
+        reviewsG3Feedback();
 
         $this->artisan('yak:tune-pr-reviews', ['--dry-run' => true])->expectsOutputToContain('Would start a run in acme/api')->assertSuccessful();
 
@@ -142,7 +143,7 @@ describe('the run', function () {
     /**
      * @return array{shell: FakeSandboxManager, staged: object}
      */
-    function stagingShell(): array
+    function reviewsG3Shell(): array
     {
         $staged = new stdClass;
         $staged->input = null;
@@ -164,8 +165,8 @@ describe('the run', function () {
     }
 
     it('writes the feedback file into the sandbox, runs on Opus, and keeps the suggestions with one digest for the admins', function () {
-        tuningFeedback();
-        ['shell' => $shell, 'staged' => $staged] = stagingShell();
+        reviewsG3Feedback();
+        ['shell' => $shell, 'staged' => $staged] = reviewsG3Shell();
         $answer = "```json\n" . json_encode(['suggestions' => [['scope' => 'global', 'kind' => 'tier', 'title' => 'Raise the threshold', 'why' => 'Why (miss:1).', 'evidence' => ['miss:1'], 'change' => ['values' => ['large_change_lines' => 1500]]], ['scope' => 'global', 'kind' => 'tier', 'title' => 'Broken', 'why' => '', 'evidence' => [], 'change' => []]]]) . "\n```";
 
         $task = researchTurn($answer, ['source' => 'tune-pr-reviews', 'context' => json_encode(['tune_pr_reviews' => true, 'window_end' => now()->toIso8601String()])], ['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true], $shell);
@@ -181,9 +182,9 @@ describe('the run', function () {
     });
 
     it('says an unreadable answer was not kept, and tells nobody', function () {
-        tuningFeedback();
+        reviewsG3Feedback();
 
-        $task = researchTurn('I could not find any pattern.', ['source' => 'tune-pr-reviews', 'context' => json_encode(['tune_pr_reviews' => true, 'window_end' => now()->toIso8601String()])], ['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true], stagingShell()['shell']);
+        $task = researchTurn('I could not find any pattern.', ['source' => 'tune-pr-reviews', 'context' => json_encode(['tune_pr_reviews' => true, 'window_end' => now()->toIso8601String()])], ['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true], reviewsG3Shell()['shell']);
 
         expect(ReviewTuningSuggestion::query()->count())->toBe(0)->and($task->result_summary)->toContain('No suggestions were kept');
         Queue::assertNotPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::TuningSuggestions);
@@ -201,7 +202,7 @@ describe('the digest and the badge', function () {
         $task = YakTask::factory()->create(['source' => 'tune-pr-reviews']);
         $recipients = app(DirectMessageRecipients::class);
 
-        expect(collect($recipients->for($task, NotificationType::TuningSuggestions))->pluck('id')->all())->toContain($this->admin->id)->not->toContain($this->quietAdmin->id, $this->member->id)
+        expect(collect($recipients->for($task, NotificationType::TuningSuggestions))->pluck('id')->all())->toContain($this->admin->id)->not->toContain($this->quietAdmin->id)->not->toContain($this->member->id)
             ->and($recipients->for(YakTask::factory()->create(['source' => 'slack']), NotificationType::TuningSuggestions))->toBe([]);
     });
 
@@ -247,7 +248,7 @@ describe('path filters a file sets', function () {
     });
 
     it('opens the pull request with the old and new patterns, and then counts as applied', function () {
-        fakeGithubConfigPullRequestApi();
+        reviewsG3GitHub();
         $run = ActionRun::factory()->create(['subject_type' => $this->repository->getMorphClass(), 'subject_id' => $this->repository->id, 'kind' => OpenReviewExcludesPullRequestJob::kindFor($this->suggestion)]);
 
         (new OpenReviewExcludesPullRequestJob($run->id, $this->suggestion->id, $this->admin->id))->handle();
@@ -303,7 +304,7 @@ describe('a prompt suggestion for one repository', function () {
     });
 
     it('starts a new file with the instructions saved in Yak, and links the pull request once applied', function () {
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404)]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404)]);
 
         ($this->openPullRequest)();
 
@@ -316,7 +317,7 @@ describe('a prompt suggestion for one repository', function () {
     });
 
     it('adds the rule on top of the pull request that is already open', function () {
-        fakeGithubConfigPullRequestApi(overrides: [
+        reviewsG3GitHub(overrides: [
             'api.github.com/repos/acme/api/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'body' => 'First rule.']]),
             'api.github.com/repos/acme/api/pulls/7' => Http::response(['number' => 7]),
             'api.github.com/repos/acme/api/contents/.yak/AGENTS.md?ref=yak%2Freview-rules' => Http::response("## Pull request reviews\n\n- First.\n\n## Tests\n\n- Use Pest.\n"),
@@ -335,7 +336,7 @@ describe('a prompt suggestion for one repository', function () {
         $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'title' => 'Undo it', 'reverts_suggestion_id' => $this->suggestion->id, 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => 'Be thorough. Skip style nits.', 'replace' => 'Be thorough.']]]]);
         $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
         $this->run->update(['kind' => OpenReviewRulePullRequestJob::kindFor($undo)]);
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response($file)]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response($file)]);
 
         (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
 
@@ -351,7 +352,7 @@ describe('a prompt suggestion for one repository', function () {
     it('refuses to undo a rule that someone edited in the file', function (string $line) {
         $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
         $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("## Pull request reviews\n\n{$line}\n")]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("## Pull request reviews\n\n{$line}\n")]);
 
         (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
 
@@ -367,7 +368,7 @@ describe('a prompt suggestion for one repository', function () {
     it('settles an undo without a pull request when the rule is gone already', function () {
         $undo = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/api', 'reverts_suggestion_id' => $this->suggestion->id]);
         $this->suggestion->update(['state' => 'applied', 'pull_request_url' => 'https://github.com/acme/api/pull/3']);
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("Use Pest.\n")]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response("Use Pest.\n")]);
 
         (new OpenReviewRulePullRequestJob($this->run->id, $undo->id, $this->admin->id))->handle();
 
@@ -383,7 +384,7 @@ describe('a prompt suggestion for one repository', function () {
     })->with([['https://github.com/acme/api/pull/3', 'remove'], [null, null]]);
 
     it('does not write the rule again after a try that failed halfway', function () {
-        fakeGithubConfigPullRequestApi(overrides: [
+        reviewsG3GitHub(overrides: [
             'api.github.com/repos/acme/api/pulls?*' => Http::response([['number' => 7, 'html_url' => 'https://github.com/acme/api/pull/7', 'body' => 'First rule.']]),
             'api.github.com/repos/acme/api/pulls/7' => Http::response(['number' => 7]),
             'api.github.com/repos/acme/api/contents/*' => Http::response("## Pull request reviews\n\n- **Skip nits.** Skip style nits.\n"),
@@ -407,13 +408,13 @@ describe('a prompt suggestion for one repository', function () {
         expect($this->run->refresh()->status)->toBe('pending');
 
         $lock->release();
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404)]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => Http::response(['message' => 'Not Found'], 404)]);
         $middleware->handle($job, fn () => $job->handle());
         expect($this->run->refresh()->status)->toBe('done');
     });
 
     it('writes nothing and keeps the suggestion when the file cannot be read or gets too long', function (Closure $file, string $message) {
-        fakeGithubConfigPullRequestApi(overrides: ['api.github.com/repos/acme/api/contents/*' => $file()]);
+        reviewsG3GitHub(overrides: ['api.github.com/repos/acme/api/contents/*' => $file()]);
 
         ($this->openPullRequest)();
 

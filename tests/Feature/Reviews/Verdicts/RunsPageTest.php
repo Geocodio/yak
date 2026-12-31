@@ -1,7 +1,10 @@
 <?php
 
 use App\Channels\GitHub\AppService as GitHubAppService;
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
+use App\Jobs\Repositories\RerunPullRequestReviewJob;
+use App\Models\ActionRun;
 use App\Models\BranchDeployment;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -10,6 +13,8 @@ use App\Models\TaskLog;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -17,7 +22,14 @@ beforeEach(function () {
     $this->user = User::factory()->create();
     $this->actingAs($this->user);
     config()->set('yak.channels.github.installation_id', 12345);
+    linkGitHubPerson();
 });
+
+/** What GitHub answers for the pull request of a re-run; `$head` is the repository the branch is in. */
+function reviewsG3GitHubPull(array $answer): void
+{
+    test()->mock(GitHubAppService::class)->shouldReceive('getPullRequest')->andReturn($answer);
+}
 
 test('the runs of a pull request come newest first with their status, error and rights', function () {
     $oldest = seedReviewRun(['status' => TaskStatus::Success, 'created_at' => now()->subDays(2), 'started_at' => now()->subDays(2), 'cost_usd' => 0.57, 'duration_ms' => 120000, 'num_turns' => 21]);
@@ -55,6 +67,11 @@ test('the runs of a pull request come newest first with their status, error and 
             ->where('pullRequest.runCount', 3)
             ->where('pullRequest.failedCount', 1)
             ->where('pullRequest.totalCostUsd', 1.23)
+            ->where('pr.repoSlug', 'acme/api')
+            ->where('pr.number', 50)
+            ->where('pr.url', 'https://github.com/acme/api/pull/50')
+            ->where('pr.title', 'Sort by due date')
+            ->where('pullRequest.state', 'open')
             ->where('pullRequest.author', 'imliam')
             ->where('pullRequest.branch', 'feature/billing'));
 });
@@ -74,12 +91,13 @@ test('a queued or reviewing run is live and shows its latest activity', function
             ->where('runs.0.latestActivity', fn ($line) => $line === null || str_contains((string) $line, 'Reading the diff')));
 });
 
-test('runs of another pull request or repository are left out', function () {
+test('a pull request with no runs of its own shows an empty page', function () {
     seedReviewRun([], 51);
     seedReviewRun([], 50, 'acme/other');
 
     $this->get(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
-        ->assertInertia(fn (Assert $page) => $page->has('runs', 0));
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('PrReviews/ForPr')->has('runs', 0)->where('pullRequest.runCount', 0)->where('description', null));
 });
 
 test('the related thread is named only to a viewer who can see it', function () {
@@ -99,12 +117,6 @@ test('the related thread is named only to a viewer who can see it', function () 
         ->assertInertia(fn (Assert $page) => $page->where('pullRequest.thread', null)->where('pullRequest.source', null));
 });
 
-test('a pull request with no runs shows an empty list', function () {
-    $this->get(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 999]))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->has('runs', 0)->where('pullRequest.runCount', 0));
-});
-
 test('the run log answers with the entries of the run', function () {
     $task = seedReviewRun(['status' => TaskStatus::Success]);
     TaskLog::create(['yak_task_id' => $task->id, 'level' => 'info', 'message' => 'Reading the diff']);
@@ -115,11 +127,20 @@ test('the run log answers with the entries of the run', function () {
         ->assertJsonPath('nextCursor', null);
 });
 
-test('a run of another pull request answers 404 on the log and the re-run', function () {
-    $task = seedReviewRun([], 51);
+test('a person who cannot open the repository sees no run, reads no log and starts no check', function () {
+    Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/api']);
+    $task = seedReviewRun(['status' => TaskStatus::Failed, 'error_log' => 'boom']);
+    askGitHubWhoOpensRepositories();
 
+    $this->get(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertInertia(fn (Assert $page) => $page->has('runs', 0)->where('description', null)->where('pr.repositoryId', null));
     $this->getJson(route('pr-reviews.for-pr.runs.log', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
     $this->post(route('pr-reviews.for-pr.runs.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))->assertSessionHas('error', 'Repository not found.');
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Failed);
+    Queue::assertNothingPushed();
 });
 
 test('re-running a run starts that review again', function () {
@@ -152,16 +173,20 @@ test('a guest cannot read or re-run a run', function () {
     $this->post(route('pr-reviews.for-pr.runs.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertRedirect(route('login'));
 });
 
-test('a run of a private thread of someone else cannot be re-run or read', function () {
-    $thread = Thread::factory()->private()->create();
-    $task = seedReviewRun(['thread_id' => $thread->id]);
+test('the log and the re-run answer 404 for a task that is not a review of this pull request', function (Closure $task) {
+    $task = $task();
 
     $this->getJson(route('pr-reviews.for-pr.runs.log', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
     $this->post(route('pr-reviews.for-pr.runs.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
-});
+})->with([
+    'another pull request' => [fn () => seedReviewRun([], 51)],
+    'another repository' => [fn () => seedReviewRun([], 50, 'acme/other')],
+    'not a review' => [fn () => YakTask::factory()->success()->create(['repo' => 'acme/api', 'pr_url' => 'https://github.com/acme/api/pull/50'])],
+]);
 
-test('a task that is not a review of the pull request answers 404 on the log and the re-run', function () {
-    $task = YakTask::factory()->success()->create(['repo' => 'acme/api', 'pr_url' => 'https://github.com/acme/api/pull/50']);
+test('a run of a private thread of someone else cannot be re-run or read', function () {
+    $thread = Thread::factory()->private()->create();
+    $task = seedReviewRun(['thread_id' => $thread->id]);
 
     $this->getJson(route('pr-reviews.for-pr.runs.log', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
     $this->post(route('pr-reviews.for-pr.runs.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50, 'task' => $task->public_id]))->assertNotFound();
@@ -205,9 +230,85 @@ test('the description comes from the newest run that has one, with uploaded imag
                 && ! str_contains($html, 'github.com/user-attachments')));
 });
 
-test('the description is empty when no run recorded one', function () {
-    seedReviewRun();
+test('show exposes the posted event separately from the model verdict and shadow recommendation', function () {
+    $task = seedReviewRun(['status' => 'success']);
+    PrReview::factory()->create([
+        'yak_task_id' => $task->id,
+        'repo' => 'acme/api', 'pr_number' => 50, 'verdict' => 'Approve',
+        'risk_assessment' => [
+            'event' => 'COMMENT', 'candidate' => 'APPROVE', 'mode' => 'shadow',
+            'risk_score' => 25, 'model_confidence' => 90,
+        ],
+    ]);
 
     $this->get(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
-        ->assertInertia(fn (Assert $page) => $page->where('description', null));
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('runs.0.findings.verdict', 'Approve')
+            ->where('runs.0.findings.riskAssessment.event', 'COMMENT')
+            ->where('runs.0.findings.riskAssessment.candidate', 'APPROVE')
+            ->where('runs.0.findings.riskAssessment.risk_score', 25));
+});
+
+test('rerun answers at once and queues the job without calling GitHub', function () {
+    Queue::fake();
+    Http::preventStrayRequests();
+    Repository::factory()->create(['slug' => 'acme/api']);
+
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
+
+    Queue::assertPushed(RerunPullRequestReviewJob::class, 1);
+    Http::assertNothingSent();
+    $this->get(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertInertia(fn ($page) => $page->where('actionRun.status', 'pending')->where('pr.repositoryId', Repository::where('slug', 'acme/api')->value('id')));
+});
+
+test('rerun enqueues a review task', function () {
+    Bus::fake()->except(RerunPullRequestReviewJob::class);
+    Repository::factory()->create(['slug' => 'acme/api']);
+
+    reviewsG3GitHubPull([
+        'number' => 50, 'html_url' => 'https://github.com/acme/api/pull/50',
+        'title' => 'Fix the thing', 'body' => '', 'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'h', 'sha' => 's', 'repo' => ['full_name' => 'acme/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+    ]);
+
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
+
+    expect(ActionRun::where('kind', 'rerun-review:50')->value('result'))->toBe(['number' => 50, 'message' => 'Re-running check for this PR.']);
+
+    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(1);
+});
+
+test('rerun reports an error when the PR cannot be fetched from github', function () {
+    Repository::factory()->create(['slug' => 'acme/api']);
+
+    reviewsG3GitHubPull([]);
+
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]))
+        ->assertRedirect(route('pr-reviews.for-pr', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
+
+    $run = ActionRun::where('kind', 'rerun-review:50')->firstOrFail();
+    expect($run->status)->toBe('failed')->and($run->message)->toBe('Failed to fetch PR from GitHub.');
+
+    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(0);
+});
+
+test('rerun tells the person that a pull request from a fork is not reviewed', function () {
+    Repository::factory()->create(['slug' => 'acme/api']);
+
+    reviewsG3GitHubPull([
+        'number' => 50, 'html_url' => 'https://github.com/acme/api/pull/50',
+        'title' => 'Fix the thing', 'body' => '', 'draft' => false, 'user' => ['login' => 'm', 'id' => TEST_GITHUB_PERSON_ID],
+        'head' => ['ref' => 'h', 'sha' => 's', 'repo' => ['full_name' => 'someone/api']], 'base' => ['ref' => 'main', 'sha' => 'b'],
+    ]);
+
+    $this->post(route('pr-reviews.for-pr.rerun', ['repoSlug' => 'acme/api', 'prNumber' => 50]));
+
+    expect(ActionRun::where('kind', 'rerun-review:50')->value('message'))->toBe('Yak will not check this pull request: pull requests from forks are not checked.');
+
+    expect(YakTask::where('mode', TaskMode::Review)->count())->toBe(0);
 });

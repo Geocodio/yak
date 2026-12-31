@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
 use App\Http\Resources\PrReviewPipelineData;
 use App\Models\PrReview;
@@ -9,9 +10,10 @@ use App\Models\YakTask;
 /**
  * @param  array<string, mixed>  $attributes
  */
-function pipelineTask(array $attributes = [], array $context = []): YakTask
+function reviewsG3Task(array $attributes = [], array $context = []): YakTask
 {
-    return seedReviewRun([
+    return (new YakTask)->forceFill([
+        'mode' => TaskMode::Review,
         'status' => TaskStatus::Success,
         'started_at' => now()->subMinutes(20),
         ...$attributes,
@@ -19,11 +21,22 @@ function pipelineTask(array $attributes = [], array $context = []): YakTask
     ]);
 }
 
+/** A review as it comes from the database, without one: the graph only reads it. */
+function reviewsG3Stored(array $attributes): PrReview
+{
+    return (new PrReview)->forceFill(['repo' => 'acme/widgets', 'pr_number' => 50, ...$attributes])->setRelation('candidates', collect())->setRelation('comments', collect());
+}
+
+function reviewsG3Candidate(array $attributes): PrReviewCandidate
+{
+    return (new PrReviewCandidate)->forceFill($attributes + ['severity' => 'consider', 'file_path' => 'app/A.php', 'line_number' => 3, 'claim' => 'A claim', 'outcome' => null]);
+}
+
 /**
  * @param  array<string, mixed>  $decision
  * @param  array<string, mixed>  $attributes
  */
-function pipelineReview(YakTask $task, array $decision, array $attributes = [], ?array $deep = null): PrReview
+function reviewsG3PipelineReview(YakTask $task, array $decision, array $attributes = [], ?array $deep = null): PrReview
 {
     $pipeline = [
         'first' => ['model' => 'sonnet', 'started_at' => now()->subMinutes(20)->toIso8601String(), 'finished_at' => now()->subMinutes(15)->toIso8601String(), 'steps' => 12, 'cost_usd' => 0.4],
@@ -32,10 +45,10 @@ function pipelineReview(YakTask $task, array $decision, array $attributes = [], 
         ...($deep === null ? [] : ['deep' => $deep]),
     ];
 
-    return PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'risk_assessment' => ['event' => 'COMMENT'], 'pipeline' => $pipeline, ...$attributes]);
+    return reviewsG3Stored(['risk_assessment' => ['event' => 'COMMENT'], 'pipeline' => $pipeline, ...$attributes])->setRelation('task', $task);
 }
 
-function pipelinePlan(string $status, array $extra = []): array
+function reviewsG3Plan(string $status, array $extra = []): array
 {
     return [
         'should_run' => true,
@@ -50,12 +63,12 @@ function pipelinePlan(string $status, array $extra = []): array
     ];
 }
 
-function pipelineAgent(string $name, int $run, string $state, int $steps = 5): array
+function reviewsG3Agent(string $name, int $run, string $state, int $steps = 5): array
 {
     return ['id' => "tool-{$name}-{$run}", 'name' => $name, 'run' => $run, 'state' => $state, 'steps' => $steps, 'step_limit' => 50, 'tool_uses' => 3, 'started_at' => now()->subMinutes(10)->toIso8601String(), 'finished_at' => $state === 'running' ? null : now()->subMinutes(5)->toIso8601String()];
 }
 
-function pipelineDeep(array $extra = []): array
+function reviewsG3Deep(array $extra = []): array
 {
     return [
         'state' => 'running', 'started_at' => now()->subMinutes(12)->toIso8601String(), 'finished_at' => null, 'failure' => null, 'cost_usd' => null,
@@ -68,7 +81,7 @@ function pipelineDeep(array $extra = []): array
 }
 
 test('a first review that is still running has no review row and everything after it waits', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running], ['review_check_run_id' => 77]);
+    $task = reviewsG3Task(['status' => TaskStatus::Running], ['review_check_run_id' => 77]);
 
     $pipeline = PrReviewPipelineData::for($task, null);
 
@@ -81,11 +94,11 @@ test('a first review that is still running has no review row and everything afte
         ->and($pipeline['postDeep']['state'])->toBe('waiting')
         ->and($pipeline['check']['state'])->toBe('running');
 
-    expect(PrReviewPipelineData::for(pipelineTask(['status' => TaskStatus::Running]), null)['check']['state'])->toBe('skipped');
+    expect(PrReviewPipelineData::for(reviewsG3Task(['status' => TaskStatus::Running]), null)['check']['state'])->toBe('skipped');
 });
 
 test('a review that waits for a worker is queued, with no step running and no time counted', function () {
-    $pipeline = PrReviewPipelineData::for(pipelineTask(['status' => TaskStatus::Pending]), null);
+    $pipeline = PrReviewPipelineData::for(reviewsG3Task(['status' => TaskStatus::Pending]), null);
 
     expect($pipeline['state'])->toBe('queued')
         ->and($pipeline['first']['state'])->toBe('waiting')
@@ -94,8 +107,8 @@ test('a review that waits for a worker is queued, with no step running and no ti
 });
 
 test('a first review alone explains why no deep review ran', function () {
-    $task = pipelineTask();
-    $review = pipelineReview($task, ['skip' => 'no_trigger', 'changed_lines' => 30, 'large_change_lines' => 400]);
+    $task = reviewsG3Task();
+    $review = reviewsG3PipelineReview($task, ['skip' => 'no_trigger', 'changed_lines' => 30, 'large_change_lines' => 400]);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -116,8 +129,8 @@ test('a first review alone explains why no deep review ran', function () {
 });
 
 test('a repository with the deep review off has no check', function () {
-    $task = pipelineTask();
-    $pipeline = PrReviewPipelineData::for($task, pipelineReview($task, ['skip' => 'repository_off']));
+    $task = reviewsG3Task();
+    $pipeline = PrReviewPipelineData::for($task, reviewsG3PipelineReview($task, ['skip' => 'repository_off']));
 
     expect($pipeline['decision']['result'])->toBe('off')
         ->and($pipeline['decision']['reasons'])->toBe(['This repository has the deep check off.'])
@@ -125,17 +138,17 @@ test('a repository with the deep review off has no check', function () {
 });
 
 test('a failed plan says the first review stands alone', function () {
-    $task = pipelineTask();
-    $pipeline = PrReviewPipelineData::for($task, pipelineReview($task, ['skip' => 'planner_failed']));
+    $task = reviewsG3Task();
+    $pipeline = PrReviewPipelineData::for($task, reviewsG3PipelineReview($task, ['skip' => 'planner_failed']));
 
     expect($pipeline['decision']['result'])->toBe('failed')
         ->and($pipeline['decision']['reasons'])->toBe(['Yak could not plan a deep check, so the first check stands alone.']);
 });
 
 test('a deep review in progress shows done, running and not started runs', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running], ['review_check_run_id' => 77]);
-    $deep = pipelineDeep(['agents' => [pipelineAgent('logic', 1, 'done'), pipelineAgent('security', 1, 'done'), pipelineAgent('logic', 2, 'running', 7)]]);
-    $review = pipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => pipelinePlan('running')], $deep);
+    $task = reviewsG3Task(['status' => TaskStatus::Running], ['review_check_run_id' => 77]);
+    $deep = reviewsG3Deep(['agents' => [reviewsG3Agent('logic', 1, 'done'), reviewsG3Agent('security', 1, 'done'), reviewsG3Agent('logic', 2, 'running', 7)]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => reviewsG3Plan('running')], $deep);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
     $logic = $pipeline['specialists'][0];
@@ -154,15 +167,15 @@ test('a deep review in progress shows done, running and not started runs', funct
         ->and($pipeline['specialists'][2])->toMatchArray(['name' => 'data', 'state' => 'skipped', 'reason' => 'Not selected by the lead for this change.'])
         ->and($pipeline['check']['state'])->toBe('running');
 
-    $planned = pipelineReview(pipelineTask(['status' => TaskStatus::Running]), ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep(['agents' => [pipelineAgent('logic', 1, 'running')]]));
+    $planned = reviewsG3PipelineReview(reviewsG3Task(['status' => TaskStatus::Running]), ['ran' => true], ['deep_review' => reviewsG3Plan('running')], reviewsG3Deep(['agents' => [reviewsG3Agent('logic', 1, 'running')]]));
     $notStarted = PrReviewPipelineData::for($planned->task, $planned)['specialists'][0]['runs'][1];
 
     expect($notStarted['state'])->toBe('waiting');
 });
 
 test('a deep review that waits for a slot shows a waiting lead', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('pending')]);
+    $task = reviewsG3Task(['status' => TaskStatus::Running]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('pending')]);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -171,17 +184,17 @@ test('a deep review that waits for a slot shows a waiting lead', function () {
 });
 
 test('proving shows rows from the lead markers', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running]);
+    $task = reviewsG3Task(['status' => TaskStatus::Running]);
     $rows = [];
     foreach ([1 => 'reproduced', 2 => 'traced', 3 => null, 4 => null, 5 => null] as $n => $outcome) {
         $rows[] = ['n' => $n, 'severity' => 'should_fix', 'file' => "app/File{$n}.php", 'line' => $n, 'claim' => "Claim {$n}", 'outcome' => $outcome];
     }
-    $deep = pipelineDeep([
-        'agents' => [pipelineAgent('logic', 1, 'done'), pipelineAgent('logic', 2, 'done'), pipelineAgent('security', 1, 'done')],
+    $deep = reviewsG3Deep([
+        'agents' => [reviewsG3Agent('logic', 1, 'done'), reviewsG3Agent('logic', 2, 'done'), reviewsG3Agent('security', 1, 'done')],
         'merge' => ['state' => 'done', 'candidates' => 5],
         'prove' => ['state' => 'running', 'total' => 5, 'current' => 3, 'candidates' => $rows],
     ]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], $deep);
 
     $prove = PrReviewPipelineData::for($task, $review)['prove'];
 
@@ -195,16 +208,18 @@ test('proving shows rows from the lead markers', function () {
 });
 
 test('a finished deep review reads candidates from the table and the check from the tally', function () {
-    $task = pipelineTask([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
-    $deep = pipelineDeep(['state' => 'done', 'agents' => [pipelineAgent('logic', 1, 'done'), pipelineAgent('logic', 2, 'done'), pipelineAgent('security', 1, 'done')]]);
-    $review = pipelineReview($task, ['ran' => true], [
-        'deep_review' => pipelinePlan('done', ['tally' => ['blocking' => 1, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]]),
+    $task = reviewsG3Task([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $deep = reviewsG3Deep(['state' => 'done', 'agents' => [reviewsG3Agent('logic', 1, 'done'), reviewsG3Agent('logic', 2, 'done'), reviewsG3Agent('security', 1, 'done')]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], [
+        'deep_review' => reviewsG3Plan('done', ['tally' => ['blocking' => 1, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]]),
         'risk_assessment' => ['event' => 'REQUEST_CHANGES'],
     ], $deep);
-    PrReviewCandidate::factory()->create(['pr_review_id' => $review->id, 'raised_by' => ['logic#1', 'security#1'], 'outcome' => 'reproduced', 'severity' => 'must_fix']);
-    PrReviewCandidate::factory()->create(['pr_review_id' => $review->id, 'raised_by' => ['logic#1'], 'outcome' => 'refuted']);
+    $review->setRelation('candidates', collect([
+        reviewsG3Candidate(['raised_by' => ['logic#1', 'security#1'], 'outcome' => 'reproduced', 'severity' => 'must_fix']),
+        reviewsG3Candidate(['raised_by' => ['logic#1'], 'outcome' => 'refuted']),
+    ]));
 
-    $pipeline = PrReviewPipelineData::for($task, $review->fresh());
+    $pipeline = PrReviewPipelineData::for($task, $review);
 
     expect($pipeline['state'])->toBe('done')
         ->and(array_column($pipeline['prove']['candidates'], 'n'))->toBe([1, 2])
@@ -220,9 +235,9 @@ test('a finished deep review reads candidates from the table and the check from 
 });
 
 test('a failed deep review fails the lead and skips the rest', function () {
-    $task = pipelineTask([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
-    $deep = pipelineDeep(['state' => 'failed', 'failure' => 'The lead ran out of time.', 'agents' => [pipelineAgent('logic', 1, 'done')]]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('failed', ['failure' => 'The lead ran out of time.'])], $deep);
+    $task = reviewsG3Task([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $deep = reviewsG3Deep(['state' => 'failed', 'failure' => 'The lead ran out of time.', 'agents' => [reviewsG3Agent('logic', 1, 'done')]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('failed', ['failure' => 'The lead ran out of time.'])], $deep);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -236,9 +251,9 @@ test('a failed deep review fails the lead and skips the rest', function () {
 });
 
 test('a killed worker never shows a running node', function () {
-    $task = pipelineTask(['status' => TaskStatus::Failed], ['review_check_run_id' => 77]);
-    $deep = pipelineDeep(['agents' => [pipelineAgent('logic', 1, 'running')], 'prove' => ['state' => 'running', 'total' => 2, 'current' => 1, 'candidates' => [['n' => 1, 'severity' => 'consider', 'file' => 'a.php', 'line' => null, 'claim' => 'x', 'outcome' => null]]]]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+    $task = reviewsG3Task(['status' => TaskStatus::Failed], ['review_check_run_id' => 77]);
+    $deep = reviewsG3Deep(['agents' => [reviewsG3Agent('logic', 1, 'running')], 'prove' => ['state' => 'running', 'total' => 2, 'current' => 1, 'candidates' => [['n' => 1, 'severity' => 'consider', 'file' => 'a.php', 'line' => null, 'claim' => 'x', 'outcome' => null]]]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], $deep);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -253,34 +268,34 @@ test('a killed worker never shows a running node', function () {
 });
 
 test('a review stored before the pipeline existed gives no pipeline', function () {
-    $task = pipelineTask();
-    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'pipeline' => null]);
+    $task = reviewsG3Task();
+    $review = reviewsG3Stored(['pipeline' => null]);
 
     expect(PrReviewPipelineData::for($task, $review))->toBeNull();
 });
 
 test('the check of a first review alone counts every finding, also one outside the diff', function () {
-    $task = pipelineTask([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
-    $review = pipelineReview($task, ['skip' => 'no_trigger']);
+    $task = reviewsG3Task([], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $review = reviewsG3PipelineReview($task, ['skip' => 'no_trigger']);
     $review->pipeline = [...$review->pipeline, 'first_tally' => ['blocking' => 0, 'should_fix' => 1, 'questions' => 0, 'nits' => 0]];
 
     expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'Done · 1 should fix']);
 });
 
 test('a stored pipeline without a decision gives no pipeline', function () {
-    $task = pipelineTask();
-    $review = PrReview::factory()->create(['yak_task_id' => $task->id, 'repo' => 'acme/widgets', 'pr_number' => 50, 'pipeline' => ['deep' => pipelineDeep()]]);
+    $task = reviewsG3Task();
+    $review = reviewsG3Stored(['pipeline' => ['deep' => reviewsG3Deep()]]);
 
     expect(PrReviewPipelineData::for($task, $review))->toBeNull();
 });
 
 test('the deep post time is the finish time of the deep run, a line of 0 is no line and a bare name counts for run 1', function () {
-    $task = pipelineTask();
-    $deep = pipelineDeep(['state' => 'done', 'finished_at' => '2026-12-03T10:00:00+00:00', 'agents' => [pipelineAgent('security', 1, 'done')]]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('done', ['tally' => ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]])], $deep);
-    PrReviewCandidate::factory()->create(['pr_review_id' => $review->id, 'raised_by' => ['security'], 'line_number' => 0]);
+    $task = reviewsG3Task();
+    $deep = reviewsG3Deep(['state' => 'done', 'finished_at' => '2026-12-03T10:00:00+00:00', 'agents' => [reviewsG3Agent('security', 1, 'done')]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('done', ['tally' => ['blocking' => 0, 'should_fix' => 0, 'questions' => 0, 'nits' => 0]])], $deep);
+    $review->setRelation('candidates', collect([reviewsG3Candidate(['raised_by' => ['security'], 'line_number' => 0])]));
 
-    $pipeline = PrReviewPipelineData::for($task, $review->fresh());
+    $pipeline = PrReviewPipelineData::for($task, $review);
 
     expect($pipeline['postDeep']['at'])->toBe('2026-12-03T10:00:00+00:00')
         ->and($pipeline['prove']['candidates'][0]['line'])->toBeNull()
@@ -292,11 +307,11 @@ test('proof rows of a deep run that ended without being stored are failed or ski
     foreach ([1 => 'traced', 2 => null, 3 => null] as $n => $outcome) {
         $rows[] = ['n' => $n, 'severity' => 'consider', 'file' => "a{$n}.php", 'line' => null, 'claim' => "Claim {$n}", 'outcome' => $outcome];
     }
-    $deep = pipelineDeep(['state' => 'failed', 'prove' => ['state' => 'running', 'total' => 3, 'current' => 2, 'candidates' => $rows]]);
+    $deep = reviewsG3Deep(['state' => 'failed', 'prove' => ['state' => 'running', 'total' => 3, 'current' => 2, 'candidates' => $rows]]);
 
     foreach ([TaskStatus::Success, TaskStatus::Running] as $status) {
-        $task = pipelineTask(['status' => $status]);
-        $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('failed')], $deep);
+        $task = reviewsG3Task(['status' => $status]);
+        $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('failed')], $deep);
 
         $prove = PrReviewPipelineData::for($task, $review)['prove'];
 
@@ -306,20 +321,20 @@ test('proof rows of a deep run that ended without being stored are failed or ski
 });
 
 test('an optional specialist is left out until an agent has started', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep());
+    $task = reviewsG3Task(['status' => TaskStatus::Running]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], reviewsG3Deep());
 
     expect(array_column(PrReviewPipelineData::for($task, $review)['specialists'], 'name'))->toBe(['logic', 'security']);
 });
 
 test('a dead task with a running deep run skips proof rows that are not the current one', function () {
-    $task = pipelineTask(['status' => TaskStatus::Failed]);
+    $task = reviewsG3Task(['status' => TaskStatus::Failed]);
     $rows = [
         ['n' => 1, 'severity' => 'consider', 'file' => 'a.php', 'line' => null, 'claim' => 'One', 'outcome' => null],
         ['n' => 2, 'severity' => 'consider', 'file' => 'b.php', 'line' => null, 'claim' => 'Two', 'outcome' => null],
     ];
-    $deep = pipelineDeep(['prove' => ['state' => 'running', 'total' => 2, 'current' => 1, 'candidates' => $rows]]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+    $deep = reviewsG3Deep(['prove' => ['state' => 'running', 'total' => 2, 'current' => 1, 'candidates' => $rows]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], $deep);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -328,9 +343,9 @@ test('a dead task with a running deep run skips proof rows that are not the curr
 });
 
 test('a stored failed merge or prove node stays failed when the lead failed', function () {
-    $task = pipelineTask();
-    $deep = pipelineDeep(['state' => 'failed', 'merge' => ['state' => 'failed', 'candidates' => null], 'prove' => ['state' => 'failed', 'total' => null, 'current' => null, 'candidates' => []]]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('failed')], $deep);
+    $task = reviewsG3Task();
+    $deep = reviewsG3Deep(['state' => 'failed', 'merge' => ['state' => 'failed', 'candidates' => null], 'prove' => ['state' => 'failed', 'total' => null, 'current' => null, 'candidates' => []]]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('failed')], $deep);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -339,16 +354,16 @@ test('a stored failed merge or prove node stays failed when the lead failed', fu
 });
 
 test('a completed check of a killed run reads as failed even when the plan still says running', function () {
-    $task = pipelineTask(['status' => TaskStatus::Failed], ['review_check_run_id' => 77, 'review_check_completed' => true]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], pipelineDeep());
+    $task = reviewsG3Task(['status' => TaskStatus::Failed], ['review_check_run_id' => 77, 'review_check_completed' => true]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], reviewsG3Deep());
 
     expect(PrReviewPipelineData::for($task, $review)['check'])->toBe(['state' => 'done', 'conclusion' => 'neutral', 'title' => 'First check posted. The deep check did not finish.']);
 });
 
 test('garbage in the stored deep state never breaks the pipeline', function () {
-    $task = pipelineTask(['status' => TaskStatus::Running]);
+    $task = reviewsG3Task(['status' => TaskStatus::Running]);
     $garbage = [['x' => ['y' => 1]], 'z'];
-    $deep = pipelineDeep([
+    $deep = reviewsG3Deep([
         'cost_usd' => $garbage,
         'finished_at' => $garbage,
         'failure' => $garbage,
@@ -361,7 +376,7 @@ test('garbage in the stored deep state never breaks the pipeline', function () {
             'text',
         ]],
     ]);
-    $review = pipelineReview($task, ['ran' => true], ['deep_review' => pipelinePlan('running')], $deep);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('running')], $deep);
     $review->pipeline = [...$review->pipeline, 'first' => ['model' => $garbage, 'steps' => $garbage, 'cost_usd' => $garbage], 'decision' => $garbage];
 
     $pipeline = PrReviewPipelineData::for($task, $review);
@@ -373,8 +388,8 @@ test('garbage in the stored deep state never breaks the pipeline', function () {
 });
 
 test('a deep review a newer round cancelled is skipped, not a stopped worker', function () {
-    $task = pipelineTask();
-    $review = pipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => pipelinePlan('cancelled', ['cancelled_reason' => 'A newer check round started.'])]);
+    $task = reviewsG3Task();
+    $review = reviewsG3PipelineReview($task, ['ran' => true, 'reasons' => ['it touches billing']], ['deep_review' => reviewsG3Plan('cancelled', ['cancelled_reason' => 'A newer check round started.'])]);
 
     $pipeline = PrReviewPipelineData::for($task, $review);
 
@@ -382,4 +397,14 @@ test('a deep review a newer round cancelled is skipped, not a stopped worker', f
         ->and($pipeline['lead']['state'])->toBe('skipped')
         ->and($pipeline['lead']['failure'])->toBeNull()
         ->and($pipeline['postDeep']['state'])->toBe('skipped');
+});
+
+it('names the account a waiting deep review is held for, and the limit its steps have', function () {
+    config(['yak.max_turns' => 80, 'yak.pr_review.deep.lead_model' => 'fable']);
+    $task = reviewsG3Task(['status' => TaskStatus::Running]);
+    $review = reviewsG3PipelineReview($task, ['ran' => true], ['deep_review' => reviewsG3Plan('pending', ['held' => ['account' => 'Team', 'percent' => 91, 'until' => '2026-03-11T12:00:00Z']])]);
+
+    expect(PrReviewPipelineData::for($task, $review)['lead'])->toMatchArray(['state' => 'waiting', 'model' => 'fable', 'stepLimit' => 80, 'held' => ['account' => 'Team', 'percent' => 91, 'until' => '2026-03-11T12:00:00Z']])
+        ->and(PrReviewPipelineData::for(reviewsG3Task(['status' => TaskStatus::Failed]), null))->toMatchArray(['state' => 'failed'])
+        ->and(PrReviewPipelineData::for(reviewsG3Task(), null))->toBeNull();
 });
