@@ -7,6 +7,7 @@ use App\Jobs\Webhooks\ProcessWebhookJob;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
 use App\Models\AutomationMemoryVersion;
+use App\Models\BranchDeployment;
 use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\RepositorySlugAlias;
@@ -22,294 +23,129 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 
 beforeEach(function () {
-    config()->set('yak.channels.github', [
-        'app_id' => '123',
-        'private_key' => 'key',
-        'webhook_secret' => 'secret',
-        'app_bot_login' => 'yak-bot[bot]',
-    ]);
+    config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]']);
     (new ChannelServiceProvider(app()))->boot();
     Bus::fake()->except(ProcessWebhookJob::class);
 });
 
-function signRenamePayload(string $body): string
-{
-    return 'sha256=' . hash_hmac('sha256', $body, 'secret');
-}
-
 /**
  * @param  array<string, mixed>  $payload
  */
-function postGitHubEvent(array $payload, string $event): TestResponse
+function postRepositoryDelivery(array $payload, string $event = 'repository', string $secret = 'secret'): TestResponse
 {
     return test()->postJson('/webhooks/ci/github', $payload, [
         'X-GitHub-Event' => $event,
-        'X-Hub-Signature-256' => signRenamePayload((string) json_encode($payload)),
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), $secret),
     ]);
+}
+
+/**
+ * @param  array<string, mixed>  $merge  more of the payload
+ * @return array<string, mixed>
+ */
+function repositoryRenamed(string $fullName, int $id = 555, string $action = 'renamed', array $merge = []): array
+{
+    return array_replace_recursive([
+        'action' => $action,
+        'repository' => ['id' => $id, 'name' => basename($fullName), 'full_name' => $fullName, 'clone_url' => "https://github.com/{$fullName}.git"],
+    ], $merge);
 }
 
 /**
  * @return array<string, mixed>
  */
-function pullRequestOpenedPayload(string $fullName, ?int $repoId): array
+function openedPullRequest(string $fullName, ?int $repoId): array
 {
-    $repository = ['full_name' => $fullName];
-
-    if ($repoId !== null) {
-        $repository['id'] = $repoId;
-    }
+    $repository = array_filter(['full_name' => $fullName, 'id' => $repoId]);
 
     return [
         'action' => 'opened',
         'number' => 7,
         'pull_request' => [
-            'html_url' => "https://github.com/{$fullName}/pull/7",
-            'number' => 7, 'title' => '', 'body' => '', 'draft' => false,
+            'html_url' => "https://github.com/{$fullName}/pull/7", 'number' => 7, 'title' => '', 'body' => '', 'draft' => false, 'state' => 'open',
             'user' => ['login' => 'dev'],
-            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234', 'repo' => ['full_name' => $fullName, 'id' => $repoId]],
-            'base' => ['ref' => 'main', 'sha' => 'base', 'repo' => ['full_name' => $fullName, 'id' => $repoId]],
-            'state' => 'open',
+            'head' => ['ref' => 'feat/x', 'sha' => 'abcd1234', 'repo' => $repository],
+            'base' => ['ref' => 'main', 'sha' => 'base', 'repo' => $repository],
         ],
         'repository' => $repository,
     ];
 }
 
-it('resolves a repository by github_repo_id when the GitHub name no longer matches the slug', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'example-org/old-name',
-        'github_repo_id' => 555,
-        'github_full_name' => 'example-org/new-name',
-        'is_active' => true,
-        'deployments_enabled' => true,
-        'current_template_version' => 1,
-    ]);
+it('finds the repository of a webhook by id, then by name, then by slug', function (array $attributes, string $fullName, ?int $repoId) {
+    $deployable = ['deployments_enabled' => true, 'current_template_version' => 1];
+    $repository = Repository::factory()->create([...$deployable, ...$attributes]);
+    // Holds the same name, so only the right order picks the other one.
+    if ($fullName !== $repository->slug && $repoId !== null) {
+        Repository::factory()->create([...$deployable, 'slug' => $fullName, 'github_repo_id' => 777, 'github_full_name' => $fullName]);
+    }
 
-    postGitHubEvent(pullRequestOpenedPayload('example-org/new-name', 555), 'pull_request')->assertOk();
+    postRepositoryDelivery(openedPullRequest($fullName, $repoId), 'pull_request')->assertOk();
 
     Bus::assertDispatched(DeployBranchJob::class);
-    $this->assertDatabaseHas('branch_deployments', [
-        'repository_id' => $repo->id,
-        'branch_name' => 'feat/x',
-    ]);
-});
+    expect(BranchDeployment::query()->sole()->only('repository_id', 'branch_name'))->toBe(['repository_id' => $repository->id, 'branch_name' => 'feat/x']);
+})->with([
+    'the id, although the name differs from the slug' => [['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/new-name'], 'acme/new-name', 555],
+    'the GitHub name without an id' => [['slug' => 'acme/old-name', 'github_repo_id' => null, 'github_full_name' => 'acme/new-name'], 'acme/new-name', null],
+    'the slug when no GitHub identity is stored' => [['slug' => 'acme/legacy', 'github_repo_id' => null, 'github_full_name' => null], 'acme/legacy', 999],
+]);
 
-it('resolves a repository by github_full_name when the payload carries no repo id', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'example-org/old-name',
-        'github_repo_id' => null,
-        'github_full_name' => 'example-org/new-name',
-        'is_active' => true,
-        'deployments_enabled' => true,
-        'current_template_version' => 1,
-    ]);
-
-    postGitHubEvent(pullRequestOpenedPayload('example-org/new-name', null), 'pull_request')->assertOk();
-
-    $this->assertDatabaseHas('branch_deployments', ['repository_id' => $repo->id]);
-});
-
-it('still resolves a repository by slug when no GitHub identity has been recorded', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'example-org/legacy-repo',
-        'github_repo_id' => null,
-        'github_full_name' => null,
-        'is_active' => true,
-        'deployments_enabled' => true,
-        'current_template_version' => 1,
-    ]);
-
-    postGitHubEvent(pullRequestOpenedPayload('example-org/legacy-repo', 999), 'pull_request')->assertOk();
-
-    $this->assertDatabaseHas('branch_deployments', ['repository_id' => $repo->id]);
-});
-
-it('prefers the github_repo_id match over a slug match on a different repository', function () {
-    $renamed = Repository::factory()->create([
-        'slug' => 'example-org/old-name',
-        'github_repo_id' => 555,
-        'github_full_name' => 'example-org/new-name',
-        'deployments_enabled' => true,
-        'current_template_version' => 1,
-    ]);
-
-    $imposter = Repository::factory()->create([
-        'slug' => 'example-org/new-name',
-        'github_repo_id' => 777,
-        'github_full_name' => 'example-org/new-name',
-        'deployments_enabled' => true,
-        'current_template_version' => 1,
-    ]);
-
-    postGitHubEvent(pullRequestOpenedPayload('example-org/new-name', 555), 'pull_request')->assertOk();
-
-    $this->assertDatabaseHas('branch_deployments', ['repository_id' => $renamed->id]);
-    $this->assertDatabaseMissing('branch_deployments', ['repository_id' => $imposter->id]);
-});
-
-it('records the new GitHub name and clone URL on a repository.renamed event', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/installer',
-        'github_repo_id' => 555,
-        'github_full_name' => 'acme/installer',
-        'git_url' => 'https://github.com/acme/installer.git',
-    ]);
-
-    postGitHubEvent([
-        'action' => 'renamed',
-        'changes' => ['repository' => ['name' => ['from' => 'installer']]],
-        'repository' => [
-            'id' => 555,
-            'name' => 'infrastructure',
-            'full_name' => 'acme/infrastructure',
-            'clone_url' => 'https://github.com/acme/infrastructure.git',
-        ],
-    ], 'repository')->assertOk();
-
-    $repo->refresh();
-
-    expect($repo->github_full_name)->toBe('acme/infrastructure')
-        ->and($repo->git_url)->toBe('https://github.com/acme/infrastructure.git');
-});
-
-function renamePayload(string $fullName): array
-{
-    return [
-        'action' => 'renamed',
-        'repository' => [
-            'id' => 555,
-            'name' => basename($fullName),
-            'full_name' => $fullName,
-            'clone_url' => "https://github.com/{$fullName}.git",
-        ],
-    ];
-}
-
-it('renames the slug and moves tasks, threads and the old URL to the new slug', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/old-name',
-        'github_repo_id' => 555,
-        'github_full_name' => 'acme/old-name',
-    ]);
+it('renames the slug everywhere, keeps the old one as an alias and lets no new repository take over', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
     $task = YakTask::factory()->create(['repo' => 'acme/old-name']);
     $thread = Thread::factory()->create(['repo' => 'acme/old-name']);
     $suggestion = ReviewTuningSuggestion::factory()->create(['scope' => 'acme/old-name']);
     Storage::fake('artifacts');
     $file = ProjectFile::factory()->containing('x')->create(['repositories' => ['acme/app', 'acme/old-name']]);
 
-    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+    postRepositoryDelivery(repositoryRenamed('acme/new-name'))->assertOk();
 
-    expect($repo->refresh()->slug)->toBe('acme/new-name')
-        ->and($task->refresh()->repo)->toBe('acme/new-name')
-        ->and($suggestion->refresh()->scope)->toBe('acme/new-name')
-        ->and($thread->refresh()->repo)->toBe('acme/new-name')
-        ->and($file->refresh()->repositories)->toBe(['acme/app', 'acme/new-name'])
-        ->and($file->versions()->sole()->repositories)->toBe(['acme/app', 'acme/new-name'])
-        ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->value('repository_id'))->toBe($repo->id)
-        ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repo->id);
+    expect($repository->refresh()->only('slug', 'github_full_name', 'git_url'))->toBe(['slug' => 'acme/new-name', 'github_full_name' => 'acme/new-name', 'git_url' => 'https://github.com/acme/new-name.git'])
+        ->and([$task->refresh()->repo, $thread->refresh()->repo, $suggestion->refresh()->scope])->toBe(['acme/new-name', 'acme/new-name', 'acme/new-name'])
+        ->and([$file->refresh()->repositories, $file->versions()->sole()->repositories])->toBe([['acme/app', 'acme/new-name'], ['acme/app', 'acme/new-name']])
+        ->and(RepositorySlugAlias::query()->pluck('repository_id', 'slug')->all())->toBe(['acme/old-name' => $repository->id])
+        ->and(Repository::findBySlugOrAlias('acme/old-name')?->id)->toBe($repository->id)
+        ->and(Repository::resolveFromGitHub(999, 'acme/old-name'))->toBeNull()
+        ->and(Repository::resolveFromGitHub(555, 'acme/old-name')?->id)->toBe($repository->id)
+        ->and(Repository::resolveFromGitHub(null, 'acme/old-name')?->id)->toBe($repository->id);
 
-    $this->actingAs(User::factory()->create())
-        ->get('/repos/acme/old-name/edit')
-        ->assertOk();
+    $this->actingAs(User::factory()->create())->get('/repos/acme/old-name/edit')->assertOk();
+
+    postRepositoryDelivery(repositoryRenamed('acme/old-name'))->assertOk();
+
+    expect($repository->refresh()->slug)->toBe('acme/old-name')
+        ->and(RepositorySlugAlias::query()->pluck('repository_id', 'slug')->all())->toBe(['acme/new-name' => $repository->id]);
 });
 
-it('does not route a webhook from a new repository that took the old name to the renamed one', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
-
-    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
-
-    expect(Repository::resolveFromGitHub(999, 'acme/old-name'))->toBeNull()
-        ->and(Repository::resolveFromGitHub(555, 'acme/old-name')?->id)->toBe($repo->id)
-        ->and(Repository::resolveFromGitHub(null, 'acme/old-name')?->id)->toBe($repo->id);
-});
-
-it('keeps the old slug when the new name belongs to another repository', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
+it('keeps a slug that is plain or whose new name is taken, and still records the name', function (string $slug) {
+    $repository = Repository::factory()->create(['slug' => $slug, 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
     Repository::factory()->create(['slug' => 'acme/new-name', 'github_repo_id' => 777, 'github_full_name' => 'acme/other']);
 
-    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
+    postRepositoryDelivery(repositoryRenamed('acme/new-name'))->assertOk();
 
-    expect($repo->refresh()->slug)->toBe('acme/old-name')
-        ->and($repo->github_full_name)->toBe('acme/new-name');
-});
+    expect($repository->refresh()->only('slug', 'github_full_name'))->toBe(['slug' => $slug, 'github_full_name' => 'acme/new-name']);
+})->with(['new name taken' => 'acme/old-name', 'plain slug' => 'my-app']);
 
-it('does not rename a plain slug', function () {
-    $repo = Repository::factory()->create(['slug' => 'my-app', 'github_repo_id' => 555, 'github_full_name' => 'acme/my-app']);
+it('changes nothing for another action, an untracked repository or a bad signature', function (int $id, string $action, string $secret, int $status) {
+    $repository = Repository::factory()->create(['slug' => 'acme/api', 'github_repo_id' => 555, 'github_full_name' => 'acme/api']);
 
-    postGitHubEvent(renamePayload('acme/renamed-app'), 'repository')->assertOk();
+    postRepositoryDelivery(repositoryRenamed('acme/elsewhere', $id, $action), secret: $secret)->assertStatus($status);
 
-    expect($repo->refresh()->slug)->toBe('my-app');
-});
-
-it('renames back to a former slug', function () {
-    $repo = Repository::factory()->create(['slug' => 'acme/old-name', 'github_repo_id' => 555, 'github_full_name' => 'acme/old-name']);
-
-    postGitHubEvent(renamePayload('acme/new-name'), 'repository')->assertOk();
-    postGitHubEvent(renamePayload('acme/old-name'), 'repository')->assertOk();
-
-    expect($repo->refresh()->slug)->toBe('acme/old-name')
-        ->and(RepositorySlugAlias::where('slug', 'acme/old-name')->exists())->toBeFalse()
-        ->and(RepositorySlugAlias::where('slug', 'acme/new-name')->value('repository_id'))->toBe($repo->id);
-});
-
-it('lists every table with a repo column in the rename action', function () {
-    $tables = collect(Schema::getTables())
-        ->pluck('name')
-        ->unique()
-        ->reject(fn (string $table): bool => in_array($table, ['repositories', 'repository_slug_aliases', 'migrations'], true))
-        ->filter(fn (string $table): bool => Schema::hasColumn($table, 'repo'))
-        ->sort()->values()->all();
-
-    $listed = RenameRepositorySlug::REPO_TABLES;
-    sort($listed);
-
-    expect($listed)->toBe($tables);
-});
-
-it('records the new owner on a repository.transferred event', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'old-org/widgets',
-        'github_repo_id' => 555,
-        'github_full_name' => 'old-org/widgets',
-    ]);
-
-    postGitHubEvent([
-        'action' => 'transferred',
-        'changes' => ['owner' => ['from' => ['user' => ['login' => 'old-org']]]],
-        'repository' => [
-            'id' => 555,
-            'name' => 'widgets',
-            'full_name' => 'new-org/widgets',
-            'clone_url' => 'https://github.com/new-org/widgets.git',
-        ],
-    ], 'repository')->assertOk();
-
-    expect($repo->refresh()->github_full_name)->toBe('new-org/widgets');
-});
-
-it('ignores a repository event for a repository Yak does not track', function () {
-    postGitHubEvent([
-        'action' => 'renamed',
-        'changes' => ['repository' => ['name' => ['from' => 'whatever']]],
-        'repository' => [
-            'id' => 4242,
-            'name' => 'unknown',
-            'full_name' => 'someone-else/unknown',
-            'clone_url' => 'https://github.com/someone-else/unknown.git',
-        ],
-    ], 'repository')->assertOk();
-
-    expect(Repository::where('github_full_name', 'someone-else/unknown')->exists())->toBeFalse();
-});
+    expect($repository->refresh()->github_full_name)->toBe('acme/api')
+        ->and(Repository::query()->where('github_full_name', 'acme/elsewhere')->exists())->toBeFalse();
+})->with([
+    'edited' => [555, 'edited', 'secret', 200],
+    'untracked' => [4242, 'renamed', 'secret', 200],
+    'bad signature' => [555, 'renamed', 'wrong', 403],
+]);
 
 it('follows a repository that moves to another account with the installation there', function (?int $stored, int $installationId, int $ownerId, ?int $expected) {
     config()->set('yak.channels.github.installation_id', 42);
     User::factory()->create(['github_id' => 101]);
-    $repo = Repository::factory()->create(['slug' => 'old-owner/widgets', 'github_repo_id' => 555, 'github_full_name' => 'old-owner/widgets', 'github_installation_id' => $stored]);
-    $payload = renamePayload('new-owner/widgets');
+    $repository = Repository::factory()->create(['slug' => 'old-owner/widgets', 'github_repo_id' => 555, 'github_full_name' => 'old-owner/widgets', 'github_installation_id' => $stored]);
 
-    postGitHubEvent([...$payload, 'action' => 'transferred', 'repository' => [...$payload['repository'], 'owner' => ['id' => $ownerId]], 'installation' => ['id' => $installationId]], 'repository')->assertOk();
+    postRepositoryDelivery(repositoryRenamed('new-owner/widgets', action: 'transferred', merge: ['repository' => ['owner' => ['id' => $ownerId]], 'installation' => ['id' => $installationId]]))->assertOk();
 
-    expect($repo->refresh()->github_installation_id)->toBe($expected)->and($repo->github_full_name)->toBe('new-owner/widgets');
+    expect($repository->refresh()->only('github_installation_id', 'github_full_name'))->toBe(['github_installation_id' => $expected, 'github_full_name' => 'new-owner/widgets']);
 })->with([
     'a person to the company' => [7, 42, 50, null],
     'the company to a person on Yak' => [null, 7, 101, 7],
@@ -317,11 +153,11 @@ it('follows a repository that moves to another account with the installation the
     'a person to a stranger' => [7, 8, 666, 7],
 ]);
 
-it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, bool $isHandled) {
+it('does nothing for an account that installed the app and has no repository on Yak', function (int $installationId, string $fullName, int $repoId, bool $isHandled) {
     config()->set('yak.channels.github.installation_id', 42);
     Repository::factory()->create(['slug' => 'jane/widgets', 'github_repo_id' => 555, 'github_full_name' => 'jane/widgets', 'github_installation_id' => 7]);
 
-    $response = postGitHubEvent([...pullRequestOpenedPayload($fullName, $fullName === 'jane/widgets' ? 555 : 666), 'installation' => ['id' => $installationId]], 'pull_request')->assertOk();
+    $response = postRepositoryDelivery([...openedPullRequest($fullName, $repoId), 'installation' => ['id' => $installationId]], 'pull_request')->assertOk();
 
     if ($isHandled) {
         Bus::assertDispatched(RefreshPullRequestMergeabilityJob::class);
@@ -329,35 +165,22 @@ it('does nothing for an account that installed the app and has no repository on 
         Bus::assertNothingDispatched();
         $response->assertJsonPath('skipped', 'account not on Yak');
     }
-})->with(['a stranger' => [8, 'stranger/widgets', false], 'a personal repository on Yak' => [7, 'jane/widgets', true], 'the company' => [42, 'acme/new', true]]);
+})->with([
+    'a stranger' => [8, 'stranger/widgets', 666, false],
+    'a personal repository on Yak' => [7, 'jane/widgets', 555, true],
+    'the company' => [42, 'acme/new', 666, true],
+]);
 
-it('ignores repository events other than renamed and transferred', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/api',
-        'github_repo_id' => 555,
-        'github_full_name' => 'acme/api',
-    ]);
+it('lists every table with a repo column in the rename action', function () {
+    $tables = collect(Schema::getTables())->pluck('name')->unique()
+        ->reject(fn (string $table): bool => in_array($table, ['repositories', 'repository_slug_aliases', 'migrations'], true))
+        ->filter(fn (string $table): bool => Schema::hasColumn($table, 'repo'));
 
-    postGitHubEvent([
-        'action' => 'edited',
-        'repository' => [
-            'id' => 555,
-            'name' => 'api',
-            'full_name' => 'acme/renamed-behind-our-back',
-            'clone_url' => 'https://github.com/acme/renamed-behind-our-back.git',
-        ],
-    ], 'repository')->assertOk();
-
-    expect($repo->refresh()->github_full_name)->toBe('acme/api');
+    expect($tables->sort()->values()->all())->toBe(collect(RenameRepositorySlug::REPO_TABLES)->sort()->values()->all());
 });
 
-it('falls back to the slug when no GitHub name has been recorded', function () {
-    $repo = Repository::factory()->create([
-        'slug' => 'acme/api',
-        'github_full_name' => null,
-    ]);
-
-    expect($repo->github_full_name)->toBe('acme/api');
+it('takes the slug as the GitHub name when none is stored', function () {
+    expect(Repository::factory()->make(['slug' => 'acme/api', 'github_full_name' => null])->github_full_name)->toBe('acme/api');
 });
 
 it('moves the memory and per-repository settings of automations to the new slug', function () {
