@@ -1,5 +1,8 @@
 <?php
 
+use App\Contracts\AgentRunner;
+use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\AgentRunResult;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -11,6 +14,8 @@ use App\Models\ClaudeAccountUsageSample;
 use App\Models\TaskLog;
 use App\Models\TaskRun;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\AgentJobDispatcher;
 use App\Services\DeepReview\DeepReviewSettings;
 use App\Services\ReviewGraphics\ReviewBodyComposer;
 use Carbon\CarbonImmutable;
@@ -47,6 +52,63 @@ it('releases the job and keeps the plan pending when no account slot is free for
         ->and($world->comments)->toBe([])
         ->and($world->sandboxesDestroyed)->toBe(1);
 });
+
+it('runs a killed deep review once more, and fails it when that run is killed too', function () {
+    $world = reviewJobWaitingForDeepPass();
+    $world->deep = AgentRunResult::failure('The agent runner exited before the turn ended (exit code 137)', '{}', AgentRunResult::RUNNER_KILLED);
+
+    $world->attempt()->assertReleased(30);
+
+    $task = $world->task->fresh();
+    expect($task->status)->toBe(TaskStatus::Pending)
+        ->and($task->attempts)->toBe(1)
+        ->and($world->review()->deep_review['status'])->toBe('pending')
+        ->and($world->review()->pipeline)->not->toHaveKey('deep')
+        ->and($world->comments)->toBe([])
+        ->and($world->sandboxesDestroyed)->toBe(1)
+        ->and(TaskLog::where('yak_task_id', $task->id)->where('level', 'error')->exists())->toBeFalse();
+
+    $world->fast = null;
+    $world->attempt()->assertNotReleased();
+
+    expect($world->agent->calls)->toHaveCount(1)
+        ->and($world->reviews)->toHaveCount(1)
+        ->and($world->comments)->toHaveCount(1)
+        ->and($world->review()->deep_review['status'])->toBe('failed')
+        ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
+});
+
+it('leaves a deep review that a deploy stopped for the resume after the deploy', function (Closure $outcome) {
+    $world = reviewJobWaitingForDeepPass();
+    $agent = mock(AgentRunner::class);
+    $agent->shouldReceive('run')->twice()->andReturnUsing(function (AgentRunRequest $request) use ($world, $outcome): AgentRunResult {
+        if ($request->agents === []) {
+            return ReviewJobWorld::result('s-fast');
+        }
+
+        YakTask::whereKey($world->task->id)->update(['status' => TaskStatus::Failed, 'interrupted_by_deploy_at' => now()]);
+
+        return $outcome();
+    });
+
+    $world->attempt($agent)->assertNotReleased();
+
+    expect($world->task->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($world->review()->deep_review['status'])->toBe('pending')
+        ->and($world->comments)->toBe([]);
+
+    $this->partialMock(AgentJobDispatcher::class)->shouldReceive('dispatch')->once();
+    $this->artisan('yak:resume-interrupted-tasks')->assertSuccessful();
+    $world->fast = null;
+    $world->attempt();
+
+    expect($world->reviews)->toHaveCount(2)
+        ->and($world->review()->deep_review['status'])->toBe('done')
+        ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
+})->with([
+    'the agent is killed' => [fn () => fn () => AgentRunResult::failure('The agent runner exited before the turn ended (exit code 137)', '{}', AgentRunResult::RUNNER_KILLED)],
+    'the sandbox is gone' => [fn () => fn () => throw new RuntimeException('The sandbox has no IPv4 address on eth0')],
+]);
 
 it('holds the deep run until the usage window resets when the account is near its limit', function () {
     reviewJobSharedAccountAt(0.86);

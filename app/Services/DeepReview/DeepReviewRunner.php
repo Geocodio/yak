@@ -5,6 +5,7 @@ namespace App\Services\DeepReview;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\DataTransferObjects\SandboxReference;
@@ -18,6 +19,7 @@ use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewFailed;
 use App\Exceptions\DeepReviewHeld;
+use App\Exceptions\DeepReviewInterrupted;
 use App\Exceptions\InvalidDeepReviewResult;
 use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\RunYakReviewJob;
@@ -43,7 +45,7 @@ use Carbon\CarbonImmutable;
 /**
  * Runs the second review pass in the sandbox the fast pass used: the lead
  * agent with its specialists, then reads the result from the agent's reply and posts it. Every
- * failure except a busy Claude account and a lost runner server is contained here,
+ * failure except a busy Claude account, a lost runner server and an interrupted run is contained here,
  * so the fast review and the task are never affected.
  */
 class DeepReviewRunner
@@ -60,6 +62,7 @@ class DeepReviewRunner
      * @throws AccountSlotUnavailable when no turn slot of the Claude account is free; the plan goes back to pending
      * @throws SandboxCommandFailed when a runner server failed the run; the plan goes back to pending
      * @throws DeepReviewHeld when the Claude account is near its 5-hour limit; the plan stays pending until the reset
+     * @throws DeepReviewInterrupted when a deploy or a first kill of the agent ended the run; the plan goes back to pending
      */
     public function run(
         YakTask $task,
@@ -133,6 +136,18 @@ class DeepReviewRunner
                 throw DeepReviewFailed::of(ReviewFailureKind::Other, 'The check was cancelled.');
             }
 
+            if ($result->isError && $this->isStoppedByDeploy($task)) {
+                throw new DeepReviewInterrupted('A deploy stopped the deep review.');
+            }
+
+            // Once only: a review that runs its sandbox out of memory is killed again on every try.
+            if ($result->failureCategory() === AgentRunResult::RUNNER_KILLED && ($review->deep_review['was_killed'] ?? false) !== true) {
+                $waitingAgain['was_killed'] = true;
+                TaskLogger::warning($task, 'The deep review agent was killed. The deep review starts again.');
+
+                throw new DeepReviewInterrupted($result->failureMessage());
+            }
+
             if ($result->isError) {
                 if (TaskStop::isAccountStop($result->stop())) {
                     TaskLogger::info($task, 'Deep check agent run failed', ['error' => $result->failureMessage()]);
@@ -163,6 +178,14 @@ class DeepReviewRunner
 
             throw $exception;
         } catch (\Throwable $exception) {
+            if ($exception instanceof DeepReviewInterrupted || (! $hasAgentAnswered && $this->isStoppedByDeploy($task))) {
+                $this->setPlanState($review, $waitingAgain);
+                $progress?->discard();
+                $recorder->failed($exception, 'deep_review_interrupted');
+
+                throw $exception instanceof DeepReviewInterrupted ? $exception : new DeepReviewInterrupted('A deploy stopped the deep review.', previous: $exception);
+            }
+
             // A cancelled task does not run again, and a posted review is never posted twice.
             $fault = $isPosted || $task->fresh()?->status !== TaskStatus::Running ? null : RunnerFault::from($exception, $server, $hasAgentAnswered);
 
@@ -187,6 +210,16 @@ class DeepReviewRunner
         } finally {
             $recorder->finish();
         }
+    }
+
+    /**
+     * Whether the deploy drain ended this run and removed its sandbox. `yak:resume-interrupted-tasks` starts the task again.
+     */
+    private function isStoppedByDeploy(YakTask $task): bool
+    {
+        $current = $task->fresh();
+
+        return $current?->status === TaskStatus::Failed && $current->interrupted_by_deploy_at !== null;
     }
 
     /**

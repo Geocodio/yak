@@ -2,6 +2,7 @@
 
 use App\Agents\BrokerAgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\HostReading;
 use App\Enums\ClaudeAccountStatus;
 use App\Enums\TaskMode;
@@ -304,6 +305,22 @@ it('names the runner error when the runner exits without a result', function () 
         ->and($result->resultSummary)->toContain('exited before the turn ended (exit code 1): Error: Claude Code process exited with code 1')
         ->and($result->resultSummary)->not->toContain('sdk.mjs');
 });
+
+it('tells a runner that was killed from outside from one that broke', function (int $exitCode, ?string $error, string $category) {
+    if ($error !== null) {
+        $this->streams->pushOut($this->channel, 1, 1, ['type' => 'runner', 'event' => 'error', 'error' => $error]);
+    }
+    $this->streams->pushOut($this->channel, 1, 2, ['type' => 'broker.runner_exited', 'event' => 'runner_exited', 'exit_code' => $exitCode], fromBroker: true);
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)(30));
+
+    expect($result->isError)->toBeTrue()
+        ->and($result->failureCategory())->toBe($category);
+})->with([
+    'killed' => [137, null, AgentRunResult::RUNNER_KILLED],
+    'crashed' => [1, null, 'agent_error'],
+    'killed after its own error' => [137, 'Error: broken', 'agent_error'],
+]);
 
 it('writes kill when the run times out', function () {
     $this->streams->pushOut($this->channel, 1, 1, ['type' => 'runner', 'event' => 'started']);

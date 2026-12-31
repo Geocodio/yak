@@ -4,6 +4,9 @@ namespace App\DataTransferObjects;
 
 final readonly class AgentRunResult
 {
+    /** The failure category of a run whose agent process was killed from outside, as by a restart of the broker. */
+    public const string RUNNER_KILLED = 'runner_killed';
+
     /**
      * @param  list<ClarificationQuestion>  $clarificationQuestions
      * @param  array{why: string, next: string}|null  $ciDiagnosis
@@ -90,7 +93,7 @@ final readonly class AgentRunResult
                 || str_contains($this->resultSummary, 'No conversation found with session ID'));
     }
 
-    public static function failure(string $reason, string $rawOutput): self
+    public static function failure(string $reason, string $rawOutput, ?string $category = null): self
     {
         return new self(
             sessionId: '',
@@ -100,6 +103,7 @@ final readonly class AgentRunResult
             durationMs: 0,
             isError: true,
             rawOutput: $rawOutput,
+            errorSubtype: $category,
         );
     }
 

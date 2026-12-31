@@ -24,6 +24,7 @@ use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewHeld;
+use App\Exceptions\DeepReviewInterrupted;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxServerUnreachable;
@@ -317,6 +318,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $containerName = null;
         $hasAgentAnswered = false;
         $retryAfterSeconds = null;
+        $isAttempt = false;
         $runnerFault = null;
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
@@ -464,6 +466,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } catch (DeepReviewHeld $held) {
             // The fast review is posted; the retry finds it and runs only the deep pass once the window resets.
             $retryAfterSeconds = max(30, (int) ceil(now()->diffInSeconds($held->until)));
+        } catch (DeepReviewInterrupted) {
+            // Long enough for a broker that restarts. A task that a deploy stopped stays as it is: the resume after the deploy starts it.
+            $retryAfterSeconds = 30;
+            $isAttempt = true;
         } catch (AccountSlotUnavailable) {
             // Every turn slot of the account is taken: the task goes back to the queue once its sandbox is gone.
             $retryAfterSeconds = 30;
@@ -496,7 +502,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 if ($runnerFault !== null) {
                     $this->runOnAnotherServer($server, $runnerFault);
                 } elseif ($retryAfterSeconds !== null) {
-                    $this->returnToQueue($retryAfterSeconds);
+                    $this->returnToQueue($retryAfterSeconds, $isAttempt);
                 }
             }
         }
