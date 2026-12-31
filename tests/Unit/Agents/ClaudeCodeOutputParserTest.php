@@ -74,7 +74,8 @@ it('keeps the valid questions of the last clarification block, without repeats a
 
     $result = ClaudeCodeOutputParser::parse(json_encode(['result' => $block([$ask('first')]) . "\n\nRevised:\n" . $block($revised)]));
 
-    expect(array_column($result->clarificationQuestions, 'id'))->toBe(['q1', 'q2', 'q3', 'q4', 'q5', 'q6']);
+    expect($result->clarificationQuestions)->toBeList()
+        ->and(array_column($result->clarificationQuestions, 'id'))->toBe(['q1', 'q2', 'q3', 'q4', 'q5', 'q6']);
 });
 
 it('asks nothing for any other shape', function (array $payload) {

@@ -155,7 +155,9 @@ it('delivers the runner bundle to the sandbox before starting the runner', funct
 it('hands each runner line to the observer once, redacted, also when it arrives twice', function () {
     $secret = 'sk-ant-oat01-' . str_repeat('Z', 40);
     $lines = ($this->lines)('natural-turn-end');
-    $sequence = 0;
+    // A runner line that poses as the broker's is dropped.
+    $this->streams->pushOut($this->channel, 1, 1, ['type' => 'broker.runner_exited']);
+    $sequence = 1;
     foreach ($lines as $line) {
         if (($line['type'] ?? null) === 'assistant') {
             $line['message']['content'][0]['text'] = "found {$secret}";
@@ -165,8 +167,6 @@ it('hands each runner line to the observer once, redacted, also when it arrives 
         $this->streams->pushOut($this->channel, 1, $sequence, $line, fromBroker: $fromBroker);
         $this->streams->pushOut($this->channel, 1, $sequence, $line, fromBroker: $fromBroker);
     }
-    // A runner line that poses as the broker's is dropped.
-    $this->streams->pushOut($this->channel, 1, 0, ['type' => 'broker.runner_exited']);
     $seen = [];
 
     $result = ($this->go)(['onStreamLine' => function (array $line) use (&$seen): void {
@@ -258,7 +258,7 @@ it('marks the account invalid only when Claude itself rejects its secret', funct
         ->and($result->stop()->summary)->toContain($summary)
         ->and($this->account->fresh()->status === ClaudeAccountStatus::Invalid)->toBe($isInvalid);
 })->with([
-    'authentication failed' => ['authentication-failed', true, 'authentication failed'],
+    'authentication failed' => ['authentication-failed', true, 'Claude rejected'],
     'the auth proxy refuses the placeholder' => ['proxy-refused-placeholder', false, 'Claude refused the credentials Yak gave this run.'],
 ]);
 
@@ -369,6 +369,7 @@ it('stops and records the account when the routed account needs a new secret', f
 
     expect($result->isError)->toBeTrue()
         ->and($result->failureCategory())->toBe('auth_failed')
+        ->and($result->stop()->summary)->toBe('Claude rejected Yak\'s account, so Yak stopped before finishing.')
         ->and($this->run->fresh()->claude_account_id)->toBe($broken->id)
         ->and(($this->sent)())->toBe([]);
 });
@@ -389,13 +390,17 @@ it('fails cleanly without an account or a task', function (array $with) {
 it('throws AccountSlotUnavailable when the account has no free slot', function () {
     $this->account->update(['max_concurrent_turns' => 1]);
     TaskRun::factory()->create(['claude_account_id' => $this->account->id, 'account_slot_held_at' => now()]);
+    // Telemetry off: the row the runner makes for itself goes, also when the run throws.
+    $this->run->delete();
+    RunContext::set(null);
 
     expect(fn () => ($this->go)())->toThrow(AccountSlotUnavailable::class)
-        ->and(($this->sent)())->toBe([]);
+        ->and(($this->sent)())->toBe([])
+        ->and(TaskRun::query()->count())->toBe(1);
 });
 
 it('makes a run row for the slot when telemetry is off, and removes it after', function (TaskMode $mode, array $agents, TaskRunKind $kind) {
-    $this->task->update(['mode' => $mode]);
+    $this->task->update(['mode' => $mode, 'attempts' => 2]);
     $this->run->delete();
     RunContext::set(null);
     $during = null;
@@ -407,6 +412,11 @@ it('makes a run row for the slot when telemetry is off, and removes it after', f
     ($this->go)(['agents' => $agents, 'timeoutSeconds' => 5]);
 
     expect($during?->kind)->toBe($kind)
+        ->and($during?->only(['attempt_number', 'job_class', 'queue', 'repo', 'source', 'mode', 'model']))->toBe([
+            'attempt_number' => 2, 'job_class' => BrokerAgentRunner::class, 'queue' => 'yak-one-shots', 'repo' => 'acme/widgets',
+            'source' => $this->task->source, 'mode' => $mode->value, 'model' => 'sonnet',
+        ])
+        ->and($during?->started_at)->not->toBeNull()
         ->and($during?->account_slot_held_at)->not->toBeNull()
         ->and(TaskRun::query()->count())->toBe(0);
 })->with([
@@ -424,7 +434,9 @@ it('keeps the run an account stopped for the accounts page, also with telemetry 
 
     ($this->go)(['account' => null]);
 
-    expect(app(StoppedReviews::class)->on($broken))->toBe([['repo' => 'acme/widgets', 'number' => 7]]);
+    expect(app(StoppedReviews::class)->on($broken))->toBe([['repo' => 'acme/widgets', 'number' => 7]])
+        ->and(TaskRun::query()->sole()->error_subtype)->toBe('auth_failed')
+        ->and(TaskRun::query()->sole()->finished_at)->not->toBeNull();
 });
 
 it('stops a run whose server gives no reading for 120 seconds, and gives back the slot and the placeholder', function () {

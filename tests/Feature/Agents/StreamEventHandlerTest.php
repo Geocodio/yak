@@ -122,16 +122,20 @@ it('attaches each result to its own call, in any order', function () {
         ->and($third->level)->toBe('warning');
 });
 
-it('gives a result without an id to the latest call', function () {
-    ($this->call)('Bash', ['command' => 'false']);
-    $this->handler->handle(['type' => 'tool_result', 'content' => 'failed', 'is_error' => true]);
+it('gives a result without an id to the latest call, and reads it as a success unless it says otherwise', function (array $result, string $suffix, string $level) {
+    // A tool call and its result can also come as events of their own.
+    $this->handler->handle(['type' => 'tool_use', 'tool' => 'Bash', 'input' => ['command' => 'false']]);
+    $this->handler->handle(['type' => 'tool_result', 'content' => 'done', ...$result]);
 
     $log = ($this->logs)()->sole();
 
-    expect($log->message)->toEndWith('→ exit 1')
-        ->and($log->metadata['output'])->toBe('failed')
-        ->and($log->level)->toBe('warning');
-});
+    expect($log->message)->toBe("⚡ `false` {$suffix}")
+        ->and($log->metadata['output'])->toBe('done')
+        ->and($log->level)->toBe($level);
+})->with([
+    'no is_error' => [[], '→ exit 0', 'info'],
+    'an error' => [['is_error' => true], '→ exit 1', 'warning'],
+]);
 
 it('keeps only the head and the tail of long output', function () {
     ($this->call)('Bash', ['command' => 'big-output'], 'toolu_a');
@@ -150,7 +154,7 @@ it('shows the elapsed time on the running call once, and drops it when the resul
     expect(($this->logs)()->sole()->message)->toBe('⚡ Build image (45s)')
         ->and($this->task->fresh()->updated_at->greaterThan($before))->toBeTrue();
 
-    $this->handler->heartbeat(125);
+    $this->handler->heartbeat(120);
 
     expect(($this->logs)()->sole()->message)->toBe('⚡ Build image (2m)');
 
