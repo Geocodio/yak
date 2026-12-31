@@ -35,6 +35,7 @@ beforeEach(function (): void {
     Mail::fake();
     Queue::fake()->except(ProcessWebhookJob::class);
     Storage::fake('artifacts');
+    Storage::fake('local');
     Process::fake(['*' => Process::result('["cc", "from", "subject", "to"]')]);
 
     $this->user = User::factory()->create(['email' => 'alex@example.org', 'name' => 'Alex Morgan']);
