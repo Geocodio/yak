@@ -21,6 +21,7 @@ use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\FakeProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
@@ -56,6 +57,16 @@ class IncusThreadSandboxManager implements SandboxManager
 
     /** Incus says this when its helper ended before it reported a process in the container: the command has, but for a tiny window, not started. */
     private const ATTACH_FAILED = '/^Error: Failed to retrieve PID of executing child process/mi';
+
+    /** Ends the error output of a failed command that ended by itself, see {@see OWN_END_SCRIPT}. */
+    private const OWN_END = "\x1eyak-command-ended";
+
+    /**
+     * Runs a shell command on another server, where Incus writes a lost connection to the same error output as the command
+     * and with the same exit code. The mark tells them apart, because a command that was cut writes none. The command still
+     * stops when Incus stops the script around it.
+     */
+    private const OWN_END_SCRIPT = 'setpriv --pdeathsig KILL -- "$@"; code=$?; [ "$code" -eq 0 ] || printf "\036yak-command-ended" >&2; exit "$code"';
 
     private const SANDBOX_USER = '1001';
 
@@ -335,6 +346,12 @@ class IncusThreadSandboxManager implements SandboxManager
         foreach ($env as $name => $value) {
             array_push($argv, '--env', "{$name}={$value}");
         }
+
+        // The scripts of a repository run in a shell, and any program in them can write what looks like an error of Incus.
+        if (! SandboxReference::of($thread)->isLocal() && in_array($command[0] ?? null, ['bash', 'sh'], true)) {
+            $command = ['sh', '-c', self::OWN_END_SCRIPT, 'sh', ...$command];
+        }
+
         // setpriv gives the sandbox user its own group and supplementary groups (docker);
         // `incus exec --user` alone would leave the command in group root.
         array_push($argv, '--', 'setpriv', '--reuid=' . self::SANDBOX_USER, '--regid=' . self::SANDBOX_USER, '--init-groups', '--', ...$command);
@@ -346,6 +363,11 @@ class IncusThreadSandboxManager implements SandboxManager
 
         for ($attempt = 1; ; $attempt++) {
             $result = $process->run($argv);
+
+            if ($result->failed() && str_ends_with(rtrim($result->errorOutput()), self::OWN_END)) {
+                return new FakeProcessResult(exitCode: (int) $result->exitCode(), output: $result->output(), errorOutput: substr(rtrim($result->errorOutput()), 0, -strlen(self::OWN_END)));
+            }
+
             $isAttachFailure = $result->failed() && preg_match(self::ATTACH_FAILED, $result->errorOutput()) === 1;
 
             if (! $isAttachFailure || $attempt === self::ATTACH_ATTEMPTS) {

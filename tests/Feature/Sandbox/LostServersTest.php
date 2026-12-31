@@ -106,7 +106,7 @@ beforeEach(function (): void {
     $this->repository = Repository::factory()->create(['slug' => 'widgets', 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v3', 'github_visibility' => GitHubVisibility::Private]);
     $this->commands = [];
     $this->listed = '';
-    $this->failsWith = [];
+    $this->failsWith = $this->answers = [];
     $this->onCopy = $this->onFetch = null;
     Process::fake(function (PendingProcess $process) {
         $command = is_array($process->command) ? implode(' ', $process->command) : (string) $process->command;
@@ -118,6 +118,12 @@ beforeEach(function (): void {
 
         if (str_contains($command, 'git fetch') && test()->onFetch !== null) {
             (test()->onFetch)();
+        }
+
+        foreach (test()->answers as $part => $answer) {
+            if (str_contains($command, $part)) {
+                return $answer($process->command);
+            }
         }
 
         foreach (test()->failsWith as $part => $error) {
@@ -140,6 +146,15 @@ beforeEach(function (): void {
     });
     serverTakesThreads('runner-1');
 });
+
+/** @param  list<string>  $command */
+function runsHere(array $command): FakeProcessResult
+{
+    $process = new Symfony\Component\Process\Process($command);
+    $process->run();
+
+    return new FakeProcessResult(exitCode: (int) $process->getExitCode(), output: $process->getOutput(), errorOutput: $process->getErrorOutput());
+}
 
 function serverTakesThreads(string $name): SandboxServer
 {
@@ -1583,10 +1598,12 @@ describe('a restore whose server goes away', function (): void {
             ->and($thread->restoreSteps()->where('step', RestoreStepName::RunSetupScript)->sole()->error)->toBe('A command of this step did not finish in time.');
     });
 
-    test('a setup script that could not reach its own database runs once and keeps its output', function (): void {
+    test('a setup script that fails with an error like one of Incus runs once and keeps its output', function (string $error): void {
         $thread = halfRestoredThread();
-        $error = 'psql: error: connection to server at "localhost", port 5432 failed: Connection refused';
-        $this->failsWith = ['bash .yak/setup.sh' => $error];
+        // Runs the script around the command for real, with a setup script that fails like this.
+        $this->answers = ['bash .yak/setup.sh' => fn (array $command): FakeProcessResult => runsHere([
+            ...array_slice($command, array_search('sh', $command, true), 4), 'bash', '-c', 'echo installing; printf "%s\\n" "$1" >&2; exit 1', 'bash', $error,
+        ])];
 
         app(ThreadSandbox::class)->ensureAwake($thread);
 
@@ -1594,8 +1611,24 @@ describe('a restore whose server goes away', function (): void {
         expect($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
             ->and(ranFor('bash .yak/setup.sh'))->toHaveCount(1)
             ->and($step->error)->toBe('bash failed (exit 1)')
-            ->and($step->output)->toContain($error);
+            ->and($step->output)->toEndWith("installing\n{$error}\n\n");
         Sleep::assertNeverSlept();
+    })->with([
+        'psql' => ['psql: error: connection to server at "localhost", port 5432 failed: Connection refused'],
+        'Node' => ['Error: Connection terminated unexpectedly'],
+        'a Go program' => ['Error: Get "https://10.9.0.2:8443": dial tcp 10.9.0.2:8443: connect: connection refused'],
+    ]);
+
+    test('a setup script that was cut by a lost connection runs again', function (): void {
+        $thread = halfRestoredThread();
+        $this->failsWith = ['bash .yak/setup.sh' => "Error: Connection terminated unexpectedly\nError: websocket: close 1006 (abnormal closure): unexpected EOF"];
+        Sleep::whenFakingSleep(function (): void {
+            $this->failsWith = [];
+            serverAnswers('runner-1');
+        });
+
+        expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
+            ->and(ranFor('bash .yak/setup.sh'))->toHaveCount(2);
     });
 
     test('a failure on the main server stops the restore at once', function (): void {
