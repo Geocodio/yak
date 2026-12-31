@@ -1518,6 +1518,17 @@ describe('the files of a turn on another server', function (): void {
         expect(ranFor('incus delete'))->toHaveCount($deletes);
     })->with(['its turn was finished' => [true, 1], 'its turn was stopped' => [false, 0]]);
 
+    test('the job for the files leaves the sandbox to a newer turn that ended and is not finished yet', function (): void {
+        $parent = Thread::factory()->create(['repo' => 'widgets']);
+        [$thread, $run] = endedTurnOn(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement, 'name' => 'part']);
+        $run->update(['completion_dispatched_at' => now()]);
+        TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $run->yak_task_id, 'turn_state' => TurnState::Completed, 'agent_started_at' => now(), 'finished_at' => now(), 'completion_dispatched_at' => now()]);
+
+        copiesFiles($run)->assertNotReleased();
+
+        expect(ranFor('incus delete'))->toBe([]);
+    });
+
     test('they are copied too when the task of the turn is not there or in another thread', function (Closure $change, bool $isCut): void {
         [, $run] = endedTurnOn(onCopy: fn () => $isCut ? throw SandboxServerUnreachable::named('runner-1') : null);
         $change($run);

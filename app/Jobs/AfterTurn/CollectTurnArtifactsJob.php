@@ -72,8 +72,10 @@ class CollectTurnArtifactsJob implements ShouldQueue
             }
         }
 
-        // The job that finished the turn of this sub-thread left the sandbox only for its files.
-        if ($isCollected && $run->completion_dispatched_at !== null && $run->task?->thread_id === $thread->id) {
+        // The job that finished the turn of this sub-thread left the sandbox only for its files. After a newer turn the
+        // sandbox holds the files of that one, and its own end removes it.
+        if ($isCollected && $run->completion_dispatched_at !== null && $run->task?->thread_id === $thread->id
+            && TaskRun::query()->where('thread_id', $thread->id)->where('id', '>', $run->id)->doesntExist()) {
             rescue(fn () => $outcomes->removeSandboxAfterTurn($thread->refresh(), $run, $run->task));
         }
     }
