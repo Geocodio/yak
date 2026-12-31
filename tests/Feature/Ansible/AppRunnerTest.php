@@ -61,7 +61,7 @@ it('tells the app about the runners that have a certificate, and about no others
     $tasks = $unprivileged(Yaml::parseFile($role('yak-container/tasks/incus-client.yml')));
     foreach ($tasks as &$task) {
         if (isset($task['ansible.builtin.template'])) {
-            $task['ansible.builtin.template']['src'] = $role('yak-container/templates/incus-config.yml.j2');
+            $task = AnsibleRender::template($task['ansible.builtin.template']['dest'], $role('yak-container/templates/incus-config.yml.j2')) + ['when' => $task['when']];
         }
     }
     unset($task);
@@ -83,13 +83,14 @@ it('tells the app about the runners that have a certificate, and about no others
 
         $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached) . "\n";
         $mount = $reached === [] ? '' : "{$dir}/client:{$dir}/client:ro\n";
-        expect(AnsibleRender::files($result->output())['rendered'])->toBe("{$env}/data:/data\n{$mount}")
+        $rendered = AnsibleRender::files($result->output());
+        expect($rendered['rendered'])->toBe("{$env}/data:/data\n{$mount}")
             ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->sort()->values()->all())
             ->toBe(collect(array_intersect($stored, ['runner-1', 'true']))->map(fn ($name) => "{$name}.crt")->sort()->values()->all())
-            ->and(File::exists("{$dir}/client/config.yml"))->toBe($reached !== []);
+            ->and(array_key_exists("{$dir}/client/config.yml", $rendered))->toBe($reached !== []);
 
         if ($reached !== []) {
-            $config = Yaml::parseFile("{$dir}/client/config.yml");
+            $config = Yaml::parse($rendered["{$dir}/client/config.yml"]);
             expect($config['default-remote'])->toBe('local')
                 ->and($config['remotes']['local']['addr'])->toBe('unix://')
                 ->and(array_keys($config['remotes']))->toBe(['local', ...$reached])
@@ -112,7 +113,9 @@ it('stores only one certificate of what a runner returns', function () use ($rol
         'Check the Incus certificate of the runner',
         'Encode the Incus certificate of the runner again',
         'Store the Incus certificate of the runner on the main server',
-    ])->values()->all();
+    ])->map(fn (array $task): array => isset($task['ansible.builtin.copy'])
+        ? AnsibleRender::content($task['ansible.builtin.copy']['dest'], $task['ansible.builtin.copy']['content'])
+        : $task)->values()->all();
     $pem = $certificate();
     // A certificate that OpenSSL reads and that is too large only for its many names.
     $names = implode(',', array_map(fn (int $number): string => "DNS:host-{$number}.example", range(1, 500)));
@@ -139,8 +142,7 @@ it('stores only one certificate of what a runner returns', function () use ($rol
         $result = $run();
 
         expect($result->successful())->toBeFalse($result->output())
-            ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->all())->toBe(['good.crt'])
-            ->and(File::get("{$dir}/client/servercerts/good.crt"))->toBe($pem);
+            ->and(AnsibleRender::files($result->output()))->toBe(["{$dir}/client/servercerts/good.crt" => $pem]);
         foreach (array_keys($hosts) as $host) {
             expect($result->output())->toMatch('/^' . $host . ' +:.* failed=' . ($host === 'good' ? 0 : 1) . ' /m');
         }

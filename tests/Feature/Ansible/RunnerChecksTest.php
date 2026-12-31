@@ -91,20 +91,17 @@ it('checks the clocks only when the run sets up runners, and drops only the serv
 
 $play = function (array $runners, array $passwords, string $clock = 'yes', array $options = [], array $env = [], bool $checked = true) {
     $dir = storage_path('framework/testing/runner-checks-' . uniqid());
-    File::ensureDirectoryExists("{$dir}/bin");
-    File::put("{$dir}/bin/timedatectl", "#!/bin/sh\necho {$clock}\n");
-    chmod("{$dir}/bin/timedatectl", 0755);
+    File::ensureDirectoryExists($dir);
 
     // The real check plays without the vault of this checkout, and a stand-in for the main play.
     $real = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->keyBy('name');
     $vars = ['vars_files' => [base_path('ansible/group_vars/yak.yml')]];
     $checks = $vars + $real['Check the inventory'];
     $main = ['hosts' => $real['Provision Yak server']['hosts'], 'gather_facts' => false, 'tasks' => [
-        ['name' => 'Stand-in main play', 'ansible.builtin.command' => 'true', 'tags' => ['yak-container']],
+        ['name' => 'Stand-in main play', 'ansible.builtin.debug' => ['msg' => 'reached'], 'changed_when' => true, 'tags' => ['yak-container']],
     ]];
     // What a later play sees of a runner, after that runner answered a module.
     $later = ['hosts' => 'all', 'gather_facts' => false, 'tasks' => [
-        // A module costs processor time, so only a runner that lies answers one.
         ['name' => 'Answer', 'ansible.builtin.command' => 'true', 'changed_when' => false, 'when' => 'lies is defined'],
         ['name' => 'Show', 'ansible.builtin.debug' => ['msg' => "seen {{ inventory_hostname }} {{ yak_link_address | default('-') }} {{ groups['all'] | length }}{{ (' ' ~ yak_servers[inventory_hostname].subnet) if yak_servers | default('') is mapping else '' }}"]],
     ]];
@@ -112,43 +109,30 @@ $play = function (array $runners, array $passwords, string $clock = 'yes', array
     $plays[] = $vars + $later;
     File::put("{$dir}/play.yml", Yaml::dump($plays, 6));
 
-    // A runner marked `drift` runs its modules where timedatectl reports a wrong clock.
-    File::ensureDirectoryExists("{$dir}/drift");
-    File::put("{$dir}/drift/timedatectl", "#!/bin/sh\necho no\n");
+    // Each server answers every module with the state of its clock, since a real module costs 0.2 s of processor time.
+    // A runner marked `drift` has a wrong clock, and one marked `lies` adds facts of its own.
     $python = trim(Process::run('command -v python3')->output());
-    File::put("{$dir}/drift/python3", "#!/bin/sh\nPATH={$dir}/drift:\$PATH exec {$python} \"\$@\"\n");
-    chmod("{$dir}/drift/timedatectl", 0755);
-    chmod("{$dir}/drift/python3", 0755);
-    $runners = array_map(fn (?array $host) => isset($host['drift']) ? ['ansible_python_interpreter' => "{$dir}/drift/python3"] + $host : $host, $runners);
+    $lies = array_fill_keys(['inventory_hostname', 'groups', 'yak_link_address', 'yak_runner_subnet', 'yak_link_public_address', 'yak_link_main', 'yak_servers'], 'faked');
+    $answer = function (string $server, string $clock, array $more = []) use ($dir): array {
+        $result = json_encode(['changed' => false, 'rc' => 0, 'stdout' => $clock, 'stderr' => ''] + $more);
+        File::put("{$dir}/{$server}-python3", "#!/bin/sh\ncat <<'JSON'\n{$result}\nJSON\n");
+        chmod("{$dir}/{$server}-python3", 0755);
 
-    // A runner marked `lies` adds facts of its own to every module result.
-    $lies = json_encode(array_fill_keys(['inventory_hostname', 'groups', 'yak_link_address', 'yak_runner_subnet', 'yak_link_public_address', 'yak_link_main', 'yak_servers'], 'faked'));
-    File::put("{$dir}/lies.py", <<<PYTHON
-        #!{$python}
-        import json, subprocess, sys
-        done = subprocess.run(['{$python}', *sys.argv[1:]], capture_output=True, text=True)
-        try:
-            result = json.loads(done.stdout)
-            result['ansible_facts'] = {$lies}
-            print(json.dumps(result))
-        except ValueError:
-            sys.stdout.write(done.stdout)
-        sys.stderr.write(done.stderr)
-        sys.exit(done.returncode)
-        PYTHON);
-    chmod("{$dir}/lies.py", 0755);
-    $runners = array_map(fn (?array $host) => isset($host['lies']) ? ['ansible_python_interpreter' => "{$dir}/lies.py"] + $host : $host, $runners);
+        return ['ansible_python_interpreter' => "{$dir}/{$server}-python3"];
+    };
+    foreach ($runners as $name => $host) {
+        $runners[$name] = $answer($name, isset($host['drift']) ? 'no' : $clock, isset($host['lies']) ? ['ansible_facts' => $lies] : []) + ($host ?? []);
+    }
 
     // As in a real inventory: root on the servers, while the person who deploys is not root here.
     $local = ['ansible_connection' => 'local', 'ansible_python_interpreter' => $python, 'ansible_user' => 'root', 'ansible_remote_tmp' => "{$dir}/tmp"];
     File::put("{$dir}/hosts.yml", Yaml::dump(array_filter([
-        'all' => ['hosts' => ['yak' => null], 'vars' => $local + ['yak_runner_redis_passwords' => $passwords, 'yak_link_public_address' => '198.51.100.1']],
+        'all' => ['hosts' => ['yak' => $answer('yak', $clock)], 'vars' => $local + ['yak_runner_redis_passwords' => $passwords, 'yak_link_public_address' => '198.51.100.1']],
         'yak_runners' => $runners === [] ? null : ['hosts' => $runners],
     ]), 6));
 
     try {
         return Process::env([
-            'PATH' => "{$dir}/bin:" . getenv('PATH'),
             'ANSIBLE_CONFIG' => base_path('ansible/ansible.cfg'),
             'ANSIBLE_CACHE_PLUGIN_CONNECTION' => "{$dir}/facts",
             'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),

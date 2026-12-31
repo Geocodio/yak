@@ -19,6 +19,12 @@ $withoutAnsible = fn () => Process::run('command -v ansible-playbook')->failed()
  * @return array<string, string> the rendered file per server
  */
 $renderAcl = function (array $addresses, bool $withRunner) use ($role, $runnerPlay): array {
+    static $rendered = [];
+    $case = json_encode([$addresses, $withRunner]);
+    if (isset($rendered[$case])) {
+        return $rendered[$case];
+    }
+
     $dir = storage_path('framework/testing/incus-runner-' . uniqid());
     File::ensureDirectoryExists($dir);
 
@@ -68,7 +74,7 @@ $renderAcl = function (array $addresses, bool $withRunner) use ($role, $runnerPl
             ->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml"]);
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
 
-        return AnsibleRender::files($result->output());
+        return $rendered[$case] = AnsibleRender::files($result->output());
     } finally {
         File::deleteDirectory($dir);
     }
@@ -98,12 +104,16 @@ $verdict = function (string $acl, string $address, string $protocol, int $port =
     return $hits->contains('drop') ? 'drop' : ($hits->first() ?? 'allow');
 };
 
-it('leaves the access list of the main server alone when it gets a link address', function (array $runners) use ($renderAcl) {
-    $before = $renderAcl(['yak' => ['198.51.100.11', '10.100.0.1', '172.17.0.1']], false)['yak'];
+$unlinked = ['yak' => ['198.51.100.11', '10.100.0.1', '172.17.0.1']];
+
+it('closes the addresses of the main server to its sandboxes', function () use ($renderAcl, $unlinked) {
+    expect($renderAcl($unlinked, false)['yak'])->toContain("destination: 198.51.100.11/32,172.17.0.1/32\n")->not->toContain('10.90.0.1');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
+
+it('leaves the access list of the main server alone when it gets a link address', function (array $runners) use ($renderAcl, $unlinked) {
     $linked = ['yak' => ['198.51.100.11', '10.90.0.1', '10.100.0.1', '172.17.0.1']] + $runners;
 
-    expect($renderAcl($linked, $runners !== [])['yak'])->toBe($before)
-        ->and($before)->toContain("destination: 198.51.100.11/32,172.17.0.1/32\n")->not->toContain('10.90.0.1');
+    expect($renderAcl($linked, $runners !== [])['yak'])->toBe($renderAcl($unlinked, false)['yak']);
 })->with([
     'with a runner' => [['runner-1' => ['198.51.100.12', '10.90.0.2']]],
     // Facts from the cache still name the link after the last runner left.
