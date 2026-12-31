@@ -56,6 +56,7 @@ export default defineConfig({
           label: 'Work with Yak',
           items: [
             { slug: 'docs/threads' },
+            { slug: 'docs/projects' },
             { slug: 'docs/multi-repo' },
             { slug: 'docs/sub-threads' },
             { slug: 'docs/public-repos' },

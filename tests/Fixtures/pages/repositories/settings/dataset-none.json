@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -287,7 +291,7 @@
         "actionRuns": []
     },
     "url": "/repos/acme/site/settings/dataset",
-    "version": "f17478b708fbed42ce216860a35b420a",
+    "version": "41a5225d900896b3fd1d82b7538d63b8",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -9,6 +9,6 @@ struct ThreadActivityAttributes: ActivityAttributes {
     /// The paired instance's address.
     let instance: String
     let threadId: String
-    /// A private thread's title is the guarded "Private thread"; the views never show it.
+    /// "Private thread" for a thread whose content may not go through Apple.
     let title: String
 }

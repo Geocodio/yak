@@ -18,6 +18,7 @@ use App\Prompts\AgentsMdRules;
 use App\Prompts\ApiRequestRules;
 use App\Prompts\IdeaRules;
 use App\Prompts\PlanningRules;
+use App\Prompts\ProjectRules;
 use App\Prompts\ReviewAddressRules;
 use App\Services\Automations\BuiltInRuns;
 use App\Services\CiFailure\KnownCiFixes;
@@ -160,6 +161,9 @@ class YakPromptBuilder
         // Before the sections about sensitive connections and public repositories, which have the last word.
         $agentsMd = AgentsMdRules::text($thread);
         $prompt .= $agentsMd === null ? '' : "\n\n" . $agentsMd;
+
+        $projectRules = ProjectRules::text($thread);
+        $prompt .= $projectRules === null ? '' : "\n\n" . $projectRules;
 
         // After the general rules and the AGENTS.md files, because an idea works in another way than a change.
         $ideaRules = IdeaRules::text($thread);

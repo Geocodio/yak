@@ -10,7 +10,7 @@ use Illuminate\Validation\Rule;
 final class ThreadListOptions
 {
     /** The first level also takes `none`; a second level is one of the others. */
-    public const array GROUPINGS = ['state', 'date', 'repo', 'source', 'starter', 'none'];
+    public const array GROUPINGS = ['state', 'date', 'repo', 'source', 'starter', 'project', 'none'];
 
     public const array ORDERS = ['newest', 'activity', 'title'];
 
