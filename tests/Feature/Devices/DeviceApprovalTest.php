@@ -65,6 +65,8 @@ it('approve creates the device for the signed-in user and the poll returns the t
 
     $this->actingAs($this->user)->get(route('device.show', ['code' => $authorization->user_code, 'result' => 'approved']))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'approved'));
+    $this->actingAs(User::factory()->create())->get(route('device.show', ['code' => $authorization->user_code, 'result' => 'approved']))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('state', 'enter-error'));
 });
 
 it('approve with an edited name stores the edit', function () {

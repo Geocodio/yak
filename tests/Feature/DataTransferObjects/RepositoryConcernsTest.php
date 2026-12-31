@@ -20,23 +20,22 @@ function concernsErrors(string $yaml): array
     return (new RepositoryConfigParser)->parse('risk-profile.yml', $yaml)['errors'];
 }
 
-it('returns the concerns of a version 2 file', function () {
+it('returns the concerns of a version 2 file, which render back to the same list', function () {
     $settings = concernsSettings(concernsYaml());
 
     expect($settings->concerns())->toHaveCount(2)
         ->and($settings->concerns()[1]['approval'])->toBe('when_tested')
-        ->and($settings->concernsVersion())->toBe(hash('sha256', concernsYaml()));
+        ->and($settings->concernsVersion())->toBe(hash('sha256', concernsYaml()))
+        ->and(concernsSettings(app(YakConfigFiles::class)->concerns($settings->concerns()))->concerns())->toBe($settings->concerns());
 });
 
-it('treats an empty concerns list as valid', function () {
-    expect(concernsSettings("version: 2\nconcerns: []\n")->concerns())->toBe([]);
-});
+it('tells an empty concerns list from a version 1 file without one', function () {
+    $empty = concernsSettings("version: 2\nconcerns: []\n");
+    $first = concernsSettings("version: 1\nareas: []\n");
 
-it('returns null concerns for a version 1 file', function () {
-    $settings = concernsSettings("version: 1\nareas: []\n");
-
-    expect($settings->concerns())->toBeNull()
-        ->and($settings->concernsVersion())->toBeNull();
+    expect($empty->concerns())->toBe([])
+        ->and($first->concerns())->toBeNull()
+        ->and($first->concernsVersion())->toBeNull();
 });
 
 it('rejects invalid concerns', function (string $yaml) {
@@ -51,10 +50,3 @@ it('rejects invalid concerns', function (string $yaml) {
     'no version' => ["concerns: []\n"],
     'missing concerns' => ["version: 2\n"],
 ]);
-
-it('renders concerns that parse back to the same list', function () {
-    $concerns = concernsSettings(concernsYaml())->concerns();
-    $yaml = app(YakConfigFiles::class)->concerns($concerns);
-
-    expect(concernsSettings($yaml)->concerns())->toBe($concerns);
-});

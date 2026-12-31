@@ -22,6 +22,7 @@ use App\Models\YakTask;
 use App\Services\Projects\ProjectMoves;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadEventPublisher;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Tests\Support\SavedPage;
 
@@ -59,6 +60,7 @@ it('saves a project with threads in every group, files, instructions and decisio
     letOpen($this->web, RepositoryPermission::Write, $this->jane);
     letOpen(Repository::factory()->create(['slug' => 'acme/billing', 'github_visibility' => 'private']), RepositoryPermission::Write, $this->priya);
     LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => []])]);
     $project = savedProject('prjct001', 'Checkout redesign', [
         'instructions' => "Keep the old checkout until all of this is live.\nThe goal is one page, in under a minute.",
         'instructions_by_user_id' => $this->priya->id,
