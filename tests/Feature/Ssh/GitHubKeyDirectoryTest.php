@@ -96,7 +96,11 @@ it('keeps stale keys while GitHub errors, for seven days', function () {
         ->and($this->user->sshKeys()->fromGithub()->count())->toBe(1)
         ->and($this->directory->isStale($this->user))->toBeTrue();
 
-    $this->travel(8)->days();
+    $this->travel(6)->days();
+    $this->directory->refresh($this->user, true);
+    expect($this->user->sshKeys()->fromGithub()->count())->toBe(1);
+
+    $this->travel(2)->days();
     $this->directory->refresh($this->user, true);
 
     expect($this->user->sshKeys()->fromGithub()->count())->toBe(0);

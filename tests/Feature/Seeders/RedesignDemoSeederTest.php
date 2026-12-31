@@ -19,7 +19,7 @@ use Tests\Support\InMemoryThreadEventWindow;
 
 /*
  * Seeding the demo is by far the dearest step here, so each test seeds once and checks everything that one seed shows.
- * Opening every thread page takes more than one test may use, so four tests share them.
+ * Opening every thread page takes more than one test may use, so eight tests share them.
  */
 beforeEach(function (): void {
     Storage::fake('artifacts');
@@ -75,24 +75,22 @@ it('shows the four parts of the main thread on its page', function () {
             ->where('closedInfo', null));
 });
 
-it('shows every team mate the demo repositories and the main thread, also days later, without a setup bar', function () {
+it('shows every team mate the demo repositories and the main thread, also days later, without a setup bar', function (string $email) {
     askGitHubWhoOpensRepositories();
     seedRedesignDemo();
     $stack = demoThread('name', 'add-team-invites');
     $this->travel(3)->days();
 
-    foreach (['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com'] as $email) {
-        $person = demoPerson($email);
-        $setup = SetupData::for($person);
+    $person = demoPerson($email);
+    $setup = SetupData::for($person);
 
-        expect($setup)->hasOwnAccount->toBeTrue()->hasDevice->toBeTrue()->needsYakAccount->toBeFalse()->brokenAccount->toBeNull();
-        $this->actingAs($person);
-        expect($this->get('/repos')->inertiaProps('repositories'))->toHaveCount(4);
-        $this->get(route('threads.show', $stack))
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('thread.title', 'Add team invites'));
-    }
-});
+    expect($setup)->hasOwnAccount->toBeTrue()->hasDevice->toBeTrue()->needsYakAccount->toBeFalse()->brokenAccount->toBeNull();
+    $this->actingAs($person);
+    expect($this->get('/repos')->inertiaProps('repositories'))->toHaveCount(4);
+    $this->get(route('threads.show', $stack))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('thread.title', 'Add team invites'));
+})->with(['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com']);
 
 it('seeds twice without doubling anything, with files, connections and automations that agree', function () {
     seedRedesignDemo();
@@ -128,10 +126,10 @@ it('opens the page of every demo thread', function (int $slice) {
     seedRedesignDemo();
     $this->actingAs(demoPerson());
 
-    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(4, $slice) as $thread) {
+    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(8, $slice) as $thread) {
         $this->get(route('threads.show', $thread))->assertOk();
     }
-})->with([0, 1, 2, 3]);
+})->with(range(0, 7));
 
 it('shows an idea in every state on the Ideas page, also just after midnight', function () {
     seedRedesignDemo('2026-03-02 00:10:00');

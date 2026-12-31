@@ -120,7 +120,7 @@ it('sweeps expired terminal keys once, from running sandboxes only', function ()
     app(SandboxManager::class)->calls = [];
 
     $this->travel(120)->seconds();
-    $keys->sweep();
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
     expect(array_column(sshAreaExecs(), 'threadId'))->toBe([$running->id]);
 
     app(SandboxManager::class)->calls = [];
