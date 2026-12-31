@@ -31,6 +31,8 @@ it('queues one finisher for a repeated event, also one from the event dispatcher
     [, $run] = endedTurn();
 
     event(new TurnCompleted($run));
+    Queue::assertPushed(FinishRunYakTurnJob::class, 1);
+
     (new DispatchAfterTurnWork)->handle(new TurnCompleted($run->fresh()));
     (new DispatchAfterTurnWork)->handle(new TurnFailed($run->fresh()));
 

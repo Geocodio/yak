@@ -18,8 +18,8 @@ use Inertia\Testing\AssertableInertia;
 use Tests\Support\InMemoryThreadEventWindow;
 
 /*
- * Seeding the demo is by far the dearest step here, so each test seeds once, checks everything that one seed shows,
- * and opens one page of each kind of thread rather than every thread.
+ * Seeding the demo is by far the dearest step here, so each test seeds once and checks everything that one seed shows.
+ * Opening every thread page takes more than one test may use, so four tests share them.
  */
 beforeEach(function (): void {
     Storage::fake('artifacts');
@@ -121,22 +121,17 @@ it('seeds twice without doubling anything, with files, connections and automatio
     $this->actingAs(demoPerson())->get(route('connections.index'))
         ->assertInertia(fn (AssertableInertia $page) => $page->where('connections', fn ($connections): bool => collect($connections)->pluck('status')->unique()->sort()->values()->all() === ['broken', 'needs_sign_in', 'off', 'works']));
 
-    foreach (['Speed up the invoice export', 'Add a CSV preview to the importer'] as $title) {
-        $this->get(route('threads.show', demoThread('title', $title)))->assertOk();
-    }
+    $this->get(route('threads.show', demoThread('name', 'add-team-invites')))->assertOk();
 });
 
-it('opens a page of every other kind of thread', function () {
+it('opens the page of every demo thread', function (int $slice) {
     seedRedesignDemo();
     $this->actingAs(demoPerson());
 
-    foreach ([
-        'Fix the failing nightly import', 'Draft the announcement for team invites', 'Check how many invites were sent this week',
-        'Tell me when invites look wrong', 'Redesign the billing settings page',
-    ] as $title) {
-        $this->get(route('threads.show', demoThread('title', $title)))->assertOk();
+    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(4, $slice) as $thread) {
+        $this->get(route('threads.show', $thread))->assertOk();
     }
-});
+})->with([0, 1, 2, 3]);
 
 it('shows an idea in every state on the Ideas page, also just after midnight', function () {
     seedRedesignDemo('2026-03-02 00:10:00');

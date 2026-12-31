@@ -73,8 +73,6 @@ it('shows every review state of the demo pull requests', function (): void {
 
     expect(PullRequestThreadHoldData::for('acme/payments-api', 301, $this->jane))->toMatchArray(['isHeld' => false])
         ->and(PullRequestThreadHoldData::start('acme/payments-api#301'))->not->toBeNull();
-
-    $this->actingAs($this->jane)->get(route('threads.show', Thread::query()->withoutGlobalScopes()->where('title', 'Export usage as CSV')->firstOrFail()))->assertOk();
 });
 
 it('shows the findings, the addressed feedback and the second round', function (): void {
