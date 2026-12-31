@@ -356,6 +356,21 @@ test('idle sandboxes on a server that does not answer leave the share of automat
         ->and(takesPlace($thread))->toBeTrue();
 });
 
+test('idle sandboxes on a server that does not answer leave the share of a person too', function (): void {
+    threadRunner('runner-1');
+    $owner = User::factory()->create();
+    idleOn('runner-1', 2, ['owner_user_id' => $owner->id]);
+    $busy = idleOn('runner-1', 2, ['owner_user_id' => $owner->id]);
+    TaskRun::factory()->create(['thread_id' => $busy->id, 'turn_state' => TurnState::Running]);
+    runningOn(null, ['owner_user_id' => $owner->id]);
+    $capacity = app(SandboxCapacity::class);
+    expect($capacity->awakeCountFor($owner->id))->toBe(3);
+
+    unset(app('test.reachable-servers')['broker:host@runner-1']);
+
+    expect($capacity->awakeCountFor($owner->id))->toBe(2);
+});
+
 test('run next keeps one place over all servers that its thread may use', function (): void {
     config(['yak.threads.awake_cap' => 1]);
     threadRunner('runner-1');
