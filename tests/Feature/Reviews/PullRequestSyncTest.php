@@ -11,6 +11,7 @@ use App\Providers\ChannelServiceProvider;
 use App\Services\Reviews\PullRequestSync;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -206,6 +207,28 @@ it('keeps the list and says that GitHub did not answer when a read fails', funct
     $this->artisan('yak:sync-pull-requests')->assertSuccessful();
     Queue::assertPushed(SyncRepositoryPullRequestsJob::class, 1);
 });
+
+it('reports a failed read, but not that a repository is gone from GitHub', function (array $error, bool $isReported): void {
+    Exceptions::fake();
+    PullRequest::factory()->create(['repo' => 'api', 'number' => 3]);
+    answerWithPullRequestNode([]);
+    $this->errors = ['errors' => [$error]];
+
+    // As the queue worker does: it reports what a job throws.
+    try {
+        SyncRepositoryPullRequestsJob::dispatchSync($this->repository->id);
+    } catch (RuntimeException $exception) {
+        report($exception);
+    }
+
+    $isReported ? Exceptions::assertReportedCount(1) : Exceptions::assertNothingReported();
+    expect(PullRequest::query()->sole()->state)->toBe('open')
+        ->and(Cache::has(PullRequestSync::failedKey($this->repository)))->toBeTrue();
+})->with([
+    'gone repository' => [['type' => 'NOT_FOUND', 'path' => ['repository'], 'message' => "Could not resolve to a Repository with the name 'acme/api'."], false],
+    'something else not found' => [['type' => 'NOT_FOUND', 'path' => ['repository', 'pullRequests'], 'message' => 'Could not resolve to a node.'], true],
+    'another error' => [['message' => 'Something went wrong'], true],
+]);
 
 it('stores a pull request when GitHub does not show one of its reviewers', function (): void {
     answerWithPullRequestNode(githubPullRequestNode(['reviewRequests' => ['nodes' => [['requestedReviewer' => null], ['requestedReviewer' => ['login' => 'Robin']]]]]));

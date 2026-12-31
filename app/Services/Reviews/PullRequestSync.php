@@ -4,6 +4,7 @@ namespace App\Services\Reviews;
 
 use App\Channels\GitHub\AppService;
 use App\Events\PullRequestsChanged;
+use App\Exceptions\RepositoryNotOnGitHub;
 use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Models\PullRequest;
 use App\Models\Repository;
@@ -113,7 +114,11 @@ class PullRequestSync
         $errors = array_filter((array) $response->json('errors'), fn (array $error): bool => last($error['path'] ?? []) !== 'requestedReviewer');
 
         if (! is_array($data) || $errors !== []) {
-            throw new RuntimeException("GitHub did not list the pull requests of {$repository->github_full_name}: " . (reset($errors)['message'] ?? 'no answer'));
+            $error = reset($errors) ?: [];
+            $message = "GitHub did not list the pull requests of {$repository->github_full_name}: " . ($error['message'] ?? 'no answer');
+            $isGone = ($error['type'] ?? null) === 'NOT_FOUND' && ($error['path'] ?? null) === ['repository'];
+
+            throw $isGone ? new RepositoryNotOnGitHub($message) : new RuntimeException($message);
         }
 
         return $data;
