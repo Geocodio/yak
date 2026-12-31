@@ -120,11 +120,11 @@ it('lets the session press every card action', function () {
 
     foreach ($actions as $action => $payload) {
         actingAsEmbed($session);
-        expect($this->post("/threads/{$thread->public_id}/{$action}", $payload)->status())->not->toBeIn([401, 403, 404, 419], $action);
+        expect($this->post("/threads/{$thread->public_id}/{$action}", $payload)->status())->toBeLessThan(400, $action);
     }
 
     actingAsEmbed($session);
-    expect($this->get("/threads/{$thread->public_id}/pull-requests")->status())->not->toBeIn([401, 403, 404, 419]);
+    expect($this->get("/threads/{$thread->public_id}/pull-requests")->status())->toBeLessThan(400);
 });
 
 it('lets a phone answer a held step, take an allowance back and settle a settings change', function () {
