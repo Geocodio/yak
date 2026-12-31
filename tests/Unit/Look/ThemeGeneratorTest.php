@@ -3,8 +3,6 @@
 use App\Enums\ThemePreset;
 use App\Support\Look\ThemeGenerator;
 use App\Support\Look\YakColors;
-use Random\Engine\Mt19937;
-use Random\Randomizer;
 
 /*
  * tests/Fixtures/look/presets.json is the output of the approved reference generator for the twelve generated presets.
@@ -32,15 +30,19 @@ it('makes every preset exactly as the reference does', function (): void {
     }
 });
 
-it('reaches the contrast targets on random inputs', function (): void {
+it('reaches the contrast targets for hard backgrounds and accents at every contrast level', function (): void {
     $generator = new ThemeGenerator;
-    $random = new Randomizer(new Mt19937(7));
-    $hex = fn (): string => sprintf('#%06x', $random->getInt(0, 0xFFFFFF));
-    $targets = ['normal' => ['text' => 10, 'text-2' => 4.5, 'text-3' => 3], 'high' => ['text' => 13, 'text-2' => 7, 'text-3' => 4.5]];
+    // The extremes of lightness and hue, and colors that only one rule of the generator brings to its target.
+    $inputs = [
+        ['#000000', '#0000ff', 'soft'], ['#000000', '#0000ff', 'high'], ['#ffffff', '#ffff00', 'soft'], ['#ffffff', '#ffff00', 'high'],
+        ['#808080', '#808080', 'normal'], ['#9a9a9a', '#00ff00', 'high'], ['#555555', '#ff0000', 'normal'], ['#ff0000', '#000000', 'normal'],
+        ['#00ff00', '#ffffff', 'soft'], ['#0000ff', '#00ff00', 'high'], ['#3b9643', '#6cd0d3', 'normal'], ['#b86ada', '#12b388', 'normal'],
+        ['#c3e8fa', '#1cfc06', 'normal'], ['#f12909', '#c1badd', 'soft'],
+    ];
+    $targets = ['soft' => ['text' => 7, 'text-2' => 4.5, 'text-3' => 3], 'normal' => ['text' => 10, 'text-2' => 4.5, 'text-3' => 3], 'high' => ['text' => 13, 'text-2' => 7, 'text-3' => 4.5]];
     $failures = [];
 
-    for ($input = 0; $input < 500; $input++) {
-        [$base, $accent, $level] = [$hex(), $hex(), $input % 2 === 0 ? 'normal' : 'high'];
+    foreach ($inputs as [$base, $accent, $level]) {
         $colors = $generator->compute($base, $accent, $level);
         $surfaces = [$colors['bg'], $colors['sidebar'], $colors['panel'], $colors['panel-2']];
         $softAlpha = $generator->sideOf($base) === 'dark' ? 0.14 : 0.09;

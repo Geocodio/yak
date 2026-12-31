@@ -57,226 +57,124 @@ function acknowledgmentSentence(): ?string
     return $sentence;
 }
 
-// --- The sentence ---
-
-it('says nothing for a private repo, an unknown visibility or a repo Yak does not know', function () {
-    $private = YakTask::factory()->create(['repo' => Repository::factory()->create(['slug' => 'acme/closed'])->slug]);
-    $unknown = YakTask::factory()->create(['repo' => Repository::factory()->unknownVisibility()->create(['slug' => 'acme/maybe'])->slug]);
-    $missing = YakTask::factory()->create(['repo' => 'acme/ghost']);
-
-    expect(PublicRepoSentence::for($private))->toBeNull()
-        ->and(PublicRepoSentence::for($unknown))->toBeNull()
-        ->and(PublicRepoSentence::for($missing))->toBeNull();
-});
-
-it('gives the full sentence for a public repo and one line per public repo for a request across repos', function () {
+it('gives the sentence only for a repo known to be public, one line for each in a request across repos', function () {
     Repository::factory()->public()->create(['slug' => 'acme/open']);
+    Repository::factory()->public()->create(['slug' => 'acme/also-open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
-    $task = YakTask::factory()->create(['repo' => 'acme/open']);
+    Repository::factory()->unknownVisibility()->create(['slug' => 'acme/maybe']);
+    Repository::factory()->public()->create(['slug' => 'acme/workspace', 'is_workspace' => true]);
+    $sentenceFor = fn (string $repo, array $others = []): ?string => PublicRepoSentence::for(YakTask::factory()->create(['repo' => $repo]), $others);
+    $line = fn (string $slug): string => "{$slug} is a public repo, so Yak works on it with limited access, and that pull request is public.";
 
-    expect(PublicRepoSentence::for($task))->toBe(PUBLIC_SENTENCE)
-        ->and(PublicRepoSentence::for($task, ['acme/closed']))->toBe('acme/open is a public repo, so Yak works on it with limited access, and that pull request is public.');
-});
+    foreach (['acme/closed', 'acme/maybe', 'acme/ghost', 'acme/workspace'] as $repo) {
+        expect($sentenceFor($repo))->toBeNull();
+    }
+    expect($sentenceFor('acme/open'))->toBe(PUBLIC_SENTENCE)
+        ->and($sentenceFor('acme/open', ['acme/closed']))->toBe($line('acme/open'))
+        ->and($sentenceFor('acme/open', ['acme/also-open']))->toBe($line('acme/open') . "\n" . $line('acme/also-open'));
 
-it('follows the flag of the thread once there is one', function () {
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
+    // Once the task has a thread, the thread's own flag decides.
     $task = YakTask::factory()->create(['repo' => 'acme/open']);
     Thread::withoutGlobalScopes()->whereKey($task->thread_id)->update(['has_public_repo_limits' => false]);
 
     expect(PublicRepoSentence::for($task->fresh()))->toBeNull();
 });
 
-// --- Slack ---
-
-it('adds the sentence to the first reply of a Slack mention for a public repo', function () {
+it('adds the sentence to the first Slack reply of a request about a public repo', function (array $repositories, string $text, array $event, ?string $sentence) {
     $secret = enableSlackForReplies();
     Queue::fake()->except(ProcessWebhookJob::class);
     Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->public()->default()->create(['slug' => 'acme/open']);
+    foreach ($repositories as $slug => $state) {
+        $factory = Repository::factory();
+        ($state === 'public' ? $factory->public() : $factory)->create(['slug' => $slug, 'is_default' => count($repositories) === 1]);
+    }
 
-    slackMention($secret);
+    slackMention($secret, $text, $event);
 
-    expect(acknowledgmentSentence())->toBe(PUBLIC_SENTENCE);
-});
+    expect(acknowledgmentSentence())->toBe($sentence);
+})->with([
+    'mention, public' => [['acme/open' => 'public'], 'fix the login bug', [], PUBLIC_SENTENCE],
+    'mention, private' => [['acme/closed' => 'private'], 'fix the login bug', [], null],
+    'direct message, public' => [['acme/open' => 'public'], 'fix the login bug', ['type' => 'message', 'channel_type' => 'im', 'text' => 'fix the login bug'], PUBLIC_SENTENCE],
+    'across a public and a private repo' => [['acme/open' => 'public', 'acme/closed' => 'private'], 'fix the bug in acme/open and acme/closed', [], 'acme/open is a public repo, so Yak works on it with limited access, and that pull request is public.'],
+]);
 
-it('adds no sentence to the first reply of a Slack mention for a private repo', function () {
-    $secret = enableSlackForReplies();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->default()->create(['slug' => 'acme/closed']);
-
-    slackMention($secret);
-
-    expect(acknowledgmentSentence())->toBeNull();
-});
-
-it('puts the sentence after the text in Slack even when the personality call fails', function () {
+it('puts the fixed sentence after the generated text, which never sees it', function (bool $isModelDown, string $text) {
     config()->set('ai.providers.anthropic.key', 'test-api-key');
     enableSlackForReplies();
-    Ai::fakeAgent(PersonalityAgent::class, function () {
-        throw new RuntimeException('timeout');
-    });
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'acme/open', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
-
-    SendNotificationJob::dispatchSync($task, NotificationType::Acknowledgment, 'Task: fix it', publicRepoSentence: PublicRepoSentence::for($task));
-
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
-        && $request['text'] === "On it — Task: fix it 🐃\n\n" . PUBLIC_SENTENCE);
-});
-
-it('does not hand the sentence to the personality model', function () {
-    config()->set('ai.providers.anthropic.key', 'test-api-key');
-    enableSlackForReplies();
-    Ai::fakeAgent(PersonalityAgent::class, ['On it.']);
+    Ai::fakeAgent(PersonalityAgent::class, $isModelDown ? fn () => throw new RuntimeException('timeout') : ['On it.']);
     Http::fake(['*' => Http::response(['ok' => true])]);
     $task = YakTask::factory()->create(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
 
     SendNotificationJob::dispatchSync($task, NotificationType::Acknowledgment, 'Task: fix it', publicRepoSentence: PUBLIC_SENTENCE);
 
-    PersonalityAgent::assertPrompted(fn ($prompt) => ! str_contains((string) $prompt->prompt, 'public repo'));
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage') && $request['text'] === "On it.\n\n" . PUBLIC_SENTENCE);
-});
+    if (! $isModelDown) {
+        PersonalityAgent::assertPrompted(fn ($prompt) => ! str_contains((string) $prompt->prompt, 'public repo'));
+    }
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage') && $request['text'] === $text . "\n\n" . PUBLIC_SENTENCE);
+})->with([
+    'the model answers' => [false, 'On it.'],
+    'the model call fails' => [true, 'On it — Task: fix it 🐃'],
+]);
 
-it('names a mix of repos in the reply to a Slack request across repos', function () {
-    $secret = enableSlackForReplies();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    Repository::factory()->create(['slug' => 'acme/closed']);
-
-    slackMention($secret, 'fix the bug in acme/open and acme/closed');
-
-    expect(acknowledgmentSentence())->toBe('acme/open is a public repo, so Yak works on it with limited access, and that pull request is public.');
-});
-
-it('adds the sentence in the reply after a person picked the public repo', function () {
+it('sends the sentence after a repo pick only for a public repo and only to a chat channel', function (string $source, string $pick, bool $isSent) {
     Queue::fake()->except(ProcessWebhookJob::class);
     Repository::factory()->public()->create(['slug' => 'acme/open']);
     Repository::factory()->create(['slug' => 'acme/closed']);
-    $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open', 'acme/closed']]);
+    $task = YakTask::factory()->create(['source' => $source, 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open', 'acme/closed']]);
 
-    RepoClarificationResolver::resolve($task, 'acme/open');
+    RepoClarificationResolver::resolve($task, $pick);
 
-    Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->message === PUBLIC_SENTENCE && ! $job->personalize);
-});
+    $sent = Queue::pushed(SendNotificationJob::class)->map(fn (SendNotificationJob $job): array => [$job->message, $job->personalize])->all();
+    expect($sent)->toBe($isSent ? [[PUBLIC_SENTENCE, false]] : []);
+})->with([
+    'Slack, public' => ['slack', 'acme/open', true],
+    'Slack, private' => ['slack', 'acme/closed', false],
+    'web, public' => ['web', 'acme/open', false],
+]);
 
-it('adds nothing after a person picked a private repo', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    Repository::factory()->create(['slug' => 'acme/closed']);
-    $task = YakTask::factory()->create(['source' => 'slack', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open', 'acme/closed']]);
-
-    RepoClarificationResolver::resolve($task, 'acme/closed');
-
-    Queue::assertNotPushed(SendNotificationJob::class);
-});
-
-// --- Linear ---
-
-it('adds the sentence to the first Linear reply for a public repo, also when the personality call times out', function () {
+it('adds the sentence to the first Linear reply only for a public repo, also when the personality call fails', function (string $visibility, bool $isSaid) {
     $secret = enableLinearChannel();
     linearConnection();
     Queue::fake()->except(ProcessWebhookJob::class);
     config()->set('ai.providers.anthropic.key', 'test-api-key');
-    Ai::fakeAgent(PersonalityAgent::class, function () {
-        throw new RuntimeException('timeout');
-    });
+    Ai::fakeAgent(PersonalityAgent::class, fn () => throw new RuntimeException('timeout'));
     Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
-    Repository::factory()->public()->default()->create(['slug' => 'acme/open']);
+    $factory = Repository::factory()->default();
+    match ($visibility) {
+        'public' => $factory->public()->create(['slug' => 'acme/open']),
+        'private' => $factory->create(['slug' => 'acme/open']),
+        'unknown' => $factory->unknownVisibility()->create(['slug' => 'acme/open']),
+    };
 
     postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful();
 
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'api.linear.app/graphql')
-        && str_contains((string) ($request['variables']['input']['content']['body'] ?? ''), "\n\n" . PUBLIC_SENTENCE));
-});
+    $replies = Http::recorded(fn ($request) => str_contains($request->url(), 'api.linear.app/graphql') && isset($request['variables']['input']['content']['body']))
+        ->map(fn (array $pair): string => $pair[0]['variables']['input']['content']['body']);
+    expect($replies)->not->toBeEmpty()
+        ->and($replies->contains(fn (string $body): bool => str_contains($body, "\n\n" . PUBLIC_SENTENCE)))->toBe($isSaid)
+        ->and($replies->contains(fn (string $body): bool => str_contains($body, 'is a public repo')))->toBe($isSaid);
+})->with([['public', true], ['private', false], ['unknown', false]]);
 
-it('adds no sentence to the first Linear reply for a private repo', function () {
-    $secret = enableLinearChannel();
-    linearConnection();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
-    Repository::factory()->default()->create(['slug' => 'acme/closed']);
-
-    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful();
-
-    Http::assertNotSent(fn ($request) => str_contains($request->body(), 'is a public repo'));
-});
-
-it('adds nothing for a repo of unknown visibility in Linear', function () {
-    $secret = enableLinearChannel();
-    linearConnection();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['data' => ['agentActivityCreate' => ['success' => true]]])]);
-    Repository::factory()->unknownVisibility()->default()->create(['slug' => 'acme/maybe']);
-
-    postLinearWebhook(agentSessionCreatedPayload(), $secret)->assertSuccessful();
-
-    Http::assertNotSent(fn ($request) => str_contains($request->body(), 'is a public repo'));
-});
-
-// --- Fix round 1 ---
-
-it('handles a job that was queued before the sentence existed', function () {
+it('gives the sentence its own escaped block after a long Slack reply, and still sends a job queued without it', function () {
     enableSlackForReplies();
     Http::fake(['*' => Http::response(['ok' => true])]);
     $task = YakTask::factory()->create(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
-    $payload = serialize(new SendNotificationJob($task, NotificationType::Progress, 'Working.', personalize: false));
-    expect($payload)->not->toContain('publicRepoSentence');
+    $sentence = 'a&b is a public repo, so Yak works on it with limited access, and that pull request is public.';
 
-    $job = unserialize($payload);
-    $job->handle(app(ChannelRegistry::class));
-
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage'));
-});
-
-it('puts one line per public repo in the reply to a request across two public repos', function () {
-    $secret = enableSlackForReplies();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    Repository::factory()->public()->create(['slug' => 'acme/also-open']);
-
-    slackMention($secret, 'fix the bug in acme/open and acme/also-open');
-
-    $lines = explode("\n", (string) acknowledgmentSentence());
-
-    expect($lines)->toHaveCount(2)
-        ->and($lines)->toContain('acme/open is a public repo, so Yak works on it with limited access, and that pull request is public.')
-        ->and($lines)->toContain('acme/also-open is a public repo, so Yak works on it with limited access, and that pull request is public.');
-});
-
-it('keeps the sentence in its own block after a very long reply in Slack', function () {
-    enableSlackForReplies();
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    $task = YakTask::factory()->create(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
-
-    SendNotificationJob::dispatchSync($task, NotificationType::Progress, str_repeat('a', 2950), personalize: false, publicRepoSentence: PUBLIC_SENTENCE);
+    SendNotificationJob::dispatchSync($task, NotificationType::Progress, str_repeat('a', 2950), personalize: false, publicRepoSentence: $sentence);
 
     Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
         && mb_strlen($request['blocks'][0]['text']['text']) === 2950
-        && $request['blocks'][1]['text']['text'] === PUBLIC_SENTENCE);
-});
+        && $request['blocks'][1]['text']['text'] === str_replace('&', '&amp;', $sentence)
+        && str_ends_with($request['text'], str_replace('&', '&amp;', $sentence)));
 
-it('escapes the sentence for Slack only', function () {
-    enableSlackForReplies();
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    $task = YakTask::factory()->create(['source' => 'slack', 'slack_channel' => 'C1', 'slack_thread_ts' => '1.1']);
+    $payload = serialize(new SendNotificationJob($task, NotificationType::Progress, 'Working.', personalize: false));
+    expect($payload)->not->toContain('publicRepoSentence');
 
-    SendNotificationJob::dispatchSync($task, NotificationType::Progress, 'Working.', personalize: false, publicRepoSentence: 'a&b is a public repo, so Yak works on it with limited access, and that pull request is public.');
+    unserialize($payload)->handle(app(ChannelRegistry::class));
 
-    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage') && str_contains($request['text'], 'a&amp;b is a public repo'));
-});
-
-it('sends nothing after a repo pick on a request from the web', function () {
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Repository::factory()->public()->create(['slug' => 'acme/open']);
-    $task = YakTask::factory()->create(['source' => 'web', 'repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'clarification_options' => ['acme/open']]);
-
-    RepoClarificationResolver::resolve($task, 'acme/open');
-
-    Queue::assertNotPushed(SendNotificationJob::class);
+    Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage') && $request['text'] === 'Working.');
 });
 
 it('puts the sentence in the Linear reply after a repo pick, after the working text', function () {
@@ -311,15 +209,4 @@ it('gives sub-thread rows of the list their own flag and a research sub-thread t
         ->and($rows[$root->public_id]['children'][0]['isPublicRepo'])->toBeTrue()
         ->and($rows[$limitedRoot->public_id]['children'][0]['isPublicRepo'])->toBeTrue()
         ->and($rows[$limitedRoot->public_id]['children'][0]['isPublic'])->toBeTrue();
-});
-
-it('adds the sentence to the first reply of a Slack direct message for a public repo', function () {
-    $secret = enableSlackForReplies();
-    Queue::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['*' => Http::response(['ok' => true])]);
-    Repository::factory()->public()->default()->create(['slug' => 'acme/open']);
-
-    slackMention($secret, 'fix the login bug', ['type' => 'message', 'channel_type' => 'im', 'text' => 'fix the login bug']);
-
-    expect(acknowledgmentSentence())->toBe(PUBLIC_SENTENCE);
 });

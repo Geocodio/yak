@@ -59,6 +59,7 @@ function mintEmbedCode(array $headers, string $path = '/app/embed/threads/d0e515
 function captureYakLog(): string
 {
     $file = tempnam(sys_get_temp_dir(), 'yaklog');
+    register_shutdown_function(static fn (): bool => is_file($file) && unlink($file));
     config(['logging.channels.yak.path' => $file]);
     app('log')->forgetChannel('yak');
 

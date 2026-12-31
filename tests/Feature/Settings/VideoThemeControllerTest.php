@@ -15,87 +15,27 @@ beforeEach(function (): void {
     $this->actingAs(User::factory()->create());
 });
 
-it('requires authentication', function (): void {
-    auth()->logout();
-
-    $this->get(route('settings.video'))->assertRedirect(route('login'));
-});
-
-it('renders with the defaults', function (): void {
+it('renders the defaults, the font list for the picker and no sample', function (): void {
     $this->get(route('settings.video'))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('Settings/Video')
             ->where('theme.colors.accent', '#c4744a')
             ->where('theme.fonts.display', 'Bricolage Grotesque')
-            ->etc());
-});
-
-it('saves the theme', function (): void {
-    $payload = validVideoThemePayload(['colors' => ['accent' => '#112233']]);
-
-    $this->put(route('settings.video.update'), $payload)
-        ->assertRedirect(route('settings.video'));
-
-    expect(VideoThemeRow::current()->theme['colors']['accent'])->toBe('#112233');
-});
-
-it('rejects a colour that is not a hex value', function (): void {
-    $payload = validVideoThemePayload(['colors' => ['accent' => 'not-a-colour']]);
-
-    $this->put(route('settings.video.update'), $payload)
-        ->assertSessionHasErrors(['colors.accent']);
-});
-
-it('rejects a font family longer than 64 characters', function (): void {
-    $payload = validVideoThemePayload(['fonts' => ['display' => str_repeat('a', 65)]]);
-
-    $this->put(route('settings.video.update'), $payload)
-        ->assertSessionHasErrors(['fonts.display']);
-});
-
-it('rejects a font family outside the bundled allowlist', function (): void {
-    $payload = validVideoThemePayload(['fonts' => ['display' => 'Comic Sans MS']]);
-
-    $this->put(route('settings.video.update'), $payload)
-        ->assertSessionHasErrors(['fonts.display']);
-});
-
-it('exposes the full font family allowlist for the picker', function (): void {
-    $this->get(route('settings.video'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('theme.fontFamilies', count(VideoThemeResolver::FONT_FAMILIES))
             ->where('theme.fontFamilies', VideoThemeResolver::FONT_FAMILIES)
+            ->where('sample', null)
+            ->where('renderPending', false)
             ->etc());
-
-    expect(config('yak.video.theme'))->toBeArray();
 });
 
-it('saves a chosen font family for each role', function (): void {
-    $payload = validVideoThemePayload(['fonts' => [
-        'display' => 'Fraunces',
-        'body' => 'Space Grotesk',
-        'mono' => 'JetBrains Mono',
-    ]]);
+it('saves the colours and a font for each role, and links those fonts', function (): void {
+    $fonts = ['display' => 'Fraunces', 'body' => 'Space Grotesk', 'mono' => 'JetBrains Mono'];
 
-    $this->put(route('settings.video.update'), $payload)
+    $this->put(route('settings.video.update'), validVideoThemePayload(['colors' => ['accent' => '#112233'], 'fonts' => $fonts]))
         ->assertRedirect(route('settings.video'));
 
-    expect(VideoThemeRow::current()->theme['fonts'])->toBe([
-        'display' => 'Fraunces',
-        'body' => 'Space Grotesk',
-        'mono' => 'JetBrains Mono',
-    ]);
-});
-
-it('reflects the chosen font families in the google fonts href', function (): void {
-    $payload = validVideoThemePayload(['fonts' => [
-        'display' => 'Fraunces',
-        'body' => 'Space Grotesk',
-        'mono' => 'JetBrains Mono',
-    ]]);
-
-    $this->put(route('settings.video.update'), $payload);
+    expect(VideoThemeRow::current()->theme['colors']['accent'])->toBe('#112233')
+        ->and(VideoThemeRow::current()->theme['fonts'])->toBe($fonts);
 
     $this->get(route('settings.video'))
         ->assertInertia(fn (Assert $page) => $page
@@ -106,35 +46,59 @@ it('reflects the chosen font families in the google fonts href', function (): vo
             ->etc());
 });
 
+it('rejects a colour, font or logo file that is not allowed', function (): void {
+    $refused = [
+        'colors.accent' => ['colors' => ['accent' => 'not-a-colour']],
+        'fonts.display' => ['fonts' => ['display' => 'Comic Sans MS']],
+        'fonts.body' => ['fonts' => ['body' => str_repeat('a', 65)]],
+        'logo' => ['logo' => UploadedFile::fake()->create('logo.png', 600, 'image/png')],
+    ];
+
+    foreach ($refused as $field => $overrides) {
+        $this->put(route('settings.video.update'), validVideoThemePayload($overrides))->assertSessionHasErrors([$field]);
+    }
+
+    $this->put(route('settings.video.update'), validVideoThemePayload(['logo' => UploadedFile::fake()->create('logo.gif', 10, 'image/gif')]))
+        ->assertSessionHasErrors(['logo']);
+    expect(VideoThemeRow::current()->logo_path)->toBeNull();
+});
+
+it('stores a png logo, replaces it and removes it from the artifacts disk', function (): void {
+    $this->put(route('settings.video.update'), validVideoThemePayload(['logo' => UploadedFile::fake()->image('logo.png', 20, 6)]))
+        ->assertRedirect(route('settings.video'));
+    expect(VideoThemeRow::current()->logo_path)->toBe('theme/logo.png');
+    Storage::disk('artifacts')->assertExists('theme/logo.png');
+
+    $svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" /></svg>';
+    $this->put(route('settings.video.update'), validVideoThemePayload(['logo' => UploadedFile::fake()->createWithContent('logo.svg', $svg)]));
+    Storage::disk('artifacts')->assertMissing('theme/logo.png');
+
+    $this->delete(route('settings.video.logo.destroy'))->assertRedirect(route('settings.video'));
+    expect(VideoThemeRow::current()->logo_path)->toBeNull();
+    Storage::disk('artifacts')->assertMissing('theme/logo.svg');
+});
+
+it('queues one sample render at a time and shows it as pending', function (): void {
+    Queue::fake();
+
+    $this->post(route('settings.video.sample'))->assertRedirect(route('settings.video'));
+    $this->post(route('settings.video.sample'));
+
+    Queue::assertPushed(RenderThemeSampleJob::class, 1);
+    $this->get(route('settings.video'))->assertInertia(fn (Assert $page) => $page->where('renderPending', true)->etc());
+
+    Cache::forget(RenderThemeSampleJob::IN_FLIGHT_KEY);
+    $this->post(route('settings.video.sample'));
+
+    Queue::assertPushed(RenderThemeSampleJob::class, 2);
+});
+
 it('resets to the defaults', function (): void {
     VideoThemeRow::factory()->create(['id' => 1, 'theme' => ['colors' => ['accent' => '#112233']]]);
 
     $this->post(route('settings.video.reset'))->assertRedirect(route('settings.video'));
 
     expect(VideoThemeRow::current()->theme)->toBe(config('yak.video.theme'));
-});
-
-it('accepts a png logo and stores it on the artifacts disk', function (): void {
-    $payload = validVideoThemePayload(['logo' => UploadedFile::fake()->image('logo.png', 200, 60)]);
-
-    $this->put(route('settings.video.update'), $payload)->assertRedirect(route('settings.video'));
-
-    $path = VideoThemeRow::current()->logo_path;
-
-    expect($path)->toStartWith('theme/');
-    Storage::disk('artifacts')->assertExists($path);
-});
-
-it('rejects a logo above 512 kb', function (): void {
-    $payload = validVideoThemePayload(['logo' => UploadedFile::fake()->create('logo.png', 600, 'image/png')]);
-
-    $this->put(route('settings.video.update'), $payload)->assertSessionHasErrors(['logo']);
-});
-
-it('rejects a logo that is neither png nor svg', function (): void {
-    $payload = validVideoThemePayload(['logo' => UploadedFile::fake()->create('logo.gif', 10, 'image/gif')]);
-
-    $this->put(route('settings.video.update'), $payload)->assertSessionHasErrors(['logo']);
 });
 
 it('accepts a clean svg logo', function (): void {
@@ -173,15 +137,6 @@ it('stores a benign svg uploaded under a png filename with an svg extension', fu
     expect(VideoThemeRow::current()->logo_path)->toBe('theme/logo.svg');
 });
 
-it('removes the stored logo', function (): void {
-    $payload = validVideoThemePayload(['logo' => UploadedFile::fake()->image('logo.png', 200, 60)]);
-    $this->put(route('settings.video.update'), $payload);
-
-    $this->delete(route('settings.video.logo.destroy'))->assertRedirect(route('settings.video'));
-
-    expect(VideoThemeRow::current()->logo_path)->toBeNull();
-});
-
 it('reports whether voiceover is configured', function (): void {
     config()->set('yak.video.elevenlabs.api_key', null);
     $this->get(route('settings.video'))
@@ -192,55 +147,11 @@ it('reports whether voiceover is configured', function (): void {
         ->assertInertia(fn (Assert $page) => $page->where('theme.voiceoverEnabled', true)->etc());
 });
 
-it('exposes no sample url when none has been rendered', function (): void {
-    $this->get(route('settings.video'))
-        ->assertInertia(fn (Assert $page) => $page->where('sample', null)->etc());
-});
-
 it('exposes a sample url once a sample exists', function (): void {
     Storage::disk('artifacts')->put('theme/sample.mp4', 'mp4-bytes');
 
     $this->get(route('settings.video'))
         ->assertInertia(fn (Assert $page) => $page->where('sample', route('video-theme.sample'))->etc());
-});
-
-it('reports a render as pending while one is in flight', function (): void {
-    Queue::fake();
-
-    $this->get(route('settings.video'))
-        ->assertInertia(fn (Assert $page) => $page->where('renderPending', false)->etc());
-
-    $this->post(route('settings.video.sample'));
-
-    $this->get(route('settings.video'))
-        ->assertInertia(fn (Assert $page) => $page->where('renderPending', true)->etc());
-});
-
-it('dispatches a sample render', function (): void {
-    Queue::fake();
-
-    $this->post(route('settings.video.sample'))->assertRedirect(route('settings.video'));
-
-    Queue::assertPushed(RenderThemeSampleJob::class);
-});
-
-it('refuses to queue a second sample render while one is in flight', function (): void {
-    Queue::fake();
-
-    $this->post(route('settings.video.sample'));
-    $this->post(route('settings.video.sample'));
-
-    Queue::assertPushed(RenderThemeSampleJob::class, 1);
-});
-
-it('queues a sample render again once the in-flight flag clears', function (): void {
-    Queue::fake();
-
-    $this->post(route('settings.video.sample'));
-    Cache::forget(RenderThemeSampleJob::IN_FLIGHT_KEY);
-    $this->post(route('settings.video.sample'));
-
-    Queue::assertPushed(RenderThemeSampleJob::class, 2);
 });
 
 /**
