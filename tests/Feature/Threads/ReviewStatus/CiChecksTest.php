@@ -22,8 +22,10 @@ use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Sleep;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\SerializableClosure\SerializableClosure;
 
@@ -268,6 +270,33 @@ it('keeps the last checks when a read fails and tells the open pages about every
     (new SyncThreadCiChecksJob($thread->id))->handle();
     Event::assertDispatched(ThreadEventBroadcast::class);
 });
+
+it('reads the checks again when GitHub does not answer in time', function (): void {
+    Exceptions::fake();
+    Sleep::fake();
+    Http::fake([CI_CARD_BRANCH_CHECKS => Http::sequence()
+        ->pushFailedConnection('cURL error 28: Resolving timed out after 2000 milliseconds')
+        ->push(['check_runs' => [ciCardRun('Tests', null, 'in_progress')]])]);
+
+    expect(ThreadCiChecks::fetchRunsOrFail(99999, 'org/app', 'yak/ci-1', 'main')['runs'])->toHaveCount(1);
+
+    Http::assertSentCount(2);
+    Exceptions::assertNothingReported();
+});
+
+it('reports a refused read of the checks but not a GitHub that stays silent', function (Closure $answer, int $attempts, int $reports): void {
+    Exceptions::fake();
+    Sleep::fake();
+    Http::fake([CI_CARD_BRANCH_CHECKS => $answer()]);
+
+    expect(fn () => ThreadCiChecks::fetchRunsOrFail(99999, 'org/app', 'yak/ci-1', 'main'))->toThrow(RuntimeException::class, 'GitHub did not answer.');
+
+    Http::assertSentCount($attempts);
+    Exceptions::assertReportedCount($reports);
+})->with([
+    'silent' => [fn () => Http::failedConnection('cURL error 28: Resolving timed out after 2000 milliseconds'), 2, 0],
+    'refused' => [fn () => Http::response([], 403), 1, 1],
+]);
 
 it('changes the show key only when what the card shows changes', function (): void {
     Event::fake([ThreadEventBroadcast::class]);

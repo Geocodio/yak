@@ -16,6 +16,7 @@ use App\Services\DefaultBranchCi;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use Carbon\CarbonInterface;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
@@ -131,6 +132,11 @@ final class ThreadCiChecks
     {
         try {
             return self::fetchRuns($installationId, $slug, $branch, $defaultBranch);
+        } catch (ConnectionException $unanswered) {
+            // The card already says that GitHub did not answer, and the next read tries again.
+            Log::channel('yak')->warning('Could not read the CI checks of a branch', ['repo' => $slug, 'branch' => $branch, 'error' => $unanswered->getMessage()]);
+
+            throw new RuntimeException('GitHub did not answer.');
         } catch (Throwable $unreadable) {
             report($unreadable);
 
@@ -148,7 +154,13 @@ final class ThreadCiChecks
         $github = app(GitHubAppService::class);
 
         try {
-            $runs = $github->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true);
+            // One slow DNS lookup uses up the short connect limit, so a read without an answer is sent once more.
+            $runs = retry(
+                2,
+                fn (): array => $github->listCheckRuns($installationId, $slug, $branch, isTimeBounded: true),
+                200,
+                fn (Throwable $exception): bool => $exception instanceof ConnectionException,
+            );
         } catch (RequestException $unknownBranch) {
             // A turn names its branch before it pushes anything; GitHub answers 422 for a branch it has not seen yet. Nothing ran on it.
             if ($unknownBranch->response->status() !== 422) {
