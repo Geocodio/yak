@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -17,16 +18,23 @@ function longTimeUser(array $attributes = []): User
     return User::factory()->create(['created_at' => '2026-11-01 00:00:00', ...$attributes]);
 }
 
-it('names the newest unseen feature and counts the others, ignoring fixes', function (): void {
-    $this->actingAs(longTimeUser(['changelog_seen_at' => '2026-12-01 00:00:00']))
-        ->get(route('observations'))
+it('names the newest unseen feature, ignores fixes, and stays away from a partial reload', function (): void {
+    $this->actingAs(longTimeUser(['changelog_seen_at' => '2026-12-01 00:00:00']));
+
+    $version = $this->get(route('observations'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('changelogPopout.title', 'Example feature gamma')
-            ->where('changelogPopout.lineHtml', fn (string $html) => str_contains($html, 'One point.'))
+            ->where('changelogPopout.lineHtml', 'One point.')
             ->where('changelogPopout.imageUrl', null)
             ->where('changelogPopout.link', ['href' => '/automations', 'label' => 'Automations'])
             ->where('changelogPopout.moreCount', 1)
-            ->where('changelogPopout.releasedAt', fn (string $value) => str_starts_with($value, '2026-12-12')));
+            ->where('changelogPopout.releasedAt', '2026-12-12T00:00:00+00:00'))
+        ->viewData('page')['version'];
+
+    $this->get(route('observations'), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'Observations/Index', 'X-Inertia-Partial-Data' => 'nav'])
+        ->assertOk()
+        ->assertJsonMissingPath('props.changelogPopout')
+        ->assertJsonMissingPath('props.changelogUnread');
 });
 
 it('is absent when nothing is unseen', function (?string $seenAt, ?string $dismissedAt, string $createdAt): void {
@@ -35,48 +43,44 @@ it('is absent when nothing is unseen', function (?string $seenAt, ?string $dismi
         ->assertInertia(fn (Assert $page) => $page->missing('changelogPopout'));
 })->with([
     'seen after the newest feature' => ['2026-12-12 10:00:00', null, '2026-11-01 00:00:00'],
-    'dismissed after the newest feature' => [null, '2026-12-12 10:00:00', '2026-11-01 00:00:00'],
+    'dismissed at the newest feature' => [null, '2026-12-12 00:00:00', '2026-11-01 00:00:00'],
     'a brand new account' => [null, null, '2026-12-12 14:00:00'],
 ]);
-
-it('is absent from a partial reload', function (): void {
-    $this->actingAs(longTimeUser());
-    $version = $this->get(route('observations'))->viewData('page')['version'];
-
-    $this->get(route('observations'), ['X-Inertia' => 'true', 'X-Inertia-Version' => $version, 'X-Inertia-Partial-Component' => 'Observations/Index', 'X-Inertia-Partial-Data' => 'nav'])
-        ->assertOk()
-        ->assertJsonMissingPath('props.changelogPopout');
-});
 
 it('stores the newest unseen feature on dismiss, keeps the dot, and drops the popout', function (): void {
     $user = longTimeUser(['changelog_seen_at' => '2026-12-01 00:00:00']);
 
     $this->actingAs($user)->post(route('changelog.dismiss'))->assertRedirect();
 
-    expect($user->refresh()->changelog_popout_dismissed_at->toDateString())->toBe('2026-12-12');
-    expect($user->changelog_seen_at->toDateString())->toBe('2026-12-01');
+    expect($user->refresh()->changelog_popout_dismissed_at->toDateTimeString())->toBe('2026-12-12 00:00:00')
+        ->and($user->changelog_seen_at->toDateString())->toBe('2026-12-01');
 
     Inertia::flushShared();
-    $this->actingAs($user)->get(route('observations'))
+    $this->get(route('observations'))
         ->assertInertia(fn (Assert $page) => $page->where('changelogUnread', true)->missing('changelogPopout'));
 });
 
-it('shows only the features that came after a dismissal', function (): void {
-    $this->actingAs(longTimeUser(['changelog_popout_dismissed_at' => '2026-12-09 00:00:00']))
-        ->get(route('observations'))
-        ->assertInertia(fn (Assert $page) => $page->where('changelogPopout.title', 'Example feature gamma')->where('changelogPopout.moreCount', 1));
+it('leaves the dismissal alone when nothing is unseen', function (): void {
+    $user = longTimeUser(['changelog_seen_at' => '2026-12-12 10:00:00']);
+
+    $this->actingAs($user)->post(route('changelog.dismiss'))->assertRedirect();
+
+    expect($user->refresh()->changelog_popout_dismissed_at)->toBeNull();
 });
 
-it('shows the screenshot URL when the newest unseen feature has one', function (): void {
-    $directory = sys_get_temp_dir() . '/changelog-popout-' . uniqid();
-    mkdir($directory);
-    file_put_contents("{$directory}/shot.md", "---\ntitle: With a shot\nkind: feature\nicon: sparkles\nimage: alpha.webp\nreleased: 2026-12-12\n---\n- Look.\n");
+it('shows only the features that came after a dismissal, with the screenshot of the newest', function (): void {
+    $directory = sys_get_temp_dir() . '/changelog-popout-' . uniqid('', true);
+    File::ensureDirectoryExists($directory);
+    $this->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
+    foreach (['shot' => '2026-12-12', 'old' => '2026-12-09'] as $slug => $date) {
+        File::put("{$directory}/{$slug}.md", "---\ntitle: With a {$slug}\nkind: feature\nicon: sparkles\nimage: alpha.webp\nreleased: {$date}\n---\n- Look.\n");
+    }
     config(['yak.changelog.path' => $directory]);
 
-    $this->actingAs(longTimeUser(['changelog_seen_at' => '2026-12-01 00:00:00']))
+    $this->actingAs(longTimeUser(['changelog_popout_dismissed_at' => '2026-12-09 00:00:00']))
         ->get(route('observations'))
-        ->assertInertia(fn (Assert $page) => $page->where('changelogPopout.imageUrl', asset('images/changelog/alpha.webp'))->where('changelogPopout.moreCount', 0));
-
-    array_map('unlink', glob("{$directory}/*"));
-    rmdir($directory);
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('changelogPopout.title', 'With a shot')
+            ->where('changelogPopout.imageUrl', asset('images/changelog/alpha.webp'))
+            ->where('changelogPopout.moreCount', 0));
 });

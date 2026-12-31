@@ -581,19 +581,13 @@ function conversationConflictFix(): TaskRun
     return $run;
 }
 
-it('saves a thread whose merge conflict fix is being pushed', function (): void {
+it('saves a thread whose merge conflict fix is being pushed, and the same once it is pushed and the checks run', function (): void {
     Queue::fake();
-    conversationFoldedTurn('Rename the filter menu', 'Links with a query now open the right filter.');
-    conversationConflictFix();
-
-    SavedPage::thread('thread/conversation/conflicts-pushing', $this->thread);
-});
-
-it('saves a thread whose merge conflicts are resolved and whose checks run', function (): void {
-    Queue::fake();
-    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturn(new FakeProcessResult);
     conversationFoldedTurn('Rename the filter menu', 'Links with a query now open the right filter.');
     $run = conversationConflictFix();
+    SavedPage::thread('thread/conversation/conflicts-pushing', $this->thread);
+
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturn(new FakeProcessResult);
     ThreadRepository::query()->firstOrFail()->recordPush($this->thread, 'a41c9e20');
     app(ConflictFixes::class)->afterTurn($run);
 
@@ -658,12 +652,6 @@ function conversationHeldStep(array $hold = [], ?User $viewer = null): StepHold
     ]);
 }
 
-it('saves a thread whose turn ended on a held step', function (): void {
-    conversationHeldStep();
-
-    SavedPage::thread('thread/conversation/held-step', $this->thread);
-});
-
 it('saves a thread whose turn ended on a safety check', function (): void {
     conversationHeldStep(['kind' => StepHoldKind::SafetyCheck, 'title' => 'Force push main', 'command' => 'git push --force origin main', 'reason' => 'Rewrites the default branch', 'result_said' => null, 'source' => null, 'similar_scope' => null]);
 
@@ -682,8 +670,10 @@ it('saves a thread whose held step someone without write access looks at', funct
     SavedPage::thread('thread/conversation/held-readonly', $this->thread);
 });
 
-it('saves a thread whose held step Dana allowed once', function (): void {
+it('saves a thread whose turn ended on a held step, and the same after Dana allowed it once', function (): void {
     $hold = conversationHeldStep();
+    SavedPage::thread('thread/conversation/held-step', $this->thread);
+
     $dana = User::query()->where('email', 'dana@example.com')->firstOrFail();
     $run = conversationRun(author: $dana, text: 'Go on');
     ThreadTurnMessage::query()->where('task_run_id', $run->id)->update(['intent' => 'held_step']);
@@ -713,7 +703,7 @@ function conversationAllowances(): void
     conversationTurn($run, 'completed');
 }
 
-it('saves a thread with two allowed statements', function (): void {
+it('saves a thread with two allowed statements, and the same after a new session ended them', function (): void {
     conversationAllowances();
 
     $this->get(route('threads.show', $this->thread))->assertInertia(fn ($page) => $page
@@ -721,10 +711,7 @@ it('saves a thread with two allowed statements', function (): void {
         ->where('allowances.1.scope', 'comment on pull requests in acme/storefront')->where('allowances.1.by.firstName', 'Dana')
         ->where('endedAllowances', []));
     SavedPage::thread('thread/conversation/allowances', $this->thread);
-});
 
-it('saves a thread whose new session ended the allowed statements', function (): void {
-    conversationAllowances();
     app(EndedAllowances::class)->endFor($this->thread);
     $run = conversationRun(author: $this->sam, text: 'Also cover the empty cart case.');
     conversationTurn($run, 'running');

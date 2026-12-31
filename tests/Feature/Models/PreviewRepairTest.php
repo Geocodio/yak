@@ -25,7 +25,9 @@ it('is live while its task is running', function () {
     $repair = repairWithTask($this->repository, ['status' => 'running']);
 
     expect(PreviewRepair::liveFor($this->repository, 'abc')?->id)->toBe($repair->id)
-        ->and($repair->isLive())->toBeTrue();
+        ->and($repair->isLive())->toBeTrue()
+        ->and(PreviewRepair::liveFor($this->repository, 'other'))->toBeNull()
+        ->and(PreviewRepair::liveFor(Repository::factory()->create(), 'abc'))->toBeNull();
 });
 
 it('is live while its recipe pull request is open', function () {
@@ -34,38 +36,18 @@ it('is live while its recipe pull request is open', function () {
     expect(PreviewRepair::liveFor($this->repository, 'abc')?->id)->toBe($repair->id);
 });
 
-it('is not live after its pull request merged', function () {
-    repairWithTask($this->repository, ['status' => 'success', 'pr_url' => 'https://github.com/acme/site/pull/1', 'pr_merged_at' => now()], PreviewRepairVerdict::Recipe);
-
-    expect(PreviewRepair::liveFor($this->repository, 'abc'))->toBeNull();
-});
-
-it('is not live after its pull request closed', function () {
-    repairWithTask($this->repository, ['status' => 'success', 'pr_url' => 'https://github.com/acme/site/pull/1', 'pr_closed_at' => now()], PreviewRepairVerdict::Recipe);
-
-    expect(PreviewRepair::liveFor($this->repository, 'abc'))->toBeNull();
-});
-
-it('is not live with a branch verdict once its task finished', function () {
-    $repair = repairWithTask($this->repository, ['status' => 'success'], PreviewRepairVerdict::Branch);
+it('is no longer live', function (array $task, PreviewRepairVerdict $verdict, array $repair) {
+    $record = repairWithTask($this->repository, $task, $verdict, $repair);
 
     expect(PreviewRepair::liveFor($this->repository, 'abc'))->toBeNull()
-        ->and($repair->isLive())->toBeFalse();
-});
-
-it('is not live when resolved', function () {
-    repairWithTask($this->repository, ['status' => 'running'], PreviewRepairVerdict::Pending, ['resolved_at' => now()]);
-
-    expect(PreviewRepair::liveFor($this->repository, 'abc'))->toBeNull();
-});
-
-it('is scoped to repository and fingerprint', function () {
-    repairWithTask($this->repository, ['status' => 'running']);
-
-    expect(PreviewRepair::liveFor($this->repository, 'other'))->toBeNull()
-        ->and(PreviewRepair::liveFor(Repository::factory()->create(), 'abc'))->toBeNull();
-});
+        ->and($record->isLive())->toBeFalse();
+})->with([
+    'its pull request merged' => [fn () => ['status' => 'success', 'pr_url' => 'https://github.com/acme/site/pull/1', 'pr_merged_at' => now()], PreviewRepairVerdict::Recipe, []],
+    'its pull request closed' => [fn () => ['status' => 'success', 'pr_url' => 'https://github.com/acme/site/pull/1', 'pr_closed_at' => now()], PreviewRepairVerdict::Recipe, []],
+    'a branch verdict and a finished task' => [['status' => 'success'], PreviewRepairVerdict::Branch, []],
+    'resolved' => [['status' => 'running'], PreviewRepairVerdict::Pending, fn () => ['resolved_at' => now()]],
+]);
 
 it('enables preview repair on a repository by default', function () {
-    expect(Repository::factory()->create()->fresh()->preview_repair_enabled)->toBeTrue();
+    expect($this->repository->fresh()->preview_repair_enabled)->toBeTrue();
 });
