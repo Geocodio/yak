@@ -1,11 +1,14 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Models\Artifact;
 use App\Models\CoOwnerRequest;
 use App\Models\Observation;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
@@ -43,42 +46,46 @@ function appTaskProbes(): array
  *
  * @return array{owner: User, thread: Thread, task: YakTask}
  */
-function sweepTask(): array
+function appSweepTask(): array
 {
     $owner = User::factory()->create(['name' => 'Test person']);
     $thread = privateThreadOf($owner, ['title' => 'Retry failed uploads', 'repo' => 'example/api']);
-    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $owner->id, 'description' => 'Hidden upgrade of the payments SDK', 'public_id' => 'k3m9p2qa']);
-    CoOwnerRequest::factory()->create(['task_id' => $task->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'example/api', 'started_by_user_id' => $owner->id, 'public_id' => 'k3m9p2qa']);
+    CoOwnerRequest::factory()->create(['task_id' => $task->id, 'repository_id' => Repository::query()->where('slug', 'example/api')->value('id') ?? Repository::factory()->create(['slug' => 'example/api'])->id]);
     Artifact::factory()->create(['yak_task_id' => $task->id]);
 
     return ['owner' => $owner, 'thread' => $thread, 'task' => $task];
 }
 
-function taskSweepRequest(array $probe, string $taskKey, array $headers): TestResponse
+function appSweepRequest(array $probe, string $taskKey, array $headers): TestResponse
 {
     $path = '/api/app/v1' . str_replace('{task}', $taskKey, $probe['path']);
 
     return test()->json($probe['method'], $path, $probe['body'], $headers);
 }
 
-/** @return array<string, mixed> */
-function taskSweepState(): array
+/** Every task route answers this person exactly like a task that does not exist, by public and by numeric id. */
+function assertAppTaskIsMissingFor(YakTask $task, User $person): void
 {
-    return [
-        'tasks' => DB::table('tasks')->pluck('status', 'id')->all(),
-        'requests' => DB::table('co_owner_requests')->get()->map(fn (object $row): array => (array) $row)->all(),
-        'renders' => DB::table('artifacts')->pluck('render_requested_at', 'id')->all(),
-    ];
+    $headers = phoneHeadersFor($person);
+
+    foreach (appTaskProbes() as $name => $probe) {
+        $missing = appSweepRequest($probe, 'zzzzzzzz', $headers)->json();
+
+        foreach ([$task->public_id, (string) $task->id] as $key) {
+            $response = appSweepRequest($probe, $key, $headers);
+            expect($response->status())->toBe(404, $name)->and($response->json())->toBe($missing, $name);
+        }
+    }
 }
 
-it('probes every app task route', function () {
+it('probes every app task route, and guards each action with drive rights', function () {
     $routes = VisibilityRoutes::applicationRoutes();
     $taskRoutes = collect(array_keys($routes))
         ->filter(fn (string $name): bool => str_starts_with($name, 'app.tasks.') || in_array($name, ['app.observations.index', 'app.media.task-attachments', 'app.media.pr-images'], true))
         ->values()->all();
-    $classified = VisibilityRoutes::groupNames('classified');
 
-    expect(array_values(array_diff($taskRoutes, $classified)))->toBe([]);
+    expect(array_values(array_diff($taskRoutes, VisibilityRoutes::groupNames('classified'))))->toBe([]);
 
     $needsTask = collect($taskRoutes)
         ->filter(fn (string $name): bool => str_contains($routes[$name]->uri(), '{task}') && ! str_starts_with($name, 'app.media.'))
@@ -86,60 +93,108 @@ it('probes every app task route', function () {
 
     expect(array_values(array_diff($needsTask, array_keys(appTaskProbes()))))->toBe([])
         ->and(array_values(array_diff(array_keys(appTaskProbes()), $taskRoutes)))->toBe([]);
+
+    $unguarded = collect($needsTask)
+        ->reject(fn (string $name): bool => in_array('GET', $routes[$name]->methods(), true) || in_array('task.drive', $routes[$name]->gatherMiddleware(), true))
+        ->values()->all();
+
+    expect($unguarded)->toBe([]);
 });
 
-it('answers a stranger on a private thread task exactly like a missing task', function (string $name) {
-    ['task' => $task] = sweepTask();
-    $probe = appTaskProbes()[$name];
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    $missing = taskSweepRequest($probe, 'zzzzzzzz', $headers)->assertNotFound();
-    taskSweepRequest($probe, $task->public_id, $headers)->assertNotFound()->assertExactJson($missing->json());
-    taskSweepRequest($probe, (string) $task->id, $headers)->assertNotFound()->assertExactJson($missing->json());
-})->with(array_keys(appTaskProbes()));
-
-it('lets a share recipient through to every task action a teammate may take', function (string $name) {
+it('answers a stranger on a private thread task exactly like a missing task, and changes nothing', function () {
     Queue::fake();
-    ['owner' => $owner, 'thread' => $thread, 'task' => $task] = sweepTask();
-    $recipient = shareThreadWith($thread, $owner);
-    $probe = appTaskProbes()[$name];
-    // A co-owner to tag must exist, or validation answers before the requester check.
-    if (array_key_exists('user_id', $probe['body'])) {
-        $probe['body']['user_id'] = $owner->id;
-    }
+    ['task' => $task] = appSweepTask();
+    $state = fn (): array => [DB::table('tasks')->pluck('status', 'id')->all(), DB::table('co_owner_requests')->pluck('status', 'id')->all(), DB::table('artifacts')->pluck('render_requested_at', 'id')->all()];
+    $before = $state();
 
-    $response = taskSweepRequest($probe, $task->public_id, phoneHeadersFor($recipient));
+    assertAppTaskIsMissingFor($task, User::factory()->create());
 
-    // Withdrawing, tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
-    assertReachesTheAction($response, in_array($name, ['app.tasks.co-owner.withdraw', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline'], true) ? 'not_requester' : null);
-})->with(array_keys(array_filter(appTaskProbes(), fn (array $probe): bool => $probe['isDrive'])));
-
-it('lets a share recipient read the task', function (string $name) {
-    ['owner' => $owner, 'thread' => $thread, 'task' => $task] = sweepTask();
-    $recipient = shareThreadWith($thread, $owner);
-
-    taskSweepRequest(appTaskProbes()[$name], $task->public_id, phoneHeadersFor($recipient))->assertSuccessful();
-})->with(['app.tasks.show', 'app.tasks.co-owner.candidates']);
-
-it('keeps hidden tasks out of the lists', function () {
-    ['task' => $task] = sweepTask();
-    Observation::factory()->create(['yak_task_id' => $task->id, 'summary' => 'Hidden link']);
-    $stranger = User::factory()->create();
-    $headers = phoneHeadersFor($stranger);
-    $own = YakTask::factory()->create(['started_by_user_id' => $stranger->id, 'description' => 'Visible cleanup', 'thread_id' => null]);
-
-    $bodies = [];
-    foreach (['tasks', 'reviews', 'setup'] as $tab) {
-        $bodies[] = $this->getJson("/api/app/v1/tasks?tab={$tab}", $headers)->assertOk();
-    }
-    $bodies[] = $this->getJson('/api/app/v1/tasks?search=Hidden', $headers)->assertOk();
-    $bodies[] = $this->getJson('/api/app/v1/observations', $headers)->assertOk();
-
-    foreach ($bodies as $response) {
-        expect($response->getContent())->not->toContain('Hidden upgrade of the payments SDK')->not->toContain($task->public_id);
-    }
-    expect($bodies[0]->getContent())->toContain($own->public_id)
-        ->and($bodies[0]->json('counts.tasks'))->toBe(1)
-        ->and($bodies[3]->json('tasks'))->toBe([])
-        ->and($bodies[4]->json('observations'))->each->toHaveKey('taskId', null);
+    expect($state())->toBe($before);
+    Queue::assertNothingPushed();
 });
+
+it('hides a task in a repository that the person cannot open, whatever the thread allows', function (string $case) {
+    Queue::fake();
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    ['owner' => $owner, 'thread' => $thread, 'task' => $task] = appSweepTask();
+    $person = $case === 'shared private thread' ? shareThreadWith($thread, $owner) : User::factory()->create();
+    if ($case === 'team thread') {
+        $thread->update(['visibility' => 'team']);
+    }
+    if ($case === 'no thread') {
+        $task->update(['thread_id' => null]);
+    }
+    letOpen($repository, RepositoryPermission::Write, $owner);
+    askGitHubWhoOpensRepositories();
+
+    assertAppTaskIsMissingFor($task, $person);
+    Queue::assertNothingPushed();
+
+    letOpen($repository, RepositoryPermission::Read, $person);
+    askGitHubWhoOpensRepositories();
+    $this->getJson(appTaskPath($task), phoneHeadersFor($person))->assertOk();
+})->with(['team thread', 'shared private thread', 'no thread']);
+
+it('lets a share recipient through to every task route', function () {
+    Queue::fake();
+    ['owner' => $owner, 'thread' => $thread, 'task' => $task] = appSweepTask();
+    $headers = phoneHeadersFor(shareThreadWith($thread, $owner));
+
+    foreach (appTaskProbes() as $name => $probe) {
+        // A co-owner to tag must exist, or validation answers before the requester check.
+        if (array_key_exists('user_id', $probe['body'])) {
+            $probe['body']['user_id'] = $owner->id;
+        }
+        $response = appSweepRequest($probe, $task->public_id, $headers);
+
+        if (! $probe['isDrive']) {
+            expect($response->status())->toBe(200, $name);
+
+            continue;
+        }
+        // Withdrawing, tagging and declining belong to the person who asked: the drive check passes and the requester check answers.
+        assertReachesTheAction($response, in_array($name, ['app.tasks.co-owner.withdraw', 'app.tasks.co-owner.tag', 'app.tasks.co-owner.decline'], true) ? 'not_requester' : null);
+    }
+});
+
+it('refuses every task action without drive rights', function () {
+    Queue::fake();
+    ['owner' => $owner, 'task' => $task] = appSweepTask();
+    $this->partialMock(ThreadAccess::class)->shouldReceive('canDrive')->andReturn(false);
+    $headers = phoneHeadersFor($owner);
+
+    foreach (array_filter(appTaskProbes(), fn (array $probe): bool => $probe['isDrive']) as $name => $probe) {
+        expect(appSweepRequest($probe, $task->public_id, $headers)->status())->toBe(403, $name);
+    }
+    Queue::assertNothingPushed();
+});
+
+it('keeps hidden tasks out of the lists, counts and options', function (string $why) {
+    $secret = Repository::factory()->create(['slug' => 'example/secret']);
+    $open = Repository::factory()->create(['slug' => 'example/api']);
+    $viewer = User::factory()->create();
+    $owner = User::factory()->create();
+    $thread = $why === 'private thread' ? privateThreadOf($owner, ['repo' => 'example/secret']) : Thread::factory()->create(['repo' => 'example/secret']);
+    $task = YakTask::factory()->create(['public_id' => 'k3m9p2qa', 'thread_id' => $thread->id, 'started_by_user_id' => $owner->id, 'description' => 'Hidden upgrade', 'repo' => 'example/secret', 'source' => 'secretsource']);
+    YakTask::factory()->create(['public_id' => 'v1s1bl3x', 'started_by_user_id' => $viewer->id, 'description' => 'Visible cleanup', 'repo' => 'example/api', 'source' => 'slack', 'thread_id' => null]);
+    Observation::factory()->create(['yak_task_id' => $task->id, 'repo' => 'example/api', 'summary' => 'Visible observation']);
+    $secrets = ['Hidden upgrade', 'k3m9p2qa', 'secretsource'];
+    if ($why === 'closed repository') {
+        Observation::factory()->create(['repo' => 'example/secret', 'summary' => 'Hidden upgrade observation']);
+        letOpen($secret, RepositoryPermission::Write, $owner);
+        letOpen($open, RepositoryPermission::Write, $viewer);
+        askGitHubWhoOpensRepositories();
+        $secrets[] = 'example/secret';
+    }
+    $headers = phoneHeadersFor($viewer);
+
+    foreach (['tasks', 'tasks?tab=reviews', 'tasks?tab=setup', 'tasks?search=Hidden', 'observations'] as $path) {
+        $content = str_replace('\\/', '/', (string) $this->getJson("/api/app/v1/{$path}", $headers)->assertOk()->getContent());
+
+        foreach ($secrets as $text) {
+            expect($content)->not->toContain($text);
+        }
+    }
+    $this->getJson('/api/app/v1/tasks', $headers)->assertJsonPath('counts.tasks', 1)->assertJsonPath('tasks.0.id', 'v1s1bl3x');
+    $this->getJson('/api/app/v1/observations', $headers)->assertJsonPath('observations.0.summary', 'Visible observation')->assertJsonPath('observations.0.taskId', null);
+})->with(['private thread', 'closed repository']);
