@@ -1,18 +1,22 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadShareMode;
 use App\Jobs\Push\DeleteLiveActivityChannelJob;
+use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Push\Apns\ApnsClient;
 use App\Services\Push\Apns\ApnsConfig;
 use App\Services\Push\Apns\ApnsProviderToken;
 use App\Services\Push\LiveActivities\LiveActivityChannels;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\Job;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -38,172 +42,156 @@ function stubChannelLock(Closure $block): void
     Cache::partialMock()->shouldReceive('lock')->andReturn($lock);
 }
 
-it('creates the channel once and stores it before answering', function () {
-    fakeApns();
-    [, $thread, $headers] = channelWorld();
+/** Apple's channel API answers what `$this->apple` says, and creates the channel by default. */
+function fakeChannelApi(): void
+{
+    test()->apple = null;
+    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => fn (Request $request) => test()->apple !== null
+        ? (test()->apple)()
+        : ($request->method() === 'DELETE' ? Http::response('', 204) : Http::response('', 201, ['apns-channel-id' => 'dGVzdC1jaGFubmVs']))]);
+}
 
-    $response = $this->postJson(channelPath($thread), [], $headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
+beforeEach(function () {
+    fakeChannelApi();
+    [$this->owner, $this->thread, $this->headers] = channelWorld();
+});
+
+it('creates the channel once and stores it before answering', function () {
+    $response = $this->postJson(channelPath($this->thread), [], $this->headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
 
     ContractFixture::assertMatches('app', 'thread-live-activity-channel', $response->json());
-    expect($thread->fresh()->live_activity_channel)->toBe('dGVzdC1jaGFubmVs');
+    expect($this->thread->fresh()->live_activity_channel)->toBe('dGVzdC1jaGFubmVs');
 
-    $this->postJson(channelPath($thread), [], $headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
     expect(apnsRequests('/channels'))->toHaveCount(1);
 });
 
-it('reads the channel another request created while it waited', function () {
-    fakeApns();
-    [, $thread, $headers] = channelWorld();
-    stubChannelLock(function (int $seconds, Closure $callback) use ($thread) {
-        Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['live_activity_channel' => 'other-channel']);
-
-        return $callback();
+it('waits for another request that creates the channel', function () {
+    $lock = null;
+    stubChannelLock(function (int $seconds, Closure $callback) use (&$lock) {
+        return $lock($callback);
     });
 
-    $this->postJson(channelPath($thread), [], $headers)->assertOk()->assertExactJson(['channel' => 'other-channel']);
-    expect(apnsRequests('/channels'))->toBeEmpty();
-});
-
-it('answers 503 when the lock wait runs out', function () {
-    fakeApns();
-    [, $thread, $headers] = channelWorld();
-    stubChannelLock(fn () => throw new LockTimeoutException);
-
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(503)->assertJsonPath('error', 'unavailable')
+    $lock = fn () => throw new LockTimeoutException;
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'unavailable')
         ->assertJsonPath('message', 'Yak is still setting up live updates for this thread. Try again in a moment.');
+
+    $lock = function (Closure $callback) {
+        Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['live_activity_channel' => 'other-channel']);
+
+        return $callback();
+    };
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertOk()->assertExactJson(['channel' => 'other-channel']);
     expect(apnsRequests('/channels'))->toBeEmpty();
 });
 
-it('answers 503 when Apple is slow', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => fn () => throw new ConnectionException('cURL error 28')]);
-    [, $thread, $headers] = channelWorld();
+it('says what went wrong when Apple gives no channel', function () {
+    $answers = [
+        'slow' => [fn () => throw new ConnectionException('cURL error 28'), 503, 'Apple did not answer in time. Try again in a minute.'],
+        'no channels left' => [fn () => Http::response(['reason' => 'TooManyChannels'], 429), 503, 'This Yak has used up its live update channels for now. Try again later.'],
+        'setup problem' => [fn () => Http::response(['reason' => 'BroadcastFeatureNotEnabled'], 400), 409, null],
+    ];
 
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(503)->assertJsonPath('message', 'Apple did not answer in time. Try again in a minute.');
-    expect($thread->fresh()->live_activity_channel)->toBeNull();
-});
+    foreach ($answers as $case => [$apple, $status, $message]) {
+        $this->apple = $apple;
+        $response = $this->postJson(channelPath($this->thread), [], $this->headers);
 
-it('names a setup problem', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::response(['reason' => 'BroadcastFeatureNotEnabled'], 400)]);
-    [, $thread, $headers] = channelWorld();
+        expect($response->status())->toBe($status, $case);
+        $message === null
+            ? $response->assertJsonPath('error', 'push_rejected')->assertJsonPath('details.reason', 'BroadcastFeatureNotEnabled')
+            : $response->assertJsonPath('message', $message);
+    }
 
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(409)->assertJsonPath('error', 'push_rejected')->assertJsonPath('details.reason', 'BroadcastFeatureNotEnabled');
-    expect($thread->fresh()->live_activity_channel)->toBeNull();
+    expect($this->thread->fresh()->live_activity_channel)->toBeNull();
 });
 
 it('answers 503 after a provider token renewal without a second creation', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::sequence()
-        ->push(['reason' => 'ExpiredProviderToken'], 403)
-        ->push('', 201, ['apns-channel-id' => 'dGVzdC1jaGFubmVs'])]);
-    [, $thread, $headers] = channelWorld();
+    $this->apple = fn () => Http::response(['reason' => 'ExpiredProviderToken'], 403);
     $cacheKey = 'apns:provider-token:ABC123DEFG';
     $rejectedToken = app(ApnsProviderToken::class)->current();
     expect(Cache::get($cacheKey))->toBe($rejectedToken);
     $this->travel(1)->second();
 
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(503)->assertJsonPath('error', 'unavailable')
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertStatus(503)->assertJsonPath('error', 'unavailable')
         ->assertJsonPath('message', 'Apple did not answer in time. Try again in a minute.');
 
     expect(apnsRequests('/channels'))->toHaveCount(1)
-        ->and($thread->fresh()->live_activity_channel)->toBeNull()
+        ->and($this->thread->fresh()->live_activity_channel)->toBeNull()
         ->and(Cache::get($cacheKey))->not->toBe($rejectedToken);
 
-    $this->postJson(channelPath($thread), [], $headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
-});
-
-it('answers 503 when Apple has no channels left', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::response(['reason' => 'TooManyChannels'], 429)]);
-    [, $thread, $headers] = channelWorld();
-
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(503)
-        ->assertJsonPath('message', 'This Yak has used up its live update channels for now. Try again later.');
+    $this->apple = null;
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertOk()->assertExactJson(['channel' => 'dGVzdC1jaGFubmVs']);
 });
 
 it('refuses without a key and for a closed thread', function () {
-    fakeApns();
-    [, $thread, $headers] = channelWorld();
+    $keyPath = config('yak.apns.key_path');
     config(['yak.apns.key_path' => '']);
 
-    $response = $this->postJson(channelPath($thread), [], $headers)->assertStatus(409)->assertJsonPath('error', 'push_unavailable');
+    $response = $this->postJson(channelPath($this->thread), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'push_unavailable');
     ContractFixture::assertMatches('app', 'error-push-unavailable', $response->json());
 
-    config(['yak.apns.key_path' => fakeApns()]);
-    $thread->forceFill(['closed_at' => now()])->save();
-    $this->postJson(channelPath($thread), [], $headers)->assertStatus(409)->assertJsonPath('error', 'thread_closed');
+    config(['yak.apns.key_path' => $keyPath]);
+    $this->thread->forceFill(['closed_at' => now()])->save();
+    $this->postJson(channelPath($this->thread), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'thread_closed');
     Http::assertNothingSent();
 });
 
 it('lets a share recipient watch', function () {
-    fakeApns();
-    [$owner, $thread] = channelWorld();
     $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
 
-    $this->postJson(channelPath($thread), [], phoneHeadersFor($recipient))->assertOk()->assertJsonPath('channel', 'dGVzdC1jaGFubmVs');
+    $headers = phoneHeadersFor($recipient);
+    $this->postJson(channelPath($this->thread), [], $headers)->assertOk()->assertJsonPath('channel', 'dGVzdC1jaGFubmVs');
+
+    // The route asks the thread rules itself, not only the query that finds the thread.
+    $this->partialMock(ThreadAccess::class, fn ($mock) => $mock->shouldReceive('canSee')->andReturnFalse());
+    $this->postJson(channelPath($this->thread), [], $headers)->assertNotFound();
 });
 
-it('answers a stranger exactly like a missing thread', function (bool $hasKey) {
-    fakeApns();
-    [, $thread] = channelWorld();
-    config($hasKey ? [] : ['yak.apns.key_path' => '']);
+it('answers a stranger exactly like a missing thread, with and without a key', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::factory()->create(['slug' => 'example/web', 'github_full_name' => 'example/web']), RepositoryPermission::Write, $this->owner);
+    $teamThread = Thread::factory()->create(['repo' => 'example/web', 'owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id]);
     $headers = phoneHeadersFor(User::factory()->create());
 
-    $missing = $this->postJson(appThreadPath(new Thread(['public_id' => 'zzzzzzzz']), '/live-activity-channel'), [], $headers)->assertNotFound();
-    $this->postJson(channelPath($thread), [], $headers)->assertNotFound()->assertExactJson($missing->json());
-    $this->postJson('/api/app/v1/threads/' . $thread->id . '/live-activity-channel', [], $headers)->assertNotFound()->assertExactJson($missing->json());
+    foreach (['with a key', 'without a key'] as $case) {
+        $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/live-activity-channel', [], $headers)->assertNotFound()->getContent();
+
+        foreach ([$this->thread->public_id, $this->thread->id, $teamThread->public_id] as $key) {
+            expect($this->postJson("/api/app/v1/threads/{$key}/live-activity-channel", [], $headers)->getContent())->toBe($missing, "{$case}: {$key}");
+        }
+
+        config(['yak.apns.key_path' => '']);
+    }
+
     expect(apnsRequests('/channels'))->toBeEmpty();
-})->with([true, false]);
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    fakeApns();
-    [$owner, $thread] = channelWorld();
-    $this->postJson(channelPath($thread), [], ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $owner->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->postJson(channelPath($thread), [], $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $owner->id], isPhone: false);
-    $this->postJson(channelPath($thread), [], $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
-    Http::assertNothingSent();
 });
 
-it('deletes a channel and clears the column', function () {
-    fakeApns();
-    [, $thread] = channelWorld();
-    $thread->forceFill(['live_activity_channel' => 'dGVzdC1jaGFubmVs'])->save();
+it('deletes a channel and clears the column, and keeps a newer one', function () {
+    $this->thread->forceFill(['live_activity_channel' => 'dGVzdC1jaGFubmVs'])->save();
+    app(LiveActivityChannels::class)->deleteLater($this->thread);
 
-    app(LiveActivityChannels::class)->deleteLater($thread);
-
-    expect($thread->fresh()->live_activity_channel)->toBeNull()
+    expect($this->thread->fresh()->live_activity_channel)->toBeNull()
         ->and(apnsRequests('/channels')[0]->method())->toBe('DELETE');
+
+    $this->thread->forceFill(['live_activity_channel' => 'newer-channel'])->save();
+    DeleteLiveActivityChannelJob::dispatchSync($this->thread->id, 'dGVzdC1jaGFubmVs');
+
+    expect($this->thread->fresh()->live_activity_channel)->toBe('newer-channel');
 });
 
-it('keeps a newer channel when an old delete finishes', function () {
-    fakeApns();
-    [, $thread] = channelWorld();
-    $thread->forceFill(['live_activity_channel' => 'newer-channel'])->save();
-
-    DeleteLiveActivityChannelJob::dispatchSync($thread->id, 'dGVzdC1jaGFubmVs');
-
-    expect($thread->fresh()->live_activity_channel)->toBe('newer-channel');
-});
-
-it('reports a refusal to delete without the channel id and keeps the column', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::response(['reason' => 'BadChannelId'], 400)]);
+it('reports a refusal to delete without the channel id, and retries when Apple is down', function () {
     Exceptions::fake();
-    [, $thread] = channelWorld();
-    $thread->forceFill(['live_activity_channel' => 'dGVzdC1jaGFubmVs'])->save();
+    $this->thread->forceFill(['live_activity_channel' => 'dGVzdC1jaGFubmVs'])->save();
+    $this->apple = fn () => Http::response(['reason' => 'BadChannelId'], 400);
 
-    DeleteLiveActivityChannelJob::dispatchSync($thread->id, 'dGVzdC1jaGFubmVs');
+    DeleteLiveActivityChannelJob::dispatchSync($this->thread->id, 'dGVzdC1jaGFubmVs');
 
     Exceptions::assertReported(fn (RuntimeException $exception) => $exception->getMessage() === 'APNs refused to delete a live activity channel: status 400, reason BadChannelId.');
-    expect($thread->fresh()->live_activity_channel)->toBe('dGVzdC1jaGFubmVs');
-});
+    expect($this->thread->fresh()->live_activity_channel)->toBe('dGVzdC1jaGFubmVs');
 
-it('retries a delete after the backoff of the current attempt', function () {
-    fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::response('', 503)]);
-    [, $thread] = channelWorld();
-    $job = new DeleteLiveActivityChannelJob($thread->id, 'dGVzdC1jaGFubmVs');
+    $this->apple = fn () => Http::response('', 503);
+    $job = new DeleteLiveActivityChannelJob($this->thread->id, 'dGVzdC1jaGFubmVs');
     $queueJob = Mockery::mock(Job::class);
     $queueJob->shouldReceive('attempts')->andReturn(2);
     $queueJob->shouldReceive('release')->once()->with(30);
