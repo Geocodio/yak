@@ -15,298 +15,219 @@ use App\Mail\ThreadNoticeMail;
 use App\Models\Repository;
 use App\Models\StackMessage;
 use App\Models\StackThreadMessage;
-use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
-use App\Models\YakTask;
 use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\Contracts\SessionFileSync;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
-use Tests\Support\FakeSessionFileSync;
 
-beforeEach(function () {
-    app()->instance(SessionFileSync::class, new FakeSessionFileSync);
-    $this->sandbox = app(SandboxManager::class);
-    $this->parent = Thread::factory()->ownedByDevice()->create();
-});
+require_once __DIR__ . '/../../Support/MessagesStackHelpers.php';
 
-function outcomeChild($test, array $attributes = []): Thread
+/** An implement sub-thread of a device thread with a running sandbox and no automatic tries left. */
+function stackNewsWorker(array $attributes = [], ?Thread $parent = null): Thread
 {
-    $child = Thread::factory()->child($test->parent)->create([
+    return stackNewsChild($parent ?? Thread::factory()->ownedByDevice()->create(), [
+        'name' => 'scout',
         'kind' => ThreadKind::Implement,
         'branch' => 'yak/parent/scout',
         'sandbox_container' => 'yak-thread-child',
         'sandbox_state' => ThreadSandboxState::Running,
-        // The automatic tries are used up, so a failure reaches the parent.
         'failure_retries' => 2,
         ...$attributes,
     ]);
-    YakTask::factory()->create(['thread_id' => $child->id]);
-
-    return $child;
 }
 
-function outcomeRun(Thread $child, TurnState $state = TurnState::Completed, string $result = 'Built the widget.'): TaskRun
+function stackNewsResult(Thread $child, string $result = 'Built the widget.', TurnState $state = TurnState::Completed)
 {
-    return TaskRun::factory()->create([
-        'thread_id' => $child->id,
-        'yak_task_id' => $child->tasks()->first()->id,
-        'turn_state' => $state,
-        'last_result_event' => ['result' => $result],
-    ]);
+    return stackNewsRun($child, $state, ['last_result_event' => ['result' => $result]]);
 }
 
-function queuePushResults($test, bool $pushSucceeds): void
+/** Answers the git commands of a push of the primary repository, and of one extra repository with changes. */
+function stackNewsGitPush(bool $succeeds, ?bool $extraSucceeds = null): void
 {
-    $test->sandbox->queueExecResult(Process::result("yak/parent/scout\n"));
-    $test->sandbox->queueExecResult(Process::result(" M a.php\n"));
-    $test->sandbox->queueExecResult(Process::result("1\n"));
-    $test->sandbox->queueExecResult(Process::result());
-    $test->sandbox->queueExecResult(Process::result());
-    $test->sandbox->queueExecResult(Process::result(exitCode: $pushSucceeds ? 0 : 1, errorOutput: 'rejected'));
+    $sandbox = app(SandboxManager::class);
+    $end = fn (bool $isPushed, string $head): array => [
+        Process::result(exitCode: $isPushed ? 0 : 1, errorOutput: 'rejected'),
+        $isPushed ? Process::result("{$head}\n") : Process::result(exitCode: 1),
+    ];
+    $results = [Process::result("yak/parent/scout\n"), Process::result(" M a.php\n"), Process::result("1\n"), Process::result(), Process::result(), ...$end($succeeds, 'abc123')];
 
-    if ($pushSucceeds) {
-        $test->sandbox->queueExecResult(Process::result("abc123\n"));
-
-        return;
+    if ($extraSucceeds !== null) {
+        $results = [...$results, Process::result(" M b.php\n"), Process::result("1\n"), Process::result(), Process::result("b.php\n"), Process::result(), ...$end($extraSucceeds, 'def456')];
     }
 
-    $test->sandbox->queueExecResult(Process::result(exitCode: 1));
+    foreach ($results as $result) {
+        $sandbox->queueExecResult($result);
+    }
 }
 
-it('queues a result with the branch and leaves the sandbox to the finisher', function () {
-    $child = outcomeChild($this);
-    queuePushResults($this, true);
+function stackNewsDestroys(): int
+{
+    return collect(app(SandboxManager::class)->calls)->where('operation', 'destroy')->count();
+}
 
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child));
+it('queues the result of a pushed sub-thread with its branch, without internal lines, and keeps the sandbox for the finisher', function (): void {
+    $child = stackNewsWorker();
+    stackNewsGitPush(true);
 
-    $row = StackThreadMessage::query()->sole();
-    expect($row->kind)->toBe(StackThreadMessageKind::Result)
-        ->and($row->branch)->toBe('yak/parent/scout')
-        ->and($row->text)->toBe('Built the widget.')
-        ->and($row->queued_at)->not->toBeNull()
+    app(ChildOutcomeRecorder::class)->recordFinished($child, stackNewsResult($child, "Built the widget.\n\nVisual capture: done (real flow)\nGenerated with Claude Code"));
+
+    expect(StackThreadMessage::query()->sole())
+        ->kind->toBe(StackThreadMessageKind::Result)
+        ->branch->toBe('yak/parent/scout')
+        ->text->toBe('Built the widget.')
+        ->queued_at->not->toBeNull()
         ->and($child->fresh()->result_summary)->toBe('Built the widget.')
         ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
-        ->and(collect($this->sandbox->calls)->where('operation', 'destroy'))->toBeEmpty()
-        ->and(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->kind)->toBe(StackMessageKind::Result);
+        ->and(stackNewsDestroys())->toBe(0)
+        ->and(StackMessage::query()->where('thread_id', $child->parent_thread_id)->sole()->kind)->toBe(StackMessageKind::Result);
 });
 
-it('keeps the sandbox and reports a failure when the push fails', function () {
-    $child = outcomeChild($this);
-    queuePushResults($this, false);
+it('reports a failure and keeps the sandbox when a push fails', function (bool $primary, ?bool $extra): void {
+    $child = stackNewsWorker();
 
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child));
+    if ($extra !== null) {
+        Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+        ThreadRepository::factory()->changes()->create(['thread_id' => $child->id, 'repo' => 'acme/lib', 'branch' => 'yak/parent/scout', 'sandbox_path' => '/workspace/extras/lib']);
+    }
+    stackNewsGitPush($primary, $extra);
 
-    $row = StackThreadMessage::query()->sole();
+    app(ChildOutcomeRecorder::class)->recordFinished($child, stackNewsResult($child));
 
-    expect($row->kind)->toBe(StackThreadMessageKind::Failure)
-        ->and($row->text)->toContain('could not be pushed')
+    expect(StackThreadMessage::query()->sole())
+        ->kind->toBe(StackThreadMessageKind::Failure)
+        ->text->toContain('could not be pushed')
         ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
-        ->and(collect($this->sandbox->calls)->where('operation', 'destroy'))->toBeEmpty();
-});
+        ->and(stackNewsDestroys())->toBe(0);
+})->with([
+    'primary repository' => [false, null],
+    'extra repository' => [true, false],
+]);
 
-function queueExtraPush($test, bool $pushSucceeds): void
-{
-    $test->sandbox->queueExecResult(Process::result(" M b.php\n"));
-    $test->sandbox->queueExecResult(Process::result("1\n"));
-    $test->sandbox->queueExecResult(Process::result());
-    $test->sandbox->queueExecResult(Process::result("b.php\n"));
-    $test->sandbox->queueExecResult(Process::result());
-    $test->sandbox->queueExecResult(Process::result(exitCode: $pushSucceeds ? 0 : 1, errorOutput: 'rejected'));
-    $test->sandbox->queueExecResult($pushSucceeds ? Process::result("def456\n") : Process::result(exitCode: 1));
-}
-
-it('pushes a dirty changes extra before the finisher removes the child sandbox', function () {
-    $child = outcomeChild($this);
+it('pushes a changed extra repository too before it queues the result', function (): void {
+    $child = stackNewsWorker();
     ThreadRepository::factory()->changes()->create(['thread_id' => $child->id, 'repo' => 'acme/lib', 'branch' => 'yak/parent/scout', 'sandbox_path' => '/workspace/extras/lib']);
-    queuePushResults($this, true);
-    queueExtraPush($this, true);
+    stackNewsGitPush(true, true);
 
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child));
+    app(ChildOutcomeRecorder::class)->recordFinished($child, stackNewsResult($child));
 
-    $pushedExtra = collect($this->sandbox->calls)->contains(fn (array $call): bool => in_array('/workspace/extras/lib', $call['arguments']['command'] ?? [], true));
-
+    $commands = collect(app(SandboxManager::class)->calls)->pluck('arguments.command')->filter();
     expect(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Result)
-        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
-        ->and($pushedExtra)->toBeTrue();
+        ->and($commands->contains(fn (array $command): bool => in_array('/workspace/extras/lib', $command, true)))->toBeTrue();
 });
 
-it('removes the sandbox of a finished implement child once the finisher asks', function () {
-    $child = outcomeChild($this);
-    $run = outcomeRun($child);
+it('removes the sandbox after the turn unless a person or unpushed commits need it', function (array $attributes, ThreadSandboxState $expected, ?string $failure): void {
+    $child = stackNewsWorker($attributes);
 
-    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, $run, $child->tasks()->first());
+    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, stackNewsResult($child), $child->tasks()->first());
 
-    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
-});
+    expect($child->fresh()->sandbox_state)->toBe($expected)
+        ->and(StackThreadMessage::query()->where('kind', StackThreadMessageKind::Failure)->value('text'))->when($failure === null, fn ($text) => $text->toBeNull(), fn ($text) => $text->toContain($failure));
+})->with([
+    'finished' => [[], ThreadSandboxState::Destroyed, null],
+    'taken over' => [['taken_over_at' => '2026-12-01 10:00:00'], ThreadSandboxState::Running, null],
+    'unpushed commits' => [['unpushed_commits_error' => 'The push was refused.'], ThreadSandboxState::Running, 'Only a person can drop it'],
+]);
 
-it('a sandbox with commits that were not pushed stays when the finisher fails', function () {
-    $child = outcomeChild($this, ['unpushed_commits_error' => 'The push was refused.']);
+it('lists the mockup files in the result', function (): void {
+    $child = stackNewsWorker(['kind' => ThreadKind::Mockup]);
+    app(SandboxManager::class)->queueExecResult(Process::result("home.html\nhome.png\n"));
+    stackNewsGitPush(true);
 
-    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, outcomeRun($child, TurnState::Failed), $child->tasks()->first());
-
-    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
-        ->and(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Failure)
-        ->and(StackThreadMessage::query()->sole()->text)->toContain('Only a person can drop it');
-});
-
-it('leaves the sandbox of a taken-over child to the person', function () {
-    $child = outcomeChild($this, ['taken_over_at' => now()]);
-
-    app(ChildOutcomeRecorder::class)->removeSandboxAfterTurn($child, outcomeRun($child), $child->tasks()->first());
-
-    expect($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
-});
-
-it('keeps the sandbox when the extra push fails', function () {
-    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
-    $child = outcomeChild($this);
-    ThreadRepository::factory()->changes()->create(['thread_id' => $child->id, 'repo' => 'acme/lib', 'branch' => 'yak/parent/scout', 'sandbox_path' => '/workspace/extras/lib']);
-    queuePushResults($this, true);
-    queueExtraPush($this, false);
-
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child));
-
-    expect(StackThreadMessage::query()->sole()->kind)->toBe(StackThreadMessageKind::Failure)
-        ->and($child->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
-});
-
-it('lists mockup artifacts in the result', function () {
-    $child = outcomeChild($this, ['kind' => ThreadKind::Mockup]);
-    $this->sandbox->queueExecResult(Process::result("home.html\nhome.png\n"));
-    queuePushResults($this, true);
-
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child, result: 'Mocked it.'));
+    app(ChildOutcomeRecorder::class)->recordFinished($child, stackNewsResult($child, 'Mocked it.'));
 
     expect(StackThreadMessage::query()->sole()->text)->toBe("Mocked it.\n\nArtifacts: home.html, home.png");
 });
 
-it('queues a research report without touching the container', function () {
-    $child = outcomeChild($this, ['kind' => ThreadKind::Research, 'branch' => null, 'sandbox_container' => null]);
+it('queues a research report without the container, without secrets and at most 4000 characters long', function (): void {
+    $child = stackNewsWorker(['kind' => ThreadKind::Research, 'branch' => null, 'sandbox_container' => null]);
 
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child, result: 'The cache is keyed by user.'));
-
-    $row = StackThreadMessage::query()->sole();
-
-    expect($row->text)->toBe('The cache is keyed by user.')
-        ->and($row->branch)->toBeNull()
-        ->and($this->sandbox->calls)->toBe([]);
-});
-
-it('redacts secrets and caps the summary', function () {
-    $child = outcomeChild($this, ['kind' => ThreadKind::Research, 'branch' => null]);
-
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child, result: 'key sk-ant-abcdefgh12345 ' . str_repeat('x', 5000)));
+    app(ChildOutcomeRecorder::class)->recordFinished($child, stackNewsResult($child, 'key sk-ant-abcdefgh12345 ' . str_repeat('x', 5000)));
 
     $summary = $child->fresh()->result_summary;
-
-    expect($summary)->not->toContain('sk-ant-')->and(mb_strlen($summary))->toBe(4000);
+    expect($summary)->not->toContain('sk-ant-')
+        ->and(mb_strlen($summary))->toBe(4000)
+        ->and(StackThreadMessage::query()->sole())->text->toBe($summary)->branch->toBeNull()
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
 });
 
-it('queues an immediate failure for a guard stop, a usage limit and a crash', function (TurnState $state, ?ThreadBlockReason $reason, string $expected) {
-    $child = outcomeChild($this, ['blocked_reason' => $reason]);
+it('tells the parent at once why a sub-thread failed', function (TurnState $state, ?ThreadBlockReason $reason, ?array $runnerFailure, string $expected): void {
+    $child = stackNewsWorker(['blocked_reason' => $reason]);
+    $run = stackNewsResult($child, 'Push refused for ' . 'sk-ant-' . str_repeat('a', 12), $state);
+    $run->update(['runner_failure' => $runnerFailure]);
 
-    app(ChildOutcomeRecorder::class)->recordFailed($child, outcomeRun($child, $state));
+    app(ChildOutcomeRecorder::class)->recordFailed($child, $run);
 
-    $row = StackThreadMessage::query()->sole();
-
-    expect($row->kind)->toBe(StackThreadMessageKind::Failure)
-        ->and($row->queued_at)->toBeNull()
-        ->and($row->delivered_at)->not->toBeNull()
-        ->and($row->text)->toContain($expected)->toContain('yak/parent/scout')
-        ->and(StackMessage::query()->where('thread_id', $this->parent->id)->sole()->kind)->toBe(StackMessageKind::Failure);
+    expect(StackThreadMessage::query()->sole())
+        ->kind->toBe(StackThreadMessageKind::Failure)
+        ->queued_at->toBeNull()
+        ->delivered_at->not->toBeNull()
+        ->text->toContain($expected, 'Its branch is yak/parent/scout.')
+        ->text->not->toContain('API Error')
+        ->and(StackMessage::query()->where('thread_id', $child->parent_thread_id)->sole()->kind)->toBe(StackMessageKind::Failure);
 })->with([
-    'guard stop' => [TurnState::StoppedByGuard, null, 'runaway guard'],
-    'usage limit' => [TurnState::Failed, ThreadBlockReason::UsageLimit, 'usage limit'],
-    'crash' => [TurnState::Failed, null, 'crashed'],
+    'error result' => [TurnState::Completed, null, null, 'stopped with an error: Push refused for [redacted].'],
+    'guard stop' => [TurnState::StoppedByGuard, null, null, 'was stopped by the runaway guard'],
+    'usage limit' => [TurnState::Failed, ThreadBlockReason::UsageLimit, null, 'hit its Claude usage limit'],
+    'crash' => [TurnState::Failed, null, null, 'failed before finishing; its runner stopped or crashed'],
+    'runner gave up' => [TurnState::Failed, null, ['category' => 'claude_unavailable', 'summary' => "Claude's API was overloaded for 35 minutes.", 'detail' => 'API Error: 529 Overloaded'], "failed before finishing: Claude's API was overloaded for 35 minutes. Last progress"],
 ]);
 
-it('ignores a stop-stack interrupt, a taken-over child and a stopped stack', function () {
+it('records nothing for an interrupted turn, a sub-thread a person took over or a stopped stack', function (): void {
     $recorder = app(ChildOutcomeRecorder::class);
-    $child = outcomeChild($this);
-    $recorder->recordFailed($child, outcomeRun($child, TurnState::Interrupted));
+    $child = stackNewsWorker();
+    $recorder->recordFailed($child, stackNewsResult($child, state: TurnState::Interrupted));
 
-    $takenOver = outcomeChild($this, ['taken_over_at' => now()]);
-    $recorder->recordFailed($takenOver, outcomeRun($takenOver, TurnState::Failed));
-    $recorder->recordFinished($takenOver, outcomeRun($takenOver));
+    $takenOver = stackNewsWorker(['taken_over_at' => now()]);
+    $recorder->recordFailed($takenOver, stackNewsResult($takenOver, state: TurnState::Failed));
+    $recorder->recordFinished($takenOver, stackNewsResult($takenOver));
 
-    $this->parent->forceFill(['stack_stopped_at' => now()])->save();
-    $stopped = outcomeChild($this);
-    $recorder->recordFailed($stopped->fresh(), outcomeRun($stopped, TurnState::Failed));
+    $stopped = stackNewsWorker(parent: Thread::factory()->ownedByDevice()->create(['stack_stopped_at' => now()]));
+    $recorder->recordFailed($stopped, stackNewsResult($stopped, state: TurnState::Failed));
+    $recorder->recordStartFailed($stopped, 'No server.');
 
     expect(StackThreadMessage::query()->count())->toBe(0);
 });
 
-it('records outcomes from the turn events', function () {
+it('records each end of a turn once from the turn events', function (): void {
     Queue::fake([FinishResearchTurnJob::class, FinishRunYakTurnJob::class]);
-    $child = outcomeChild($this, ['kind' => ThreadKind::Research, 'branch' => null]);
-    $run = outcomeRun($child);
+    $child = stackNewsWorker(['kind' => ThreadKind::Research, 'branch' => null]);
+    $finished = stackNewsResult($child);
+    $failed = stackNewsResult($child, state: TurnState::Failed);
 
-    event(new TurnCompleted($run));
-    event(new TurnFailed(outcomeRun($child, TurnState::Failed)));
+    event(new TurnCompleted($finished));
+    event(new TurnCompleted($finished));
+    event(new TurnFailed($failed));
+    event(new TurnFailed($failed));
 
-    expect(StackThreadMessage::query()->pluck('kind')->all())->toBe([StackThreadMessageKind::Result, StackThreadMessageKind::Failure]);
+    expect(StackThreadMessage::query()->orderBy('id')->pluck('kind')->all())->toBe([StackThreadMessageKind::Result, StackThreadMessageKind::Failure]);
 });
 
-it('notifies the owner on usage limit with generic text for a thread that read a sensitive connection', function () {
-    Mail::fake();
-    $owner = User::factory()->create();
-    $root = readsSensitiveConnection(Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']));
-    $child = Thread::factory()->child($root)->create(['name' => 'scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
-    YakTask::factory()->create(['thread_id' => $child->id]);
+it('records the outcome on a new try when the recorder threw', function (): void {
+    Queue::fake([FinishResearchTurnJob::class, FinishRunYakTurnJob::class]);
+    $child = stackNewsWorker(['kind' => ThreadKind::Research, 'branch' => null]);
+    $run = stackNewsResult($child);
+    $recorder = app(ChildOutcomeRecorder::class);
+    $broken = Mockery::mock(ChildOutcomeRecorder::class);
+    $broken->shouldReceive('recordFinished')->once()->andThrow(new RuntimeException('boom'));
+    app()->instance(ChildOutcomeRecorder::class, $broken);
 
-    app(ChildOutcomeRecorder::class)->recordFailed($child, outcomeRun($child, TurnState::Failed));
+    expect(fn () => event(new TurnCompleted($run)))->toThrow(RuntimeException::class)
+        ->and($run->fresh()->child_outcome_recorded_at)->toBeNull();
 
-    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail): bool => $mail->hasTo($owner->email)
-        && ! str_contains($mail->render(), 'Secret migration plan')
-        && ! str_contains($mail->render(), 'scout'));
-});
-
-it('links the stopped sub-thread and its main thread when a usage limit is hit', function () {
-    Mail::fake();
-    $owner = User::factory()->create();
-    $root = Thread::factory()->create(['title' => 'Tidy the exports', 'owner_user_id' => $owner->id]);
-    $child = Thread::factory()->child($root)->create(['title' => 'Scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
-    YakTask::factory()->create(['thread_id' => $child->id]);
-
-    app(ChildOutcomeRecorder::class)->recordFailed($child, outcomeRun($child, TurnState::Failed));
-
-    $mail = Mail::sent(ThreadNoticeMail::class)->sole();
-    $mail->assertHasSubject('Needs you: Tidy the exports');
-    $mail->assertSeeInOrderInHtml(['Scout', route('threads.show', $child), route('threads.show', $root)]);
-});
-
-it('records an implement child result once when TurnCompleted is dispatched twice', function () {
-    $child = outcomeChild($this);
-    queuePushResults($this, true);
-    $run = outcomeRun($child);
-
-    event(new TurnCompleted($run));
+    app()->instance(ChildOutcomeRecorder::class, $recorder);
     event(new TurnCompleted($run));
 
-    $operations = collect($this->sandbox->calls)->where('threadId', $child->id)->pluck('operation');
-
-    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->where('kind', StackThreadMessageKind::Result)->count())->toBe(1)
-        ->and($operations->where(fn ($operation) => $operation === 'destroy')->count())->toBe(1);
+    expect($run->fresh()->child_outcome_recorded_at)->not->toBeNull()
+        ->and(StackThreadMessage::query()->count())->toBe(1);
 });
 
-it('records a failed child once when TurnFailed is dispatched twice', function () {
-    $child = outcomeChild($this);
-    $run = outcomeRun($child, TurnState::Failed);
-
-    event(new TurnFailed($run));
-    event(new TurnFailed($run));
-
-    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->count())->toBe(1);
-});
-
-it('reports work that stopped after its turn once, and leaves a failed turn to its own report', function () {
-    $child = outcomeChild($this);
-    outcomeRun($child);
+it('reports work that stopped after its turn once, and leaves a failed turn to its own report', function (): void {
+    $child = stackNewsWorker();
+    stackNewsResult($child);
     $stop = TaskStop::ciStillFailing(3, ['tests'], "## tests (https://github.com/acme/web/runs/7)\nReportTest failed");
 
     app(ChildOutcomeRecorder::class)->recordStopped($child, $stop);
@@ -314,57 +235,52 @@ it('reports work that stopped after its turn once, and leaves a failed turn to i
 
     expect(StackThreadMessage::query()->sole())
         ->kind->toBe(StackThreadMessageKind::Failure)
-        ->text->toBe("Sub-thread {$child->name} stopped: Yak's change still fails CI after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
+        ->text->toBe("Sub-thread scout stopped: Yak's change still fails CI after 3 tries (failing: tests). See https://github.com/acme/web/runs/7. A person decides what happens next.");
 
-    $failed = outcomeChild($this);
-    outcomeRun($failed, TurnState::Failed);
+    $failed = stackNewsWorker();
+    stackNewsResult($failed, state: TurnState::Failed);
     app(ChildOutcomeRecorder::class)->recordStopped($failed, $stop);
 
     expect(StackThreadMessage::query()->where('from_thread_id', $failed->id)->count())->toBe(0);
 });
 
-it('releases the claim when the recorder throws so a redispatch records', function () {
-    $child = outcomeChild($this, ['kind' => ThreadKind::Research, 'branch' => null]);
-    $run = outcomeRun($child);
-    $real = app(ChildOutcomeRecorder::class);
-    $attempts = 0;
-    $recorder = Mockery::mock(ChildOutcomeRecorder::class);
-    $recorder->shouldReceive('recordFinished')->andReturnUsing(function ($child, $run) use ($real, &$attempts) {
-        if ($attempts++ === 0) {
-            throw new RuntimeException('boom');
-        }
-        $real->recordFinished($child, $run);
-    });
-    app()->instance(ChildOutcomeRecorder::class, $recorder);
+it('tells the parent that a sub-thread could not start, and that a held one was published', function (): void {
+    $child = stackNewsWorker();
 
-    expect(fn () => event(new TurnCompleted($run)))->toThrow(RuntimeException::class)
-        ->and($run->fresh()->child_outcome_recorded_at)->toBeNull();
+    app(ChildOutcomeRecorder::class)->recordStartFailed($child, 'No room for sk-ant-abcdefgh12345');
+    app(ChildOutcomeRecorder::class)->recordPublished($child);
 
-    event(new TurnCompleted($run));
-
-    expect($run->fresh()->child_outcome_recorded_at)->not->toBeNull()
-        ->and(StackThreadMessage::query()->where('from_thread_id', $child->id)->count())->toBe(1);
+    [$failure, $published] = StackThreadMessage::query()->orderBy('id')->get()->all();
+    expect($failure->text)->toStartWith('Sub-thread scout could not start: No room for ')
+        ->and($failure->text)->not->toContain('sk-ant-')
+        ->and($published->text)->toBe('The owner published the work of sub-thread scout. Its branch is on GitHub now.')
+        ->and($published->branch)->toBe('yak/parent/scout');
 });
 
-it('saves the result of a sub-thread without internal lines', function () {
-    $child = outcomeChild($this);
-    queuePushResults($this, true);
+it('mails the owner about a usage limit with links to the sub-thread and its main thread', function (): void {
+    Mail::fake();
+    $root = Thread::factory()->create(['title' => 'Tidy the exports', 'owner_user_id' => User::factory()->create()->id]);
+    $child = stackNewsChild($root, ['title' => 'Scout', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
 
-    app(ChildOutcomeRecorder::class)->recordFinished($child, outcomeRun($child, result: "Built the widget.\n\nVisual capture: done (real flow)\nGenerated with Claude Code"));
+    app(ChildOutcomeRecorder::class)->recordFailed($child, stackNewsRun($child, TurnState::Failed));
 
-    expect($child->fresh()->result_summary)->toBe('Built the widget.')
-        ->and(StackThreadMessage::query()->sole()->text)->toBe('Built the widget.');
+    $mail = Mail::sent(ThreadNoticeMail::class)->sole();
+    $mail->assertHasSubject('Needs you: Tidy the exports');
+    $mail->assertSeeInOrderInHtml(['Scout', route('threads.show', $child), route('threads.show', $root)]);
 });
 
-it('tells the parent why the runner of a sub-thread gave up', function () {
-    $child = outcomeChild($this);
-    $run = outcomeRun($child, TurnState::Failed);
-    $run->update(['runner_failure' => ['category' => 'claude_unavailable', 'summary' => "Claude's API was overloaded for 35 minutes.", 'detail' => 'API Error: 529 Overloaded']]);
-    config(['yak.threads.failure_retries' => 0]);
+it('keeps the title and the names out of the usage limit mail of a private thread that read sensitive data', function (): void {
+    Mail::fake();
+    $owner = User::factory()->create();
+    $root = readsSensitiveConnection(Thread::factory()->private($owner)->ownedByDevice()->create(['title' => 'Secret migration plan']));
+    $child = stackNewsChild($root, ['name' => 'scout', 'title' => 'Scout the tables', 'blocked_reason' => ThreadBlockReason::UsageLimit]);
 
-    app(ChildOutcomeRecorder::class)->recordFailed($child, $run);
+    app(ChildOutcomeRecorder::class)->recordFailed($child, stackNewsRun($child, TurnState::Failed));
 
-    expect(StackThreadMessage::query()->where('from_thread_id', $child->id)->sole()->text)
-        ->toContain("failed before finishing: Claude's API was overloaded for 35 minutes. Last progress")
-        ->not->toContain('stopped or crashed', 'API Error');
+    $mail = Mail::sent(ThreadNoticeMail::class)->sole();
+    expect($mail->hasTo($owner->email))->toBeTrue()
+        ->and($mail->envelope()->subject)->toBe('A private thread needs you');
+    $mail->assertDontSeeInHtml('Secret migration plan');
+    $mail->assertDontSeeInHtml('Scout the tables');
+    $mail->assertDontSeeInHtml('scout');
 });
