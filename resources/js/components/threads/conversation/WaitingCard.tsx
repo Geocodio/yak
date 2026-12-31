@@ -1,277 +1,120 @@
-import { usePoll } from '@inertiajs/react';
-import { ChevronRight, Hourglass, Users } from 'lucide-react';
-import { cn } from '@geocodio/console-ui';
+import { Button } from '@geocodio/console-ui';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+import { useState } from 'react';
+import type { WaitingForPlace } from '@/types/redesign';
 import type { ThreadNotice, ThreadWaiting } from '@/types/threads';
-import { useEmbed } from '@/embed/useEmbed';
 import { useDocsUrl } from '@/lib/docsUrl';
-import { useMediaQuery } from '@/lib/useMediaQuery';
-import { CapacityMeter } from './CapacityMeter';
-import { WaitingPlaceLine } from './WaitingPlaceLine';
+import { runNext, show } from '@/routes/threads';
+import { minutesLeft, rowState, waitingRows, waitingText } from './waitingText';
 
+const ROWS_SHOWN = 5;
 
-function AccountBody({ waiting }: { waiting: ThreadWaiting }) {
-    const docsUrl = useDocsUrl('threads/');
-    const { accountName, turnsLimit, turnsRunning, position } = waiting;
-    const queued = position !== null && position > 1;
-    const waitingCount = Math.max(position ?? 1, 1);
+/** A green dot while a turn runs; a ring that fills up while the sandbox is idle, full when it frees. */
+function StateMark({ slot, grace }: { slot: ThreadWaiting['slots'][number]; grace: number }) {
+    if (slot.state === 'running') {
+        return (
+            <span className="flex size-3.5 shrink-0 items-center justify-center" aria-hidden>
+                <span className="size-2 rounded-pill bg-ok" />
+            </span>
+        );
+    }
+
+    const filled = grace > 0 ? 100 - (minutesLeft(slot, grace) / grace) * 100 : 100;
 
     return (
-        <>
-            <p className="mt-1 text-[13px] text-muted">
-                <strong className="font-medium text-body">{accountName}</strong> is already running its {turnsLimit} turns at once, which is the most one account runs. Yak starts your turn the moment one of them finishes.{' '}
-                {queued ? <strong className="font-medium text-body">{position} in line</strong> : <>It is <strong className="font-medium text-body">next in line</strong></>}, and your message is saved.
-            </p>
-            <div className="mt-3 rounded-card bg-app p-3">
-                <CapacityMeter label="Turns on this account" used={turnsRunning} limit={turnsLimit} blocking>
-                    {turnsRunning} of {turnsLimit} running, {waitingCount} waiting
-                </CapacityMeter>
-                <p className="mt-2 text-[12px] text-muted">Only account admins can change this limit.</p>
-            </div>
-            <a href={docsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-accent-text hover:underline">
-                About account limits
-            </a>
-        </>
+        <svg viewBox="0 0 14 14" className="size-3.5 shrink-0 -rotate-90" fill="none" strokeWidth="2.5" aria-hidden>
+            <circle cx="7" cy="7" r="5.5" className="stroke-hair" />
+            <circle cx="7" cy="7" r="5.5" className="stroke-warn" pathLength={100} strokeDasharray={`${filled} 100`} />
+        </svg>
     );
 }
 
-type Slot = ThreadWaiting['slots'][number];
-
-function minutes(count: number): string {
-    return count === 1 ? '1 minute' : `${count} minutes`;
+function WaitingRow({ slot, grace }: { slot: ThreadWaiting['slots'][number]; grace: number }) {
+    return (
+        <li className="relative flex min-h-8 items-center gap-2.5 px-4 text-[13px] has-[a]:hover:bg-panel-2 max-sm:min-h-11" data-testid="waiting-row" data-state={slot.state}>
+            <StateMark slot={slot} grace={grace} />
+            {slot.threadId === null ? (
+                <span className="min-w-0 flex-1 truncate text-muted">A thread you cannot open</span>
+            ) : (
+                <Link
+                    href={show.url(slot.threadId)}
+                    title={slot.title ?? undefined}
+                    className="min-w-0 flex-1 truncate text-body underline-offset-2 after:absolute after:inset-0 hover:text-accent-text hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-brand"
+                >
+                    {slot.title ?? 'Untitled'}
+                </Link>
+            )}
+            {slot.isMine && <span className="shrink-0 rounded-pill bg-panel-2 px-2 py-px text-[11px] text-muted">Yours</span>}
+            <span className="shrink-0 text-muted tabular-nums">{rowState(slot, grace)}</span>
+        </li>
+    );
 }
 
-/** A paused sandbox with no recorded activity, or idle past the grace, may be stopped for a waiting thread. */
-function isStoppable(slot: Slot, grace: number): boolean {
-    return slot.state === 'paused' && (slot.idleMinutes === null || slot.idleMinutes >= grace);
-}
+function RunNextButton({ threadId, onFailed }: { threadId: string; onFailed: (hasFailed: boolean) => void }) {
+    const [isPressing, setIsPressing] = useState(false);
+    const fail = () => {
+        onFailed(true);
 
-function slotTitle(slot: Slot, grace: number): string {
-    if (slot.state === 'running') {
-        return 'Running a turn';
-    }
+        return false;
+    };
 
-    if (slot.idleMinutes === null) {
-        return 'Paused, no activity recorded, so it can be stopped';
-    }
-
-    return slot.idleMinutes >= grace
-        ? `Paused, idle ${minutes(slot.idleMinutes)}. Past the ${grace} minute limit, so it can be stopped.`
-        : `Paused, idle ${minutes(slot.idleMinutes)}. Can be stopped in ${minutes(grace - slot.idleMinutes)}.`;
-}
-
-function SlotStrip({ waiting, freeCount }: { waiting: ThreadWaiting; freeCount: number }) {
-    const grace = waiting.idleGraceMinutes;
-    // The time left shows on hover; the app's web view and any touch screen have no hover, so the text sits under the strip.
-    const isEmbed = useEmbed() !== null;
-    const isTouch = useMediaQuery('(hover: none)');
-    const hasNoHover = isEmbed || isTouch;
+    const press = () => {
+        onFailed(false);
+        router.post(runNext.url(threadId), {}, { preserveScroll: true, onStart: () => setIsPressing(true), onNetworkError: fail, onHttpException: fail, onFinish: () => setIsPressing(false) });
+    };
 
     return (
-        <>
-            <ul className="mt-2 flex flex-wrap gap-1.5" data-testid="waiting-slots">
-                {waiting.slots.map((slot, index) => {
-                    const stoppable = isStoppable(slot, grace);
-                    const progress = slot.idleMinutes === null ? 100 : Math.min(100, (slot.idleMinutes / Math.max(grace, 1)) * 100);
+        <Button variant="secondary" className="shrink-0 max-sm:h-11 max-sm:w-full" onClick={press} pending={isPressing} aria-label="Run this thread next" data-testid="waiting-run-next">
+            Run next
+        </Button>
+    );
+}
 
-                    return (
-                        <li
-                            key={index}
-                            data-state={slot.state}
-                            data-stoppable={stoppable || undefined}
-                            title={hasNoHover ? undefined : slotTitle(slot, grace)}
-                            className={cn(
-                                'relative flex h-7 min-w-7 items-center justify-center overflow-hidden rounded-md px-1.5 text-[11px] tabular-nums',
-                                slot.state === 'running' && 'bg-ok text-accent-ink',
-                                slot.state === 'paused' && !stoppable && 'border border-hair bg-panel-2 text-muted',
-                                stoppable && 'bg-warn-soft font-medium text-warn',
-                                slot.isMine && 'ring-1 ring-accent',
-                            )}
-                        >
-                            {slot.state === 'running' ? (
-                                <span className="size-2 rounded-pill bg-accent-ink/85" aria-hidden />
-                            ) : (
-                                <>
-                                    {slot.idleMinutes !== null ? `${slot.idleMinutes}m` : '–'}
-                                    <span className={cn('absolute bottom-0 left-0 h-[3px]', stoppable ? 'bg-warn' : 'bg-muted/45')} style={{ width: `${progress}%` }} aria-hidden />
-                                </>
-                            )}
-                        </li>
-                    );
-                })}
-                {Array.from({ length: freeCount }, (_, index) => (
-                    <li key={`free-${index}`} data-state="free" title={hasNoHover ? undefined : 'Free slot'} className="h-7 min-w-7 rounded-md border border-dashed border-hair" />
-                ))}
-            </ul>
-            {hasNoHover && (
-                <ul className="mt-2 flex flex-col gap-0.5 text-[12px] text-muted" data-testid="waiting-slot-details">
-                    {waiting.slots.map((slot, index) => (
-                        <li key={index}>{slot.isMine ? 'Yours: ' : ''}{slotTitle(slot, grace)}</li>
-                    ))}
+/** The conversation card for waiting_for_account and waiting_for_sandbox: the place in line, when it starts, and the threads it waits for. */
+export function WaitingCard({ notice, threadId, readonly = false }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
+    const place = usePage<{ waitingForPlace?: WaitingForPlace | null }>().props.waitingForPlace ?? null;
+    const [isExpanded, setIsExpanded] = useState(false);
+    const [hasFailed, setHasFailed] = useState(false);
+    const isAccount = notice.kind === 'waiting_for_account';
+    const docsUrl = useDocsUrl('threads/');
+    // The times in the card change while the thread waits, so the notice reloads once a minute.
+    usePoll(60_000, { only: ['notice', 'waitingForPlace'] });
+
+    const waiting = notice.waiting;
+    const text = waiting === null ? null : waitingText(waiting, notice.kind, place);
+    const rows = waiting === null ? [] : waitingRows(waiting);
+    const canRunNext = !isAccount && !readonly && place?.canRunNext === true;
+
+    return (
+        <div className="overflow-hidden rounded-card border border-hair bg-panel" data-testid="thread-notice" data-kind={notice.kind}>
+            <div className="flex items-start justify-between gap-3 p-4 max-sm:flex-col max-sm:items-stretch">
+                <div className="min-w-0">
+                    <p className="text-[15px] font-semibold text-body" role="status" data-testid="waiting-place">{text?.title ?? notice.title}</p>
+                    <p className="mt-0.5 max-w-[64ch] text-[13px] text-muted" data-testid="waiting-estimate">{text?.detail ?? notice.body}</p>
+                    {hasFailed && canRunNext && <p className="mt-1 text-[13px] text-fail" role="alert">This thread did not move up. Check your connection and try again.</p>}
+                </div>
+                {canRunNext && <RunNextButton threadId={threadId} onFailed={setHasFailed} />}
+            </div>
+            {waiting !== null && rows.length > 0 && (
+                <ul className="border-t border-hair py-1.5" aria-label={isAccount ? 'Running on this account' : 'Awake sandboxes'} data-testid="waiting-rows">
+                    {(isExpanded ? rows : rows.slice(0, ROWS_SHOWN)).map((slot, index) => <WaitingRow key={slot.threadId ?? `closed-${index}`} slot={slot} grace={waiting.idleGraceMinutes} />)}
                 </ul>
             )}
-        </>
-    );
-}
-
-function Swatch({ className }: { className: string }) {
-    return <i className={cn('inline-block size-3 shrink-0 rounded-[3px]', className)} aria-hidden />;
-}
-
-/** When the waiting thread is likely to start, read from the paused sandboxes' idle time. */
-function startEstimate(waiting: ThreadWaiting): { headline: string; detail: string } {
-    const grace = waiting.idleGraceMinutes;
-    const paused = waiting.slots.filter((slot) => slot.state === 'paused');
-
-    if (waiting.reason !== 'memory_floor' && waiting.slots.length < waiting.awakeCap) {
-        return { headline: 'Starts in about a minute.', detail: 'A sandbox is free, and Yak checks every minute.' };
-    }
-
-    if (paused.some((slot) => isStoppable(slot, grace))) {
-        return { headline: 'Starts in about a minute.', detail: 'A paused sandbox is past the idle limit, and Yak checks every minute.' };
-    }
-
-    if (paused.length === 0) {
-        return { headline: 'Every awake sandbox is running a turn.', detail: `This thread starts after one of those turns ends and its sandbox sits idle for ${minutes(grace)}.` };
-    }
-
-    const nearest = paused.reduce((best, slot) => ((slot.idleMinutes ?? 0) > (best.idleMinutes ?? 0) ? slot : best));
-    const idle = nearest.idleMinutes ?? 0;
-
-    return {
-        headline: `Next one frees in about ${minutes(grace - idle)}.`,
-        detail: `${nearest.isMine ? 'Your' : 'The'} ${idle}m sandbox reaches the limit first.`,
-    };
-}
-
-function SandboxBody({ waiting, threadId, readonly }: { waiting: ThreadWaiting; threadId: string; readonly: boolean }) {
-    const docsUrl = useDocsUrl('threads/');
-    const awake = waiting.slots.length;
-    const cap = Math.max(waiting.awakeCap, awake);
-    const grace = waiting.idleGraceMinutes;
-    const lowMemory = waiting.reason === 'memory_floor';
-    const freeCount = cap - awake;
-    const estimate = startEstimate(waiting);
-    const hasStoppable = waiting.slots.some((slot) => isStoppable(slot, grace));
-    const hasMine = waiting.slots.some((slot) => slot.isMine);
-
-    return (
-        <>
-            <p className="mt-0.5 text-[13px] text-muted" data-testid="waiting-estimate">
-                <span className="text-body">{estimate.headline}</span> {estimate.detail} Your message is saved.
-            </p>
-            <WaitingPlaceLine threadId={threadId} readonly={readonly} />
-            <details className="group mt-3 text-[13px]" data-testid="waiting-capacity">
-                <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-muted hover:text-body max-sm:min-h-10 [&::-webkit-details-marker]:hidden">
-                    <ChevronRight size={14} className="shrink-0 transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none" aria-hidden />
-                    {awake} of {cap} sandboxes awake
-                </summary>
-                <p className="mt-2 text-[13px] text-muted">
-                    {lowMemory ? (
-                        <>
-                            The server is low on memory, so Yak frees a sandbox first. It can stop a paused sandbox once it has been idle for{' '}
-                            <strong className="font-medium text-body">{minutes(grace)}</strong>.
-                        </>
-                    ) : freeCount > 0 ? (
-                        <>One of the {cap} sandboxes is free, so this thread starts at the next check.</>
-                    ) : (
-                        <>
-                            All {cap} sandboxes are awake. Yak can stop a paused sandbox once it has been idle for <strong className="font-medium text-body">{minutes(grace)}</strong>, and then starts this thread in its place.
-                        </>
-                    )}
-                </p>
-                <SlotStrip waiting={waiting} freeCount={freeCount} />
-                <p className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-muted" data-testid="waiting-legend">
-                    <span className="inline-flex items-center gap-1.5">
-                        <Swatch className="bg-ok" />
-                        Running a turn
+            {waiting !== null && text !== null && (
+                <div className="flex flex-wrap items-center justify-between gap-x-3 border-t border-hair px-4 py-2 text-[13px] text-muted">
+                    <span className="flex items-center gap-2">
+                        <span data-testid="waiting-count">{text.count}</span>
+                        {rows.length > ROWS_SHOWN && (
+                            <button type="button" className="cursor-pointer font-medium text-body hover:underline max-sm:min-h-11" aria-expanded={isExpanded} onClick={() => setIsExpanded(!isExpanded)} data-testid="waiting-show-more">
+                                {isExpanded ? 'Show fewer' : `Show ${rows.length - ROWS_SHOWN} more`}
+                            </button>
+                        )}
                     </span>
-                    <span className="inline-flex items-center gap-1.5">
-                        <Swatch className="border border-hair bg-panel-2" />
-                        Paused, minutes idle
-                    </span>
-                    {hasStoppable && (
-                        <span className="inline-flex items-center gap-1.5">
-                            <Swatch className="bg-warn-soft outline outline-1 -outline-offset-1 outline-warn" />
-                            Past {grace} minutes, can be stopped
-                        </span>
-                    )}
-                    {freeCount > 0 && (
-                        <span className="inline-flex items-center gap-1.5">
-                            <Swatch className="border border-dashed border-muted" />
-                            {lowMemory ? 'Free, held back for memory' : 'Free'}
-                        </span>
-                    )}
-                    {hasMine && (
-                        <span className="inline-flex items-center gap-1.5">
-                            <Swatch className="ring-1 ring-inset ring-accent" />
-                            Yours
-                        </span>
-                    )}
-                </p>
-                <a href={docsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-accent-text hover:underline">
-                    How sandbox capacity works
-                </a>
-            </details>
-        </>
-    );
-}
-
-function ShareBody({ waiting, threadId, readonly }: { waiting: ThreadWaiting; threadId: string; readonly: boolean }) {
-    const docsUrl = useDocsUrl('threads/');
-    const mine = waiting.slots.filter((slot) => slot.isMine);
-
-    return (
-        <>
-            <p className="mt-1 text-[13px] text-muted">
-                You already have <strong className="font-medium text-body">{waiting.ownSlotsUsed} of {waiting.ownSlotsCap}</strong> awake sandboxes, counting your threads and their sub-threads. The limit keeps one person from using up all of them, so this thread waits even though one slot may be free. It starts when one of yours goes idle for {minutes(waiting.idleGraceMinutes)}.
-            </p>
-            <WaitingPlaceLine threadId={threadId} readonly={readonly} />
-            <div className="mt-3 rounded-card bg-app p-3">
-                <p className="text-[12px] font-medium text-body">Your {mine.length} awake sandboxes</p>
-                <ul className="mt-1 divide-y divide-hair" data-testid="waiting-own-threads">
-                    {mine.map((slot, index) => (
-                        <li key={index} className="flex items-center justify-between gap-3 py-2 text-[13px]">
-                            <span className="text-body">{slot.state === 'running' ? 'Running a turn' : 'Paused'}</span>
-                            <span className="text-muted">{slot.state === 'paused' && slot.idleMinutes !== null ? `Paused, idle ${slot.idleMinutes}m` : 'Running'}</span>
-                        </li>
-                    ))}
-                </ul>
-            </div>
-            <a href={docsUrl} target="_blank" rel="noreferrer" className="mt-3 inline-block text-[13px] text-accent-text hover:underline">
-                Why there is a share
-            </a>
-        </>
-    );
-}
-
-/** The conversation card for waiting_for_account and waiting_for_sandbox, with its capacity meters. */
-export function WaitingCard({ notice, threadId, readonly = false }: { notice: ThreadNotice; threadId: string; readonly?: boolean }) {
-    const waiting = notice.waiting;
-    const isAccount = notice.kind === 'waiting_for_account';
-    // The idle minutes in the card text change while the thread waits, so the notice reloads once a minute.
-    usePoll(60_000, { only: ['notice', 'waitingForPlace'] }, { autoStart: notice.kind === 'waiting_for_sandbox' });
-    const isShare = !isAccount && waiting?.ownSlotsCap != null;
-    const Icon = isAccount ? Users : Hourglass;
-
-    return (
-        <div className="rounded-card bg-info-soft p-4" data-testid="thread-notice" data-kind={notice.kind}>
-            <div className="flex items-start gap-3">
-                <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-pill bg-panel text-info">
-                    <Icon className="size-4" aria-hidden />
-                </span>
-                <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium text-body">{isShare ? 'Waiting for your share of sandboxes' : notice.title}</p>
-                    {waiting === null ? (
-                        <p className="mt-1 text-[13px] text-muted">{notice.body}</p>
-                    ) : isAccount ? (
-                        <AccountBody waiting={waiting} />
-                    ) : isShare ? (
-                        <ShareBody waiting={waiting} threadId={threadId} readonly={readonly} />
-                    ) : (
-                        <SandboxBody waiting={waiting} threadId={threadId} readonly={readonly} />
-                    )}
+                    <a href={docsUrl} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-body max-sm:py-2.5">
+                        {isAccount ? 'About account limits' : waiting.ownSlotsCap !== null ? 'Why there is a share' : 'How sandbox capacity works'}
+                    </a>
                 </div>
-            </div>
+            )}
         </div>
     );
 }

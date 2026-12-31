@@ -9,6 +9,7 @@ import { DiffView } from './DiffView';
 import { cardDiff, type CardChange } from './cardEdit.ts';
 import { humanize, outcomeLevel, startLevel } from './boardModel.ts';
 import { Chip } from './parts';
+import { Fold } from '@/components/Fold';
 
 const REPOSITORY_MODES: Record<string, string> = { one: 'One', list: 'Some', all: 'All' };
 
@@ -66,16 +67,18 @@ export function VersionsDialog({ automationId, versions, canRestore, onClose }: 
                                     {canRestore && !version.isCurrent && <Button className="ml-auto" variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => setRestoring(version)}>Restore</Button>}
                                 </div>
                                 {version.note !== null && <p className="-mt-1 pb-2 text-[12.5px] text-muted">{version.note}</p>}
-                                {isOpen && (
-                                    <div className="ab-rise grid gap-2.5 pb-3">
-                                        {changes.length === 0 && <p className="text-[12.5px] text-muted">{parent === undefined ? 'The first version of the card.' : 'No setting differs from the version before.'}</p>}
-                                        {changes.map((change) => change.isText ? (
-                                            <div key={change.key}><div className="mb-1 text-[12px] font-semibold">{change.label}</div><DiffView before={change.before === 'none' ? '' : change.before} after={change.after === 'none' ? '' : change.after} label={`${change.label}, version ${version.number}`} /></div>
-                                        ) : (
-                                            <div key={change.key} className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 text-[12.5px]"><span className="font-semibold">{change.label}</span><span className="min-w-0 break-words"><span className="text-muted line-through decoration-fail/60">{change.before}</span>{' '}<span aria-hidden>→</span> {change.after}</span></div>
-                                        ))}
-                                    </div>
-                                )}
+                                <Fold isOpen={isOpen}>
+                                    {isOpen && (
+                                        <div className="grid gap-2.5 pb-3">
+                                            {changes.length === 0 && <p className="text-[12.5px] text-muted">{parent === undefined ? 'The first version of the card.' : 'No setting differs from the version before.'}</p>}
+                                            {changes.map((change) => change.isText ? (
+                                                <div key={change.key}><div className="mb-1 text-[12px] font-semibold">{change.label}</div><DiffView before={change.before === 'none' ? '' : change.before} after={change.after === 'none' ? '' : change.after} label={`${change.label}, version ${version.number}`} /></div>
+                                            ) : (
+                                                <div key={change.key} className="grid grid-cols-[minmax(0,9rem)_1fr] gap-x-3 text-[12.5px]"><span className="font-semibold">{change.label}</span><span className="min-w-0 break-words"><span className="text-muted line-through decoration-fail/60">{change.before}</span>{' '}<span aria-hidden>→</span> {change.after}</span></div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </Fold>
                             </div>
                         );
                     })}

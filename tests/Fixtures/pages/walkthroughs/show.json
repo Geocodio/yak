@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -122,6 +122,10 @@
             "unthreadedPullRequests": {
                 "state": "ready",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "views": []
         },
@@ -219,9 +223,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -249,6 +254,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

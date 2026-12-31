@@ -49,25 +49,25 @@ Open `http://localhost:8000`. Login is Google-only, so in a `local` environment 
 
 ### Demo The Review Feature In A Preview
 
-This branch's preview shows code review in threads with seeded data, so nothing needs GitHub or Claude. `.yak/preview-demo.sh`, which `cold_start` and `checkout_refresh` in `.yak/preview.yml` run, sets `YAK_GITHUB_INSTALLATION_ID` in `.env` to a placeholder when it is empty (the "View changes" range needs it), migrates, runs `RedesignDemoSeeder` and starts one queue worker, so an action that only touches the database (a rating, an answer) completes. The script also sets the session cookie to `SameSite=None`, `Secure` and partitioned, and renames it to `yak-preview-app-session`, because Yak's preview proxy strips any `yak-session` cookie before it reaches a sandbox, and because the Preview panel shows the app in a frame on another site, where a browser drops any other cookie and every page would bounce to sign-in. In a `local` environment the app also trusts the proxy's forwarded scheme and host, so behind the preview's HTTPS address its redirects stay on https instead of jumping to an http address outside the panel. Opening the preview signs you in on its own; that person is made an admin, which the suggestions and Settings › PR review need. The seed is safe to run twice and gives a database seeded earlier the review states too. It never runs in production.
+This branch's preview shows code review in threads with seeded data, so nothing needs GitHub or Claude. `.yak/preview-demo.sh`, which `cold_start` and `checkout_refresh` in `.yak/preview.yml` run, sets `YAK_GITHUB_INSTALLATION_ID` in `.env` to a placeholder when it is empty (the "View changes" range needs it), migrates, runs `RedesignDemoSeeder` and starts one queue worker, so an action that only touches the database (a rating, an answer) completes. The script also sets the session cookie to `SameSite=None`, `Secure` and partitioned, and renames it to `yak-preview-app-session`, because Yak's preview proxy strips any `yak-session` cookie before it reaches a sandbox, and because the Preview panel shows the app in a frame on another site, where a browser drops any other cookie and every page would bounce to sign-in. In a `local` environment the app also trusts the proxy's forwarded scheme and host, so behind the preview's HTTPS address its redirects stay on https instead of jumping to an http address outside the panel. Opening the preview signs you in on its own; that person is made an admin, which the suggestions and Settings › Check rules need. The seed is safe to run twice and gives a database seeded earlier those states too. It never runs in production.
 
 Thread ids differ in every database, so find each state by its title in the sidebar (choose **Everyone**):
 
 | Thread | What it shows |
 |---|---|
-| Add team invites | The main thread: one row per pull request, grouped, each in a different review state |
-| Add the invite endpoint and the invite dialog (#128, part of the main thread) | A careful review with the deep review running, a teammate's changes requested, findings in the Files panel with **Proof** and **Proposed change** tabs, and 👍/👎 ratings with reasons |
-| Show pending invites (#41) | A review stopped on the usage limit, resetting in about an hour |
-| Mention team invites on the pricing page (#77) | A clean review: looks good, Quick |
-| Document team invites (#19) | A stale review: commits came after it, and **View changes** shows them from a cached compare |
-| Add rate limits to the export API | The deep review held for the usage limit |
+| Add team invites | The main thread: one row per pull request, grouped, each in a different state |
+| Add the invite endpoint and the invite dialog (#128, part of the main thread) | A careful check with the deep check running, a teammate's changes requested, findings in the Files panel with **Proof** and **Proposed change** tabs, and 👍/👎 ratings with reasons |
+| Show pending invites (#41) | A check stopped on the usage limit, resetting in about an hour |
+| Mention team invites on the pricing page (#77) | A clean check: looks good, Quick |
+| Document team invites (#19) | A stale check: commits came after it, and **View changes** shows them from a cached compare |
+| Add rate limits to the export API | The deep check held for the usage limit |
 | Export usage as CSV | An address turn in progress: the plan with fixing, handled, your call and from teammates, a reply ready to post to a teammate, and a question card with recommended answers, a **New** step and a removed one |
 | Cache the pricing page | A finished second round: fixes confirmed, the teammate approved |
-| Fix typos in the importer docs | A quick review with open findings |
+| Fix typos in the importer docs | A quick check with open findings |
 
-Elsewhere: **PR reviews** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a reviewed pull request no thread holds: it offers **Work through this review in a thread**. Settings › PR review holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own PR review settings.
+Elsewhere: **Yak's comments** lists the findings with their ratings and, for an admin, three new suggestions and one applied with its before and after (**Suggestions** tab). `/pr-reviews/for/acme/payments-api/301` is a checked pull request no thread holds: it offers **Work through this review in a thread**. Settings › Check rules holds the global values, and the **acme-app** repository overrides the large change threshold and one specialist in its own Yak check settings.
 
-Actions that need GitHub, Claude or a sandbox (**Fix it**, **Post reply**, re-running a review) start and then wait or fail in their own pending or failed state. CI checks show "Could not reach GitHub" with **Retry**. Without a Reverb and Redis server the page polls and shows "Reconnecting".
+Actions that need GitHub, Claude or a sandbox (**Fix it**, **Post reply**, re-running a check) start and then wait or fail in their own pending or failed state. CI checks show "Could not reach GitHub" with **Retry**. Without a Reverb and Redis server the page polls and shows "Reconnecting".
 
 ## Repository Layout
 
@@ -103,7 +103,7 @@ See [Architecture](architecture.md) for how a turn moves through these parts.
 vendor/bin/pest --parallel --processes=4 --exclude-group=contract,browser
 
 # One file, one test
-php artisan test --compact tests/Feature/Threads/FakeSandboxManagerTest.php
+php artisan test --compact tests/Feature/ThreadWiring/FakeSandboxManagerTest.php
 php artisan test --compact --filter="creates a task when a valid Sentry webhook arrives"
 ```
 
@@ -227,7 +227,7 @@ The `ChecksRequiredConfig` trait implements `enabled()` and `config()`: a channe
 4. Add the entry class to `channel_classes` in `config/yak.php`. `ChannelServiceProvider` registers every class there in the `ChannelRegistry`.
 5. If the source needs its own task prompt, add a Blade template in `resources/views/prompts/tasks/`, declare it in `app/Prompts/PromptDefinitions.php`, add a sample to `PromptFixtures`, and route the source to it in `YakPromptBuilder::taskPrompt()`.
 6. Add provisioning in `ansible/` if the channel needs setup on the host.
-7. Write tests under `tests/Feature/Channels/<Name>/` (valid payload creates a task, bad signature is rejected, duplicates are ignored, `Http::fake()` for outbound calls).
+7. Write tests under `tests/Feature/<Name>Channel/` (valid payload creates a task, bad signature is rejected, duplicates are ignored, `Http::fake()` for outbound calls).
 8. Document the channel in [Channels](channels.md).
 
 ## Working On The Docs
@@ -235,7 +235,8 @@ The `ChecksRequiredConfig` trait implements `enabled()` and `config()`: a channe
 The documentation is flat Markdown in `docs/`, one file per page, with lowercase kebab-case names. The first line is `# Page Title`, with no front matter. Link to other pages as `[text](name.md)` or `[text](name.md#anchor)`.
 
 - **New page:** add it to the `PAGES` list in `docs-site/scripts/sync-docs.mjs` (a file that is not listed is skipped), and to the sidebar in `docs-site/astro.config.mjs`.
-- **Preview locally:** run `cd docs-site && npm install && npm run dev`, then open `http://localhost:4321/yak/`. The dev server syncs `docs/` into the site on start. Do not edit `docs-site/src/content/docs/`, it is regenerated. `npm run build` builds the site and `npm run preview` serves the build. See `docs-site/README.md`.
+- **Preview locally:** run `cd docs-site && npm install && npm run dev`, then open `http://localhost:4321/yak/docs/`. The dev server syncs `docs/` into the site on start. Do not edit `docs-site/src/content/docs/`, it is regenerated. `npm run build` builds the site and `npm run preview` serves the build. See `docs-site/README.md`.
+- **Front page:** `docs-site/landing/` holds the "How Yak works" page at `/yak/`. `node docs-site/landing/build.mjs` builds it.
 - **Screenshots:** images sit at the top level of `docs/` and are named `screenshot-<slug>.png`. Make them with dummy data only (repos like `acme/storefront`, people like Ada and Grace, host `yak.example.com`), never real customers, repos, hosts or tokens.
 - **Style:** short sentences, no em dashes, and describe Yak as opening PRs for review and serving previews.
 

@@ -5,7 +5,7 @@ import { Card } from '@/components/accounts/AccountsSection';
 import { SectionLink } from '@/components/system/SystemShell';
 import { formatBytes } from '@/lib/format';
 import type { Server } from '@/types/servers';
-import { awakeLine, cardMessage, listLine, meterTone, stateBadge } from './serverRules';
+import { cardMessage, listLine, meterTone, stateBadge, usageLine } from './serverRules';
 
 function Meter({ label, detail, value }: { label: string; detail: string | null; value: number | null }) {
     return (
@@ -113,7 +113,7 @@ export function ServerCard({ server, telemetryEnabled, troubleUrl, showProblem }
             <div className="flex flex-wrap items-center gap-2" data-testid="server-card">
                 <span className="font-semibold text-body">{server.label}</span>
                 <Badge tone={badge.tone}>{badge.label}</Badge>
-                {!isSilent && <span className="text-[12px] text-muted sm:ml-auto">{awakeLine(server)}</span>}
+                {!isSilent && <span className="text-[12px] text-muted sm:ml-auto">{usageLine(server)}</span>}
             </div>
             {message && <p className={server.state === 'unreachable' ? 'text-body' : 'text-muted'}>{message}</p>}
             {!isSilent && (

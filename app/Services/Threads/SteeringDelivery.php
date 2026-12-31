@@ -11,6 +11,7 @@ use App\Models\StepHold;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Prompts\ProjectRules;
 use App\Services\CoOwner\OutsideText;
 use App\Services\CoOwner\PushHold;
 use App\Services\Devices\ShortLockWait;
@@ -92,7 +93,12 @@ class SteeringDelivery
             // recorded before the command goes out, so a sent steer always has its author as a participant.
             app(ThreadParticipants::class)->record($locked, $message->author_user_id === null ? null : User::query()->find($message->author_user_id));
 
-            $this->commands->steer($locked, $uuid, SteeringText::for($locked, $message));
+            $projectNews = ProjectRules::update($locked, isMidTurn: true);
+            $this->commands->steer($locked, $uuid, ($projectNews === null ? '' : "{$projectNews}\n\n") . SteeringText::for($locked, $message));
+
+            if ($projectNews !== null) {
+                $locked->save();
+            }
 
             ThreadTurnMessage::query()->create([
                 'task_run_id' => $run->id,

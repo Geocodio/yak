@@ -3,6 +3,7 @@ import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest, ListChecks } from 'lucide-react';
 import { useRef, useState, type ElementType, type ReactNode } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
 import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
@@ -15,6 +16,7 @@ import { address as addressReview } from '@/routes/threads/reviews';
 import { prefetchJson } from '@/threads/panels/useJson';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SeveralPullRequestsList } from '@/components/threads/header/merge/PullRequestMenu';
+import { ReviewPageLink } from '@/components/threads/header/merge/ReviewPageLink';
 import type { BoardRow, PullRequestLink } from '@/types/redesign';
 import { ReviewStatusChip } from '@/threads/panels/review/ReviewStatusParts';
 import type { ReviewStatus } from '@/threads/reviewStatus';
@@ -63,7 +65,12 @@ function PullRequestLinkLine({ pullRequest, href, isThread = false, position, sh
         </>
     );
 
-    return <li>{isThread ? <Link href={href} className={className} data-testid={testId}>{content}</Link> : <a href={href} target="_blank" rel="noreferrer" className={className} data-testid={testId}>{content}</a>}</li>;
+    return (
+        <li className="flex items-center gap-1 [&>:first-child]:min-w-0 [&>:first-child]:flex-1">
+            {isThread ? <Link href={href} className={className} data-testid={testId}>{content}</Link> : <a href={href} target="_blank" rel="noreferrer" className={className} data-testid={testId}>{content}</a>}
+            {pullRequest.state !== 'closed' && <ReviewPageLink url={pullRequest.url} label="Review" size="sm" className="max-lg:h-11" />}
+        </li>
+    );
 }
 
 type DetailsProps = { pullRequests: PullRequestLink[]; /** The sub-thread that a pull request belongs to. */ threadIdOf: (url: string) => string | null; /** Addressing review feedback. */ address?: ReviewAddress; withoutPullRequest: Pick<BoardRow, 'key' | 'threadId' | 'name' | 'state' | 'stateText'>[]; /** What draws the heading, which names the popover or the sheet around this. */ Title: ElementType<{ className?: string; children?: ReactNode }> };
@@ -157,7 +164,7 @@ export function PullRequestsDetails({ pullRequests, threadIdOf, withoutPullReque
                         testId="address-review-feedback"
                         trailing={<span className="tnum text-[11.5px] text-muted">{addressable} {addressable === 1 ? 'item' : 'items'}</span>}
                     >
-                        Address review feedback
+                        Address feedback
                     </MenuLine>
                 </div>
             )}
@@ -244,7 +251,9 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                     <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
-                        <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
+                        <SmoothHeight>
+                            <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
+                        </SmoothHeight>
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

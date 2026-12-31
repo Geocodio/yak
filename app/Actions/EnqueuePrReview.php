@@ -35,7 +35,7 @@ class EnqueuePrReview
         }
 
         $title = (string) ($prPayload['title'] ?? '');
-        $description = "Review PR #{$prPayload['number']}" . ($title !== '' ? ": {$title}" : '');
+        $description = "Check PR #{$prPayload['number']}" . ($title !== '' ? ": {$title}" : '');
 
         PrReviewSkip::query()->where('pr_url', $prUrl)->delete();
 

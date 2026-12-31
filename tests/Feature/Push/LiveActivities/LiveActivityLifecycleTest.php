@@ -183,8 +183,20 @@ it('starts an activity on a phone when a turn starts on the web', function () {
     ContractFixture::assertMatches('app', 'push/live-activity-start', startPushes()[0]);
 });
 
-it('starts a private thread without its title', function () {
+it('starts a private thread with its title', function () {
     $this->thread->update(['visibility' => 'private']);
+
+    event(new TurnStarted($this->run));
+
+    $body = startPushes()[0];
+    expect($body['aps']['attributes']['title'])->toBe($this->thread->title)
+        ->and($body['aps']['alert']['title'])->toBe($this->thread->title)
+        ->and($body['aps']['content-state']['isPrivate'])->toBeFalse();
+});
+
+it('starts a private thread that read a sensitive connection without its title', function () {
+    $this->thread->update(['visibility' => 'private']);
+    readsSensitiveConnection($this->thread);
 
     event(new TurnStarted($this->run));
 
@@ -398,10 +410,11 @@ it('chains the channel delete behind the end so a retried end still has its chan
     Queue::assertNotPushed(DeleteLiveActivityChannelJob::class);
 });
 
-it('keeps a private thread off the lock screen for every viewer', function () {
+it('keeps a thread that read a sensitive connection off the lock screen for every viewer', function () {
     // The recipient's channel subscription is covered by 'lets a share recipient watch' in LiveActivityChannelTest; here the payloads are what matters.
     $recipient = User::factory()->create(['name' => 'Test recipient']);
     $this->thread->update(['visibility' => 'private']);
+    readsSensitiveConnection($this->thread);
     ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $recipient->id]);
     alertTokenFor($this->driver, str_repeat('e5', 32));
     alertTokenFor($recipient, str_repeat('f6', 32));
@@ -432,19 +445,6 @@ it('keeps a private thread off the lock screen for every viewer', function () {
     foreach (Http::recorded() as [$request]) {
         expect($request->body())->not->toContain('Retry failed uploads')->not->toContain('secret-path');
     }
-});
-
-it('hides the step of a thread made private mid-turn', function () {
-    $this->thread->update(['live_activity_channel' => 'dGVzdC1jaGFubmVs']);
-
-    fireStep($this->thread, 'Bash');
-    expect(channelBroadcasts()[0]['aps']['content-state'])->toMatchArray(['step' => 'Running a command', 'isPrivate' => false]);
-
-    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['visibility' => 'private']);
-    $this->travel(16)->seconds();
-    fireStep($this->thread, 'Read');
-
-    expect(channelBroadcasts()[1]['aps']['content-state'])->toMatchArray(['step' => '', 'isPrivate' => true]);
 });
 
 function fireStep(Thread $thread, string $tool, string $command = 'ls'): void

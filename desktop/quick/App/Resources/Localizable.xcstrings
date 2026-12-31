@@ -901,32 +901,22 @@
         }
       }
     },
-    "all checks passed" : {
+    "CI passed" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "all checks passed"
+            "value" : "CI passed"
           }
         }
       }
     },
-    "1 check failed" : {
+    "%lld CI failed" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "1 check failed"
-          }
-        }
-      }
-    },
-    "%lld checks failed" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%lld checks failed"
+            "value" : "%lld CI failed"
           }
         }
       }

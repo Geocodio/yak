@@ -6,6 +6,7 @@ use App\Enums\DeploymentStatus;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\BranchDeployment;
+use App\Services\Reviews\App\ReviewCopies;
 
 /**
  * A preview that runs when its repo becomes public still holds the shared variables in its processes. Every preview
@@ -16,10 +17,12 @@ class DestroyPreviewsOfPublicRepo
 {
     public function handle(RepositoryBecamePublic $event): void
     {
-        BranchDeployment::query()->withoutGlobalScopes()
+        BranchDeployment::query()->withoutGlobalScopes()->whereNull('review_user_id')
             ->where('repository_id', $event->repository->id)
             ->whereNotIn('status', [DeploymentStatus::Destroyed->value, DeploymentStatus::Destroying->value])
             ->pluck('id')
             ->each(fn (int $id) => DestroyDeploymentJob::dispatch($id));
+
+        app(ReviewCopies::class)->removeForRepository($event->repository);
     }
 }

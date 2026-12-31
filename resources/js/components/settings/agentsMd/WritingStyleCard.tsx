@@ -21,7 +21,7 @@ const REACH: { applies: boolean; text: string }[] = [
     { applies: true, text: 'Replies to you in threads you start' },
     { applies: false, text: "Pull request text and commit messages keep Yak's own format" },
     { applies: true, text: 'Also when a teammate writes in your thread' },
-    { applies: false, text: 'PR reviews, which follow only the repository' },
+    { applies: false, text: 'Yak checks, which follow only the repository' },
 ];
 
 /** The person's writing style: a Claude Code output style for the threads they start. */
@@ -77,7 +77,7 @@ export function WritingStyleCard({ saved: initial, maxLength, isShown }: { saved
 
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 border-b border-hair px-4 py-3.5">
                 <div className="min-w-0 flex-1 basis-64">
-                    <h2 className="flex items-center gap-2 text-[14px] font-semibold"><PenLine size={15} aria-hidden /> Your writing style</h2>
+                    <h2 id="writing-style" className="flex items-center gap-2 text-[14px] font-semibold"><PenLine size={15} aria-hidden /> Your writing style</h2>
                     <p className="mt-0.5 text-[12.5px] leading-relaxed text-muted">How Yak writes its replies to you, in every thread you start. It works like an output style in Claude Code, so you can bring the one you use there.</p>
                 </div>
                 <Button onClick={() => picker.current?.click()}><Upload size={14} aria-hidden /> Import output style</Button>

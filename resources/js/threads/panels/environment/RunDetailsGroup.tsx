@@ -1,6 +1,7 @@
-import { Skeleton } from '@geocodio/console-ui';
+import { Skeleton, cn } from '@geocodio/console-ui';
 import { CopyButton } from '@/components/threads/environment/LinkActions';
 import { formatSeconds } from '@/lib/formatSeconds';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import type { PanelProps } from '@/threads/panels';
 import { OverviewGroup, OverviewList, OverviewRow } from './OverviewRow';
 
@@ -16,6 +17,8 @@ function formatTime(iso: string): string {
 
 /** What the runs of the thread took: turns, attempts, time, cost, the session and the error log of a failed run. */
 export function RunDetailsGroup({ runDetails, runs = [] }: PanelProps) {
+    const entrance = useContentEntrance(runDetails === undefined);
+
     if (runDetails === undefined) {
         return (
             <OverviewGroup title="Run details" testId="overview-run-details-loading">
@@ -31,7 +34,7 @@ export function RunDetailsGroup({ runDetails, runs = [] }: PanelProps) {
     if (runDetails.runCount === 0) {
         return (
             <OverviewGroup title="Run details" testId="overview-run-details">
-                <p className="text-[13px] text-muted" data-testid="run-details-empty">
+                <p className={cn('text-[13px] text-muted', entrance)} data-testid="run-details-empty">
                     Nothing has run yet.
                 </p>
             </OverviewGroup>
@@ -40,7 +43,7 @@ export function RunDetailsGroup({ runDetails, runs = [] }: PanelProps) {
 
     return (
         <OverviewGroup title="Run details" testId="overview-run-details">
-            <OverviewList>
+            <OverviewList className={entrance}>
                 <OverviewRow label="Turns" testId="run-details-turns">
                     {plural(runDetails.runCount, 'run')}, {plural(runDetails.stepCount, 'step')}
                 </OverviewRow>

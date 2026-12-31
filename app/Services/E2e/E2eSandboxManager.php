@@ -89,6 +89,11 @@ final class E2eSandboxManager implements SandboxManager
         return $this->fake($thread)->state($thread);
     }
 
+    public function reconcile(Thread $thread): ThreadSandboxState
+    {
+        return $this->fake($thread)->reconcile($thread);
+    }
+
     public function availableMemoryBytes(): int
     {
         return (new FakeSandboxManager)->availableMemoryBytes();

@@ -118,12 +118,12 @@ it('ends authentication-failed at the result with an auth failure', function () 
         ->and($replay['endedAt'])->toEqual(turnFixtureLastResultAt('authentication-failed'));
 });
 
-it('never reports a failure for a transient 429', function () {
+it('ends at once on a transient 429, without a failure of the account', function () {
     $replay = replayRunnerStream('transient-429');
 
     expect(collect($replay['changes'])->map->failure->filter()->all())->toBe([])
         ->and($replay['tracker']->state()['failure'])->toBeNull()
-        ->and($replay['endedAt'])->toEqual(turnFixtureLastResultAt('transient-429')->addSeconds(30));
+        ->and($replay['endedAt'])->toEqual(turnFixtureLastResultAt('transient-429'));
 });
 
 it('ends normally for the synthetic cutoff message and for compaction', function (string $name, int $results) {

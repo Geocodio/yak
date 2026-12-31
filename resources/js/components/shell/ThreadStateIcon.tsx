@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NO_OWNER_LABEL, STATE_LABELS } from '@/components/shell/threadStates';
 import type { ViewerState } from '@/types/shell';
 
-type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'pull_request';
+type Shape = 'dot' | 'alert' | 'eye' | 'ready' | 'turn' | 'laptop' | 'working' | 'queued' | 'checks' | 'people' | 'merged' | 'closed' | 'pull_request';
 
 const COLOR: Record<Shape, string> = {
     dot: 'text-accent',
@@ -17,6 +17,7 @@ const COLOR: Record<Shape, string> = {
     checks: 'text-warn',
     people: 'text-brand',
     merged: 'text-merged',
+    closed: 'text-idle',
     pull_request: 'text-idle',
 };
 
@@ -102,6 +103,13 @@ function Glyph({ shape }: { shape: Shape }) {
                     <path d="M6 21V9a9 9 0 0 0 9 9" />
                 </svg>
             );
+        case 'closed':
+            return (
+                <svg width="14" height="14" viewBox="0 0 14 14">
+                    <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                    <path d="M4.6 7h4.8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                </svg>
+            );
         case 'pull_request':
             return (
                 <svg {...LINE}>
@@ -135,7 +143,7 @@ function shapeOf(state: ViewerState, isFailed: boolean, isQueued: boolean): Shap
         case 'merged':
             return 'merged';
         case 'closed':
-            return 'turn';
+            return 'closed';
     }
 }
 

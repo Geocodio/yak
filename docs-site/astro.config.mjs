@@ -2,7 +2,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 
-// Deployed to https://geocodio.github.io/yak/
+// Deployed to https://geocodio.github.io/yak/: the "How Yak works" page, with the docs under docs/.
 // If a custom domain is added later, set `site` to the bare domain and
 // remove `base`.
 const site = 'https://geocodio.github.io';
@@ -48,54 +48,57 @@ export default defineConfig({
         {
           label: 'Start here',
           items: [
-            { slug: 'concepts' },
+            { slug: 'docs', label: 'Overview' },
+            { slug: 'docs/concepts' },
           ],
         },
         {
           label: 'Work with Yak',
           items: [
-            { slug: 'threads' },
-            { slug: 'multi-repo' },
-            { slug: 'sub-threads' },
-            { slug: 'public-repos' },
-            { slug: 'previews' },
-            { slug: 'teleport' },
-            { slug: 'ssh' },
-            { slug: 'cli' },
-            { slug: 'claude-accounts' },
-            { slug: 'notifications' },
-            { slug: 'mac-app' },
-            { slug: 'pr-review' },
-            { slug: 'video-walkthroughs' },
-            { slug: 'dashboard' },
-            { slug: 'ask-yak' },
-            { slug: 'automations' },
+            { slug: 'docs/threads' },
+            { slug: 'docs/projects' },
+            { slug: 'docs/multi-repo' },
+            { slug: 'docs/sub-threads' },
+            { slug: 'docs/public-repos' },
+            { slug: 'docs/previews' },
+            { slug: 'docs/teleport' },
+            { slug: 'docs/ssh' },
+            { slug: 'docs/cli' },
+            { slug: 'docs/claude-accounts' },
+            { slug: 'docs/notifications' },
+            { slug: 'docs/mac-app' },
+            { slug: 'docs/pr-review' },
+            { slug: 'docs/video-walkthroughs' },
+            { slug: 'docs/dashboard' },
+            { slug: 'docs/ask-yak' },
+            { slug: 'docs/automations' },
           ],
         },
         {
           label: 'Configure',
           items: [
-            { slug: 'channels' },
-            { slug: 'repositories' },
-            { slug: 'repo-config' },
-            { slug: 'connections' },
-            { slug: 'prompting' },
+            { slug: 'docs/channels' },
+            { slug: 'docs/repositories' },
+            { slug: 'docs/repo-config' },
+            { slug: 'docs/datasets' },
+            { slug: 'docs/connections' },
+            { slug: 'docs/prompting' },
           ],
         },
         {
           label: 'Run Yak',
           items: [
-            { slug: 'setup' },
-            { slug: 'upgrading' },
-            { slug: 'operations' },
-            { slug: 'architecture' },
-            { slug: 'troubleshooting' },
+            { slug: 'docs/setup' },
+            { slug: 'docs/upgrading' },
+            { slug: 'docs/operations' },
+            { slug: 'docs/architecture' },
+            { slug: 'docs/troubleshooting' },
           ],
         },
         {
           label: 'Contributing',
           items: [
-            { slug: 'development' },
+            { slug: 'docs/development' },
           ],
         },
       ],

@@ -35,7 +35,7 @@ class RunThreadTaskActionJob extends ThreadActionJob
     {
         return match ($this->action) {
             self::RETRY, self::RETRY_TASK => 'Yak could not retry. Try again in a moment.',
-            self::RERUN_REVIEW => 'Yak could not re-run the review. Try again in a moment.',
+            self::RERUN_REVIEW => 'Yak could not re-run the check. Try again in a moment.',
             default => 'Yak could not request the review. Try again in a moment.',
         };
     }
@@ -59,7 +59,7 @@ class RunThreadTaskActionJob extends ThreadActionJob
                 return;
             }
 
-            $run->succeed(['sentence' => $actions->retry($thread)->sentence]);
+            $run->succeed(['sentence' => $actions->retry($thread, User::query()->findOrFail($this->userId))->sentence]);
 
             return;
         }

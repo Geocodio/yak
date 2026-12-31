@@ -3,27 +3,25 @@
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\CoOwner\TaskRequester;
-use Illuminate\Support\Facades\Http;
 
-it('uses the user who started a dashboard task', function () {
-    $user = User::factory()->create();
-    $task = YakTask::factory()->create(['source' => 'manual', 'started_by_user_id' => $user->id]);
+it('takes the person who started the task, then the Slack user who asked, and matches nobody by name', function () {
+    $starter = User::factory()->create(['slack_user_id' => 'U2']);
+    $slackUser = User::factory()->create(['slack_user_id' => 'U1']);
+    User::factory()->withGitHub(1, 'octo')->create(['name' => 'octo']);
+    $requesters = app(TaskRequester::class);
+    $started = YakTask::factory()->create(['started_by_user_id' => $starter->id, 'slack_user_id' => 'U1']);
+    $fromSlack = YakTask::factory()->create(['source' => 'slack', 'slack_user_id' => 'U1']);
+    $fromGitHub = YakTask::factory()->create(['source' => 'github', 'author_name' => 'octo']);
 
-    expect(app(TaskRequester::class)->for($task)?->is($user))->toBeTrue();
-});
-
-it('resolves the Slack user of a Slack task', function () {
-    config()->set('yak.channels.slack.bot_token', 'xoxb-test');
-    Http::fake();
-    $user = User::factory()->create(['slack_user_id' => 'U1']);
-    $task = YakTask::factory()->create(['source' => 'slack', 'slack_user_id' => 'U1', 'started_by_user_id' => null]);
-
-    expect(app(TaskRequester::class)->for($task)?->is($user))->toBeTrue();
-});
-
-it('returns null for a GitHub task whose author matches a linked login', function () {
-    User::factory()->withGitHub(7, 'octo')->create();
-    $task = YakTask::factory()->create(['source' => 'github', 'author_name' => 'octo', 'started_by_user_id' => null]);
-
-    expect(app(TaskRequester::class)->for($task))->toBeNull();
+    expect($requesters->for($started)?->id)->toBe($starter->id)
+        ->and($requesters->for($fromSlack)?->id)->toBe($slackUser->id)
+        ->and($requesters->for($fromGitHub))->toBeNull()
+        ->and($requesters->isRequester($started, $starter, null))->toBeTrue()
+        ->and($requesters->isRequester($started, $slackUser, 'U1'))->toBeFalse()
+        ->and($requesters->isRequester($fromSlack, null, 'U1'))->toBeTrue()
+        ->and($requesters->isRequester($fromSlack, $slackUser, null))->toBeTrue()
+        ->and($requesters->isRequester($fromSlack, $starter, 'U9'))->toBeFalse()
+        ->and($requesters->isRequester($fromGitHub, null, null))->toBeFalse()
+        ->and($requesters->isRequester($fromGitHub, $starter, ''))->toBeFalse()
+        ->and($requesters->isRequester(YakTask::factory()->create(['slack_user_id' => '']), null, ''))->toBeFalse();
 });

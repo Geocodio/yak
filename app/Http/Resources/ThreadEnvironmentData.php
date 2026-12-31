@@ -10,11 +10,15 @@ use App\Models\BranchDeployment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\ClaudeAccounts\ThreadAccountSwitch;
+use App\Services\Threads\ThreadTurns;
 
 /**
  * Body of `threads.environment.show`. The array shape below is the source of
  * truth for `resources/js/types/thread-changes.ts`. The account's secret is
  * never read into the payload.
+ *
+ * @phpstan-import-type AccountOption from ThreadAccountSwitch
  */
 final class ThreadEnvironmentData
 {
@@ -24,7 +28,9 @@ final class ThreadEnvironmentData
      *     branch: ?string,
      *     pullRequest: ?array{number: int, url: string, state: string},
      *     deployment: ?array{url: string, status: string},
-     *     account: ?array{name: string, kind: value-of<ClaudeAccountKind>, isYours: bool, ownerName: ?string, isShared: bool},
+     *     account: ?array{name: string, kind: value-of<ClaudeAccountKind>, isYours: bool, ownerName: ?string, isShared: bool, icon: string, color: string},
+     *     accountOptions: ?list<AccountOption>,
+     *     finishingAccount: ?array{id: int, name: string},
      *     model: ?string,
      *     effort: ?string,
      *     startedBy: ?array{name: string, at: string},
@@ -72,7 +78,12 @@ final class ThreadEnvironmentData
                 'isYours' => $viewer !== null && $account->owner_user_id === $viewer->id,
                 'ownerName' => $thread->hasSharedWork() ? $account->owner?->name : null,
                 'isShared' => $thread->hasSharedWork(),
+                'icon' => $account->icon->value,
+                'color' => $account->color->value,
             ],
+            // Null when the viewer cannot switch the account of this thread.
+            'accountOptions' => $viewer !== null && ThreadAccountSwitch::isPossible($thread, $viewer) ? app(ThreadAccountSwitch::class)->options($thread, $viewer) : null,
+            'finishingAccount' => self::finishingAccount($thread, $viewer),
             'model' => $thread->model,
             'effort' => $thread->effort,
             'startedBy' => $creator === null || $startedAt === null ? null : [
@@ -83,6 +94,18 @@ final class ThreadEnvironmentData
             'repositories' => $repositories,
             'notUploadedDirectories' => self::notUploadedDirectories($thread),
         ];
+    }
+
+    /**
+     * The account a turn still runs on after the thread was switched to another one.
+     *
+     * @return ?array{id: int, name: string}
+     */
+    private static function finishingAccount(Thread $thread, ?User $viewer): ?array
+    {
+        $account = ThreadTurns::runningTurn($thread)?->claudeAccount;
+
+        return $account === null || $account->id === $thread->claude_account_id ? null : ['id' => $account->id, 'name' => $account->nameFor($viewer)];
     }
 
     /**

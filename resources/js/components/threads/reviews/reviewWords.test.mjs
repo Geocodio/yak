@@ -4,26 +4,26 @@ import { codeParts, glyphLabel, initialsOfLogin, placeByTime, reviewResult, skip
 
 
 test('says why a review stopped, and that Yak will not retry on the usage limit', () => {
-    assert.equal(stoppedSentence({ kind: 'usage_limit', resetsAt: null, message: null }, 214, false), "Yak's review of #214 stopped: the shared Claude account hit its 5-hour limit. Yak won't retry on its own.");
-    assert.equal(stoppedSentence({ kind: 'timeout', resetsAt: null, message: null }, 214, false), "Yak's review of #214 failed: the run timed out.");
-    assert.equal(stoppedSentence({ kind: 'other', resetsAt: null, message: 'boom' }, 214, false), "Yak's review of #214 failed: boom");
-    assert.equal(stoppedSentence({ kind: 'other', resetsAt: null, message: null }, 214, false), "Yak's review of #214 failed.");
-    assert.equal(stoppedSentence(null, 214, true), "The deep review of #214 didn't finish. The fast review stands.");
+    assert.equal(stoppedSentence({ kind: 'usage_limit', resetsAt: null, message: null }, 214, false), "Yak's check of #214 stopped: the shared Claude account hit its 5-hour limit. Yak won't retry on its own.");
+    assert.equal(stoppedSentence({ kind: 'timeout', resetsAt: null, message: null }, 214, false), 'Yak could not finish its check of #214: the run timed out.');
+    assert.equal(stoppedSentence({ kind: 'other', resetsAt: null, message: 'boom' }, 214, false), 'Yak could not finish its check of #214: boom');
+    assert.equal(stoppedSentence({ kind: 'other', resetsAt: null, message: null }, 214, false), 'Yak could not finish its check of #214.');
+    assert.equal(stoppedSentence(null, 214, true), "The deep check of #214 didn't finish. The first check stands.");
 });
 
 test('words a skip by its code and falls back to the stored reason', () => {
     assert.equal(skipText('draft', 'draft PR'), 'Skipped: draft');
     assert.equal(skipText('fork', 'x'), 'Skipped: from a fork');
     assert.equal(skipText('author_not_allowed', 'x'), 'Skipped: the author is not allowed to start Yak');
-    assert.equal(skipText('yak_authored_self_review_off', 'x'), 'Skipped: Yak-authored, self-review off');
+    assert.equal(skipText('yak_authored_self_review_off', 'x'), 'Skipped: Yak opened it and does not check its own');
     assert.equal(skipText('bot_in_public_repository', 'a bot pull request'), 'Skipped: a bot pull request');
 });
 
 test('names the chip for a screen reader', () => {
-    assert.equal(glyphLabel({ tone: 'fail', mustFix: 2, activity: null }), 'Yak review: 2 to fix');
-    assert.equal(glyphLabel({ tone: 'ok', mustFix: 0, activity: null }), 'Yak review: nothing to fix');
-    assert.equal(glyphLabel({ tone: 'fail', mustFix: 2, activity: 'running' }), 'Yak review: 2 to fix, Yak is reviewing');
-    assert.equal(glyphLabel({ tone: null, mustFix: 0, activity: 'limit' }), 'the review stopped on the usage limit');
+    assert.equal(glyphLabel({ tone: 'fail', mustFix: 2, activity: null }), 'Yak check: 2 to fix');
+    assert.equal(glyphLabel({ tone: 'ok', mustFix: 0, activity: null }), 'Yak check: nothing to fix');
+    assert.equal(glyphLabel({ tone: 'fail', mustFix: 2, activity: 'running' }), 'Yak check: 2 to fix, Yak is checking');
+    assert.equal(glyphLabel({ tone: null, mustFix: 0, activity: 'limit' }), 'the check stopped on the usage limit');
 });
 
 test('cuts inline code out of a sentence', () => {

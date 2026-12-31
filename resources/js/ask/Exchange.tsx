@@ -2,39 +2,67 @@ import { Link } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
 import { ArrowRight, ImageOff, MessagesSquare } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { MessageWithAttachments } from '@/components/attachments/Attachments';
+import { findTokens } from '@/components/attachments/attachmentTokens';
+import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { Prose } from '@/components/Prose';
 import { formatMoment } from '@/components/accounts/routing/routes';
 import { claudeAccounts } from '@/routes/settings';
 import { renderStreamingMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { AskMessage, AskPicture, AskSetup, StartedThread } from '@/types/ask';
+import type { AttachmentData, MediaItem } from '@/types/tasks';
 import { Trail } from './AskLandscape';
-import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, type ThreadDraft, type Unsent } from './askStore';
+import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, writeAgain, type ThreadDraft, type Unsent } from './askStore';
 import { answerParts } from './askText';
 import { isCalm, SOFT_SPRING } from './motion';
 import { Picture } from './Picture';
 import { isOpen } from './progress';
 import { ThreadDraftForm } from './ThreadDraftForm';
+import { YakHead } from './YakHead';
 
 const SLOW_MS = 15_000;
-/** A first line that fits on a line or two reads as the answer; a longer one is a paragraph. */
-const HEADLINE_CHARACTERS = 110;
 const TEXT_BUTTON = 'cursor-pointer rounded-[3px] text-[12.5px] text-muted underline decoration-hair-strong underline-offset-[3px] hover:text-body max-lg:min-h-10';
 const DOT: Record<string, string> = { ok: 'bg-ok', info: 'bg-info', warn: 'bg-warn', bad: 'bg-fail' };
 const LABEL: Record<string, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-fail', info: 'text-info' };
 
-function Question({ text }: { text: string }) {
-    return <h3 className="text-[14.5px] leading-relaxed font-normal whitespace-pre-line break-words text-muted">{text}</h3>;
+function Question({ text, attachments = [] }: { text: string; attachments?: AttachmentData[] }) {
+    const [shown, setShown] = useState<{ media: MediaItem[]; index: number } | null>(null);
+    const words: ReactNode[] = [];
+    let end = 0;
+
+    for (const token of findTokens(text, new Set(attachments.map(({ reference }) => reference ?? '')))) {
+        words.push(text.slice(end, token.start), <span key={token.start} className="attachment-ref cursor-pointer" data-attachment-ref={token.ref}>{text.slice(token.start, token.end)}</span>);
+        end = token.end;
+    }
+    words.push(text.slice(end));
+
+    return (
+        <div className="ask-question" data-testid="ask-question">
+            <MessageWithAttachments attachments={attachments} onOpenMedia={(media, index) => setShown({ media, index })}>
+                <h3 className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-[4px] border border-[var(--accent-edge)] bg-[var(--accent-tint-strong)] px-3.5 py-2 text-[14.5px] leading-relaxed font-normal whitespace-pre-line [overflow-wrap:anywhere]">{words}</h3>
+            </MessageWithAttachments>
+            {shown !== null && <MediaLightbox media={shown.media} index={shown.index} onIndexChange={(index) => setShown({ ...shown, index })} onOpenChange={(isOpen) => !isOpen && setShown(null)} />}
+        </div>
+    );
+}
+
+/** What comes of a question, on the side of the yak. The yak moves while it works on it. */
+function Reply({ isWorking, children }: { isWorking: boolean; children: ReactNode }) {
+    return (
+        <div className="mt-4 flex gap-3" data-testid="ask-reply">
+            <YakHead mood={{ working: isWorking }} isStill={!isWorking} className="h-8 w-6 shrink-0 overflow-visible" />
+            <div className="min-w-0 flex-1">{children}</div>
+        </div>
+    );
 }
 
 /** Where a picture stands before its size is known: Yak still writes. */
 const UNKNOWN_SIZE = { isDrawing: true, width: 640, height: 280 };
 
-function Answer({ html, text, pictures, isWriting }: { html: string; text: string; pictures: AskPicture[]; isWriting: boolean }) {
-    const hasHeadline = [...(text.trim().split('\n')[0] ?? '')].length <= HEADLINE_CHARACTERS;
-
+function Answer({ html, pictures, isWriting }: { html: string; pictures: AskPicture[]; isWriting: boolean }) {
     return answerParts(html).map((part, index) => {
         if ('html' in part) {
-            return <Prose key={index} html={part.html} className={cn('ask-answer', hasHeadline && index === 0 && 'ask-headline')} />;
+            return <Prose key={index} html={part.html} isStreaming={isWriting} className="ask-answer" />;
         }
         const picture = pictures.find(({ id }) => id === part.pictureId);
 
@@ -82,7 +110,7 @@ function Working({ message, isFirst }: { message: AskMessage; isFirst: boolean }
         <div className="mt-1" data-testid="ask-working">
             {isFirst && <Trail />}
             <p className="flex items-baseline gap-3 text-[13px] text-muted">
-                <span role="status">{step}{isSlow && '. This is slower than usual.'}</span>
+                <span role="status" className="text-body">{step}{isSlow && '. This is slower than usual.'}</span>
                 <button type="button" disabled={isStopping} className={cn(TEXT_BUTTON, 'ml-auto')} onClick={() => { setIsStopping(true); void stopQuestion(message).then((isStopped) => setIsStopping(isStopped)); }} data-testid="ask-stop">{isStopping ? 'Stopping' : 'Stop'}</button>
             </p>
         </div>
@@ -121,29 +149,31 @@ export function Exchange({ message, pictures, draft, setup, isFirstOpen }: { mes
 
     return (
         <article id={`ask-${message.id}`} className="ask-exchange" data-testid="ask-exchange" data-state={message.state}>
-            <Question text={message.question} />
-            {html !== '' && <Answer html={html} text={text} pictures={pictures} isWriting={isOpen(message)} />}
-            {isOpen(message) && <Working message={message} isFirst={isFirstOpen} />}
-            {message.state === 'failed' && (
-                <Trouble actions={
-                    <>
-                        <Button variant="secondary" onClick={() => askAgain(message)} data-testid="ask-again">Try again</Button>
-                        {message.isAccountProblem && <Link href={claudeAccounts.url()} className={cn(TEXT_BUTTON, 'inline-flex items-center')}>Pick another account</Link>}
-                    </>
-                }>
-                    {message.failure ?? 'No answer came back.'} {message.retryAt !== null && `It works again ${formatMoment(message.retryAt)}. `}Your question is still here.
-                </Trouble>
-            )}
-            {message.state === 'stopped' && <p className="mt-1 flex items-baseline gap-3 text-[13px] text-muted">Stopped. {askAgainButton('Ask again')}</p>}
-            {message.thread !== null && <ThreadLine thread={message.thread} hasJustStarted={hadNoThread.current} />}
-            {message.state === 'answered' && message.answer === null && message.thread === null && <p className="mt-1 text-[13px] text-muted">Its thread is gone.</p>}
-            {message.state === 'answered' && message.answer !== null && draft === undefined && (
-                <p className="mt-1.5 flex items-center gap-4 text-[12.5px] text-muted">
-                    {message.seconds !== null && <span className="tabular-nums">in {message.seconds.toFixed(1)} s</span>}
-                    {message.thread === null && <button type="button" className={cn(TEXT_BUTTON, 'inline-flex items-center gap-1')} onClick={() => openDraft(message)} data-testid="ask-make-thread">Make this a thread <ArrowRight size={12} aria-hidden="true" /></button>}
-                </p>
-            )}
-            {draft !== undefined && message.thread === null && <ThreadDraftForm id={String(message.id)} draft={draft} setup={setup} sensitiveConnections={message.sensitiveConnections} onStart={() => void startThread(String(message.id), message.id)} onCancel={() => closeDraft(String(message.id))} />}
+            <Question text={message.question} attachments={message.attachments} />
+            <Reply isWorking={isOpen(message) && isFirstOpen}>
+                {html !== '' && <Answer html={html} pictures={pictures} isWriting={isOpen(message)} />}
+                {isOpen(message) && <Working message={message} isFirst={isFirstOpen} />}
+                {message.state === 'failed' && (
+                    <Trouble actions={
+                        <>
+                            <Button variant="secondary" onClick={() => askAgain(message)} data-testid="ask-again">Try again</Button>
+                            {message.isAccountProblem && <Link href={claudeAccounts.url()} className={cn(TEXT_BUTTON, 'inline-flex items-center')}>Pick another account</Link>}
+                        </>
+                    }>
+                        {message.failure ?? 'No answer came back.'} {message.retryAt !== null && `It works again ${formatMoment(message.retryAt)}. `}Your question is still here.
+                    </Trouble>
+                )}
+                {message.state === 'stopped' && <p className="mt-1 flex items-baseline gap-3 text-[13px] text-muted">Stopped. {askAgainButton('Ask again')}</p>}
+                {message.thread !== null && <ThreadLine thread={message.thread} hasJustStarted={hadNoThread.current} />}
+                {message.state === 'answered' && message.answer === null && message.thread === null && <p className="mt-1 text-[13px] text-muted">Its thread is gone.</p>}
+                {message.state === 'answered' && message.answer !== null && draft === undefined && (
+                    <p className="mt-1.5 flex items-center gap-4 text-[12.5px] text-muted">
+                        {message.seconds !== null && <span className="tabular-nums">in {message.seconds.toFixed(1)} s</span>}
+                        {message.thread === null && <button type="button" className={cn(TEXT_BUTTON, 'inline-flex items-center gap-1')} onClick={() => openDraft(message)} data-testid="ask-make-thread">Make this a thread <ArrowRight size={12} aria-hidden="true" /></button>}
+                    </p>
+                )}
+                {draft !== undefined && message.thread === null && <ThreadDraftForm id={String(message.id)} draft={draft} setup={setup} sensitiveConnections={message.sensitiveConnections} onStart={() => void startThread(String(message.id), message.id)} onCancel={() => closeDraft(String(message.id))} />}
+            </Reply>
         </article>
     );
 }
@@ -154,28 +184,30 @@ export function UnsentExchange({ entry, draft, setup }: { entry: Unsent; draft: 
 
     return (
         <article className="ask-exchange" data-testid="ask-unsent" data-state={entry.status}>
-            <Question text={entry.text} />
-            {entry.status === 'sending' && <div className="mt-1"><Trail /><p role="status" className="text-[13px] text-muted">{isThread ? 'Starting a thread' : 'Sending'}</p></div>}
-            {entry.status === 'offline' && <p role="status" className="mt-1 flex items-baseline gap-3 text-[13px] text-muted">Waiting for your connection <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Do not send</button></p>}
-            {entry.status === 'failed' && (
-                <Trouble actions={
-                    <>
-                        <Button variant="secondary" onClick={() => sendAgain(entry)} data-testid="ask-again">Try again</Button>
-                        {isThread && <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Change it</button>}
+            <Question text={entry.text} attachments={entry.attachments} />
+            <Reply isWorking={entry.status === 'sending'}>
+                {entry.status === 'sending' && <div className="mt-1"><Trail /><p role="status" className="text-[13px] text-muted">{isThread ? 'Starting a thread' : 'Sending'}</p></div>}
+                {entry.status === 'offline' && <p role="status" className="mt-1 flex items-baseline gap-3 text-[13px] text-muted">Waiting for your connection <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Do not send</button></p>}
+                {entry.status === 'failed' && (
+                    <Trouble actions={
+                        <>
+                            {entry.isLost ? <Button variant="secondary" onClick={() => writeAgain(entry)} data-testid="ask-write-again">Write it again</Button> : <Button variant="secondary" onClick={() => sendAgain(entry)} data-testid="ask-again">Try again</Button>}
+                            {isThread && !entry.isLost && <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Change it</button>}
+                            <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Remove</button>
+                        </>
+                    }>
+                        {isThread && 'The thread did not start. '}{entry.error}
+                    </Trouble>
+                )}
+                {entry.status === 'draft' && (draft === undefined || entry.isPutAway) && (
+                    <p className="mt-1 flex items-baseline gap-3 text-[13px] text-muted" data-testid="ask-put-away">
+                        Not a thread yet
+                        <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Go on</button>
                         <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Remove</button>
-                    </>
-                }>
-                    {isThread && 'The thread did not start. '}{entry.error}
-                </Trouble>
-            )}
-            {entry.status === 'draft' && (draft === undefined || entry.isPutAway) && (
-                <p className="mt-1 flex items-baseline gap-3 text-[13px] text-muted" data-testid="ask-put-away">
-                    Not a thread yet
-                    <button type="button" className={TEXT_BUTTON} onClick={() => editWork(entry.key)}>Go on</button>
-                    <button type="button" className={TEXT_BUTTON} onClick={() => dropUnsent(entry.key)}>Remove</button>
-                </p>
-            )}
-            {entry.status === 'draft' && !entry.isPutAway && draft !== undefined && <ThreadDraftForm id={entry.key} draft={draft} setup={setup} onStart={() => void startThread(entry.key)} onCancel={() => putWorkAway(entry.key)} />}
+                    </p>
+                )}
+                {entry.status === 'draft' && !entry.isPutAway && draft !== undefined && <ThreadDraftForm id={entry.key} draft={draft} setup={setup} onStart={() => void startThread(entry.key)} onCancel={() => putWorkAway(entry.key)} />}
+            </Reply>
         </article>
     );
 }

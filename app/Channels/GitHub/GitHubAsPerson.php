@@ -190,7 +190,7 @@ GRAPHQL;
                 return null;
             }
 
-            throw new GitHubRequestFailed(is_string($error['message'] ?? null) ? $error['message'] : (is_string($json['message'] ?? null) ? $json['message'] : 'GitHub did not answer (HTTP ' . $response->status() . ').'));
+            throw new GitHubRequestFailed(is_string($error['message'] ?? null) ? $error['message'] : (is_string($json['message'] ?? null) ? $json['message'] : 'GitHub did not answer (HTTP ' . $response->status() . ').'), isForbidden: ($error['type'] ?? null) === 'FORBIDDEN');
         }
 
         $reviews = $pullRequest['latestOpinionatedReviews']['nodes'] ?? [];
@@ -363,6 +363,32 @@ GRAPHQL;
         $outcome = $this->outcome($this->send($user, fn (PendingRequest $client): Response => $client->delete("https://api.github.com/repos/{$repoFullName}/pulls/comments/{$commentId}/reactions/{$reactionId}")));
 
         return $outcome['status'] === 404 ? [...$outcome, 'ok' => true] : $outcome;
+    }
+
+    /**
+     * The value at `$path` in the answer to a GraphQL operation; null when GitHub answered without one. An answer that has
+     * the value counts, also when GitHub refused a field beside it.
+     *
+     * @param  array<string, mixed>  $variables
+     *
+     * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
+     */
+    public function ask(User $user, string $query, array $variables, string $path): mixed
+    {
+        $response = $this->graphql($user, $query, $variables);
+        $json = $response->json();
+        $value = data_get($json, "data.{$path}");
+        $error = $json['errors'][0] ?? null;
+
+        if ($value === null && ($error !== null || ! $response->successful())) {
+            $message = $error['message'] ?? $json['message'] ?? null;
+            $type = $error['type'] ?? null;
+
+            throw new GitHubRequestFailed(is_string($message) ? $message : 'GitHub did not answer (HTTP ' . $response->status() . ').', isForbidden: $type === 'FORBIDDEN', type: is_string($type) ? $type : null);
+        }
+
+        return $value;
     }
 
     /**

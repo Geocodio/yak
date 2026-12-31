@@ -1,31 +1,28 @@
 import { router, useForm, usePage } from '@inertiajs/react';
-import { Button, Menu, Tooltip, cn, toast } from '@geocodio/console-ui';
-import { ChevronUp, Layers, Plus } from 'lucide-react';
+import { Button, Menu, Tooltip, cn } from '@geocodio/console-ui';
+import { Layers, Plus } from 'lucide-react';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { focusAfterPaletteCloses } from '@/commandPalette/focusAfterPaletteCloses';
 import { THREAD_GROUP, composerActions } from '@/commandPalette/threadPageActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { canContinueTurn } from '@/components/threads/conversation/GuardStopCard';
-import { QueuedMessages, STEERING_MODES, latestEditable, type QueuedRow } from '@/components/shared/QueuedMessages';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
 import { useServerDraft, type DraftSaveStatus } from './useServerDraft';
+import { QueueStatus } from './QueueStatus';
 import { TypingLine } from './TypingLine';
 import { useTypingSignal } from '@/threads/presence/useTypingSignal';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
-import { raiseDecision, refusalOf } from '@/threads/decisions/decisionsApi';
 import { insertMention, matchPeople, mentionQuery } from '@/threads/comments/mentions';
 import { useMentionPeople } from '@/threads/comments/useMentionPeople';
 import { composerModeState, isSeenByOthers } from '@/threads/comments/composerMode';
 import { stopHint } from '@/threads/presence/stopHint';
 import { outbox } from '@/threads/outbox/useOutbox';
 import { stop } from '@/routes/threads';
-import { order as orderQueue, resume as resumeQueue } from '@/routes/threads/queue';
-import { destroy as destroyQueued, update as updateQueued } from '@/routes/threads/queued-messages';
 import type { PersonRef } from '@/types/people';
-import type { SteeringMode } from '@/types/tasks';
 import type { TeleportData, ThreadComposer as ThreadComposerData, ThreadData, ThreadNotice, ThreadPageData, ThreadQueue, ThreadRequest } from '@/types/threads';
 import { channelHint, composerCopy } from './composerCopy';
 import { ModelPicker } from '@/components/accounts/ModelPicker';
@@ -54,7 +51,7 @@ const COMMENT_PLACEHOLDER = 'Comment for the team. Yak reads it but does not act
 const COMMENT_WITH_FILES = 'A comment cannot carry files. Remove them or switch to Ask Yak.';
 const NO_SLASH_COMMANDS: SlashCommandsData = { commands: [], capturedAt: null };
 
-export function ThreadComposer({ queued = [], queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isSlim = false, onFocusChange, onBeforeFocus }: { /** Runs before a command puts the focus here, so the page can bring a hidden thread back. */ onBeforeFocus?: () => void; /** One line until the person uses it, also on a desktop screen: a card above needs the height. */ isSlim?: boolean; onFocusChange?: (isFocused: boolean) => void; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; queued?: QueuedRow[]; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
+export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnsweringQuestion = false, queue = null, thread, composer, notice, teleportState, isOffline = false, restoredDraft = null, request = null, onAddSubThread, isWaitingForRepository = false, slashCommands = NO_SLASH_COMMANDS, liveSteps = 0, stopRequester = null, joinChip = null, isSlim = false, onFocusChange, onBeforeFocus }: { /** Runs before a command puts the focus here, so the page can bring a hidden thread back. */ onBeforeFocus?: () => void; /** One line until the person uses it, also on a desktop screen: a card above needs the height. */ isSlim?: boolean; onFocusChange?: (isFocused: boolean) => void; joinChip?: ReactNode; queue?: ThreadQueue | null; stopRequester?: PersonRef | null; liveSteps?: number; slashCommands?: SlashCommandsData; isWaitingForRepository?: boolean; /** How many messages wait for Yak; the thread shows them. */ queuedCount?: number; /** Opens the newest waiting message for editing; false when there is none. */ onEditLatestQueued?: () => boolean; /** Yak waits on a question that this message answers. */ isAnsweringQuestion?: boolean; request?: ThreadRequest | null; thread: ThreadData; composer: ThreadComposerData; notice: ThreadNotice | null; teleportState: TeleportData['state']; isOffline?: boolean; restoredDraft?: { text: string } | null; onAddSubThread?: () => void }) {
     const form = useForm<{ message: string; model: string | null; effort: string | null; attachments: File[]; attachment_refs: string[] }>({
         message: composer.draft,
         model: composer.model,
@@ -67,14 +64,12 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const multiplayer = useMultiplayer(thread);
     const stopLines = stopHint({ requester: stopRequester, others: multiplayer.others, myId: multiplayer.myId, isLayerOn: multiplayer.isLayerOn });
     const [mode, setMode] = useState<ComposerMode>('ask');
-    const [steeringMode, setSteeringMode] = useState<SteeringMode>('steer');
     const isPhone = useMediaQuery('(max-width: 899px)');
     // Below desktop width, and beside an open question (`isSlim`), the composer rests as one slim bar. Focusing the field opens it with Send, the attach button,
     // the model picker and the hint. It stays open while a picker's popup takes the focus, and folds again after a send
     // or a tap outside it with nothing typed.
     const [isOpen, setIsOpen] = useState(false);
     const rootRef = useRef<HTMLDivElement>(null);
-    const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const [highlightedCommand, setHighlightedCommand] = useState<string | null>(null);
     const [isMenuDismissed, setIsMenuDismissed] = useState(false);
     const [caret, setCaret] = useState(0);
@@ -85,7 +80,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const inputRef = useRef<HTMLTextAreaElement>(null);
     const disabled = composer.state === 'disabled_closed' || composer.state === 'disabled_computer' || composer.state === 'disabled_blocked' || composer.state === 'readonly';
     const working = composer.state === 'working';
-    const bar = composerBar(composer, queued.length > 0, notice?.kind);
+    const bar = composerBar(composer, queuedCount, notice?.kind);
     const { hasModeSwitch, isComment } = composerModeState({ isLayerOn: multiplayer.isLayerOn, isSeenByOthers: isSeenByOthers(thread), mode, disabled });
 
     // A thread starts on Ask Yak; a sent comment switches back too.
@@ -95,6 +90,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const isOwnerless = thread.canClaim === true && thread.parentThreadId === null && request?.starter.key === 'yak';
     const copy = composerCopy(notice, composer.state, teleportState, isOwnerless, idea !== undefined);
     const hint = DISABLED_COPY[composer.state] ?? (copy.isDefaultHint && request !== null ? channelHint(request.source, isOwnerless) : null) ?? copy.hint;
+    // An answer to what Yak asks reaches the turn that waits on it, so it never queues.
+    const isAnswer = isAnsweringQuestion || holds.some((hold) => hold.answer === null);
     const waitsForRepository = isWaitingForRepository && !thread.hasRepository && !disabled;
     const waitingPlaceholder = 'Add details for Yak. They are sent when work starts.';
     // On a phone the one-line field cannot hold the whole sentence, so the field shows its start and the accessible name carries all of it.
@@ -133,9 +130,8 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
     const messageCommand = isComment ? null : startsWithCommand(form.data.message, slashCommands.commands);
     // A Claude command runs as its own turn, so while Claude works it waits for the next one instead of steering.
     const isQueuedCommand = working && messageCommand !== null && messageCommand.kind !== 'yak';
-    // While Yak works, the person picks whether the message steers the turn or waits as the next one.
-    const canPickDelivery = working && !isComment && !isQueuedCommand;
-    const steeringOption = STEERING_MODES.find((option) => option.mode === steeringMode) ?? STEERING_MODES[1];
+    // While Yak works a message waits for its own turn; the thread offers to send it sooner.
+    const queuesMessage = working && !isComment && !isAnswer && messageCommand === null;
 
     const completeCommand = (command: SlashCommand) => {
         form.setData('message', `/${command.name} `);
@@ -189,25 +185,6 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [restoredDraft]);
-
-    // A message Yak took in or someone removed no longer has its editor to close.
-    useEffect(() => {
-        if (editingQueuedId !== null && !queued.some((message) => message.id === editingQueuedId)) {
-            setEditingQueuedId(null);
-        }
-    }, [queued, editingQueuedId]);
-    const moveUp = (message: QueuedRow) => {
-        const ids = queued.filter((row) => row.mode === 'queue' && row.position != null).sort((a, b) => (a.position ?? 0) - (b.position ?? 0)).map((row) => row.id);
-        const index = ids.indexOf(message.id);
-
-        if (index < 1) {
-            return;
-        }
-
-        [ids[index - 1], ids[index]] = [ids[index], ids[index - 1]];
-        router.put(orderQueue.url(thread.id), { ids }, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'The queue changed. Try again.') });
-    };
-    const canManageQueued = composer.state !== 'readonly' && composer.state !== 'disabled_closed' && composer.state !== 'legacy';
 
     const rests = isPhone || isSlim;
     const isCollapsed = rests && !isOpen && !disabled && empty && draft.files.length === 0;
@@ -271,7 +248,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
             outbox.enqueue(thread.id, form.data.message, null, null, [], [], 'comment');
             setMode('ask');
         } else {
-            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs, 'ask', canPickDelivery ? (steeringMode === 'queue' ? 'after_turn' : 'steer') : undefined, openHoldIds());
+            outbox.enqueue(thread.id, form.data.message, form.data.model, form.data.effort, draft.files, draft.refs, 'ask', queuesMessage ? 'after_turn' : undefined, openHoldIds());
         }
 
         form.clearErrors();
@@ -348,12 +325,9 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
         }
 
         // Up in an empty box edits the newest waiting message, as it does in the task composer.
-        if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing && form.data.message === '' && draft.files.length === 0 && draft.refs.length === 0 && canManageQueued) {
-            const latest = latestEditable(queued);
-
-            if (latest !== undefined) {
+        if (event.key === 'ArrowUp' && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey && !event.nativeEvent.isComposing && form.data.message === '' && draft.files.length === 0 && draft.refs.length === 0 && onEditLatestQueued !== undefined) {
+            if (onEditLatestQueued()) {
                 event.preventDefault();
-                setEditingQueuedId(latest.id);
 
                 return;
             }
@@ -379,39 +353,14 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                 <div className={cn('flex shrink-0', isCollapsed && 'hidden')}>
                     <Button
                         variant="primary"
-                        className={cn('h-7 max-lg:h-11', canPickDelivery && 'rounded-r-none')}
+                        className="h-7 max-lg:h-11"
                         onClick={submit}
                         pending={form.processing}
                         disabled={disabled || empty}
                         data-testid="thread-send"
                     >
-                        {isComment ? 'Comment' : waitsForRepository ? 'Queue' : canPickDelivery ? steeringOption.label : 'Send'}
+                        {isComment ? 'Comment' : waitsForRepository || queuesMessage ? 'Queue' : 'Send'}
                     </Button>
-                    {canPickDelivery && (
-                        <Menu
-                            trigger={<ChevronUp size={13} aria-hidden />}
-                            aria-label="When Yak reads it"
-                            className="h-7 justify-center rounded-r-control border-l border-accent-ink/20 bg-accent px-1.5 text-accent-ink shadow-card hover:opacity-90 max-lg:h-11"
-                            // Menu rows are a fixed single line; let these grow to fit the hint under each label.
-                            popupClassName="[&_[role^=menuitem]]:h-auto [&_[role^=menuitem]]:py-1.5"
-                            align="end"
-                            items={STEERING_MODES.map(({ mode: option, label, hint, icon: Icon }) => ({
-                                key: option,
-                                // Menu types labels as strings but renders whatever it is given.
-                                label: (
-                                    <span className="flex flex-col">
-                                        <span>{label}</span>
-                                        <span className="text-[11.5px] text-muted">{hint}</span>
-                                    </span>
-                                ) as unknown as string,
-                                icon: <Icon size={13} />,
-                                checked: steeringMode === option,
-                                onSelect: () => setSteeringMode(option),
-                                testId: `composer-mode-${option}`,
-                            }))}
-                            data-testid="composer-mode"
-                        />
-                    )}
                 </div>
             </div>
     );
@@ -429,7 +378,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                     )}
                     <TypingLine people={typing.typists.length > 0 ? typing.typists : typing.commentTypists} mode={typing.typists.length > 0 ? 'ask' : 'comment'} />
                     <AttachmentDropOverlay draft={draft} />
-                    {isMentionMenuOpen && <MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} />}
+                    <Fold isOpen={isMentionMenuOpen} className="max-lg:basis-full in-data-[slim=true]:basis-full"><MentionMenu people={mentionMatches} activeId={activePerson?.id ?? null} onPick={pickMention} failed={mentionPeople.failed} /></Fold>
                     {isMenuOpen && commandQuery !== null && <SlashMenu sections={slashSections} query={commandQuery} activeName={activeCommand?.name ?? null} onPick={completeCommand} />}
                     {/* Only the top row follows the round corners of the message box. */}
                     <div className="min-w-0 rounded-t-[inherit] empty:hidden max-lg:basis-full *:first:rounded-t-[inherit] in-data-[slim=true]:basis-full">
@@ -439,24 +388,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                         {bar?.kind === 'conflicts' && <ConflictBar threadId={thread.id} rowId={bar.rowId} label={bar.label} />}
                     </div>
                     <AgentsBar />
-                    <QueuedMessages
-                        messages={queued}
-                        updateUrl={(message) => updateQueued.url({ thread: thread.id, message: message.id })}
-                        removeUrl={(message) => destroyQueued.url({ thread: thread.id, message: message.id })}
-                        canEdit={canManageQueued}
-                        canSteerNow={working}
-                        // The waiting card already says what the queue waits for.
-                        queue={queue?.pause?.reason === 'blocked' && notice !== null ? { ...queue, pause: null } : queue}
-                        onResume={(onFinish) => router.post(resumeQueue.url(thread.id), {}, { preserveScroll: true, onError: (errors) => toast.error(Object.values(errors)[0] ?? 'Could not resume the queue.'), onFinish })}
-                        onMoveUp={moveUp}
-                        canRaiseDecision={multiplayer.isShared && queue?.pause?.reason !== 'decision'}
-                        onRaiseDecision={async (requestId, reason) => refusalOf(await raiseDecision(thread.id, requestId, reason))}
-                        onEdit={(message) => setEditingQueuedId(message.id)}
-                        inlineEditingId={editingQueuedId}
-                        onInlineEditEnd={() => setEditingQueuedId(null)}
-                        testId="thread-queued-messages"
-                        className="max-h-40 overflow-y-auto max-lg:basis-full in-data-[slim=true]:basis-full"
-                    />
+                    <QueueStatus queue={queue} />
                     {bar?.kind === 'working' && isCollapsed && (
                         <span className="flex shrink-0 items-center gap-1.5 pl-3 text-[13px] text-muted" data-testid="thread-composer-working">
                             <TerrainMark size={14} />
@@ -523,7 +455,7 @@ export function ThreadComposer({ queued = [], queue = null, thread, composer, no
                             {!isComment && <ContextRing liveSteps={liveSteps} composer={composer} model={form.data.model} threadId={thread.id} />}
                             {draftStatus === 'idle' ? (
                                 <span className={cn('text-[11px] text-faint lg:truncate max-lg:basis-full', hint.startsWith('Enter to send') && 'max-lg:hidden @max-md:hidden')} data-testid="thread-composer-hint">
-                                    {isQueuedCommand ? 'Sent as the next turn while Yak is working' : hint}
+                                    {isQueuedCommand ? 'Sent as the next turn while Yak is working' : queuesMessage ? hint.replace('Enter to send', 'Enter to queue') : hint}
                                 </span>
                             ) : (
                                 <DraftStatusLine status={draftStatus} />

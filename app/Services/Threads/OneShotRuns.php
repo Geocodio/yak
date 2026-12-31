@@ -11,6 +11,8 @@ use App\DataTransferObjects\TaskStop;
 use App\Enums\StopKind;
 use App\Enums\TurnState;
 use App\Exceptions\AccountSlotUnavailable;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\ClaudeAccount;
 use App\Models\TaskRun;
 use App\Services\ClaudeAccounts\AccountConcurrency;
@@ -21,6 +23,7 @@ use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
 use App\Services\IncusSandboxManager;
 use App\Services\Plugins\SandboxPluginBundle;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskLogger;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Support\SecretRedactor;
@@ -57,10 +60,13 @@ class OneShotRuns
         private readonly RunawayGuard $guard,
         private readonly ClaudeModelCatalog $models,
         private readonly RunnerDelivery $runnerDelivery,
+        private readonly SandboxServers $servers,
     ) {}
 
     /**
      * @throws AccountSlotUnavailable when the account has no free turn slot
+     * @throws SandboxServerUnreachable when the runner server of the sandbox stops answering for good
+     * @throws SandboxCommandFailed when the agent process on a runner server ends without a word, as when the server goes down
      */
     public function run(AgentRunRequest $request, TaskRun $run, ClaudeAccount $account): AgentRunResult
     {
@@ -111,6 +117,8 @@ class OneShotRuns
         $ended = false;
         $observerFailed = false;
         $lastHeartbeat = $startedAt;
+        $server = SandboxReference::parse($request->containerName)->server;
+        $lastServerAnswer = $startedAt;
         $lastSequence = 0;
 
         while (! $ended) {
@@ -123,6 +131,14 @@ class OneShotRuns
             if (CarbonImmutable::now() >= $lastHeartbeat->addSeconds(self::HEARTBEAT_SECONDS)) {
                 $lastHeartbeat = CarbonImmutable::now();
                 $run->forceFill(['oneshot_heartbeat_at' => $lastHeartbeat])->save();
+
+                if ($this->servers->isReachable($server)) {
+                    $lastServerAnswer = $lastHeartbeat;
+                } elseif ($lastHeartbeat >= $lastServerAnswer->addSeconds((int) config('yak.sandbox.server_lost_seconds'))) {
+                    $this->streams->command($channel, ['type' => 'kill']);
+
+                    throw SandboxServerUnreachable::named($server);
+                }
             }
 
             $entries = $this->streams->read([$channel], $consumer, 1000, 100);
@@ -186,6 +202,11 @@ class OneShotRuns
 
         if ($resultEvent === null && $failure === null) {
             $reason = $runnerError === null || $runnerError === '' ? '' : ": {$runnerError}";
+
+            // A runner server that goes down takes the agent with it before its readings stop.
+            if ($reason === '' && $server !== SandboxReference::LOCAL) {
+                throw new SandboxCommandFailed("The agent runner on {$server} exited before the turn ended (exit code {$exitCode})");
+            }
 
             return AgentRunResult::failure("The agent runner exited before the turn ended (exit code {$exitCode}){$reason}", '{}');
         }

@@ -64,6 +64,7 @@ Turn on **Sensitive data** for a connection that holds customer or production da
 - The first call in a thread makes the thread private, and the thread family stays that way. The person who asked and the people who took part keep it when they may use the connection. Sub-threads and follow-up threads inherit the rule.
 - If people who may not use the connection can see the thread, Yak does not call. It asks on the thread: **Make private and continue** removes them, **Do not read** leaves the connection alone. Only the owner of the thread can make it private, and only when they may use the connection. Otherwise the card says who must do what. Everybody who takes part can choose **Do not read**.
 - Threads that used the connection before you marked it as sensitive stay as they are until the next use. Yak tells you how many of them are open.
+- Push notifications and emails about the private thread leave out its title and content.
 - After that the thread can be shared only with people who may use the connection.
 - Files the thread shared with the team open only for people who may use the connection, also files shared before the read. A turn without a person, such as one started from Slack, also leaves personal accounts alone in sub-threads.
 - Removing the connection, or turning it off, opens nothing: what threads read from it stays closed to people who could not use it.
@@ -81,7 +82,7 @@ The prompt of such a thread, and the instructions for pull request descriptions,
 
 ## Yak's own tools
 
-Yak always offers two read-only tools for other threads, also in a public repo: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) or by its issue key, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
+Yak always offers two read-only tools for other threads, also in a public repo: `find_threads` and `read_thread`. They find a thread by words of its title, by its pull request (link or number) by its issue key, or with `in_project` by the project they share, and return only threads the person can open. A private thread is included only when everybody who sees the current thread can open it. Answers stay under 32 KB and secrets are removed.
 
 ## Yak's own telemetry
 

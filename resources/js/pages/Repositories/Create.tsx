@@ -1,5 +1,5 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
-import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput } from '@geocodio/console-ui';
+import { Button, Checkbox, EmptyState, Field, PageHeader, Select, Skeleton, TextInput, cn } from '@geocodio/console-ui';
 import { AlertTriangle, CircleCheck, Search } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AddRepositoryRow, ROW_GRID, type RowChoice } from '@/components/repositories/add/AddRepositoryRow';
@@ -8,6 +8,7 @@ import { isWaitingOn } from '@/components/async/asyncState';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { MAX_BATCH_SIZE, addButtonLabel, filterCounts, filterRepositories, selectionSummary, toggleAll, type RepositoryFilter } from '@/lib/addRepositories';
 import { guessSentryProject } from '@/lib/sentryProjectGuess';
 import { unclaimedErrors } from '@/lib/unclaimedErrors';
@@ -18,6 +19,7 @@ import repos from '@/routes/repos';
 import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
 import type { AddableCatalog, AddableRepository, RepositoryDocsLinks, SentryProjectOption, RepositoryOptions } from '@/types/repositories';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = PageProps<{
     options: RepositoryOptions;
@@ -95,6 +97,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
 
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' || catalog.state === 'refreshing' });
 
+    const entrance = useContentEntrance(catalog.state === 'loading');
     const [choices, setChoices] = useState<Record<string, RowChoice>>({});
     const [filter, setFilter] = useState<RepositoryFilter>('active');
     const [search, setSearch] = useState('');
@@ -290,12 +293,12 @@ export default function Create({ options, currentUserId, installationUrl, added,
     return (
         <>
             <Head title="Add repositories" />
-            <PageHeader crumbs={['Repositories', 'Add']} />
+            <PageHeader crumbs={settingsCrumbs('repositories', 'Add')} />
             {connect !== null ? <div className="min-h-0 flex-1 overflow-auto px-4 py-12 sm:py-16"><RepositoryAccessCard view={connect} /></div> : (
             <div className="relative flex min-h-0 flex-1 flex-col">
                 <div className="min-h-0 flex-1 overflow-auto">
-                    <div className="mx-auto w-full max-w-[1180px] px-6 py-6">
-                        <h1 className="mb-1 text-[20px] font-semibold tracking-tight">Add repositories</h1>
+                    <div className={cn(SETTINGS_COLUMN, 'py-6')}>
+                        <h1 className="mb-1 text-[18px] font-semibold">Add repositories</h1>
                         <p className="mb-5 text-[13px] text-muted" data-testid="not-on-yak-count">
                             {catalog.state === 'loading' || catalog.error ? '\u00a0' : `${isYakAdmin ? 'Every repository that you can open on GitHub' : 'The repositories that you administer on GitHub'}. ${repositories.length === 0 ? 'None is left to add' : `${repositories.length} ${repositories.length === 1 ? 'is' : 'are'} not on Yak yet`}.`}
                         </p>
@@ -337,7 +340,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                     <SkeletonRows />
                                 ) : (
                                     catalog.error ? (
-                                        <div className="m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]" role="alert" data-testid="catalog-error">
+                                        <div className={cn('m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]', entrance)} role="alert" data-testid="catalog-error">
                                             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-fail" aria-hidden />
                                             <p>
                                                 {catalog.error}{' '}
@@ -345,13 +348,13 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                             </p>
                                         </div>
                                     ) : (
-                                        <>
+                                        <div className={entrance}>
                                             <div className={`${ROW_GRID} border-b border-hair px-4 py-2 text-[11px] font-medium tracking-wide text-muted uppercase`}>
                                                 <Checkbox label="Select all shown" hideLabel checked={isAllShownSelected ? true : shown.some((repository) => selected.has(repository.fullName)) ? 'indeterminate' : false} onCheckedChange={toggleEveryShown} />
                                                 <span>Repository</span>
                                                 <span className="hidden sm:block">Last push</span>
                                                 <span className="hidden sm:block">CI</span>
-                                                <span className="hidden sm:block">Review PRs</span>
+                                                <span className="hidden sm:block">Check PRs</span>
                                                 <span />
                                             </div>
                                             {shown.length === 0 ? (
@@ -375,7 +378,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                                     ))}
                                                 </ul>
                                             )}
-                                        </>
+                                        </div>
                                     )
                                 )}
 
@@ -390,7 +393,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                 <div className="rounded-card border border-hair bg-panel p-4">
                                     <h2 className="mb-3 text-[13px] font-semibold">For every repository you add</h2>
                                     <div className="flex flex-col gap-4">
-                                        <Checkbox label="Review the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
+                                        <Checkbox label="Check the pull requests that are open now" checked={applyToOpenPrs} onCheckedChange={setApplyToOpenPrs} />
                                         <Field label="Responsible person">
                                             <Select options={[...options.users, { value: '', label: 'Nobody' }]} value={responsibleUserId} onChange={(value) => setResponsibleUserId(value ?? '')} />
                                         </Field>
@@ -401,8 +404,8 @@ export default function Create({ options, currentUserId, installationUrl, added,
                     </div>
                 </div>
 
-                <div className="sticky bottom-0 z-10 border-t border-hair bg-panel/95 px-6 py-3 backdrop-blur" data-testid="add-bar">
-                    <div className="mx-auto flex w-full max-w-[1180px] flex-wrap items-center justify-between gap-3">
+                <div className="sticky bottom-0 z-10 border-t border-hair bg-panel/95 px-4 py-3 sm:px-8 backdrop-blur" data-testid="add-bar">
+                    <div className="mx-auto flex w-full max-w-[1136px] flex-wrap items-center justify-between gap-3">
                         <p className="text-[13px] text-muted" data-testid="selection-summary">{selectedRepositories.length === 0 ? 'No repositories selected' : selectionSummary(selectedRepositories.length, reviewOnCount)}</p>
                         <div className="flex items-center gap-2">
                             <Button variant="tertiary" disabled={selectedRepositories.length === 0 || form.processing} onClick={() => setChoices({})}>Clear selection</Button>

@@ -5,6 +5,7 @@ use App\Enums\ThreadShareMode;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
+use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -81,7 +82,7 @@ it('renders the thread page for the phone user on the embed guard', function () 
 
     actingAsEmbed($session);
     $this->get('/app/embed/threads/' . $thread->public_id)->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('auth.user.id', $user->id));
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('auth.user.id', $user->id)->missing('hasAsk'));
 
     expect(Auth::getDefaultDriver())->toBe('web');
 });
@@ -151,6 +152,7 @@ it('runs card actions with drive rights', function (string $name, string $method
     ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
     ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
     ['threads.usage-limit.check', 'POST', '/threads/{thread}/usage-limit/check', []],
+    ['threads.claude.try-now', 'POST', '/threads/{thread}/claude/try-now', []],
     ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
 ]);
 
@@ -190,6 +192,16 @@ it('serves the walkthrough videos, screenshots and thumbnails of a thread to an 
     actingAsEmbed($session);
     $this->get($video->signedUrl())->assertOk();
     $this->get((string) $thumbnail->publicUrl())->assertOk();
+});
+
+it('opens a file that Claude gave the project of the thread for an embed session', function () {
+    Storage::fake('artifacts');
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+    $file = ProjectFile::factory()->containing('The plan')->create(['name' => 'plan.txt', 'thread_id' => $thread->id]);
+    $thread->update(['project_id' => $file->project_id]);
+
+    actingAsEmbed($session);
+    $this->get(route('projects.files.show', [$file->project, $file]))->assertOk()->assertHeader('Content-Security-Policy');
 });
 
 it('lets a share recipient reach a card action and hides the thread from a stranger', function () {

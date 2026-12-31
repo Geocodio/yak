@@ -7,8 +7,8 @@ use App\Models\Thread;
 use App\Services\Threads\ThreadNotificationGuard;
 
 /**
- * Builds what a push may say. Thread payloads go through the guard so a
- * private thread never leaks its title or body.
+ * Builds what a push may say. Thread payloads go through the guard, which
+ * leaves out the text of a thread that read a sensitive connection.
  */
 class PushPayloadFactory
 {
@@ -16,8 +16,7 @@ class PushPayloadFactory
 
     /**
      * `$fragment` is the element id the thread page scrolls to (`card-question`); it rides on the url, so the browser
-     * and the app read it the same way. A `$title` that names the event itself replaces the thread's title, which a
-     * private thread would hide.
+     * and the app read it the same way. A `$title` that names the event itself replaces the thread's title.
      *
      * @return array{title: string, body: string, url: string, tag: string, event: string, kind: 'thread'|'account', id: ?string}
      */

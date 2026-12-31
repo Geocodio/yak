@@ -28,34 +28,9 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [
-                    {
-                        "key": "sentry",
-                        "label": "Sentry",
-                        "count": 1
-                    }
-                ],
-                "starters": [
-                    {
-                        "key": "yak",
-                        "name": "Yak",
-                        "avatarUrl": null,
-                        "count": 1
-                    },
-                    {
-                        "key": "no_owner",
-                        "name": "No owner",
-                        "avatarUrl": null,
-                        "count": 1
-                    }
-                ],
-                "repos": [
-                    {
-                        "key": "acme/app",
-                        "count": 1,
-                        "workingCount": 0
-                    }
-                ]
+                "sources": [],
+                "starters": [],
+                "repos": []
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -68,7 +43,11 @@
                 "state": "ready",
                 "items": []
             },
-            "needsOwner": [
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
+            "errorFixes": [
                 {
                     "id": "thread01",
                     "title": "TypeError in the batch job",
@@ -110,7 +89,10 @@
                     "isDusty": false,
                     "idleDays": 0,
                     "stateLine": "Failed",
-                    "startedAt": "2026-03-02T09:30:00+00:00"
+                    "startedAt": "2026-03-02T09:30:00+00:00",
+                    "section": "look",
+                    "errorKind": "alert",
+                    "errorOwner": null
                 }
             ],
             "views": []
@@ -126,8 +108,8 @@
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": false,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -139,7 +121,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -209,9 +191,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -243,11 +226,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_started",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -255,8 +238,8 @@
                         "title": "TypeError in the batch job",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_started",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -379,7 +362,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -451,7 +434,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -463,10 +446,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -588,6 +571,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -648,6 +632,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "everyone",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -662,10 +653,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -679,6 +671,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -724,6 +717,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": null,
@@ -752,7 +747,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

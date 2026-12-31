@@ -1,8 +1,12 @@
+import { findTokens, stripTokens, tokenText } from '../components/attachments/attachmentTokens.ts';
+import type { AttachmentData } from '@/types/tasks';
 import type { AskMessage, AskPicture, AskRepository } from '@/types/ask';
 
 /** The rules that read what a person typed. No component, so `node --test` runs them. */
 
 const WORK = /^(please |can you |could you )?(add|fix|build|change|make|remove|update|write|create|refactor|migrate|implement|rename|delete|investigate|research)\b/i;
+/** "Make a thread for that" is about the conversation, so Yak has to read it and write the thread. "Make a thread filter" is work. */
+const THREAD_REQUEST = /^(please |can you |could you )?(make|create|start|open|write|add)\s+((me|us|this|that|it|into)\s+)*(a|an|another|one|its own)\s+((new|separate|private|public|shared|team|research|quick|small|second|single|different)\s+)*thread(?=\s*([.,!?:]|$)|\s+(for|about|on|in|at|of|by|as|to|from|out|with|without|using|based|that|this|these|those|it|where|when|which|who|while|if|because|since|so|and|or|but|then|now|today|here|again|too|instead|first|please)\b)/i;
 const QUESTION = /\?|^(how|what|why|who|when|where|which|did|does|do|is|are|was|has|have|can|could|should|would|idea|tell|explain)\b/i;
 /** Words that say nothing about what an earlier question was about. */
 const SMALL_WORDS = new Set(['the', 'this', 'that', 'what', 'which', 'thread', 'does', 'did', 'how', 'our', 'and', 'for', 'with', 'you', 'can', 'are', 'long', 'have', 'was', 'why', 'who', 'when', 'where']);
@@ -30,10 +34,10 @@ export function paletteOrder(text: string, commandLabels: string[], hasResults: 
         return 'thread';
     }
 
-    return QUESTION.test(typed) || !hasResults ? 'ask' : 'results';
+    return THREAD_REQUEST.test(typed) || QUESTION.test(typed) || !hasResults ? 'ask' : 'results';
 }
 
-export const isWork = (text: string): boolean => WORK.test(text.trim()) && wordsOf(text).length > 2;
+export const isWork = (text: string): boolean => WORK.test(text.trim()) && !THREAD_REQUEST.test(text.trim()) && wordsOf(text).length > 2;
 
 /** Up to three earlier questions that share a telling word with the text, newest first. */
 export function askedBefore(messages: AskMessage[], text: string): AskMessage[] {
@@ -55,8 +59,13 @@ const END = /[.?!\s]+$/;
 /** Whether the title says all of the text, so that the text need not stand below it once more. */
 export const isAllInTitle = (text: string): boolean => titleFrom(text).toLowerCase() === text.trim().replace(POLITE, '').replace(END, '').toLowerCase();
 
+/** The label of a file, such as `[Image #1]`, wherever it stands. */
+const LABEL = /\s*\[(?:Image|File) #\d+\]/g;
+
+export const withoutLabels = (text: string): string => text.replace(LABEL, '').trim();
+
 export function titleFrom(text: string): string {
-    const line = text.trim().replace(POLITE, '').split('\n')[0].trim();
+    const line = withoutLabels(text).replace(POLITE, '').split('\n')[0].trim();
     const title = [...line].slice(0, TITLE_CHARACTERS).join('').replace(END, '');
 
     return title.charAt(0).toUpperCase() + title.slice(1);
@@ -84,7 +93,9 @@ export function repositoryOfAnswer(message: Pick<AskMessage, 'question' | 'answe
     return repositoryFrom(message.question, repositories, null) ?? openThread ?? repositoryFrom(message.answer ?? '', repositories, lastPick);
 }
 
-export type Fact = { text: string; isTaken: boolean; picture?: AskPicture };
+export type Fact = { text: string; isTaken: boolean; picture?: AskPicture; /** A file of the person. Its label stays the one that their words use. */ file?: AttachmentData };
+
+export const factOfFile = (file: AttachmentData): Fact => ({ text: file.name, isTaken: true, file });
 
 /** A picture of this conversation, wherever Yak wrote it. */
 const PICTURE = /!\[[^\]\n]*\]\(\/ask\/pictures\/(\d+)\)/g;
@@ -158,7 +169,7 @@ const plain = (line: string): string => line
     .trim();
 
 /** What Yak can take along to a thread: the question and the sentences of the answer, each to be left out by itself. */
-export function factsFrom(question: string, answer: string | null, pictures: AskPicture[] = []): Fact[] {
+export function factsFrom(question: string, answer: string | null, pictures: AskPicture[] = [], files: AttachmentData[] = []): Fact[] {
     const sentences = (answer ?? '')
         .replace(PICTURE, '')
         .replace(/```[\s\S]*?(```|$)/g, '\n')
@@ -172,17 +183,36 @@ export function factsFrom(question: string, answer: string | null, pictures: Ask
         .slice(0, MAX_FACTS)
         .map((text) => ({ text: [...text].length > FACT_CHARACTERS ? `${[...text].slice(0, FACT_CHARACTERS).join('')}…` : text, isTaken: true }));
 
-    return [...words, ...picturesIn(answer, pictures).map((picture) => ({ text: picture.title, isTaken: true, picture }))];
+    return [...words, ...files.map(factOfFile), ...picturesIn(answer, pictures).map((picture) => ({ text: picture.title, isTaken: true, picture }))];
+}
+
+/** The labels of the taken pictures, in their order. They count on after every file, so no label of a file that stays behind gets a new meaning. */
+export function pictureLabels(facts: Fact[]): string[] {
+    const last = Math.max(0, ...facts.map((fact) => Number(fact.file?.reference?.split('#')[1] ?? 0)));
+
+    return facts.filter((fact) => fact.isTaken && fact.picture !== undefined).map((_, index) => `Image #${last + index + 1}`);
 }
 
 /** The first message of the thread. Its readers see this text and nothing else of the conversation. */
 export function descriptionFrom(title: string, facts: Fact[], added = ''): string {
     const taken = facts.filter((fact) => fact.isTaken);
     const pictures = taken.filter((fact) => fact.picture !== undefined);
-    // A picture is a file of the message. Its mark counts the files in the order in which they are sent.
-    const lines = taken.map((fact) => (fact.picture === undefined ? `- ${fact.text}` : `- [Image #${pictures.indexOf(fact) + 1}] ${fact.text}`));
+    const labels = pictureLabels(facts);
+    const words = [title, added, ...taken.map((fact) => fact.text)].join('\n');
+    const lines = taken.flatMap((fact) => {
+        const label = fact.picture !== undefined ? labels[pictures.indexOf(fact)] : fact.file?.reference;
 
-    return [title, added.trim(), lines.length === 0 ? '' : `What we know:\n${lines.join('\n')}`].filter((part) => part !== '').join('\n\n');
+        if (label === undefined || label === null) {
+            return [`- ${fact.text}`];
+        }
+
+        // The person's own words name the file already.
+        return fact.file !== undefined && findTokens(words, new Set([label])).length > 0 ? [] : [`- ${tokenText(label)} ${fact.text}`];
+    });
+    const leftBehind = facts.flatMap((fact) => (!fact.isTaken && fact.file?.reference ? [fact.file.reference] : []));
+    const text = [title, added.trim(), lines.length === 0 ? '' : `What we know:\n${lines.join('\n')}`].filter((part) => part !== '').join('\n\n');
+
+    return stripTokens(text, leftBehind);
 }
 
 /** "Yesterday", or null for today. */

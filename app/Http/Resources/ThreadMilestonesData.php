@@ -97,7 +97,7 @@ final class ThreadMilestonesData
             $milestone = match (true) {
                 ConflictFixes::progressOf($row) === 'pushing' => ['key' => 'pushing', 'label' => "Pushing to #{$row->pull_request_number}", 'tone' => 'running', 'url' => null],
                 $row->conflict_fix_state === null && $row->pull_request_mergeable_state === 'dirty' => ['key' => 'conflicts', 'label' => 'Conflicts with ' . app(ConflictFixes::class)->baseOf($row), 'tone' => 'bad', 'url' => null],
-                $row->conflict_fix_run_id === $newest->id && $row->ci_status === 'running' => ['key' => 'checks_running', 'label' => 'Checks running', 'tone' => 'running', 'url' => null],
+                $row->conflict_fix_run_id === $newest->id && $row->ci_status === 'running' => ['key' => 'checks_running', 'label' => 'CI is running', 'tone' => 'running', 'url' => null],
                 default => null,
             };
 

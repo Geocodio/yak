@@ -1,8 +1,9 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
-import { Button, PageHeader, StatusPill } from '@geocodio/console-ui';
+import { Button, PageHeader, StatusPill, cn } from '@geocodio/console-ui';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { addedTitle, progressSummary } from '@/lib/addRepositories';
 import { repos as repositoriesIndex } from '@/routes';
 import repos from '@/routes/repos';
@@ -85,10 +86,10 @@ export default function Adding({ repositories }: Props) {
     return (
         <>
             <Head title="Adding repositories" />
-            <PageHeader crumbs={['Repositories', 'Setup']} />
+            <PageHeader crumbs={settingsCrumbs('repositories', 'Setup')} />
             <div className="min-h-0 flex-1 overflow-auto">
-                <div className="mx-auto w-full max-w-[860px] px-6 py-6">
-                    <h1 className="mb-5 text-[20px] font-semibold tracking-tight" data-testid="added-title">
+                <div className={cn(SETTINGS_COLUMN, 'py-6')}>
+                    <h1 className="mb-5 text-[18px] font-semibold" data-testid="added-title">
                         {addedTitle(repositories.length)}
                     </h1>
 

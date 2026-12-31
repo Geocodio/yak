@@ -2,9 +2,12 @@
 
 use App\Agents\BrokerAgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
+use App\DataTransferObjects\HostReading;
 use App\Enums\ClaudeAccountStatus;
 use App\Enums\TaskMode;
 use App\Exceptions\AccountSlotUnavailable;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\ClaudeAccount;
 use App\Models\ClaudeAccountRoute;
 use App\Models\ClaudeAccountUsageSample;
@@ -15,6 +18,7 @@ use App\Services\ClaudeAccounts\ClaudeModelCatalog;
 use App\Services\ClaudeAccounts\StoppedReviews;
 use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Telemetry\RunContext;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -64,10 +68,10 @@ beforeEach(function () {
     RunContext::set($this->run->id);
 
     $this->channel = 'runs:' . $this->run->id;
-    $this->makeRequest = fn (int $timeoutSeconds = 60): AgentRunRequest => new AgentRunRequest(
+    $this->makeRequest = fn (int $timeoutSeconds = 60, string $containerName = 'yak-review-1'): AgentRunRequest => new AgentRunRequest(
         prompt: 'Review this pull request',
         systemPrompt: 'You are Yak',
-        containerName: 'yak-review-1',
+        containerName: $containerName,
         timeoutSeconds: $timeoutSeconds,
         maxBudgetUsd: 5.0,
         maxTurns: 50,
@@ -597,4 +601,56 @@ it('keeps the run result when the stream observer throws', function () {
     expect($result->isError)->toBeFalse()
         ->and($result->resultSummary)->toBe('scrubbed result 2')
         ->and(TaskLog::where('yak_task_id', $this->task->id)->where('message', 'A stream observer failed')->count())->toBe(1);
+});
+
+/** The server gives no reading in the given seconds of the run. */
+function oneShotServerSilentBetween(int $from, int $until): void
+{
+    $startedAt = CarbonImmutable::now();
+    test()->partialMock(SandboxServers::class)->shouldReceive('reading')->andReturnUsing(function () use ($startedAt, $from, $until): ?HostReading {
+        $second = $startedAt->diffInSeconds(CarbonImmutable::now());
+
+        return $second >= $from && $second < $until ? null : new HostReading(now()->getTimestamp(), 1, 1, 0.0, 1, 0, 1);
+    });
+}
+
+it('stops a run whose server gives no reading for 120 seconds, and gives back the slot and the placeholder', function () {
+    $this->freezeSecond();
+    $this->channel = "runs:{$this->run->id}@runner-1";
+    $startedAt = CarbonImmutable::now();
+    oneShotServerSilentBetween(45, 9999);
+
+    expect(fn () => app(BrokerAgentRunner::class)->run(($this->makeRequest)(1000, 'runner-1:task-5')))->toThrow(SandboxServerUnreachable::class);
+
+    $sent = ($this->sentTo)($this->channel);
+    // The last reading was seen at 30 seconds.
+    expect((int) $startedAt->diffInSeconds(CarbonImmutable::now()))->toBe(150)
+        ->and(array_column($sent, 'type'))->toBe(['start_runner', 'turn', 'kill', 'end'])
+        ->and(app(AuthProxyPlaceholders::class)->resolve($sent[0]['start']['placeholder'], '10.0.0.7'))->toBeNull()
+        ->and($this->run->fresh()->account_slot_held_at)->toBeNull();
+});
+
+it('goes on after a server gave no reading for 60 seconds, twice', function () {
+    $this->freezeSecond();
+    $startedAt = CarbonImmutable::now();
+    $silent = fn (int $second): bool => ($second >= 45 && $second < 105) || ($second >= 130 && $second < 190);
+    $this->partialMock(SandboxServers::class)->shouldReceive('reading')
+        ->andReturnUsing(fn (): ?HostReading => $silent((int) $startedAt->diffInSeconds(CarbonImmutable::now())) ? null : new HostReading(now()->getTimestamp(), 1, 1, 0.0, 1, 0, 1));
+
+    $result = app(BrokerAgentRunner::class)->run(($this->makeRequest)(240, 'runner-1:task-5'));
+
+    expect($result->resultSummary)->toContain('timed out after 240 seconds');
+});
+
+it('never asks for readings on the main server', function () {
+    $this->partialMock(SandboxServers::class)->shouldNotReceive('reading');
+
+    expect(app(BrokerAgentRunner::class)->run(($this->makeRequest)(200))->resultSummary)->toContain('timed out');
+});
+
+it('throws when the agent process on a runner server ends without a word', function () {
+    $this->channel = "runs:{$this->run->id}@runner-1";
+    ($this->feed)('runner-exit-mid-turn');
+
+    expect(fn () => app(BrokerAgentRunner::class)->run(($this->makeRequest)(60, 'runner-1:task-5')))->toThrow(SandboxCommandFailed::class, 'exited before the turn ended');
 });

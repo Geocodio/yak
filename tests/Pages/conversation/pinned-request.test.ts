@@ -23,6 +23,9 @@ async function openWithReplies(yak: Yak, page: Page, change?: (messages: ThreadM
 
 const elementId = (message: { uuid: string | null; id: string }) => `message-${message.uuid ?? message.id}`;
 
+/** Waits until the line has slid in. A click before that makes Playwright scroll the conversation to reach the line, which unpins the request. */
+const lineInPlace = (page: Page) => expect(page.getByTestId('thread-pinned-request-jump')).toBeInViewport({ ratio: 1 });
+
 test('pins the request a reader scrolled past and swaps in the one before further up', async ({ yak, page }) => {
     await openWithReplies(yak, page);
     const messages = yak.props.messages.filter((message: ThreadMessage) => !message.isRetry);
@@ -72,6 +75,7 @@ test('a click on the line jumps to the request', async ({ yak, page }) => {
 
     await scrollMessageTo(page, target, 'past');
     await expect(pinned).toHaveAttribute('data-message-id', target);
+    await lineInPlace(page);
     await page.getByTestId('thread-pinned-request-jump').click();
     await expect.poll(() => page.evaluate(({ selector, target }) => Math.abs(document.getElementById(target)!.getBoundingClientRect().top - document.querySelector(selector)!.getBoundingClientRect().top) < 40, { selector: scrollerSelector, target })).toBe(true);
     // The mark is a ring 4 pixels around the request: its upper side shows below the edge too.
@@ -100,6 +104,7 @@ test('a jump from the bottom reaches the request while the conversation grows', 
     await expect(pinned).toHaveAttribute('data-shown', 'true');
     const target = (await pinned.getAttribute('data-message-id'))!;
 
+    await lineInPlace(page);
     await page.getByTestId('thread-pinned-request-jump').click();
     // A streamed reply grows the conversation while the view is on its way up.
     await page.evaluate((target) => {
@@ -157,6 +162,7 @@ test('a Linear ticket name in the line is text, so a click on it only jumps to t
     await expect(page.locator(`[id="${target}"] a[data-linear-issue]`)).toHaveCount(1);
     await expect(pinned).toContainText('Start from ENG-1612.');
     await expect(pinned.locator('a')).toHaveCount(0);
+    await lineInPlace(page);
     await pinned.getByText('Start from ENG-1612.').click();
     await expect(page.locator(`[id="${target}"]`)).toBeInViewport({ ratio: 1 });
 });

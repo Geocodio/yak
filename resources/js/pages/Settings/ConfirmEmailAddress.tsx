@@ -1,6 +1,7 @@
 import { Head, router } from '@inertiajs/react';
 import { Button } from '@geocodio/console-ui';
 import { useState, type ReactNode } from 'react';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import type { PageProps } from '@/types/shared';
 
@@ -39,4 +40,4 @@ export default function ConfirmEmailAddress({ emailAddress, confirmUrl }: Props)
     );
 }
 
-ConfirmEmailAddress.layout = (page: ReactNode) => <SettingsLayout slug="profile">{page}</SettingsLayout>;
+ConfirmEmailAddress.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="profile">{page}</SettingsLayout></AppLayout>;

@@ -13,7 +13,7 @@ export function PublicRepoHeaderBadge() {
 
     return (
         <Popover.Root>
-            <Popover.Trigger openOnHover delay={200} closeDelay={200} className="inline-flex shrink-0 cursor-default rounded-pill outline-none focus-visible:ring-2 focus-visible:ring-accent" data-testid="public-repo-trigger">
+            <Popover.Trigger openOnHover delay={200} closeDelay={200} className="inline-flex shrink-0 cursor-default rounded-pill focus-visible:outline-offset-0" data-testid="public-repo-trigger">
                 <PublicRepoBadge />
             </Popover.Trigger>
             <Popover.Portal>

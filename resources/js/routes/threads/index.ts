@@ -1,6 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 import messages from './messages'
 import agents from './agents'
+import claude from './claude'
 import people from './people'
 import comments from './comments'
 import notes from './notes'
@@ -17,6 +18,7 @@ import continueWork from './continue-work'
 import ci from './ci'
 import settings from './settings'
 import usageLimit from './usage-limit'
+import account from './account'
 import walkthrough from './walkthrough'
 import clarificationAnswers from './clarification-answers'
 import holds from './holds'
@@ -28,6 +30,7 @@ import idea from './idea'
 import wipRescue from './wip-rescue'
 import restore from './restore'
 import newMethodCa2948 from './new'
+import project from './project'
 import views from './views'
 import snooze from './snooze'
 import draft from './draft'
@@ -56,6 +59,7 @@ import linearTicketsAc306f from './linear-tickets'
 import linearPeopleFf978c from './linear-people'
 import repositories from './repositories'
 import pullRequests from './pull-requests'
+import armedMerges from './armed-merges'
 /**
 * @see \App\Http\Controllers\Threads\ThreadMessageController::stop
 * @see app/Http/Controllers/Threads/ThreadMessageController.php:90
@@ -726,7 +730,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -741,7 +745,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -750,7 +754,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -760,7 +764,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:61
+* @see app/Http/Controllers/Threads/ThreadController.php:65
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -775,7 +779,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:61
+* @see app/Http/Controllers/Threads/ThreadController.php:65
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -808,7 +812,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:61
+* @see app/Http/Controllers/Threads/ThreadController.php:65
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -818,7 +822,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:61
+* @see app/Http/Controllers/Threads/ThreadController.php:65
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1278,7 +1282,7 @@ reviewItems.post = (args: { thread: string | { public_id: string } } | [thread: 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:116
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
 * @route '/threads/{thread}/review-loop'
 */
 export const reviewLoop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1293,7 +1297,7 @@ reviewLoop.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:116
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
 * @route '/threads/{thread}/review-loop'
 */
 reviewLoop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -1326,7 +1330,7 @@ reviewLoop.url = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:116
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
 * @route '/threads/{thread}/review-loop'
 */
 reviewLoop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1594,7 +1598,7 @@ myPullRequests.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => 
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
-* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @see app/Http/Controllers/Threads/LinearTicketController.php:20
 * @route '/threads/new/linear-tickets'
 */
 export const linearTickets = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1609,7 +1613,7 @@ linearTickets.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
-* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @see app/Http/Controllers/Threads/LinearTicketController.php:20
 * @route '/threads/new/linear-tickets'
 */
 linearTickets.url = (options?: RouteQueryOptions) => {
@@ -1618,7 +1622,7 @@ linearTickets.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
-* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @see app/Http/Controllers/Threads/LinearTicketController.php:20
 * @route '/threads/new/linear-tickets'
 */
 linearTickets.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1628,7 +1632,7 @@ linearTickets.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearTickets
-* @see app/Http/Controllers/Threads/LinearTicketController.php:19
+* @see app/Http/Controllers/Threads/LinearTicketController.php:20
 * @route '/threads/new/linear-tickets'
 */
 linearTickets.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1638,7 +1642,7 @@ linearTickets.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => (
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
-* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @see app/Http/Controllers/Threads/LinearTicketController.php:49
 * @route '/threads/new/linear-people'
 */
 export const linearPeople = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1653,7 +1657,7 @@ linearPeople.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
-* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @see app/Http/Controllers/Threads/LinearTicketController.php:49
 * @route '/threads/new/linear-people'
 */
 linearPeople.url = (options?: RouteQueryOptions) => {
@@ -1662,7 +1666,7 @@ linearPeople.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
-* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @see app/Http/Controllers/Threads/LinearTicketController.php:49
 * @route '/threads/new/linear-people'
 */
 linearPeople.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1672,7 +1676,7 @@ linearPeople.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\LinearTicketController::linearPeople
-* @see app/Http/Controllers/Threads/LinearTicketController.php:29
+* @see app/Http/Controllers/Threads/LinearTicketController.php:49
 * @route '/threads/new/linear-people'
 */
 linearPeople.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1725,7 +1729,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:856
+* @see routes/web.php:977
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1739,7 +1743,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:856
+* @see routes/web.php:977
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1765,7 +1769,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:856
+* @see routes/web.php:977
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1774,7 +1778,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:856
+* @see routes/web.php:977
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1786,6 +1790,7 @@ const threads = {
     messages: Object.assign(messages, messages),
     agents: Object.assign(agents, agents),
     stop: Object.assign(stop, stop),
+    claude: Object.assign(claude, claude),
     people: Object.assign(people, people),
     comments: Object.assign(comments, comments),
     notes: Object.assign(notes, notes),
@@ -1804,6 +1809,7 @@ const threads = {
     ci: Object.assign(ci, ci),
     settings: Object.assign(settings, settings),
     usageLimit: Object.assign(usageLimit, usageLimit),
+    account: Object.assign(account, account),
     runNext: Object.assign(runNext, runNext),
     cancel: Object.assign(cancel, cancel),
     move: Object.assign(move, move),
@@ -1825,6 +1831,7 @@ const threads = {
     new: Object.assign(newMethod, newMethodCa2948),
     store: Object.assign(store, store),
     show: Object.assign(show, show),
+    project: Object.assign(project, project),
     list: Object.assign(list, list),
     views: Object.assign(views, views),
     seen: Object.assign(seen, seen),
@@ -1866,6 +1873,7 @@ const threads = {
     repositorySetup: Object.assign(repositorySetup, repositorySetup),
     repositories: Object.assign(repositories, repositories),
     pullRequests: Object.assign(pullRequests, pullRequests),
+    armedMerges: Object.assign(armedMerges, armedMerges),
     unknown: Object.assign(unknown, unknown),
 }
 

@@ -3,11 +3,13 @@
 namespace App\Http\Resources;
 
 use App\Channels\Linear\LinearIssueClient;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Jobs\Threads\RefreshThreadLinearIssuesJob;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
+use App\Services\Linear\LinearTickets;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadAccess;
@@ -81,9 +83,10 @@ final class ThreadLinearIssuesData
     /**
      * Runs in the queued fetcher of a search: a reference resolves to its ticket, anything else is a text search.
      *
+     * @param  User|null  $viewer  leaves out the issues of private teams this person is not in
      * @return list<LinearIssueSearchResult>
      */
-    public static function search(string $query): array
+    public static function search(string $query, ?User $viewer = null): array
     {
         $client = app(LinearIssueClient::class);
         if ($client->isReference($query)) {
@@ -92,6 +95,10 @@ final class ThreadLinearIssuesData
             $snapshots = array_filter([$lookup->snapshot]);
         } else {
             $snapshots = $client->searchOrFail($query);
+        }
+
+        if ($viewer !== null) {
+            $snapshots = array_values(array_filter($snapshots, fn (LinearIssueSnapshot $issue): bool => app(LinearTickets::class)->canSee($viewer, $issue)));
         }
 
         return array_map(fn ($issue): array => [

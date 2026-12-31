@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Button, ConfirmDialog, Menu, PageHeader, TextInput, cn } from '@geocodio/console-ui';
+import { Button, ConfirmDialog, Menu, TextInput, cn } from '@geocodio/console-ui';
 import { FetchedSection } from '@/components/async/FetchedSection';
 import { JobFailure } from '@/components/async/JobFailure';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
@@ -7,6 +7,7 @@ import type { Fetched } from '@/types/async';
 import { ChevronDown, Loader2, Plus, RotateCw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { SkillCard, SkillRunCard } from '@/components/skills/SkillCard';
 import { InstallFromUrlDialog } from '@/components/skills/InstallFromUrlDialog';
 import { MarketplaceList } from '@/components/skills/MarketplaceList';
@@ -153,25 +154,20 @@ export default function Index({ catalog, filters }: Props) {
     return (
         <>
             <Head title="Skills" />
-            <PageHeader
-                crumbs={['Settings', 'Skills']}
-                actions={
-                    <Button variant="primary" icon={<Plus size={13} />} onClick={() => setShowInstallFromUrl(true)} data-testid="open-install-from-url">
-                        Install from URL
-                    </Button>
+            <SettingsLayout
+                slug="skills"
+                action={
+                    <>
+                        <Button variant="tertiary" icon={<RotateCw size={13} />} disabled={refreshing} onClick={refreshMarketplaces} data-testid="refresh-marketplaces">
+                            {refreshing ? 'Refreshing…' : 'Refresh marketplaces'}
+                        </Button>
+                        <Button variant="primary" icon={<Plus size={13} />} onClick={() => setShowInstallFromUrl(true)} data-testid="open-install-from-url">
+                            Install from URL
+                        </Button>
+                    </>
                 }
-                overflow={[
-                    {
-                        key: 'refresh',
-                        label: refreshing ? 'Refreshing…' : 'Refresh marketplaces',
-                        icon: <RotateCw size={13} />,
-                        disabled: refreshing,
-                        onSelect: refreshMarketplaces,
-                        testId: 'refresh-marketplaces',
-                    },
-                ]}
             >
-                <div className="flex items-center gap-2">
+                <div className="mb-6 flex flex-wrap items-center gap-2">
                     <div className="relative">
                         <TextInput
                             type="search"
@@ -205,9 +201,6 @@ export default function Index({ catalog, filters }: Props) {
                         }))}
                     />
                 </div>
-            </PageHeader>
-
-            <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5">
                 {failedOtherRuns.length > 0 && (
                     <div className="mb-4 space-y-2" data-testid="skills-failures">
                         {failedOtherRuns.map(([kind, run]) => <JobFailure key={kind} title="That did not work" message={run.message} />)}
@@ -375,7 +368,7 @@ export default function Index({ catalog, filters }: Props) {
                         );
                     }}
                 </FetchedSection>
-            </div>
+            </SettingsLayout>
 
             <InstallFromUrlDialog open={showInstallFromUrl} onOpenChange={setShowInstallFromUrl} />
 
@@ -409,7 +402,7 @@ function Section({ title, meta, children, ...rest }: { title: string; meta?: str
     return (
         <div className="mb-8" data-testid={rest['data-testid']}>
             <div className="mb-3 flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold uppercase tracking-wide text-faint">{title}</h2>
+                <h2 className="text-[14px] font-semibold">{title}</h2>
                 {meta && <span className="text-[11px] text-faint">{meta}</span>}
             </div>
             {children}

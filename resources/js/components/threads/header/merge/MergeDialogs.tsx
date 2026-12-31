@@ -5,6 +5,7 @@ import { usePage } from '@inertiajs/react';
 import { IconBrandGithub } from '@tabler/icons-react';
 import { ArrowRight, Check, CircleX, FileEdit, GitBranch, GitMerge, ListOrdered, Lock, RefreshCw, ShieldOff, Sparkles, TriangleAlert, UserPlus, Users, X, ExternalLink, ShieldAlert } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import type { SharedProps } from '@/types/shared';
@@ -64,7 +65,7 @@ const KIND_LOOK: Record<MergeBlocker['kind'], { icon: typeof CircleX; tone: stri
 };
 
 const CLEARED_LABEL: Partial<Record<MergeBlocker['kind'], string>> = {
-    failing_check: 'Required checks passed',
+    failing_check: 'Required CI passed',
     conflicts: 'Conflicts resolved',
     behind: 'Branch is up to date',
     missing_approval: 'Approved',
@@ -183,24 +184,24 @@ function BlockerCard({ flow, row, blocker, isCleared, isRunning }: CardProps) {
                 {detail !== null && detail !== '' && <div className="mt-px truncate text-[11.5px] text-muted">{detail}</div>}
             </div>
             {isCleared ? <Chip tone="ok">Cleared</Chip> : isRequestingReview ? <span className="inline-flex items-center gap-1.5 pr-1 text-[12px] font-medium text-info"><Spinner />Requesting</span> : fix?.button}
-            {isPicking && !isCleared && (
-                <form onSubmit={sendReview} className="col-span-2 col-start-2 flex flex-col gap-2" data-testid="review-picker">
-                    {people.length > 0 ? (
-                        <ReviewerList people={people} requested={requested} picked={picked} search={search} onSearch={setSearch} onToggle={(login) => setPicked((current) => (current.includes(login) ? current.filter((item) => item !== login) : [...current, login]))} />
-                    ) : (
-                        <input
-                            value={reviewers}
-                            onChange={(event) => setReviewers(event.target.value)}
-                            placeholder="GitHub username"
-                            aria-label="GitHub username to ask for a review"
-                            autoFocus
-                            data-testid="review-reviewers"
-                            className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand"
-                        />
-                    )}
-                    <ActionButton type="submit" variant="brand" size="sm" className="self-end" disabled={people.length > 0 && picked.length === 0} data-testid="review-send">Send</ActionButton>
-                </form>
-            )}
+            <Fold isOpen={isPicking && !isCleared} className="col-span-2 col-start-2">
+                    <form onSubmit={sendReview} className="flex flex-col gap-2" data-testid="review-picker">
+                        {people.length > 0 ? (
+                            <ReviewerList people={people} requested={requested} picked={picked} search={search} onSearch={setSearch} onToggle={(login) => setPicked((current) => (current.includes(login) ? current.filter((item) => item !== login) : [...current, login]))} />
+                        ) : (
+                            <input
+                                value={reviewers}
+                                onChange={(event) => setReviewers(event.target.value)}
+                                placeholder="GitHub username"
+                                aria-label="GitHub username to ask for a review"
+                                autoFocus
+                                data-testid="review-reviewers"
+                                className="h-7 min-w-0 rounded-[6px] border border-hair-strong bg-panel px-2 text-[12px] text-body outline-none placeholder:text-faint focus:border-brand"
+                            />
+                        )}
+                        <ActionButton type="submit" variant="brand" size="sm" className="self-end" disabled={people.length > 0 && picked.length === 0} data-testid="review-send">Send</ActionButton>
+                    </form>
+            </Fold>
             {fix !== null && fix.hint !== '' && !isPicking && (
                 <div id={hintId} className="col-span-2 col-start-2 hidden items-center gap-1.5 text-[11.5px] text-muted group-focus-within:flex group-hover:flex" data-testid="fix-hint">
                     <ArrowRight size={12} aria-hidden className="shrink-0" />
@@ -239,7 +240,7 @@ function GitHubLink({ href, label = 'GitHub' }: { href: string; label?: string }
 function BlockedDialog({ flow, row, isBypass }: { flow: PullRequestFlow; row: PullRequestRow; isBypass: boolean }) {
     const dialog = flow.dialog!;
     const blockers = dialog.result?.blockers ?? [];
-    const progress = blockerProgress(blockers, row, dialog.baseline ?? row);
+    const progress = blockerProgress(blockers, row, dialog.seen);
     const method = dialog.method ?? defaultMethod(row);
     const keepsOpen = dialog.keepsOpen;
     const staysOpen = flow.data !== null && (holdReason(flow.data, [row.rowId]) !== null || (keepsOpen ?? flow.data.afterMerge.remainingWork !== null));
@@ -396,7 +397,7 @@ function NoTokenDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestR
 
 function OutOfOrderDialog({ flow, row }: { flow: PullRequestFlow; row: PullRequestRow }) {
     const rows = flow.data?.pullRequests ?? [];
-    const earlier = earlierOpen(rows, row.rowId) as PullRequestRow[];
+    const earlier = earlierOpen(rows, row.rowId);
     const method = flow.dialog?.method ?? defaultMethod(row);
     const keepsOpen = flow.dialog?.keepsOpen;
     const inOrder = [...earlier, row];

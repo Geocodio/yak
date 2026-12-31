@@ -29,6 +29,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property 'asking'|'left'|null $check_state
  * @property int|null $linked_by_user_id
  * @property CarbonImmutable|null $refreshed_at
+ * @property string|null $linear_project_id the Linear project the ticket was in when Yak last looked
+ * @property string|null $linear_project_name
+ * @property bool $is_linear_project_offered whether the thread may offer to use that Linear project in Yak: it is open and its team is public
+ * @property CarbonImmutable|null $linear_project_seen_at
+ * @property bool $is_project_unread the ticket was just added, so the first look at its Linear project moves the thread
  */
 class ThreadLinearIssue extends Model
 {
@@ -39,7 +44,7 @@ class ThreadLinearIssue extends Model
 
     protected function casts(): array
     {
-        return ['refreshed_at' => 'immutable_datetime'];
+        return ['refreshed_at' => 'immutable_datetime', 'linear_project_seen_at' => 'immutable_datetime', 'is_linear_project_offered' => 'boolean', 'is_project_unread' => 'boolean'];
     }
 
     /**
