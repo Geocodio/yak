@@ -1,5 +1,5 @@
 import { useForm, usePage } from '@inertiajs/react';
-import { Button, Checkbox, Dialog, Field, Kbd, TextInput, toast } from '@geocodio/console-ui';
+import { Button, Checkbox, Dialog, Field, Kbd, TextInput, cn, toast } from '@geocodio/console-ui';
 import { AlertTriangle, Check, ChevronRight, Copy } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
@@ -11,6 +11,7 @@ import { ModelPicker } from './ModelPicker';
 import { AppearanceFields } from './AppearanceFields';
 import { ConnectedState, type ConnectedAccount } from './ConnectedState';
 import { cleanSecret, detectKind } from './secretKind';
+import { Fold } from '@/components/Fold';
 
 export type AccountDialogMode = 'add' | 'addSystem' | 'rotate';
 
@@ -251,9 +252,9 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                             className={`inline-flex min-h-7 items-center gap-1 self-start rounded-[3px] text-[12.5px] text-accent-text hover:underline ${FOCUS}`}
                             data-testid="account-details-toggle"
                         >
-                            <ChevronRight size={12} className={isDetailsOpen ? 'rotate-90' : ''} aria-hidden="true" />Model, icon and colour
+                            <ChevronRight size={12} className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isDetailsOpen && 'rotate-90')} aria-hidden="true" />Model, icon and colour
                         </button>
-                        {isDetailsOpen && (
+                        <Fold isOpen={isDetailsOpen}>
                             <div id="account-details" className="flex flex-col gap-4" data-testid="account-details">
                                 <Field label="Default model" description="Used when a task does not pick a model or effort.">
                                     <ModelPicker disabled={form.processing} models={models} value={form.data.default_model} onChange={(value) => form.setData('default_model', value)} effort={form.data.default_effort} onEffortChange={(effort) => form.setData('default_effort', effort)} testId="account-default-model" />
@@ -261,7 +262,7 @@ export function AccountDialog({ mode, account, models, hasDefault, onClose, onSe
                                 <AppearanceFields value={{ icon: form.data.icon, color: form.data.color }} onChange={(next) => form.setData((data) => ({ ...data, ...next }))} />
                                 {!isSystem && <Checkbox checked={form.data.make_default} onCheckedChange={(checked) => form.setData('make_default', checked)} label="Make this my default account" />}
                             </div>
-                        )}
+                        </Fold>
                     </div>
                 )}
             </div>

@@ -6,6 +6,7 @@ use App\Enums\ThreadShareMode;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
+use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -162,6 +163,16 @@ it('serves the walkthrough videos, screenshots and thumbnails of a thread to an 
     actingAsEmbed($session);
     $this->get($video->signedUrl())->assertOk();
     $this->get((string) $thumbnail->publicUrl())->assertOk();
+});
+
+it('opens a file that Claude gave the project of the thread for an embed session', function () {
+    Storage::fake('artifacts');
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+    $file = ProjectFile::factory()->containing('The plan')->create(['name' => 'plan.txt', 'thread_id' => $thread->id]);
+    $thread->update(['project_id' => $file->project_id]);
+
+    actingAsEmbed($session);
+    $this->get(route('projects.files.show', [$file->project, $file]))->assertOk()->assertHeader('Content-Security-Policy');
 });
 
 it('lets a share recipient reach a card action and hides the thread from a stranger', function () {

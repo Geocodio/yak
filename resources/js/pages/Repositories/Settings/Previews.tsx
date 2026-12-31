@@ -15,6 +15,7 @@ import type { PageProps } from '@/types/shared';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { ManifestData, RepositoryDocsLinks, YakConfig } from '@/types/repositories';
 import type { PreviewsRepository, RepositorySettingsHeader } from '@/types/repositorySettings';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = PageProps<{
     header: RepositorySettingsHeader;
@@ -35,6 +36,8 @@ export default function Previews({ header, repository, manifest, runningPreviews
 
     const form = useForm<{ manifest: ManifestData }>({ manifest });
     const { dialog } = useLeaveGuard(form.isDirty);
+
+    const entrance = useContentEntrance(isReadingConfig);
 
     const save = () => {
         form.transform((data) => ({
@@ -91,12 +94,14 @@ export default function Previews({ header, repository, manifest, runningPreviews
 
             {showsManifest && isReadingConfig && <Skeleton className="mb-4 h-64 w-full rounded-card" />}
             {showsManifest && !isReadingConfig && (
-                <PreviewManifest
-                    manifest={form.data.manifest}
-                    errors={form.errors as ManifestErrors}
-                    onChange={(next) => form.setData('manifest', next)}
-                    yakConfig={yakConfig}
-                />
+                <div className={entrance}>
+                    <PreviewManifest
+                        manifest={form.data.manifest}
+                        errors={form.errors as ManifestErrors}
+                        onChange={(next) => form.setData('manifest', next)}
+                        yakConfig={yakConfig}
+                    />
+                </div>
             )}
 
             {showsManifest && (

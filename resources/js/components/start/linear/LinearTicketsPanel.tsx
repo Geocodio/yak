@@ -19,6 +19,8 @@ import { TicketDetails } from './TicketDetails';
 import { StateIcon } from './TicketMarks';
 import { TicketRow } from './TicketRow';
 import { useTicketView } from './useTicketView';
+import { Fold } from '@/components/Fold';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Tab = 'mine' | 'free';
 
@@ -126,6 +128,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const openTicket = list?.tickets.find((ticket) => ticket.identifier === openIdentifier) ?? null;
     const isTicketDocked = openTicket !== null && isDocked;
     const refreshingSince = fetched.state === 'refreshing' || isRetrying ? fetched.updatedAt : null;
+    const entrance = useContentEntrance(list === null && (fetched.state !== 'unreachable' || isRetrying));
 
     const open = (identifier: string): boolean => {
         const isOnList = list?.tickets.some((ticket) => ticket.identifier === identifier) === true;
@@ -183,15 +186,17 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
         return (
             <section key={group.key} aria-label={group.title} className="border-b border-hair last:border-b-0" data-testid={`linear-group-${group.key}`}>
                 {view.group !== null && <GroupLine group={group} isShut={isShut} isSticky={isDocked} onToggle={() => toggleGroup(group.key)} />}
-                {!isShut && (group.parts === null ? rows(group) : group.parts.map((part) => (
-                    <div key={part.key} className="border-b border-hair last:border-b-0">
-                        <h4 className="flex items-center gap-2 border-b border-hair px-3.5 py-1.5 text-[12px] text-muted">
-                            <span className="min-w-0 truncate font-medium text-body">{part.title}</span> <span className="tabular-nums">{part.tickets.length}</span>
-                            {part.note !== null && <span className="ml-auto shrink-0">{part.note}</span>}
-                        </h4>
-                        {rows(part)}
-                    </div>
-                )))}
+                <Fold isOpen={!isShut}>
+                    {!isShut && (group.parts === null ? rows(group) : group.parts.map((part) => (
+                        <div key={part.key} className="border-b border-hair last:border-b-0">
+                            <h4 className="flex items-center gap-2 border-b border-hair px-3.5 py-1.5 text-[12px] text-muted">
+                                <span className="min-w-0 truncate font-medium text-body">{part.title}</span> <span className="tabular-nums">{part.tickets.length}</span>
+                                {part.note !== null && <span className="ml-auto shrink-0">{part.note}</span>}
+                            </h4>
+                            {rows(part)}
+                        </div>
+                    )))}
+                </Fold>
             </section>
         );
     };
@@ -345,7 +350,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
                     <Button onClick={retry}>Retry</Button>
                 </div>
             )}
-            <div ref={listRef} className={cn('min-h-0', isDocked && 'flex-1 overflow-y-auto')} data-testid="linear-list">
+            <div ref={listRef} className={cn('min-h-0', isDocked && 'flex-1 overflow-y-auto', entrance)} data-testid="linear-list">
                 {content()}
                 {isListed && isCutOff({ cutOff: list.cutOff, teams: shownTeams }, scope, isOwnTab) && <p className="border-t border-hair px-3.5 py-2.5 text-[12px] text-muted" data-testid="linear-cut-off">Yak could not load every ticket, so this list has only the ones that changed last. Open Linear to see the others.</p>}
             </div>

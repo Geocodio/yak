@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { Button, Skeleton, TextInput } from '@geocodio/console-ui';
+import { Button, Skeleton, TextInput, cn } from '@geocodio/console-ui';
 import { ArrowLeft, SearchX, Unplug } from 'lucide-react';
 import { useState } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
@@ -8,6 +8,7 @@ import { linearPeople } from '@/routes/threads';
 import { pick } from '@/routes/threads/linear-people';
 import type { LinearPerson } from '@/types/linear';
 import { PanelMessage } from './PanelMessage';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 /** "Pick yourself": who the viewer is in Linear, when they have another address there. */
 export function LinearPersonPicker({ onClose }: { onClose: () => void }) {
@@ -17,6 +18,8 @@ export function LinearPersonPicker({ onClose }: { onClose: () => void }) {
     const [error, setError] = useState<string | null>(null);
     const wanted = search.trim().toLowerCase();
     const people = (answer?.data ?? []).filter((person) => `${person.name} ${person.email}`.toLowerCase().includes(wanted));
+
+    const entrance = useContentEntrance(answer?.data == null && answer?.state !== 'unreachable');
 
     const choose = (email: string) => {
         setSaving(email);
@@ -54,7 +57,7 @@ export function LinearPersonPicker({ onClose }: { onClose: () => void }) {
             ) : people.length === 0 ? (
                 <PanelMessage icon={SearchX} title="Nobody matches" testId="linear-people-none">Search for another name or address.</PanelMessage>
             ) : (
-                <ul className="min-h-0 flex-1 overflow-y-auto border-t border-hair">
+                <ul className={cn('min-h-0 flex-1 overflow-y-auto border-t border-hair', entrance)}>
                     {people.map((person) => (
                         <li key={person.email} className="border-b border-hair last:border-b-0">
                             <button type="button" disabled={saving !== null} onClick={() => choose(person.email)} className="flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left hover:bg-panel-2 disabled:cursor-wait disabled:opacity-60" data-testid="linear-person">

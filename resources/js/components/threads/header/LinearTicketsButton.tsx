@@ -4,6 +4,7 @@ import { Button, Sheet, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ChevronDown, Ellipsis, ExternalLink, Loader2, Plus, Search, SquareCheck } from 'lucide-react';
 import { useState, type RefObject } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
@@ -215,7 +216,9 @@ function LinearTicketsPopup({ anchor, ...details }: PopupProps) {
             <Popover.Positioner side="bottom" align="end" anchor={anchor} sideOffset={6} className="z-50 outline-none">
                 <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="linear-tickets-popup">
                     <Popover.Title className="m-0 px-3.5 pb-2 pt-3 text-[13px] font-semibold">Linear tickets</Popover.Title>
-                    <LinearTicketsDetails {...details} />
+                    <SmoothHeight>
+                        <LinearTicketsDetails {...details} />
+                    </SmoothHeight>
                 </Popover.Popup>
             </Popover.Positioner>
         </Popover.Portal>
