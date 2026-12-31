@@ -17,7 +17,7 @@ use Tests\Support\ContractFixture;
 
 require_once __DIR__ . '/../../../../Support/ThreadTurnHelpers.php';
 
-const ATTACHMENT_LINKS_VOLATILE = [
+const APP_ATTACHMENT_VOLATILE = [
     'thread.id', 'thread.rootThreadId', 'thread.preview.targets.*.threadId', 'messages.*.id', 'messages.*.uuid', 'messages.*.attachments.*.id', 'messages.*.attachmentIds.*',
     'messages.*.attachments.*.url', 'messages.*.attachments.*.downloadUrl', 'messages.*.bodyHtml', 'messages.*.sentAt', 'question.taskId', 'teleport.command', 'teleport.link',
 ];
@@ -36,7 +36,7 @@ beforeEach(function () {
  *
  * @return array{0: User, 1: Thread, 2: Thread, 3: list<TaskAttachment>, 4: TaskAttachment, 5: TaskAttachment}
  */
-function attachmentLinksWorld(): array
+function appAttachmentWorld(): array
 {
     $user = User::factory()->create(['name' => 'Test person']);
     [$thread, $run] = runningTurnFor(['turn_state' => TurnState::Completed, 'finished_at' => now()->subHour()]);
@@ -64,13 +64,16 @@ function attachmentLinksWorld(): array
     return [$user, $thread, $other, $files, $queuedFile, $foreign];
 }
 
-it('signs every message attachment link for 30 minutes', function () {
-    [$user, $thread, , $files, $queuedFile] = attachmentLinksWorld();
+it('signs every message attachment link for 30 minutes and opens it with no session and no token', function () {
+    [$user, $thread, , $files, $queuedFile] = appAttachmentWorld();
 
     $response = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk();
+    ContractFixture::assertMatches('app', 'thread-attachments', $response->json(), APP_ATTACHMENT_VOLATILE);
     $attachments = collect($response->json('messages'))->flatMap(fn (array $message): array => $message['attachments']);
 
-    expect($attachments)->toHaveCount(3);
+    expect($attachments->pluck('id')->sort()->values()->all())->toBe(collect([...$files, $queuedFile])->pluck('id')->sort()->values()->all())
+        ->and(str_replace('\\/', '/', $response->getContent()))->not->toMatch('#(?<!app-media)/task-attachments/#');
+
     foreach ($attachments as $attachment) {
         expect($attachment['url'])->toStartWith("https://yak.example.com/app-media/task-attachments/{$attachment['id']}?")
             ->and($attachment['url'])->toContain('signature=')
@@ -80,14 +83,7 @@ it('signs every message attachment link for 30 minutes', function () {
         expect((int) $query['expires'])->toBe(now()->addMinutes(30)->timestamp);
     }
 
-    expect($attachments->pluck('id')->sort()->values()->all())->toBe(collect([...$files, $queuedFile])->pluck('id')->sort()->values()->all())
-        ->and(str_replace('\\/', '/', $response->getContent()))->not->toMatch('#(?<!app-media)/task-attachments/#');
-});
-
-it('opens a signed link with no session and no token', function () {
-    [$user, $thread, , $files] = attachmentLinksWorld();
-    $url = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->json('messages.0.attachments.0.url');
-
+    $url = $response->json('messages.0.attachments.0.url');
     $this->app['auth']->forgetGuards();
     $this->get($url)->assertOk()->assertStreamedContent('bytes-screenshot.png');
     $this->get(strtok($url, '?'))->assertForbidden();
@@ -96,70 +92,49 @@ it('opens a signed link with no session and no token', function () {
     $this->get($url)->assertForbidden();
 });
 
-it('signs only this thread\'s files', function () {
-    [$user, $thread, $other, , , $foreign] = attachmentLinksWorld();
-    $session = $foreign->url();
-    $task = $thread->tasks()->first();
-    ThreadTurnMessage::query()->where('text', 'See Image #1 and File #2')->update(['text' => "Look at {$session}"]);
-
-    $html = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->json('messages.0.bodyHtml');
-    expect(str_replace('&amp;', '&', $html))->toContain(explode('?', $session)[0])->and($html)->not->toContain('app-media');
-
-    $links = AppMediaLinks::forThread($thread, [$foreign->id]);
-    expect($links->rewrite($session))->toBe($session)
-        ->and(AppMediaLinks::forThread($other, [$foreign->id])->rewrite($session))->toContain('app-media')
-        ->and($task)->not->toBeNull();
-});
-
-it('leaves the editable message text untouched', function () {
-    [$user, $thread, , , , $foreign] = attachmentLinksWorld();
-    $own = $thread->tasks()->first()->attachments()->first();
-    $text = "Look at {$own->url()}";
+it('signs only the files of this thread and leaves the editable message text as typed', function () {
+    [$user, $thread, $other, $files, , $foreign] = appAttachmentWorld();
+    $text = "Look at {$files[0]->url()} and {$foreign->url()}";
     ThreadTurnMessage::query()->where('text', 'See Image #1 and File #2')->update(['text' => $text]);
 
     $message = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->json('messages.0');
+    $html = str_replace('&amp;', '&', $message['bodyHtml']);
 
     expect($message['text'])->toBe($text)
-        ->and($message['bodyHtml'])->toContain('app-media');
+        ->and($html)->toContain("app-media/task-attachments/{$files[0]->id}")
+        ->and($html)->not->toContain("app-media/task-attachments/{$foreign->id}")
+        ->and($html)->toContain(explode('?', $foreign->url())[0])
+        ->and(AppMediaLinks::forThread($thread, [$foreign->id])->rewrite($foreign->url()))->toBe($foreign->url())
+        ->and(AppMediaLinks::forThread($other, [$foreign->id])->rewrite($foreign->url()))->toContain('app-media');
 });
 
-it('keeps the single-task links as they were', function () {
+it('signs the attachment of a single task', function () {
     $user = User::factory()->create();
     $task = YakTask::factory()->create(['started_by_user_id' => $user->id, 'thread_id' => null]);
     $attachment = TaskAttachment::factory()->for($task, 'task')->create();
 
-    $rewritten = (new AppMediaLinks($task))->rewrite($attachment->url());
-
-    expect($rewritten)->toBe(AppMediaLinks::forAttachment($attachment));
+    expect((new AppMediaLinks($task))->rewrite($attachment->url()))->toBe(AppMediaLinks::forAttachment($attachment));
 });
 
-it('gives share recipients working links and strangers nothing', function () {
-    [$user, $thread] = attachmentLinksWorld();
+it('gives share recipients working links while the thread is shared with them', function () {
+    [$user, $thread] = appAttachmentWorld();
     $recipient = shareThreadWith($thread, $user);
+    $headers = phoneHeadersFor($recipient);
 
-    $url = $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()->assertJsonPath('canDrive', true)->json('messages.0.attachments.0.url');
+    $url = $this->getJson(appThreadPath($thread), $headers)->assertOk()->assertJsonPath('canDrive', true)->json('messages.0.attachments.0.url');
     $this->app['auth']->forgetGuards();
     $this->get($url)->assertOk();
 
-    $this->getJson(appThreadPath($thread), phoneHeadersFor(User::factory()->create()))->assertNotFound();
-
     $thread->shares()->delete();
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertNotFound();
+    $this->getJson(appThreadPath($thread), $headers)->assertNotFound();
 });
 
-it('keeps the web thread page as it was', function () {
-    [$user, $thread] = attachmentLinksWorld();
+it('keeps the session links on the web thread page', function () {
+    [$user, $thread] = appAttachmentWorld();
 
     $this->actingAs($user)->get(route('threads.show', $thread->public_id))
         ->assertInertia(function ($page) {
             $json = str_replace('\\/', '/', json_encode($page->toArray()['props']));
             expect($json)->toContain('/task-attachments/')->and($json)->not->toContain('app-media/');
         });
-});
-
-it('writes the thread-attachments fixture', function () {
-    [$user, $thread] = attachmentLinksWorld();
-
-    $response = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk();
-    ContractFixture::assertMatches('app', 'thread-attachments', $response->json(), ATTACHMENT_LINKS_VOLATILE);
 });

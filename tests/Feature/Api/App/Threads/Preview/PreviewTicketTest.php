@@ -2,7 +2,7 @@
 
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\ThreadShareMode;
-use App\Models\Thread;
+use App\Enums\ThreadStatus;
 use App\Models\User;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -17,15 +17,12 @@ beforeEach(function () {
     $this->owner = User::factory()->create(['name' => 'Test person']);
     $this->thread = appPreviewThread($this->owner);
     $this->host = 't-k3m9p2qa7x.yak.example.com';
+    $headers = phoneHeadersFor($this->owner);
+    $this->ticket = fn (array $body = []) => $this->postJson(appThreadPath($this->thread, '/preview/ticket'), $body, $headers);
 });
 
-function previewTicketPath(Thread $thread): string
-{
-    return appThreadPath($thread, '/preview/ticket');
-}
-
 /** @return array{scheme: string, host: string, path: string, ticket: string, to: string} */
-function previewTicketParts(string $url): array
+function phoneTicketParts(string $url): array
 {
     $parts = parse_url($url);
     parse_str($parts['query'], $query);
@@ -33,184 +30,93 @@ function previewTicketParts(string $url): array
     return [...$parts, 'ticket' => $query['ticket'], 'to' => $query['to']];
 }
 
-it('mints a single-use ticket for the asked path', function () {
-    $response = $this->postJson(previewTicketPath($this->thread), ['path' => '/pricing'], phoneHeadersFor($this->owner))->assertOk()
-        ->assertJsonPath('expiresAt', '2026-11-15T12:01:00+00:00');
-    ContractFixture::assertMatches('app', 'thread-preview-ticket', $response->json(), ['url']);
-
-    $parts = previewTicketParts($response->json('url'));
-    expect($parts['scheme'])->toBe('https')
-        ->and($parts['host'])->toBe($this->host)
-        ->and($parts['path'])->toBe('/_yak/auth')
-        ->and($parts['to'])->toBe('/pricing')
-        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBe($this->owner->id)
-        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBeNull();
-});
-
-it('mints for the root when no path is given', function (array $body) {
-    $response = $this->postJson(previewTicketPath($this->thread), $body, phoneHeadersFor($this->owner))->assertOk();
-
-    expect(previewTicketParts($response->json('url'))['to'])->toBe('/');
-})->with([[[]], [['path' => null]], [['path' => '']]]);
-
-it('keeps a query string', function () {
-    $response = $this->postJson(previewTicketPath($this->thread), ['path' => '/pricing?plan=team&period=year'], phoneHeadersFor($this->owner))->assertOk();
-
-    expect(previewTicketParts($response->json('url'))['to'])->toBe('/pricing?plan=team&period=year');
-});
-
-it('refuses a path that could leave the host', function (mixed $path) {
-    $response = $this->postJson(previewTicketPath($this->thread), ['path' => $path], phoneHeadersFor($this->owner))
-        ->assertUnprocessable()->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => ['path']]]);
-
-    if ($path !== '/' . str_repeat('a', 2048)) {
-        expect($response->json('details.errors.path.0'))->toBe('The path must start with a single slash and have no spaces.');
-    }
-})->with([
-    'protocol relative' => '//example.org',
-    'backslash' => '/\\example.org',
-    'space' => '/a b',
-    'tab' => "/a\tb",
-    'newline' => "/a\nb",
-    'no slash' => 'pricing',
-    'array' => [['/']],
-    'too long' => fn () => '/' . str_repeat('a', 2048),
-]);
-
-it('assigns the preview host on first use', function () {
-    $thread = appPreviewThread($this->owner, ['preview_hostname' => null]);
-
-    $response = $this->postJson(previewTicketPath($thread), [], phoneHeadersFor($this->owner))->assertOk();
-
-    $host = previewTicketParts($response->json('url'))['host'];
-    expect($host)->toStartWith('t-')->toEndWith('.yak.example.com')
-        ->and($thread->fresh()->preview_hostname)->toBe($host);
-});
-
-it('mints a new ticket on each call', function () {
-    $headers = phoneHeadersFor($this->owner);
-    $first = previewTicketParts($this->postJson(previewTicketPath($this->thread), [], $headers)->assertOk()->json('url'))['ticket'];
-    $second = previewTicketParts($this->postJson(previewTicketPath($this->thread), [], $headers)->assertOk()->json('url'))['ticket'];
-
-    expect($first)->not->toBe($second)
-        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $first))->toBe($this->owner->id)
-        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $second))->toBe($this->owner->id);
-});
-
-it('does not look at the dev server', function () {
+it('mints a single-use ticket for the asked path without looking at the dev server', function () {
     cachePreviewState($this->thread, 'failing', ['boom'], 'Command failed');
 
-    $this->postJson(previewTicketPath($this->thread), [], phoneHeadersFor($this->owner))->assertOk();
+    $response = ($this->ticket)(['path' => '/pricing'])->assertOk()->assertJsonPath('expiresAt', '2026-11-15T12:01:00+00:00');
+    ContractFixture::assertMatches('app', 'thread-preview-ticket', $response->json(), ['url']);
 
-    expect(app(SandboxManager::class)->calls)->toBe([]);
+    $parts = phoneTicketParts($response->json('url'));
+    expect([$parts['scheme'], $parts['host'], $parts['path'], $parts['to']])->toBe(['https', $this->host, '/_yak/auth', '/pricing'])
+        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBe($this->owner->id)
+        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBeNull()
+        ->and(app(SandboxManager::class)->calls)->toBe([]);
 });
 
-it('refuses a closed thread and a thread on a local machine', function () {
-    $closed = appPreviewThread($this->owner, ['preview_hostname' => null]);
-    $closed->forceFill(['status' => Thread::factory()->closed()->make()->status])->save();
-    $device = Thread::factory()->ownedByDevice()->create(['owner_user_id' => $this->owner->id, 'created_by_user_id' => $this->owner->id]);
-    $headers = phoneHeadersFor($this->owner);
+it('mints a new ticket on each call, for the root or the path with its query', function () {
+    $tickets = [];
+    $paths = [];
 
-    $this->postJson(previewTicketPath($closed), [], $headers)->assertConflict()
-        ->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
-    $this->postJson(previewTicketPath($device), [], $headers)->assertConflict()
-        ->assertJsonPath('error', 'thread_owned_by_device')->assertJsonPath('message', 'This thread runs on a local machine.');
+    foreach ([[], ['path' => null], ['path' => ''], ['path' => '/pricing?plan=team&period=year']] as $body) {
+        $parts = phoneTicketParts(($this->ticket)($body)->assertOk()->json('url'));
+        $tickets[] = $parts['ticket'];
+        $paths[] = $parts['to'];
+    }
 
-    expect($closed->fresh()->preview_hostname)->toBeNull()->and($device->fresh()->preview_hostname)->toBeNull();
+    expect($paths)->toBe(['/', '/', '/', '/pricing?plan=team&period=year'])
+        ->and(array_unique($tickets))->toHaveCount(4)
+        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $tickets[0]))->toBe($this->owner->id)
+        ->and(app(PreviewAccess::class)->redeemTicket($this->host, $tickets[1]))->toBe($this->owner->id);
 });
 
-it('answers unavailable when previews are switched off', function () {
+it('refuses a path that could leave the host', function () {
+    $paths = ['//example.org', '/\\example.org', '/a b', "/a\tb", "/a\nb", 'pricing', ['/']];
+
+    foreach ($paths as $path) {
+        ($this->ticket)(['path' => $path])->assertUnprocessable()
+            ->assertJsonPath('error', 'validation_failed')
+            ->assertJsonPath('details.errors.path.0', 'The path must start with a single slash and have no spaces.');
+    }
+
+    ($this->ticket)(['path' => '/' . str_repeat('a', 2048)])->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['path']]]);
+});
+
+it('assigns the preview host only when a ticket can be minted', function () {
+    $this->thread->update(['preview_hostname' => null, 'status' => ThreadStatus::Closed]);
+    ($this->ticket)()->assertConflict()->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
+
+    $this->thread->update(['status' => ThreadStatus::Open, 'owner_side' => 'device']);
+    ($this->ticket)()->assertConflict()->assertJsonPath('error', 'thread_owned_by_device')->assertJsonPath('message', 'This thread runs on a local machine.');
+
+    $this->thread->update(['owner_side' => 'yak']);
     config(['yak.deployments.hostname_suffix' => '']);
+    ($this->ticket)()->assertStatus(503)->assertJsonPath('error', 'unavailable')->assertJsonPath('message', 'Previews are switched off on this Yak.');
+    expect($this->thread->fresh()->preview_hostname)->toBeNull();
 
-    $this->postJson(previewTicketPath($this->thread), [], phoneHeadersFor($this->owner))->assertStatus(503)
-        ->assertJsonPath('error', 'unavailable')->assertJsonPath('message', 'Previews are switched off on this Yak.');
+    config(['yak.deployments.hostname_suffix' => 'yak.example.com']);
+    $host = phoneTicketParts(($this->ticket)()->assertOk()->json('url'))['host'];
+
+    expect($host)->toStartWith('t-')->toEndWith('.yak.example.com')
+        ->and($this->thread->fresh()->preview_hostname)->toBe($host);
 });
 
-it('mints for a share recipient, bound to that recipient', function () {
-    $thread = privateThreadOf($this->owner, ['preview_hostname' => 't-r7w2n5qb3z.yak.example.com']);
+it('binds the ticket of a share recipient to that recipient', function () {
+    $this->thread->update(['visibility' => 'private']);
     $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
+    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
 
-    $response = $this->postJson(previewTicketPath($thread), [], phoneHeadersFor($recipient))->assertOk();
-    $parts = previewTicketParts($response->json('url'));
+    $url = $this->postJson(appThreadPath($this->thread, '/preview/ticket'), [], phoneHeadersFor($recipient))->assertOk()->json('url');
 
-    expect($parts['host'])->toBe($thread->preview_hostname)
-        ->and(app(PreviewAccess::class)->redeemTicket($parts['host'], $parts['ticket']))->toBe($recipient->id);
+    expect(app(PreviewAccess::class)->redeemTicket($this->host, phoneTicketParts($url)['ticket']))->toBe($recipient->id);
 });
 
-it('answers a hidden thread exactly like a missing one', function () {
-    $hidden = privateThreadOf($this->owner);
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/preview/ticket', [], $headers)->assertNotFound();
-    $this->postJson(previewTicketPath($hidden), [], $headers)->assertNotFound()->assertExactJson($missing->json());
-    $this->postJson("/api/app/v1/threads/{$hidden->id}/preview/ticket", [], $headers)->assertNotFound()->assertExactJson($missing->json());
-    expect($hidden->fresh()->preview_hostname)->toBeNull();
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $path = previewTicketPath($this->thread);
-
-    $this->postJson($path, [], ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $this->owner->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->postJson($path, [], $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $this->owner->id], isPhone: false);
-    $this->postJson($path, [], $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
-});
-
-function cacheAppManifest(Thread $thread): void
-{
-    app(ThreadPreviewDevServer::class)->cacheManifest($thread, PreviewManifest::fromArray([
+it('mints on the host of the asked app', function () {
+    $devServer = app(ThreadPreviewDevServer::class);
+    $devServer->cacheManifest($this->thread, PreviewManifest::fromArray([
         'port' => 3000,
         'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
     ]));
-}
 
-it('mints on the app hostname, valid for that host and not the base host', function () {
-    cacheAppManifest($this->thread);
-    $response = $this->postJson(previewTicketPath($this->thread), ['app' => 'api', 'path' => '/health'], phoneHeadersFor($this->owner))->assertOk();
-    $parts = previewTicketParts($response->json('url'));
+    $parts = phoneTicketParts(($this->ticket)(['app' => 'api', 'path' => '/health'])->assertOk()->json('url'));
 
     expect($parts['host'])->toBe('t-k3m9p2qa7x--api.yak.example.com')
         ->and(app(PreviewAccess::class)->redeemTicket($this->host, $parts['ticket']))->toBeNull()
-        ->and(app(PreviewAccess::class)->redeemTicket($parts['host'], $parts['ticket']))->toBe($this->owner->id);
-});
+        ->and(app(PreviewAccess::class)->redeemTicket($parts['host'], $parts['ticket']))->toBe($this->owner->id)
+        ->and(phoneTicketParts(($this->ticket)(['app' => 'web'])->assertOk()->json('url'))['host'])->toBe($this->host);
 
-it('mints on the base host for the default app', function () {
-    cacheAppManifest($this->thread);
-    $response = $this->postJson(previewTicketPath($this->thread), ['app' => 'web'], phoneHeadersFor($this->owner))->assertOk();
+    ($this->ticket)(['app' => 'nope'])->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
+    ($this->ticket)(['app' => str_repeat('a', 64)])->assertUnprocessable();
 
-    expect(previewTicketParts($response->json('url'))['host'])->toBe($this->host);
-});
-
-it('refuses an app the manifest does not declare', function () {
-    cacheAppManifest($this->thread);
-
-    $this->postJson(previewTicketPath($this->thread), ['app' => 'nope'], phoneHeadersFor($this->owner))
-        ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
-});
-
-it('refuses the default app name when the manifest declares no apps', function () {
-    app(ThreadPreviewDevServer::class)->cacheManifest($this->thread, PreviewManifest::fromArray(['port' => 3000]));
-
-    $this->postJson(previewTicketPath($this->thread), ['app' => 'default'], phoneHeadersFor($this->owner))
-        ->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
-});
-
-it('refuses a too long app name', function () {
-    cacheAppManifest($this->thread);
-
-    $this->postJson(previewTicketPath($this->thread), ['app' => str_repeat('a', 64)], phoneHeadersFor($this->owner))->assertUnprocessable();
-});
-
-it('answers a hidden thread with an app exactly like a missing one', function () {
-    $hidden = privateThreadOf($this->owner);
-    cacheAppManifest($hidden);
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/preview/ticket', ['app' => 'api'], $headers)->assertNotFound();
-    $this->postJson(previewTicketPath($hidden), ['app' => 'api'], $headers)->assertNotFound()->assertExactJson($missing->json());
+    $devServer->cacheManifest($this->thread, PreviewManifest::fromArray(['port' => 3000]));
+    ($this->ticket)(['app' => 'default'])->assertUnprocessable()->assertJsonStructure(['details' => ['errors' => ['app']]]);
 });

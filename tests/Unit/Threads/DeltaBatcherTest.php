@@ -23,16 +23,18 @@ it('hands over everything buffered for one thread early', function () {
         ->and($batcher->due(1.0))->toHaveCount(1);
 });
 
-it('splits a 20 KB buffer into ordered chunks of at most 6000 bytes', function () {
+it('splits a large buffer into ordered chunks of at most 6000 bytes', function () {
     $batcher = new DeltaBatcher;
-    $text = str_repeat('é', 10000);
-    $batcher->add(1, 'm1', 0, 'text', $text, 0.0);
+    $batcher->add(1, 'm1', 0, 'text', str_repeat('a', 14000), 0.0);
+    $batcher->add(2, 'm2', 0, 'text', str_repeat('é', 10000), 0.0);
+    $ascii = $batcher->takeThread(1);
+    $multibyte = $batcher->takeThread(2);
 
-    $chunks = $batcher->takeThread(1);
-
-    expect(count($chunks))->toBeGreaterThan(3)
-        ->and(max(array_map(fn (array $chunk): int => strlen($chunk['text']), $chunks)))->toBeLessThanOrEqual(6000)
-        ->and(implode('', array_column($chunks, 'text')))->toBe($text);
+    expect(array_column($ascii, 'offset'))->toBe([0, 6000, 12000])
+        ->and(implode('', array_column($ascii, 'text')))->toBe(str_repeat('a', 14000))
+        ->and(count($multibyte))->toBeGreaterThan(3)
+        ->and(max(array_map(fn (array $chunk): int => strlen($chunk['text']), $multibyte)))->toBeLessThanOrEqual(6000)
+        ->and(implode('', array_column($multibyte, 'text')))->toBe(str_repeat('é', 10000));
 });
 
 it('tracks an open block until the thread is closed', function () {
@@ -48,17 +50,6 @@ it('tracks an open block until the thread is closed', function () {
     $batcher->closeThread(1);
     expect($batcher->hasOpenBlock(1))->toBeFalse()
         ->and($batcher->due(1.0))->toBe([]);
-});
-
-it('splits a large batch into chunks with consecutive offsets', function () {
-    $batcher = new DeltaBatcher;
-    $text = str_repeat('a', 14000);
-    $batcher->add(1, 'm1', 0, 'text', $text, 0.0);
-
-    $chunks = $batcher->takeThread(1);
-
-    expect(array_column($chunks, 'offset'))->toBe([0, 6000, 12000])
-        ->and(implode('', array_column($chunks, 'text')))->toBe($text);
 });
 
 it('counts offsets in UTF-16 code units', function () {

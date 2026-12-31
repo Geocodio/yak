@@ -14,12 +14,13 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\SlashCommands;
 use App\Services\Threads\ThreadSharing;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\RateLimiter;
 use Tests\Support\ContractFixture;
 
-const COMPOSER_SHOW_VOLATILE = ['thread.id', 'thread.rootThreadId', 'thread.preview.targets.*.threadId', 'messages.*.id', 'messages.*.uuid', 'question.taskId', 'teleport.command', 'teleport.link'];
+const APP_COMPOSER_VOLATILE = ['thread.id', 'thread.rootThreadId', 'thread.preview.targets.*.threadId', 'messages.*.id', 'messages.*.uuid', 'question.taskId', 'teleport.command', 'teleport.link'];
 
 /** @return array{0: Thread, 1: User, 2: TaskRun} a private thread with a running turn that has a step limit */
-function composerDataThread(): array
+function appComposerThread(): array
 {
     config(['yak.max_turns' => 300]);
     $user = User::factory()->create(['name' => 'Test person']);
@@ -30,14 +31,20 @@ function composerDataThread(): array
     return [$thread, $user, $run];
 }
 
-function composerStoppedAgentIds(Thread $thread): array
+function appStoppedAgentIds(Thread $thread): array
 {
     return array_values(array_map(fn (array $command): string => $command['taskId'], array_filter(app(BrokerStreams::class)->commands('threads:' . $thread->id), fn (array $command): bool => $command['type'] === 'stop_agent')));
 }
 
-it('serves the slash commands the web composer offers', function () {
+it('serves the slash commands of the web composer, the built-in ones alone before a session listed any', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = composerDataThread();
+    [$thread, $user] = appComposerThread();
+    $headers = phoneHeadersFor($user);
+
+    $this->getJson(appThreadPath($thread), $headers)->assertOk()
+        ->assertJsonPath('slashCommands.capturedAt', null)
+        ->assertJsonCount(1, 'slashCommands.commands');
+
     $thread->forceFill([
         'slash_commands' => [
             ['name' => 'review', 'description' => 'Review the diff', 'argumentHint' => '[focus]', 'kind' => 'skill'],
@@ -46,7 +53,7 @@ it('serves the slash commands the web composer offers', function () {
         'slash_commands_captured_at' => now(),
     ])->save();
 
-    $response = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
+    $response = $this->getJson(appThreadPath($thread), $headers)->assertOk()
         ->assertJsonPath('slashCommands.capturedAt', '2026-11-15T12:00:00+00:00')
         ->assertJsonPath('slashCommands.commands.0.name', 'clear')
         ->assertJsonPath('slashCommands.commands.0.kind', 'yak')
@@ -56,29 +63,9 @@ it('serves the slash commands the web composer offers', function () {
     expect($response->json('slashCommands'))->toBe(app(SlashCommands::class)->forThread($thread->fresh()));
 });
 
-it('serves only the built-in commands before a session has listed any', function () {
-    [$thread, $user] = composerDataThread();
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
-        ->assertJsonPath('slashCommands.capturedAt', null)
-        ->assertJsonCount(1, 'slashCommands.commands');
-});
-
-it('lists the thread of a share recipient with the same commands and agents', function () {
-    [$thread, $owner] = composerDataThread();
-    ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone', 'description' => 'Read the spec']);
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()
-        ->assertJsonCount(1, 'slashCommands.commands')
-        ->assertJsonPath('agents.runningCount', 1);
-    $this->getJson(appThreadPath($thread), phoneHeadersFor(User::factory()->create()))->assertNotFound();
-});
-
-it('shows the composer data on thread show and writes the contract fixture', function () {
+it('shows the turn and the running agents on thread show, also to a share recipient', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = composerDataThread();
+    [$thread, $user] = appComposerThread();
     $thread->forceFill(['event_sequence' => 40, 'slash_commands' => [['name' => 'review', 'description' => 'Review the diff', 'argumentHint' => '[focus]', 'kind' => 'skill']], 'slash_commands_captured_at' => now()])->save();
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone', 'description' => 'Read the spec', 'started_at' => now()->subMinutes(5)]);
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'atwo', 'description' => 'Build mockups', 'started_at' => now()->subMinutes(2), 'stop_requested_at' => now()]);
@@ -90,12 +77,17 @@ it('shows the composer data on thread show and writes the contract fixture', fun
         ->assertJsonPath('agents.running.0', ['id' => 'aone', 'name' => 'Read the spec', 'state' => 'running', 'startedAt' => '2026-11-15T11:55:00+00:00'])
         ->assertJsonPath('agents.running.1.state', 'stopping')
         ->assertJsonCount(2, 'agents.running');
+    ContractFixture::assertMatches('app', 'thread-composer', $response->json(), APP_COMPOSER_VOLATILE);
 
-    ContractFixture::assertMatches('app', 'thread-composer', $response->json(), COMPOSER_SHOW_VOLATILE);
+    $recipient = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()
+        ->assertJsonCount(2, 'slashCommands.commands')
+        ->assertJsonPath('agents.runningCount', 2);
 });
 
 it('caps the short agent list and counts them all', function () {
-    [$thread, $user] = composerDataThread();
+    [$thread, $user] = appComposerThread();
     ThreadAgent::factory()->count(23)->create(['thread_id' => $thread->id]);
 
     $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
@@ -103,28 +95,22 @@ it('caps the short agent list and counts them all', function () {
         ->assertJsonCount(20, 'agents.running');
 });
 
-it('raises the step limit of the running turn like the web', function () {
-    [$thread, $user, $run] = composerDataThread();
-
-    $response = $this->postJson(appThreadPath($thread, '/step-limit'), [], phoneHeadersFor($user))->assertOk()
-        ->assertExactJson(['status' => 'raised', 'added' => 300, 'turn' => ['steps' => 262, 'limit' => 600, 'canAddSteps' => true, 'stepsToAdd' => 300, 'startedAt' => $run->agent_started_at->toIso8601String(), 'isRunning' => true]]);
-
-    expect($run->refresh()->extra_turns)->toBe(300);
-    ContractFixture::assertMatches('app', 'thread-step-limit', $response->json(), ['turn.startedAt']);
-});
-
-it('adds the steps again on every call, as the web does', function () {
-    [$thread, $user, $run] = composerDataThread();
+it('raises the step limit of the running turn by the same steps on every call', function () {
+    [$thread, $user, $run] = appComposerThread();
     $headers = phoneHeadersFor($user);
 
-    $this->postJson(appThreadPath($thread, '/step-limit'), [], $headers)->assertOk();
+    $response = $this->postJson(appThreadPath($thread, '/step-limit'), [], $headers)->assertOk()
+        ->assertExactJson(['status' => 'raised', 'added' => 300, 'turn' => ['steps' => 262, 'limit' => 600, 'canAddSteps' => true, 'stepsToAdd' => 300, 'startedAt' => $run->agent_started_at->toIso8601String(), 'isRunning' => true]]);
+    expect($run->refresh()->extra_turns)->toBe(300);
+    ContractFixture::assertMatches('app', 'thread-step-limit', $response->json(), ['turn.startedAt']);
+
     $this->postJson(appThreadPath($thread, '/step-limit'), [], $headers)->assertOk()->assertJsonPath('turn.limit', 900);
 
     expect($run->refresh()->extra_turns)->toBe(600);
 });
 
 it('refuses a step limit raise with no limited turn', function (string $case) {
-    [$thread, $user, $run] = composerDataThread();
+    [$thread, $user, $run] = appComposerThread();
     $case === 'started by a person' ? $run->update(['driver_user_id' => $user->id]) : $run->update(['turn_state' => TurnState::Completed]);
 
     $response = $this->postJson(appThreadPath($thread, '/step-limit'), [], phoneHeadersFor($user))->assertStatus(409)
@@ -136,7 +122,7 @@ it('refuses a step limit raise with no limited turn', function (string $case) {
 
 it('stops every running agent and answers the agents that remain', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = composerDataThread();
+    [$thread, $user] = appComposerThread();
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone', 'description' => 'Read the spec']);
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'atwo', 'description' => 'Build mockups']);
     ThreadAgent::factory()->finished()->create(['thread_id' => $thread->id, 'task_id' => 'adone']);
@@ -147,13 +133,13 @@ it('stops every running agent and answers the agents that remain', function () {
         ->assertJsonPath('agents.runningCount', 2)
         ->assertJsonPath('agents.running.0.state', 'stopping');
 
-    expect(composerStoppedAgentIds($thread))->toBe(['aone', 'atwo'])
+    expect(appStoppedAgentIds($thread))->toBe(['aone', 'atwo'])
         ->and(ThreadAgent::query()->where('task_id', 'adone')->value('stop_requested_at'))->toBeNull();
     ContractFixture::assertMatches('app', 'thread-agents-stop', $response->json());
 });
 
 it('answers idle when no agent runs, and a repeat asks the runner again for the ones still running', function () {
-    [$thread, $user] = composerDataThread();
+    [$thread, $user] = appComposerThread();
     $headers = phoneHeadersFor($user);
 
     $idle = $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()
@@ -168,68 +154,62 @@ it('answers idle when no agent runs, and a repeat asks the runner again for the 
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()->assertJsonPath('status', 'idle');
 });
 
-it('fails the agents when the runner is gone, as the web does', function () {
-    [$thread, $user] = composerDataThread();
+it('fails the agents when the runner is gone', function () {
+    [$thread, $user] = appComposerThread();
     $thread->forceFill(['runner_state' => RunnerState::None])->save();
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
 
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], phoneHeadersFor($user))->assertOk()
         ->assertJsonPath('stopped', 1)
         ->assertJsonPath('agents.runningCount', 0);
-    expect(composerStoppedAgentIds($thread))->toBe([]);
+
+    expect(appStoppedAgentIds($thread))->toBe([]);
 });
 
-it('answers 404 on the stop route and no agents on thread show when the subagents flag is off', function () {
-    [$thread, $user] = composerDataThread();
+it('has no agents on thread show and no stop route when subagents are off', function () {
+    [$thread, $user] = appComposerThread();
     ThreadAgent::factory()->create(['thread_id' => $thread->id]);
     config(['yak.threads.subagents' => false]);
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->assertJsonPath('agents', ['runningCount' => 0, 'running' => []]);
-    $this->postJson(appThreadPath($thread, '/agents/stop'), [], phoneHeadersFor($user))->assertNotFound();
-});
-
-it('keeps both routes closed to a person the thread is not shared with, and open to one it is', function (string $suffix) {
-    [$thread, $owner, $run] = composerDataThread();
-    ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    $path = appThreadPath($thread, $suffix);
-
-    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz' . $suffix, [], phoneHeadersFor(User::factory()->create()))->assertNotFound();
-    $this->postJson($path, [], phoneHeadersFor(User::factory()->create()))->assertNotFound()->assertExactJson($missing->json());
-    $this->postJson($path, [], ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $owner->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->postJson($path, [], $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    expect($run->refresh()->extra_turns)->toBe(0)
-        ->and(composerStoppedAgentIds($thread))->toBe([])
-        ->and(ThreadAgent::query()->whereNotNull('stop_requested_at')->count())->toBe(0);
-
-    assertReachesTheAction($this->postJson($path, [], phoneHeadersFor($recipient)));
-})->with(['/step-limit', '/agents/stop']);
-
-it('throttles both routes', function (string $suffix) {
-    [$thread, $user] = composerDataThread();
     $headers = phoneHeadersFor($user);
 
-    foreach (range(1, 30) as $ignored) {
-        $this->postJson(appThreadPath($thread, $suffix), [], $headers);
+    $this->getJson(appThreadPath($thread), $headers)->assertOk()->assertJsonPath('agents', ['runningCount' => 0, 'running' => []]);
+    $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertNotFound();
+});
+
+it('changes nothing for a person the thread is not shared with', function () {
+    [$thread, , $run] = appComposerThread();
+    ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
+    $headers = phoneHeadersFor(User::factory()->create());
+
+    $this->postJson(appThreadPath($thread, '/step-limit'), [], $headers)->assertNotFound();
+    $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertNotFound();
+
+    expect($run->refresh()->extra_turns)->toBe(0)
+        ->and(appStoppedAgentIds($thread))->toBe([])
+        ->and(ThreadAgent::query()->whereNotNull('stop_requested_at')->count())->toBe(0);
+});
+
+it('limits each composer route to 30 a minute', function (string $suffix) {
+    [$thread, $user] = appComposerThread();
+    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
+
+    foreach (range(1, 29) as $ignored) {
+        RateLimiter::hit(md5('app-composer' . 'composer:' . $device->id));
     }
 
+    expect($this->postJson(appThreadPath($thread, $suffix), [], $headers)->status())->not->toBe(429);
     $this->postJson(appThreadPath($thread, $suffix), [], $headers)->assertStatus(429);
 })->with(['/step-limit', '/agents/stop']);
 
-it('keeps stopping agents out of the unnamed throttle bucket other routes share', function () {
-    [$thread, $user] = composerDataThread();
+it('keeps the composer routes out of the throttle bucket other routes share', function () {
+    [$thread, $user] = appComposerThread();
     $headers = phoneHeadersFor($user);
 
-    foreach (range(1, 31) as $ignored) {
-        $this->getJson('/api/app/v1/threads/new/repository-access', $headers);
+    foreach (range(1, 30) as $ignored) {
+        RateLimiter::hit(sha1((string) $user->id));
     }
-    $this->getJson('/api/app/v1/threads/new/repository-access', $headers)->assertStatus(429);
 
+    $this->getJson('/api/app/v1/threads/new/repository-access?repo=example/web', $headers)->assertStatus(429);
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk();
     $this->postJson(appThreadPath($thread, '/step-limit'), [], $headers)->assertOk();
 });

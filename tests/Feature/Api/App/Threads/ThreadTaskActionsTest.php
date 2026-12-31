@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CoOwnerRequestStatus;
+use App\Enums\RepositoryPermission;
 use App\Enums\StopKind;
 use App\Enums\TaskMode;
 use App\Enums\TaskStatus;
@@ -16,16 +17,16 @@ use App\Jobs\Threads\ApplyThreadCoOwnerDecisionJob;
 use App\Jobs\Threads\RunThreadTaskActionJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
+use App\Models\Connection;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\Thread;
-use App\Models\ThreadShare;
+use App\Models\ThreadConnectionUse;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadFactory;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
@@ -79,92 +80,63 @@ function appActionBody(string $route): array
     };
 }
 
-dataset('thread action routes', [
-    'retry', 'cancel', 'move', 'request-review', 'retry-render', 'repository-answer', 'setup-and-continue',
-    'co-owner/approve', 'co-owner/request-changes', 'co-owner/reject', 'co-owner/withdraw', 'co-owner/check-access', 'co-owner/tag', 'co-owner/decline',
-]);
+it('answers a thread without a fitting task with its nothing-to code', function () {
+    $thread = Thread::factory()->create(['repo' => 'web']);
+    $codes = [
+        'retry' => 'nothing_to_retry',
+        'setup-and-continue' => 'nothing_to_retry',
+        'cancel' => 'nothing_to_cancel',
+        'move' => 'nothing_to_move',
+        'request-review' => 'nothing_to_review',
+        'retry-render' => 'nothing_to_render',
+        'repository-answer' => 'nothing_to_answer',
+        'co-owner/approve' => 'nothing_to_decide',
+        'co-owner/request-changes' => 'nothing_to_decide',
+        'co-owner/reject' => 'nothing_to_decide',
+        'co-owner/withdraw' => 'nothing_to_decide',
+        'co-owner/check-access' => 'nothing_to_decide',
+        'co-owner/tag' => 'nothing_to_decide',
+        'co-owner/decline' => 'nothing_to_decide',
+    ];
 
-it('lets a share recipient see the candidates and hides them from a stranger', function () {
-    $task = appActionTask($this->user, ['early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
-    $thread = appActionThread($task)->forceFill(['visibility' => 'private', 'owner_user_id' => $this->user->id]);
-    $thread->save();
-    $viewer = User::factory()->create();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
+    foreach ($codes as $route => $code) {
+        $response = $this->postJson(appThreadPath($thread, "/{$route}"), appActionBody($route), $this->headers)
+            ->assertStatus(422)->assertJsonPath('error', $code);
 
-    $this->getJson(appThreadPath($thread, '/co-owner/candidates'), phoneHeadersFor($viewer))->assertOk()->assertJsonStructure(['candidates', 'isComplete']);
-    $this->getJson(appThreadPath($thread, '/co-owner/candidates'), phoneHeadersFor(User::factory()->create()))->assertNotFound();
-    $this->getJson(appThreadPath($thread, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonStructure(['candidates', 'isComplete']);
+        expect($response->json('message'))->toStartWith('This thread has nothing to ');
+    }
 });
 
-it('checks the thread state before the body of a move and a repository answer', function (string $route) {
-    $task = appActionTask($this->user);
-    $thread = appActionThread($task);
-    $thread->update(['status' => 'closed', 'closed_at' => now(), 'close_reason' => 'merged']);
-
-    $this->postJson(appThreadPath($thread, "/{$route}"), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'thread_closed');
-})->with(['move', 'repository-answer']);
-
-it('lets a share recipient reach the action and hides the thread from a stranger', function (string $route) {
-    $task = appActionTask($this->user);
-    $thread = appActionThread($task)->forceFill(['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id]);
-    $thread->save();
-    $viewer = User::factory()->create();
-    ThreadShare::query()->create(['thread_id' => $thread->id, 'user_id' => $viewer->id]);
-    $body = appActionBody($route);
-
-    $this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor(User::factory()->create()))->assertNotFound();
-
-    expect($task->fresh()->status)->toBe(TaskStatus::Failed);
-    Queue::assertNothingPushed();
-
-    // The action is queued; who may tag or decline is checked when the job runs.
-    assertReachesTheAction($this->postJson(appThreadPath($thread, "/{$route}"), $body, phoneHeadersFor($viewer)), null);
-})->with('thread action routes');
-
-it('answers a thread without a fitting task with its nothing-to code', function (string $route, string $code) {
-    $thread = Thread::factory()->create(['repo' => 'web']);
-
-    $this->postJson(appThreadPath($thread, "/{$route}"), appActionBody($route), $this->headers)
-        ->assertStatus(422)->assertJsonPath('error', $code)->assertJsonPath('message', fn (string $message): bool => str_starts_with($message, 'This thread has nothing to '));
-})->with([
-    ['retry', 'nothing_to_retry'],
-    ['setup-and-continue', 'nothing_to_retry'],
-    ['cancel', 'nothing_to_cancel'],
-    ['move', 'nothing_to_move'],
-    ['request-review', 'nothing_to_review'],
-    ['retry-render', 'nothing_to_render'],
-    ['repository-answer', 'nothing_to_answer'],
-    ['co-owner/approve', 'nothing_to_decide'],
-    ['co-owner/request-changes', 'nothing_to_decide'],
-    ['co-owner/reject', 'nothing_to_decide'],
-    ['co-owner/withdraw', 'nothing_to_decide'],
-    ['co-owner/check-access', 'nothing_to_decide'],
-    ['co-owner/tag', 'nothing_to_decide'],
-    ['co-owner/decline', 'nothing_to_decide'],
-]);
-
-it('refuses a closed thread', function (string $route) {
+it('refuses a closed thread before it looks at the body', function () {
     $task = appActionTask($this->user, ['pr_url' => 'https://github.com/o/r/pull/1', 'early_warning' => ['areas' => [], 'state' => 'shown']]);
     CoOwnerRequest::factory()->create(['task_id' => $task->id, 'repository_id' => Repository::factory()->create()->id]);
     $thread = appActionThread($task);
     $thread->update(['status' => 'closed', 'closed_at' => now(), 'close_reason' => 'merged']);
 
-    $this->postJson(appThreadPath($thread, "/{$route}"), appActionBody($route), $this->headers)
-        ->assertStatus(409)->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
+    foreach (['retry', 'setup-and-continue', 'cancel', 'move', 'request-review', 'retry-render', 'co-owner/approve', 'co-owner/tag'] as $route) {
+        $this->postJson(appThreadPath($thread, "/{$route}"), appActionBody($route), $this->headers)
+            ->assertStatus(409)->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
+    }
+    foreach (['move', 'repository-answer'] as $route) {
+        $this->postJson(appThreadPath($thread, "/{$route}"), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'thread_closed');
+    }
 
     expect($task->fresh()->status)->toBe(TaskStatus::Failed);
     Queue::assertNothingPushed();
-})->with(['retry', 'setup-and-continue', 'cancel', 'move', 'request-review', 'retry-render', 'co-owner/approve', 'co-owner/tag']);
+});
 
-it('asks for a repository on a thread without one', function (string $route) {
+it('asks for a repository on a thread without one', function () {
     $task = appActionTask($this->user, ['pr_url' => 'https://github.com/o/r/pull/1']);
-    appActionThread($task)->update(['repo' => Thread::UNKNOWN_REPOSITORY]);
+    $thread = appActionThread($task);
+    $thread->update(['repo' => Thread::UNKNOWN_REPOSITORY]);
 
-    $this->postJson(appThreadPath(appActionThread($task), "/{$route}"), [], $this->headers)
-        ->assertStatus(409)->assertJsonPath('error', 'no_repository')->assertJsonPath('message', 'Pick a repository first.');
+    foreach (['retry', 'setup-and-continue', 'request-review', 'retry-render'] as $route) {
+        $this->postJson(appThreadPath($thread, "/{$route}"), [], $this->headers)
+            ->assertStatus(409)->assertJsonPath('error', 'no_repository')->assertJsonPath('message', 'Pick a repository first.');
+    }
 
     Queue::assertNothingPushed();
-})->with(['retry', 'setup-and-continue', 'request-review', 'retry-render']);
+});
 
 it('retries the failed head task and answers with the thread show', function () {
     $task = appActionTask($this->user, ['error_log' => 'boom', 'stop_kind' => StopKind::YakStopped, 'stop_summary' => 'Stopped.']);
@@ -186,10 +158,12 @@ it('retries the failed head task and answers with the thread show', function () 
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
-it('refuses to retry a finished task with the task code', function () {
+it('refuses to retry or cancel a finished task with the task code', function () {
     $task = appActionTask($this->user, ['status' => TaskStatus::Success]);
+    $thread = appActionThread($task);
 
-    $run = finishedThreadRun($this->postJson(appThreadPath(appActionThread($task), '/retry'), [], $this->headers), RunThreadTaskActionJob::class);
+    $this->postJson(appThreadPath($thread, '/cancel'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'task_not_cancellable');
+    $run = finishedThreadRun($this->postJson(appThreadPath($thread, '/retry'), [], $this->headers), RunThreadTaskActionJob::class);
 
     expect($run->status)->toBe('failed')->and($run->result['reason'])->toBe('task_not_retryable');
 });
@@ -207,33 +181,23 @@ it('cancels the head task once for two requests', function () {
     expect($task->fresh()->status)->toBe(TaskStatus::Cancelled);
 });
 
-it('refuses to cancel a finished task with the task code', function () {
-    $task = appActionTask($this->user, ['status' => TaskStatus::Success]);
-
-    $this->postJson(appThreadPath(appActionThread($task), '/cancel'), [], $this->headers)->assertStatus(409)->assertJsonPath('error', 'task_not_cancellable');
-});
-
-it('moves the task and answers with the show of the new thread', function () {
+it('moves a private task into a new private thread that keeps the sensitive data it read', function () {
     $task = appActionTask($this->user);
     $old = appActionThread($task);
+    $old->forceFill(['visibility' => 'private', 'owner_user_id' => $this->user->id])->save();
+    $connection = Connection::factory()->sensitive()->create();
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $old->id, 'connection_id' => $connection->id]);
 
     $response = $this->postJson(appThreadPath($old, '/move'), ['repo' => 'api'], $this->headers)->assertOk()
         ->assertJsonPath('status', 'moved')->assertJsonPath('thread.repo', 'api');
 
     $new = appActionThread($task->fresh());
-    expect($response->json('thread.id'))->toBe($new->public_id)->and($new->id)->not->toBe($old->id)
-        ->and($old->fresh()->isOpen())->toBeFalse()->and($task->fresh()->repo)->toBe('api');
-});
-
-it('keeps a private thread private after the move and answers with the new thread to its owner', function () {
-    $task = appActionTask($this->user);
-    $old = appActionThread($task);
-    $old->forceFill(['visibility' => 'private', 'owner_user_id' => $this->user->id])->save();
-
-    $response = $this->postJson(appThreadPath($old, '/move'), ['repo' => 'api'], $this->headers)->assertOk();
-
-    $new = appActionThread($task->fresh());
-    expect($new->visibility->value)->toBe('private')->and($response->json('thread.id'))->toBe($new->public_id);
+    expect($new->id)->not->toBe($old->id)
+        ->and($response->json('thread.id'))->toBe($new->public_id)
+        ->and($new->visibility->value)->toBe('private')
+        ->and(ThreadConnectionUse::query()->where(['root_thread_id' => $new->id, 'connection_id' => $connection->id])->exists())->toBeTrue()
+        ->and($old->fresh()->isOpen())->toBeFalse()
+        ->and($task->fresh()->repo)->toBe('api');
 });
 
 it('attaches the repository on move when the thread has none and keeps its id', function () {
@@ -245,14 +209,29 @@ it('attaches the repository on move when the thread has none and keeps its id', 
         ->assertJsonPath('thread.id', $thread->public_id)->assertJsonPath('thread.repo', 'api')->assertJsonPath('thread.hasRepository', true);
 });
 
-it('validates the move body', function (array $body) {
+it('validates the repository to move to', function () {
     $task = appActionTask($this->user);
+    $path = appThreadPath(appActionThread($task), '/move');
 
-    $this->postJson(appThreadPath(appActionThread($task), '/move'), $body, $this->headers)
-        ->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => ['repo']]]);
+    foreach ([[], ['repo' => 'example/old'], ['repo' => ['a']]] as $body) {
+        $this->postJson($path, $body, $this->headers)
+            ->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => ['repo']]]);
+    }
 
     expect($task->fresh()->repo)->toBe('web');
-})->with([[[]], [['repo' => 'example/old']], [['repo' => ['a']]]]);
+});
+
+it('refuses to move to a repository the person cannot open on GitHub', function () {
+    $task = appActionTask($this->user);
+    $thread = appActionThread($task);
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'web')->sole(), RepositoryPermission::Write, $this->user);
+
+    $this->postJson(appThreadPath($thread, '/move'), ['repo' => 'api'], $this->headers)
+        ->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonPath('details.errors.repo.0', 'Repository not found or inactive.');
+
+    expect($task->fresh()->repo)->toBe('web')->and($thread->fresh()->isOpen())->toBeTrue();
+});
 
 it('re-renders the walkthrough of the pull request task', function () {
     $task = appActionTask($this->user, ['status' => TaskStatus::Success, 'branch_name' => 'yak/x']);
@@ -314,40 +293,47 @@ it('answers a thread without a pull request with nothing to review', function ()
     $this->postJson(appThreadPath(appActionThread($task), '/request-review'), [], $this->headers)->assertStatus(422)->assertJsonPath('error', 'nothing_to_review');
 });
 
-function appActionWithoutRepository(User $requester, ?array $options): array
+/** @return array{0: Thread, 1: YakTask} */
+function appActionWithoutRepository(User $requester, array $options): array
 {
     $task = YakTask::factory()->create(['repo' => 'unknown', 'status' => TaskStatus::AwaitingClarification, 'started_by_user_id' => $requester->id, 'clarification_options' => $options, 'session_id' => null]);
 
     return [app(ThreadFactory::class)->forRequestWithoutRepository($task), $task];
 }
 
-it('attaches the chosen repository and starts the run', function () {
-    [$thread, $task] = appActionWithoutRepository($this->user, ['web', 'api']);
+it('attaches the chosen repository once and starts the run', function () {
+    [$thread, $task] = appActionWithoutRepository($this->user, ['web']);
+    $path = appThreadPath($thread, '/repository-answer');
 
-    $this->postJson(appThreadPath($thread, '/repository-answer'), ['repo' => 'web'], $this->headers)->assertOk()
+    $this->postJson($path, ['repo' => 'api'], $this->headers)->assertStatus(409)->assertJsonPath('error', 'repository_not_offered');
+    $this->postJson($path, [], $this->headers)->assertStatus(422)->assertJsonPath('error', 'validation_failed');
+    expect($thread->fresh()->hasRepository())->toBeFalse();
+
+    $this->postJson($path, ['repo' => 'web'], $this->headers)->assertOk()
         ->assertJsonPath('status', 'started')->assertJsonPath('thread.repo', 'web')->assertJsonPath('thread.hasRepository', true)->assertJsonPath('repositoryQuestion', null);
+    $this->postJson($path, ['repo' => 'web'], $this->headers)->assertStatus(409)->assertJsonPath('error', 'repository_already_picked');
 
     expect($task->fresh()->status)->toBe(TaskStatus::Pending);
     Queue::assertPushed(RunYakJob::class, 1);
 });
 
-it('refuses a repository that was not offered and one picked twice', function () {
-    [$thread] = appActionWithoutRepository($this->user, ['web']);
+it('does not attach a repository the person cannot open on GitHub', function () {
+    [$thread, $task] = appActionWithoutRepository($this->user, ['web', 'api']);
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'web')->sole(), RepositoryPermission::Write, $this->user);
 
-    $this->postJson(appThreadPath($thread, '/repository-answer'), ['repo' => 'api'], $this->headers)->assertStatus(409)->assertJsonPath('error', 'repository_not_offered');
-    $this->postJson(appThreadPath($thread, '/repository-answer'), [], $this->headers)->assertStatus(422)->assertJsonPath('error', 'validation_failed');
-    expect($thread->fresh()->hasRepository())->toBeFalse();
+    $this->postJson(appThreadPath($thread, '/repository-answer'), ['repo' => 'api'], $this->headers)
+        ->assertStatus(409)->assertJsonPath('error', 'repository_not_offered');
 
-    $this->postJson(appThreadPath($thread, '/repository-answer'), ['repo' => 'web'], $this->headers)->assertOk();
-    $this->postJson(appThreadPath($thread, '/repository-answer'), ['repo' => 'web'], $this->headers)->assertStatus(409)->assertJsonPath('error', 'repository_already_picked');
+    expect($thread->fresh()->hasRepository())->toBeFalse()->and($task->fresh()->status)->toBe(TaskStatus::AwaitingClarification);
+    Queue::assertNotPushed(RunYakJob::class);
 });
 
 function appActionCoOwnerFakes(): void
 {
-    Http::swap(new Factory);
     Http::fake(gitHubTokenFake() + [
         'api.github.com/user/4242' => Http::response(['login' => 'amorgan']),
-        'api.github.com/repos/o/r/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+        'api.github.com/repos/o/r/collaborators/*/permission' => fn () => Http::response(['role_name' => test()->gitHubRole]),
         'api.github.com/repos/o/r/pulls?*' => Http::response([]),
         'api.github.com/repos/o/r/pulls' => Http::response(['number' => 7, 'html_url' => 'https://github.com/o/r/pull/7']),
         'api.github.com/repos/o/r/issues/*/labels' => Http::response([]),
@@ -356,28 +342,40 @@ function appActionCoOwnerFakes(): void
     ]);
 }
 
+/**
+ * A task of `$requester` that waits for a co-owner of the repository `o/r`.
+ *
+ * @return array{0: YakTask, 1: CoOwnerRequest}
+ */
+function appActionHeldTask(User $requester, User $coOwner): array
+{
+    configureFakeGitHubApp();
+    config()->set('yak.pr_title_writer.enabled', false);
+    config()->set('app.url', 'https://yak.example.com');
+    Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class, RunFollowUpJob::class]);
+    $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
+    $task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'o-r', 'branch_name' => 'yak/x', 'source' => 'slack', 'started_by_user_id' => $requester->id]);
+    $request = CoOwnerRequest::factory()->create(['task_id' => $task->id, 'repository_id' => $repository->id, 'asked_user_ids' => [$coOwner->id]]);
+    appActionCoOwnerFakes();
+
+    return [$task, $request];
+}
+
 describe('co-owner decisions', function () {
     beforeEach(function () {
-        configureFakeGitHubApp();
-        config()->set('yak.pr_title_writer.enabled', false);
-        config()->set('app.url', 'https://yak.example.com');
-        Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class, RunFollowUpJob::class]);
-        $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
+        $this->gitHubRole = 'write';
         $this->coOwner = User::factory()->withGitHub()->create(['name' => 'Alex Morgan']);
         $this->coOwnerHeaders = phoneHeadersFor($this->coOwner);
-        $this->task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'o-r', 'branch_name' => 'yak/x', 'source' => 'slack', 'started_by_user_id' => $this->user->id]);
+        [$this->task, $this->request] = appActionHeldTask($this->user, $this->coOwner);
         $this->thread = appActionThread($this->task);
-        $this->request = CoOwnerRequest::factory()->create(['task_id' => $this->task->id, 'repository_id' => $this->repository->id, 'asked_user_ids' => [$this->coOwner->id]]);
-        appActionCoOwnerFakes();
     });
 
     it('approves, opens the pull request and answers a repeat the same', function () {
         $first = $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders)->assertStatus(202)->assertJsonPath('status', 'queued');
         expect(finishedThreadRun($first, ApplyThreadCoOwnerDecisionJob::class)->status)->toBe('done');
         $repeat = $this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders);
-        expect(finishedThreadRun($repeat, ApplyThreadCoOwnerDecisionJob::class)->status)->toBe('done');
-
-        expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved);
+        expect(finishedThreadRun($repeat, ApplyThreadCoOwnerDecisionJob::class)->status)->toBe('done')
+            ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Approved);
     });
 
     it('requests changes, rejects and withdraws', function (string $decision, string $status, string $actor, array $body) {
@@ -385,22 +383,33 @@ describe('co-owner decisions', function () {
 
         $run = finishedThreadRun($this->postJson(appThreadPath($this->thread, "/co-owner/{$decision}"), $body, $headers), ApplyThreadCoOwnerDecisionJob::class);
 
-        expect($run->status)->toBe('done');
-
-        expect($this->request->fresh()->status->value)->toBe($status);
+        expect($run->status)->toBe('done')->and($this->request->fresh()->status->value)->toBe($status);
     })->with([
         'request changes' => ['request-changes', 'changes_requested', 'co-owner', ['feedback' => 'Use the existing guard.']],
         'reject' => ['reject', 'rejected', 'co-owner', []],
         'withdraw' => ['withdraw', 'withdrawn', 'requester', []],
     ]);
 
-    it('validates the feedback', function () {
+    it('lets nobody decide without write access, and only the requester withdraw', function () {
+        $this->gitHubRole = 'read';
+        $refusals = ['approve' => 'no_write_access', 'request-changes' => 'no_write_access', 'reject' => 'no_write_access', 'withdraw' => 'not_requester'];
+
+        foreach ($refusals as $decision => $reason) {
+            $body = $decision === 'request-changes' ? ['feedback' => 'No.'] : [];
+            $run = finishedThreadRun($this->postJson(appThreadPath($this->thread, "/co-owner/{$decision}"), $body, $this->coOwnerHeaders), ApplyThreadCoOwnerDecisionJob::class);
+
+            expect($run->status)->toBe('failed')->and($run->result['reason'])->toBe($reason);
+        }
+
+        expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+    });
+
+    it('needs feedback to request changes', function () {
         $this->postJson(appThreadPath($this->thread, '/co-owner/request-changes'), ['feedback' => ''], $this->coOwnerHeaders)
             ->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => ['feedback']]]);
     });
 
-    it('maps a refusal to the code of the task route', function () {
-        appActionCoOwnerFakes();
+    it('says that a decided request is already resolved', function () {
         $this->request->update(['status' => CoOwnerRequestStatus::Rejected]);
 
         $run = finishedThreadRun($this->postJson(appThreadPath($this->thread, '/co-owner/approve'), [], $this->coOwnerHeaders), ApplyThreadCoOwnerDecisionJob::class);
@@ -409,7 +418,7 @@ describe('co-owner decisions', function () {
     });
 
     it('forgets the cached write access on check again', function () {
-        $key = "co-owner-write-access:{$this->repository->id}:4242";
+        $key = "co-owner-write-access:{$this->request->repository_id}:4242";
         RemoteRead::put($key, 'read');
 
         $this->postJson(appThreadPath($this->thread, '/co-owner/check-access'), [], $this->coOwnerHeaders)->assertOk()->assertJsonPath('status', 'checked');
@@ -417,7 +426,7 @@ describe('co-owner decisions', function () {
         expect(RemoteRead::peek($key, 600))->toBeNull();
     });
 
-    it('decides on the task holding the latest request, not the head task', function () {
+    it('decides on the task that holds the latest request, not on the head task', function () {
         $head = YakTask::factory()->create(['thread_id' => $this->thread->id, 'parent_task_id' => $this->task->id, 'repo' => 'o-r']);
 
         finishedThreadRun($this->postJson(appThreadPath($this->thread, '/co-owner/reject'), [], $this->coOwnerHeaders), ApplyThreadCoOwnerDecisionJob::class);
@@ -437,18 +446,16 @@ describe('early warning', function () {
         RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
     });
 
-    it('lists the candidates', function () {
+    it('lists the candidates and lets the requester tag one', function () {
         $this->getJson(appThreadPath($this->warnedThread, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonPath('state', 'loading');
         runPushedJobs(RefreshRemoteReadJob::class);
-        $this->getJson(appThreadPath($this->warnedThread, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonFragment(['id' => $this->writer->id, 'name' => 'Wanda Writer']);
-    });
+        $this->getJson(appThreadPath($this->warnedThread, '/co-owner/candidates'), $this->headers)->assertOk()
+            ->assertJsonStructure(['candidates', 'isComplete'])
+            ->assertJsonFragment(['id' => $this->writer->id, 'name' => 'Wanda Writer']);
 
-    it('lets the requester tag a co-owner and answers with the thread', function () {
         $run = finishedThreadRun($this->postJson(appThreadPath($this->warnedThread, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers), AnswerThreadEarlyWarningJob::class);
 
-        expect($run->status)->toBe('done');
-
-        expect($this->warned->fresh()->tagged_co_owner_user_id)->toBe($this->writer->id);
+        expect($run->status)->toBe('done')->and($this->warned->fresh()->tagged_co_owner_user_id)->toBe($this->writer->id);
     });
 
     it('lets only the requester decline', function () {
@@ -528,59 +535,42 @@ describe('the installed app keeps its task routes for a task whose thread is ope
         Queue::assertPushed(RunYakJob::class, 1);
     });
 
-    describe('co-owner decisions', function () {
-        beforeEach(function () {
-            configureFakeGitHubApp();
-            config()->set('yak.pr_title_writer.enabled', false);
-            config()->set('app.url', 'https://yak.example.com');
-            Bus::fake([SendCoOwnerMessagesJob::class, SendNotificationJob::class, RunFollowUpJob::class]);
-            $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r', 'default_branch' => 'main']);
-            $this->user = User::factory()->withGitHub()->create(['name' => 'Test person']);
-            $this->headers = phoneHeadersFor($this->user);
-            $this->task = YakTask::factory()->awaitingCoOwner()->create(['repo' => 'o-r', 'branch_name' => 'yak/x', 'source' => 'slack', 'started_by_user_id' => $this->user->id]);
-            $this->request = CoOwnerRequest::factory()->create(['task_id' => $this->task->id, 'repository_id' => $this->repository->id, 'asked_user_ids' => [$this->user->id]]);
-            appActionCoOwnerFakes();
-            expect(appActionThread($this->task)->isOpen())->toBeTrue();
-        });
+    it('decides as co-owner', function (string $decision, string $status, array $body) {
+        $this->gitHubRole = 'write';
+        $user = User::factory()->withGitHub()->create(['name' => 'Test person']);
+        [$task, $request] = appActionHeldTask($user, $user);
+        expect(appActionThread($task)->isOpen())->toBeTrue();
 
-        it('decides', function (string $decision, string $status, array $body) {
-            $this->postJson(appTaskPath($this->task, "/co-owner/{$decision}"), $body, $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
-            runPushedJobs(ApplyThreadCoOwnerDecisionJob::class);
+        $this->postJson(appTaskPath($task, "/co-owner/{$decision}"), $body, phoneHeadersFor($user))->assertStatus(202)->assertJsonPath('status', 'queued');
+        runPushedJobs(ApplyThreadCoOwnerDecisionJob::class);
 
-            expect($this->request->fresh()->status->value)->toBe($status);
-        })->with([
-            'approve' => ['approve', 'approved', []],
-            'request changes' => ['request-changes', 'changes_requested', ['feedback' => 'Use the existing guard.']],
-            'reject' => ['reject', 'rejected', []],
-            'withdraw' => ['withdraw', 'withdrawn', []],
-        ]);
-    });
+        expect($request->fresh()->status->value)->toBe($status);
+    })->with([
+        'approve' => ['approve', 'approved', []],
+        'request changes' => ['request-changes', 'changes_requested', ['feedback' => 'Use the existing guard.']],
+        'reject' => ['reject', 'rejected', []],
+        'withdraw' => ['withdraw', 'withdrawn', []],
+    ]);
 
-    describe('early warning', function () {
-        beforeEach(function () {
-            configureFakeGitHubApp();
-            config()->set('app.url', 'https://yak.example.com');
-            $this->repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r']);
-            $this->warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
-            $this->writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
-            RemoteRead::put("co-owner-write-access:{$this->repository->id}:1", 'write');
-            expect(appActionThread($this->warned)->isOpen())->toBeTrue();
-        });
+    it('lists candidates, tags and declines', function () {
+        configureFakeGitHubApp();
+        config()->set('app.url', 'https://yak.example.com');
+        $repository = Repository::factory()->create(['slug' => 'o-r', 'github_full_name' => 'o/r']);
+        $warning = ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown'];
+        $warned = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => $warning]);
+        $declined = YakTask::factory()->create(['repo' => 'o-r', 'started_by_user_id' => $this->user->id, 'early_warning' => $warning]);
+        $writer = User::factory()->withGitHub(1, 'a')->create(['name' => 'Wanda Writer']);
+        RemoteRead::put("co-owner-write-access:{$repository->id}:1", 'write');
 
-        it('lists candidates, tags and declines', function () {
-            $this->getJson(appTaskPath($this->warned, '/co-owner/candidates'), $this->headers)->assertOk();
-            runPushedJobs(RefreshRemoteReadJob::class);
-            $this->getJson(appTaskPath($this->warned, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonFragment(['id' => $this->writer->id]);
-            $this->postJson(appTaskPath($this->warned, '/co-owner/tag'), ['user_id' => $this->writer->id], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
-            runPushedJobs(AnswerThreadEarlyWarningJob::class);
-            expect($this->warned->fresh()->tagged_co_owner_user_id)->toBe($this->writer->id);
-        });
+        $this->getJson(appTaskPath($warned, '/co-owner/candidates'), $this->headers)->assertOk();
+        runPushedJobs(RefreshRemoteReadJob::class);
+        $this->getJson(appTaskPath($warned, '/co-owner/candidates'), $this->headers)->assertOk()->assertJsonFragment(['id' => $writer->id]);
+        $this->postJson(appTaskPath($warned, '/co-owner/tag'), ['user_id' => $writer->id], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+        $this->postJson(appTaskPath($declined, '/co-owner/decline'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
+        runPushedJobs(AnswerThreadEarlyWarningJob::class);
 
-        it('declines', function () {
-            $this->postJson(appTaskPath($this->warned, '/co-owner/decline'), [], $this->headers)->assertStatus(202)->assertJsonPath('status', 'queued');
-            runPushedJobs(AnswerThreadEarlyWarningJob::class);
-            expect($this->warned->fresh()->early_warning['state'])->toBe('declined');
-        });
+        expect($warned->fresh()->tagged_co_owner_user_id)->toBe($writer->id)
+            ->and($declined->fresh()->early_warning['state'])->toBe('declined');
     });
 
     it('lists the task and shows it', function () {

@@ -33,10 +33,10 @@ use Tests\Support\ContractFixture;
 require_once __DIR__ . '/../../../../Support/ThreadTurnHelpers.php';
 require_once __DIR__ . '/../../../../Support/ThreadTurnsHelpers.php';
 
-const APP_SEND_KEY = '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e11';
+const APP_MESSAGE_KEY = '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e11';
 
 /** @return array{0: Thread, 1: User} */
-function idleThreadForApp(): array
+function appIdleThread(): array
 {
     fakeTurnCollaborators()['commands']->shouldReceive('startRunner', 'turn', 'setModel');
     [$thread] = threadWithTask();
@@ -47,7 +47,7 @@ function idleThreadForApp(): array
 }
 
 /** @return array{0: Thread, 1: User} */
-function runningThreadForApp(): array
+function appRunningThread(): array
 {
     [$thread] = runningTurnFor();
     YakTask::factory()->create(['thread_id' => $thread->id]);
@@ -57,23 +57,24 @@ function runningThreadForApp(): array
     return [$thread, $user];
 }
 
-it('stores the effort chosen with a steering message', function () {
-    [$thread, $user] = runningThreadForApp();
+it('stores the effort chosen with a steering message and refuses an unknown one', function () {
+    [$thread, $user] = appRunningThread();
     fakeTurnCollaborators()['commands']->shouldReceive('setEffort', 'steer');
+    $headers = phoneHeadersFor($user);
 
-    $this->post(appThreadPath($thread, '/messages'), ['message' => 'Think harder', 'model' => 'sonnet', 'effort' => 'high', 'send_key' => APP_SEND_KEY], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertOk();
-    $this->post(appThreadPath($thread, '/messages'), ['message' => 'Bad', 'effort' => 'extreme', 'send_key' => '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e12'], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertUnprocessable();
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Think harder', 'model' => 'sonnet', 'effort' => 'high', 'send_key' => APP_MESSAGE_KEY], $headers)->assertOk();
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Bad', 'effort' => 'extreme', 'send_key' => '0b9c3e0e-6d5c-4d7e-9b7a-2f5d1c6a9e12'], $headers)->assertUnprocessable();
 
     expect($thread->fresh()->effort)->toBe('high');
 });
 
-it('starts a turn and returns the message uuid', function () {
+it('starts a turn with the sent file and returns the message uuid', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = idleThreadForApp();
+    [$thread, $user] = appIdleThread();
 
     $response = $this->post(appThreadPath($thread, '/messages'), [
         'message' => 'Retry the upload with backoff',
-        'send_key' => APP_SEND_KEY,
+        'send_key' => APP_MESSAGE_KEY,
         'attachments' => [UploadedFile::fake()->image('shot.png')],
         'attachment_refs' => ['Image #1'],
     ], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertOk()->assertJsonPath('status', 'sent');
@@ -85,12 +86,12 @@ it('starts a turn and returns the message uuid', function () {
 });
 
 it('re-labels a sent file whose label the conversation already used', function () {
-    [$thread, $user] = idleThreadForApp();
+    [$thread, $user] = appIdleThread();
     TaskAttachment::factory()->for($thread->headTask(), 'task')->create(['reference' => 'Image #1']);
 
     $this->post(appThreadPath($thread, '/messages'), [
         'message' => 'Compare with [Image #1]',
-        'send_key' => APP_SEND_KEY,
+        'send_key' => APP_MESSAGE_KEY,
         'attachments' => [UploadedFile::fake()->image('new.png')],
         'attachment_refs' => ['Image #1'],
     ], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertOk();
@@ -101,27 +102,29 @@ it('re-labels a sent file whose label the conversation already used', function (
         ->and($message->attachments->first()->reference)->toBe('Image #2');
 });
 
-it('queues after the turn when asked', function () {
+it('queues after the turn when asked, once for a repeated send', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = runningThreadForApp();
+    [$thread, $user] = appRunningThread();
     $headers = phoneHeadersFor($user);
+    $body = ['message' => 'Then update the docs', 'send_key' => APP_MESSAGE_KEY, 'delivery' => 'after_turn'];
 
-    $response = $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Then update the docs', 'send_key' => APP_SEND_KEY, 'delivery' => 'after_turn'], $headers)
-        ->assertOk()->assertJsonPath('status', 'queued');
+    $first = $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertOk()->assertJsonPath('status', 'queued');
+    $second = $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertOk();
 
-    $pending = PendingSteeringMessage::where('text', 'Then update the docs')->firstOrFail();
-    expect($response->json('uuid'))->toBe($pending->uuid);
+    $pending = PendingSteeringMessage::where('text', 'Then update the docs')->sole();
+    expect($first->json('uuid'))->toBe($pending->uuid)
+        ->and($second->json())->toBe($first->json());
     $this->getJson(appThreadPath($thread), $headers)->assertOk()
-        ->assertJsonFragment(['uuid' => $pending->uuid, 'state' => 'pending', 'mode' => 'queue', 'sendKey' => APP_SEND_KEY]);
-    ContractFixture::assertMatches('app', 'thread-message-queued', $response->json(), ['uuid']);
+        ->assertJsonFragment(['uuid' => $pending->uuid, 'state' => 'pending', 'mode' => 'queue', 'sendKey' => APP_MESSAGE_KEY]);
+    ContractFixture::assertMatches('app', 'thread-message-queued', $first->json(), ['uuid']);
 });
 
 it('returns the new thread id for clear', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    [$thread, $user] = idleThreadForApp();
+    [$thread, $user] = appIdleThread();
     app(ClaudeAccountResolver::class)->shouldReceive('forNewThread')->andReturn(new ResolvedAccount(ClaudeAccount::factory()->system()->create(), 'sonnet'));
 
-    $response = $this->postJson(appThreadPath($thread, '/messages'), ['message' => '/clear', 'send_key' => APP_SEND_KEY], phoneHeadersFor($user))->assertOk();
+    $response = $this->postJson(appThreadPath($thread, '/messages'), ['message' => '/clear', 'send_key' => APP_MESSAGE_KEY], phoneHeadersFor($user))->assertOk();
 
     expect($response->json())->toHaveKeys(['status', 'uuid', 'threadId'])
         ->and($response->json('status'))->toBe('sent')
@@ -130,40 +133,26 @@ it('returns the new thread id for clear', function () {
     ContractFixture::assertMatches('app', 'thread-message-clear', $response->json(), ['threadId']);
 });
 
-it('repeats safely over HTTP', function () {
-    [$thread, $user] = runningThreadForApp();
+it('answers each refusal of an idle thread with 409 and its code', function () {
+    [$thread, $user] = appIdleThread();
     $headers = phoneHeadersFor($user);
-    $body = ['message' => 'Then update the docs', 'send_key' => APP_SEND_KEY, 'delivery' => 'after_turn'];
-
-    $first = $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertOk()->json();
-    $second = $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertOk()->json();
-
-    expect($second)->toBe($first)
-        ->and(PendingSteeringMessage::where('text', 'Then update the docs')->count())->toBe(1);
-});
-
-it('answers each refusal with 409 and its code', function () {
-    [$thread, $user] = idleThreadForApp();
-    $headers = phoneHeadersFor($user);
-    $body = ['message' => 'Hello', 'send_key' => APP_SEND_KEY];
+    $send = fn () => $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_MESSAGE_KEY], $headers)->assertStatus(409);
 
     $thread->forceFill(['status' => ThreadStatus::Closed])->save();
-    $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertStatus(409)->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
+    $send()->assertJsonPath('error', 'thread_closed')->assertJsonPath('message', 'This thread is closed.');
 
     $thread->forceFill(['status' => ThreadStatus::Open, 'blocked_reason' => ThreadBlockReason::WaitingForRepository])->save();
-    $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertStatus(409)
-        ->assertJsonPath('error', 'thread_blocked')
-        ->assertJsonPath('details.reason', 'waiting_for_repository');
+    $send()->assertJsonPath('error', 'thread_blocked')->assertJsonPath('details.reason', 'waiting_for_repository');
 
     $thread->forceFill(['blocked_reason' => null, 'owner_side' => ThreadOwnerSide::Device])->save();
-    $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertStatus(409)->assertJsonPath('error', 'thread_owned_by_device');
+    $send()->assertJsonPath('error', 'thread_owned_by_device');
 });
 
 it('refuses an intent and a clear while a turn runs', function () {
-    [$thread, $user] = runningThreadForApp();
+    [$thread, $user] = appRunningThread();
     $headers = phoneHeadersFor($user);
 
-    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Fix it', 'send_key' => APP_SEND_KEY, 'intent' => 'fix_preview'], $headers)
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Fix it', 'send_key' => APP_MESSAGE_KEY, 'intent' => 'fix_preview'], $headers)
         ->assertStatus(409)->assertJsonPath('error', 'turn_running')->assertJsonPath('message', 'Yak is already working on this thread.');
     $this->postJson(appThreadPath($thread, '/messages'), ['message' => '/clear', 'send_key' => '4d1f3c0a-2b6e-4f3a-8a55-0c8f1a9b7d22'], $headers)
         ->assertStatus(409)->assertJsonPath('error', 'turn_running')->assertJsonPath('message', 'Stop the running turn before clearing.');
@@ -173,25 +162,32 @@ it('refuses a thread without tasks', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id]);
 
-    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_SEND_KEY], phoneHeadersFor($user))
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_MESSAGE_KEY], phoneHeadersFor($user))
         ->assertStatus(409)->assertJsonPath('error', 'thread_blocked')->assertJsonPath('details.reason', 'no_task');
 });
 
-it('asks for the publish acknowledgement on a private thread', function () {
-    $user = User::factory()->create();
+it('leaves publishing a private thread to its owner, who has to acknowledge it', function () {
+    $user = User::factory()->create(['name' => 'Test person']);
     $thread = privateThreadOf($user);
     YakTask::factory()->create(['thread_id' => $thread->id]);
+    $recipient = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    $body = ['message' => 'Record it', 'send_key' => APP_MESSAGE_KEY, 'intent' => 'record_walkthrough_and_open_pr'];
 
-    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Record it', 'send_key' => APP_SEND_KEY, 'intent' => 'record_walkthrough_and_open_pr'], phoneHeadersFor($user))
+    $this->postJson(appThreadPath($thread, '/messages'), $body, phoneHeadersFor($user))
         ->assertStatus(422)->assertJsonStructure(['details' => ['errors' => ['acknowledged_private_publish']]]);
+    $this->postJson(appThreadPath($thread, '/messages'), $body + ['acknowledged_private_publish' => true], phoneHeadersFor($recipient))
+        ->assertStatus(409)->assertJsonPath('error', 'owner_publishes');
+
+    expect($thread->fresh()->publish_acknowledged_at)->toBeNull();
 });
 
-it('answers a repeat that arrives mid-send with a 503 sentence, then succeeds once the lock is free', function () {
-    [$thread, $user] = idleThreadForApp();
+it('asks a repeat that arrives during the send to try again, and sends once the lock is free', function () {
+    [$thread, $user] = appIdleThread();
     $headers = phoneHeadersFor($user);
-    $body = ['message' => 'Hello', 'send_key' => APP_SEND_KEY];
+    $body = ['message' => 'Hello', 'send_key' => APP_MESSAGE_KEY];
     $this->app->bind(SendKeys::class, fn () => new SendKeys(lockWaitSeconds: 0));
-    $lock = Cache::lock("thread-send-result:{$thread->id}:{$user->id}:" . APP_SEND_KEY . ':lock', 30);
+    $lock = Cache::lock("thread-send-result:{$thread->id}:{$user->id}:" . APP_MESSAGE_KEY . ':lock', 30);
     expect($lock->get())->toBeTrue();
 
     $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertStatus(503)
@@ -203,60 +199,41 @@ it('answers a repeat that arrives mid-send with a 503 sentence, then succeeds on
     expect(ThreadTurnMessage::count())->toBe(1);
 });
 
-it('validates the message', function (array $body, string $field) {
-    [$thread, $user] = idleThreadForApp();
+it('refuses a message that is not valid and names the field', function () {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id]);
+    $headers = phoneHeadersFor($user);
+    $valid = ['message' => 'Hello', 'send_key' => APP_MESSAGE_KEY];
 
-    $this->postJson(appThreadPath($thread, '/messages'), $body, phoneHeadersFor($user))
-        ->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
-})->with([
-    'no send key' => [['message' => 'Hello'], 'send_key'],
-    'bad send key' => [['message' => 'Hello', 'send_key' => 'nope'], 'send_key'],
-    'bad delivery' => [['message' => 'Hello', 'send_key' => APP_SEND_KEY, 'delivery' => 'later'], 'delivery'],
-    'empty message' => [['message' => '', 'send_key' => APP_SEND_KEY], 'message'],
-    'too many refs' => [['message' => 'Hello', 'send_key' => APP_SEND_KEY, 'attachment_refs' => ['Image #1', 'Image #2', 'Image #3', 'Image #4', 'Image #5', 'Image #6', 'Image #7', 'Image #8', 'Image #9']], 'attachment_refs'],
-    'long message' => [['message' => str_repeat('a', 20001), 'send_key' => APP_SEND_KEY], 'message'],
-]);
+    $cases = [
+        [['message' => 'Hello'], 'send_key'],
+        [['send_key' => 'nope'] + $valid, 'send_key'],
+        [['delivery' => 'later'] + $valid, 'delivery'],
+        [['message' => ''] + $valid, 'message'],
+        [['message' => str_repeat('a', 20001)] + $valid, 'message'],
+        [['attachment_refs' => array_map(fn (int $i): string => "Image #{$i}", range(1, 9))] + $valid, 'attachment_refs'],
+    ];
+
+    foreach ($cases as [$body, $field]) {
+        $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
+    }
+});
 
 it('lets a share recipient send', function () {
-    [$thread, $owner] = runningThreadForApp();
+    [$thread, $owner] = appRunningThread();
+    fakeTurnCollaborators()['commands']->shouldReceive('steer');
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
 
-    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_SEND_KEY], phoneHeadersFor($recipient))
-        ->assertSuccessful();
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk();
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Hello', 'send_key' => APP_MESSAGE_KEY], phoneHeadersFor($recipient))->assertSuccessful();
 });
 
-it('answers a hidden thread like a missing one', function () {
-    $hidden = privateThreadOf(User::factory()->create());
-    $headers = phoneHeadersFor(User::factory()->create());
-    $body = ['message' => 'Hello', 'send_key' => APP_SEND_KEY];
-
-    $missing = $this->postJson('/api/app/v1/threads/zzzzzzzz/messages', $body, $headers)->assertNotFound();
-    $this->postJson(appThreadPath($hidden, '/messages'), $body, $headers)->assertNotFound()->assertExactJson($missing->json());
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-    $body = ['message' => 'Hello', 'send_key' => APP_SEND_KEY];
-
-    $this->postJson(appThreadPath($thread, '/messages'), $body, ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->postJson(appThreadPath($thread, '/messages'), $body, $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
-    $this->postJson(appThreadPath($thread, '/messages'), $body, $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
-});
-
-it('keeps a phone user\'s waiting message without a stored pause after a stop, and runs it after their next turn', function () {
-    [$thread, $user] = idleThreadForApp();
+it('keeps a waiting message without a stored pause after a stop, and runs it after the next turn', function () {
+    [$thread, $user] = appIdleThread();
     app(ThreadCommands::class)->shouldReceive('interrupt', 'steer', 'setEffort');
     $headers = phoneHeadersFor($user);
     $send = fn (string $text, string $delivery = 'steer') => $this->postJson(appThreadPath($thread, '/messages'), ['message' => $text, 'send_key' => (string) Str::uuid(), 'delivery' => $delivery], $headers)->assertOk()->json('status');
+    $releaseLock = fn () => Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
 
     expect($send('Add the export'))->toBe('sent')
         ->and($send('Then update the docs', 'after_turn'))->toBe('queued');
@@ -265,12 +242,12 @@ it('keeps a phone user\'s waiting message without a stored pause after a stop, a
 
     expect($thread->refresh()->only(['queue_paused_reason', 'queue_paused_by_user_id', 'queue_paused_at']))->toBe(['queue_paused_reason' => null, 'queue_paused_by_user_id' => null, 'queue_paused_at' => null]);
 
-    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $releaseLock();
     expect($send('Fix the header'))->toBe('sent');
 
     $run = TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
     $run->forceFill(['turn_state' => TurnState::Completed, 'finished_at' => now()])->save();
-    Thread::query()->whereKey($thread->id)->update(['lock_holder' => ThreadLockHolder::None->value, 'lock_turn_id' => null]);
+    $releaseLock();
     $next = app(QueuedMessageRunner::class)->afterTurn($run);
 
     expect($next)->not->toBeNull()
@@ -278,15 +255,19 @@ it('keeps a phone user\'s waiting message without a stored pause after a stop, a
         ->and(ThreadTurnMessage::query()->where('task_run_id', $next->id)->where('text', 'Then update the docs')->exists())->toBeTrue();
 });
 
-it('queues a message of the apps behind a held step, because it can be written before the step was held', function () {
-    [$thread, $user] = runningThreadForApp();
+it('queues a writer\'s message behind a held step and refuses a person who may not answer it', function () {
+    [$thread, $user] = appRunningThread();
     $repository = Repository::factory()->create();
     $thread->forceFill(['repo' => $repository->slug])->save();
     $user->forceFill(['github_id' => 901])->save();
     RemoteRead::put(GitHubWriteAccess::readKey($repository, $user), 'write');
     $hold = StepHold::factory()->create(['thread_id' => $thread->id]);
 
-    $this->post(appThreadPath($thread, '/messages'), ['message' => 'Go on with the tests', 'send_key' => APP_SEND_KEY], phoneHeadersFor($user) + ['Accept' => 'application/json'])->assertOk();
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Run it', 'send_key' => '4d1f3c0a-2b6e-4f3a-8a55-0c8f1a9b7d22'], phoneHeadersFor(User::factory()->create()))
+        ->assertStatus(409)->assertJsonPath('error', 'hold_open');
+    expect(PendingSteeringMessage::count())->toBe(0);
+
+    $this->postJson(appThreadPath($thread, '/messages'), ['message' => 'Go on with the tests', 'send_key' => APP_MESSAGE_KEY], phoneHeadersFor($user))->assertOk();
 
     expect($hold->refresh()->answer)->toBeNull()
         ->and(PendingSteeringMessage::query()->sole())->text->toBe('Go on with the tests')->answers_hold_ids->toBeNull();

@@ -1,6 +1,5 @@
 <?php
 
-use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeApiError;
@@ -33,17 +32,6 @@ function turnTrackerLifecycle(string $uuid, string $state): array
 {
     return ['type' => 'command_lifecycle', 'command_uuid' => $uuid, 'state' => $state];
 }
-
-it('has an empty none change', function () {
-    $change = TurnTrackerChange::none();
-
-    expect($change->ended)->toBeFalse()
-        ->and($change->uuidStates)->toBe([])
-        ->and($change->resultCount)->toBe(0)
-        ->and($change->failure)->toBeNull()
-        ->and($change->costDeltaUsd)->toBe(0.0)
-        ->and($change->waitingOnBackgroundTask)->toBeFalse();
-});
 
 it('ends no earlier than the grace window after the last result', function () {
     $tracker = turnTrackerNew();

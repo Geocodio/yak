@@ -2,30 +2,16 @@
 
 use App\Services\Threads\TurnCost;
 
-it('sums costUSD from model_usage_since_last_result', function () {
-    $result = ['total_cost_usd' => 9.0, 'model_usage_since_last_result' => [
-        'a' => ['costUSD' => 0.25], 'b' => ['costUSD' => 0.5],
-    ]];
-
-    expect(TurnCost::deltaUsd($result, 1.0))->toBe(0.75);
-});
-
-it('subtracts the recorded session total when since-last-result is empty', function () {
-    $result = ['total_cost_usd' => 1.5, 'model_usage_since_last_result' => []];
-
-    expect(TurnCost::deltaUsd($result, 1.0))->toBe(0.5);
-    expect(TurnCost::deltaUsd(['total_cost_usd' => 1.5], 1.0))->toBe(0.5);
-});
-
-it('treats a lower total as a reused session id', function () {
-    expect(TurnCost::deltaUsd(['total_cost_usd' => 0.2], 1.0))->toBe(0.2);
-});
-
-it('returns zero when neither source is present', function () {
-    expect(TurnCost::deltaUsd([], 1.0))->toBe(0.0);
-    expect(TurnCost::sessionTotalUsd([], 1.0))->toBe(1.0);
-    expect(TurnCost::sessionTotalUsd(['total_cost_usd' => 2.0], 1.0))->toBe(2.0);
-});
+it('works out what a result cost', function (array $result, float $delta, float $sessionTotal) {
+    expect(TurnCost::deltaUsd($result, 1.0))->toBe($delta)
+        ->and(TurnCost::sessionTotalUsd($result, 1.0))->toBe($sessionTotal);
+})->with([
+    'model usage since the last result' => [['total_cost_usd' => 9.0, 'model_usage_since_last_result' => ['a' => ['costUSD' => 0.25], 'b' => ['costUSD' => 0.5]]], 0.75, 9.0],
+    'empty usage since the last result' => [['total_cost_usd' => 1.5, 'model_usage_since_last_result' => []], 0.5, 1.5],
+    'total only' => [['total_cost_usd' => 1.5], 0.5, 1.5],
+    'lower total of a reused session id' => [['total_cost_usd' => 0.2], 0.2, 0.2],
+    'neither' => [[], 0.0, 1.0],
+]);
 
 it('reads tokens from top-level usage', function () {
     $result = ['usage' => [
