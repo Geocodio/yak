@@ -7,6 +7,7 @@ import { Dot, SectionHead } from './parts';
 import { RunDetail } from './RunDetail';
 import { RUN_KIND_LABELS, RUN_KIND_ORDER, runHeadline, runKind, stripLabels, stripRuns, type RunKind } from './runs.ts';
 import { CHART_SIZE, chartLabel, chartModel, deltaText, formatReading, summarizeSeries, type ChartMarker } from './value.ts';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = Pick<AutomationBoardProps, 'automation' | 'runs' | 'counts' | 'value' | 'cost'> & {
     selectedRunId: number | null;
@@ -50,6 +51,7 @@ export function ValueSection({ automation, runs, counts, value, cost, selectedRu
 function Chart({ value, runs }: { value: AutomationBoardProps['value']; runs: BoardRun[] }) {
     const [index, setIndex] = useState(0);
     const [tip, setTip] = useState<{ x: number; y: number; text: string } | null>(null);
+    const entrance = useContentEntrance(value === undefined);
 
     if (value === undefined) {
         return (
@@ -63,10 +65,10 @@ function Chart({ value, runs }: { value: AutomationBoardProps['value']; runs: Bo
     const series: ReadingSeries | undefined = value.series[Math.min(index, value.series.length - 1)];
 
     if (series === undefined || series.points.length === 0) {
-        return <NoReadings hasRuns={runs.length > 0} />;
+        return <div className={entrance}><NoReadings hasRuns={runs.length > 0} /></div>;
     }
 
-    return <ChartView series={series} all={value.series} index={index} onIndex={setIndex} markers={value.markers} tip={tip} onTip={setTip} />;
+    return <div className={entrance}><ChartView series={series} all={value.series} index={index} onIndex={setIndex} markers={value.markers} tip={tip} onTip={setTip} /></div>;
 }
 
 function ChartView({ series, all, index, onIndex, markers, tip, onTip }: { series: ReadingSeries; all: ReadingSeries[]; index: number; onIndex: (index: number) => void; markers: NonNullable<AutomationBoardProps['value']>['markers']; tip: { x: number; y: number; text: string } | null; onTip: (tip: { x: number; y: number; text: string } | null) => void }) {
@@ -167,6 +169,7 @@ function NoReadings({ hasRuns }: { hasRuns: boolean }) {
 
 function Figures({ value, counts, cost }: Pick<Props, 'value' | 'counts' | 'cost'>) {
     const series = value?.series[0];
+    const entrance = useContentEntrance(value === undefined || counts === undefined);
     const summary = series === undefined ? null : summarizeSeries(series.points);
     const merged = value?.markers.filter((marker) => marker.state === 'merged').length ?? 0;
     const total = value?.markers.length ?? 0;
@@ -182,7 +185,7 @@ function Figures({ value, counts, cost }: Pick<Props, 'value' | 'counts' | 'cost
     }
 
     return (
-        <div className="flex flex-wrap gap-4 p-4 @2xl:flex-col @2xl:justify-start @2xl:gap-5" data-testid="figures">
+        <div className={cn('flex flex-wrap gap-4 p-4 @2xl:flex-col @2xl:justify-start @2xl:gap-5', entrance)} data-testid="figures">
             {summary !== null && series !== undefined && fig('reading', formatReading(summary.last, series.unit), <>{series.name}, from {formatReading(summary.first, series.unit)} {summary.count > 1 && <span className="font-semibold text-body">{deltaText(summary)}</span>}</>)}
             {total > 0 && fig('prs', `${merged} of ${total}`, 'pull requests merged')}
             {fig('runs', String(counts.runs), `run${counts.runs === 1 ? '' : 's'} in the last ${counts.days} days`)}

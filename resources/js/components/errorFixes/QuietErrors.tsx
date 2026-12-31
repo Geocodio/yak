@@ -8,6 +8,7 @@ import { show } from '@/routes/threads';
 import { refreshThreadList } from '@/lib/threadStar';
 import type { ErrorKind, QuietError } from '@/types/errorFixes';
 import { KIND_TITLES, closable, ownerWords, quietKinds } from './errorFixes';
+import { Fold } from '@/components/Fold';
 
 /** The first and the last day of the threads, as one or two dates. */
 function days(errors: QuietError[]): string {
@@ -79,7 +80,7 @@ export function QuietErrors({ quiet, count }: { quiet: QuietError[]; count: numb
                                 <span className="tnum text-muted">{errors.length}</span>
                                 <span className="ml-auto shrink-0 text-[12px] text-muted">{days(errors)}</span>
                             </button>
-                            {isOpen ? (
+                            <Fold isOpen={isOpen}>
                                 <ul className="pb-2 pl-7 sm:pl-9">
                                     {errors.map((error) => (
                                         <li key={error.id} className="flex min-w-0 items-baseline gap-2 text-[13px]">
@@ -88,7 +89,7 @@ export function QuietErrors({ quiet, count }: { quiet: QuietError[]; count: numb
                                         </li>
                                     ))}
                                 </ul>
-                            ) : null}
+                            </Fold>
                         </div>
                     );
                 })}

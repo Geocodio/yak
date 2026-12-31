@@ -3,6 +3,7 @@ import { Button, Kbd, cn, toast } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { ChevronDown, ChevronRight, Copy, ExternalLink, GitMerge, GitPullRequest, ListChecks } from 'lucide-react';
 import { useRef, useState, type ElementType, type ReactNode } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import { isMacPlatform } from '@/commandPalette/platform';
 import { isPullRequestLive, openPullRequests, pullRequestLabel, pullRequestStatusText, pullRequestSummary } from '@/lib/pullRequests';
@@ -240,8 +241,9 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
                     {noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}
                 </span>
                 <span className="inline-flex items-center gap-1" aria-hidden>
-                    {pullRequests.slice(0, 8).map((pullRequest) => (
-                        <StateDot key={pullRequest.url} pullRequest={pullRequest} />
+                    {/* In a narrow header the first dots stand for all, so the button stays on the row of the views. */}
+                    {pullRequests.slice(0, 8).map((pullRequest, index) => (
+                        <span key={pullRequest.url} className={cn('inline-flex', index >= 4 && 'lg:@max-[38rem]:hidden')}><StateDot pullRequest={pullRequest} /></span>
                     ))}
                 </span>
                 {review !== null && <ReviewStatusChip status={review} testId={`${testId}-review`} className={cn(['not_reviewed', 'off', 'skipped'].includes(review.key) && 'lg:@max-[62rem]:hidden')} />}
@@ -250,7 +252,9 @@ export function PullRequestsButton({ pullRequests, withoutPullRequest = [], revi
             <Popover.Portal>
                 <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                     <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="thread-header-pull-requests-popup">
-                        <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
+                        <SmoothHeight>
+                            <PullRequestsDetails pullRequests={pullRequests} threadIdOf={threadIdOf} withoutPullRequest={withoutPullRequest} address={address} Title={Popover.Title} />
+                        </SmoothHeight>
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

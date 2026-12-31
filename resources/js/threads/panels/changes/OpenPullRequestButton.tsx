@@ -3,6 +3,8 @@ import { Link, router } from '@inertiajs/react';
 import { Button, Menu, Skeleton, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { OWN_MENU } from '@/components/threads/header/pullRequestFamily';
@@ -167,13 +169,14 @@ export function PullRequestPill({ pullRequest, review, className }: { pullReques
 export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord = true, subThreadId, children }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording: boolean; canRecord?: boolean; /** The sub-thread that has the pull request, when it is not this thread's own; null when nobody knows which. */ subThreadId?: string | null; /** More lines, before the small actions. */ children?: ReactNode }) {
     const flow = usePullRequestFlow();
     const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
+    const entrance = useContentEntrance(row === null);
     const recordWalkthrough = () => {
         flow.setOpenMenu(null);
         requestWalkthrough(thread.id, 'record_walkthrough', false);
     };
 
     if (row !== null) {
-        return <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu>;
+        return <div className={entrance}><SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu></div>;
     }
 
     // The server knows the pull requests that this thread can merge. One of a sub-thread in the same repository merges there.
@@ -252,7 +255,9 @@ export function ViewPullRequestButton({ thread, pullRequest, review = null, isRe
                     <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                         <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
                             <Popover.Title className="sr-only">Pull request #{pullRequest.number}</Popover.Title>
-                            <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} canRecord={canRecord} />
+                            <SmoothHeight>
+                                <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} canRecord={canRecord} />
+                            </SmoothHeight>
                         </Popover.Popup>
                     </Popover.Positioner>
                 </Popover.Portal>

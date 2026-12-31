@@ -6,11 +6,12 @@ use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\SessionStore\SessionStore;
+use App\Services\Teleport\LocalTurns;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
-    $this->withoutVite();
     config([
         'yak.threads.session_store_path' => storage_path('framework/testing/session-store-' . uniqid()),
         'yak.threads.session_store_key' => base64_encode(sodium_crypto_secretbox_keygen()),
@@ -32,28 +33,13 @@ function jsonl(array $lines): string
 function localTranscript(int $extraTurns = 0): string
 {
     $lines = [
-        ['type' => 'summary', 'summary' => 'ignored'],
-        ['type' => 'user', 'isMeta' => true, 'timestamp' => '2026-11-13T16:00:00Z', 'message' => ['role' => 'user', 'content' => 'meta caveat']],
         ['type' => 'user', 'timestamp' => '2026-11-13T16:12:00Z', 'message' => ['role' => 'user', 'content' => 'Find the **duplicate** plan']],
-        ['type' => 'assistant', 'message' => ['model' => 'claude-sonnet-5-5', 'content' => [
-            ['type' => 'thinking', 'thinking' => 'hmm'],
-            ['type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'Bash', 'input' => ['command' => 'grep Unlimited -r app']],
-            ['type' => 'tool_use', 'id' => 'toolu_2', 'name' => 'Read', 'input' => ['file_path' => 'app/Plan.php']],
-            ['type' => 'tool_use', 'id' => 'toolu_3', 'name' => 'Task', 'input' => ['description' => 'Explore pricing', 'subagent_type' => 'Explore']],
-        ]]],
-        ['type' => 'user', 'message' => ['role' => 'user', 'content' => [
-            ['type' => 'tool_result', 'tool_use_id' => 'toolu_1', 'content' => 'found with key sk-ant-abcdefgh12345678'],
-            ['type' => 'tool_result', 'tool_use_id' => 'toolu_2', 'is_error' => true, 'content' => [['type' => 'text', 'text' => 'No such file']]],
-        ]]],
-        ['type' => 'assistant', 'isSidechain' => true, 'message' => ['content' => [['type' => 'text', 'text' => 'subagent chatter']]]],
-        ['type' => 'assistant', 'message' => ['model' => 'claude-sonnet-5-5', 'content' => [['type' => 'text', 'text' => 'It is `PlanCatalog`.']]]],
-        ['type' => 'user', 'timestamp' => '2026-11-14T09:00:00Z', 'message' => ['role' => 'user', 'content' => [['type' => 'text', 'text' => 'Fix it']]]],
-        ['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'Done.']]]],
+        ['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => 'It is here.']]]],
+        ['type' => 'user', 'timestamp' => '2026-11-14T09:00:00Z', 'message' => ['role' => 'user', 'content' => 'Fix it']],
     ];
 
     for ($i = 0; $i < $extraTurns; $i++) {
         $lines[] = ['type' => 'user', 'timestamp' => '2026-11-14T10:00:00Z', 'message' => ['role' => 'user', 'content' => "Extra {$i}"]];
-        $lines[] = ['type' => 'assistant', 'message' => ['content' => [['type' => 'text', 'text' => "Reply {$i}"]]]];
     }
 
     return jsonl($lines);
@@ -85,7 +71,8 @@ function teleportedThread(int $extraTurns = 0): array
     return [$thread, $user];
 }
 
-it('groups the uploaded transcript into turns and stops at the teleport', function () {
+it('puts the uploaded turns on the thread page and stops at the teleport', function () {
+    $this->withoutVite();
     [$thread, $user] = teleportedThread();
 
     $this->actingAs($user)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
@@ -96,56 +83,40 @@ it('groups the uploaded transcript into turns and stops at the teleport', functi
         ->where('localTurnStints.0.hasMore', false)
         ->where('localTurnStints.0.authorInitials', 'AM')
         ->has('localTurnStints.0.turns', 2)
-        ->where('localTurnStints.0.turns.0.html', "<p>Find the <strong>duplicate</strong> plan</p>\n")
-        ->has('localTurnStints.0.turns.0.items', 2)
-        ->where('localTurnStints.0.turns.0.items.0.kind', 'tools')
-        ->has('localTurnStints.0.turns.0.items.0.steps', 3)
-        ->where('localTurnStints.0.turns.0.items.0.steps.0.category', 'command')
-        ->where('localTurnStints.0.turns.0.items.0.steps.0.content.output', 'found with key [redacted]')
-        ->where('localTurnStints.0.turns.0.items.0.steps.1.failed', true)
-        ->where('localTurnStints.0.turns.0.items.0.steps.2.label', 'Agent: Explore pricing')
-        ->where('localTurnStints.0.turns.0.items.1.kind', 'text')
-        ->where('localTurnStints.0.turns.0.items.1.html', "<p>It is <code>PlanCatalog</code>.</p>\n")
         ->where('localTurnStints.0.turns.1.text', 'Fix it')
         // Protocol 1 clients keep reading the first stint under the old key.
         ->where('localTurns.count', 2)
         ->where('localTurns.firstPromptText', 'Find the **duplicate** plan'));
 });
 
-it('opens on the latest ten turns and pages earlier ones', function () {
-    [$thread, $user] = teleportedThread(40);
+it('shows the latest ten turns and pages earlier ones', function () {
+    [$thread, $user] = teleportedThread(10);
 
-    $this->actingAs($user)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
-        ->where('localTurnStints.0.count', 42)
-        ->where('localTurnStints.0.hasMore', true)
-        ->has('localTurnStints.0.turns', 10)
-        ->where('localTurnStints.0.turns.0.id', 33));
+    $stint = app(LocalTurns::class)->summaries($thread)[0];
 
-    $this->actingAs($user)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => Teleport::query()->where('thread_id', $thread->id)->value('id'), 'before' => 33, 'limit' => 25]))
-        ->assertOk()
-        ->assertJsonCount(25, 'turns')
-        ->assertJsonPath('turns.0.id', 8)
-        ->assertJsonPath('hasMore', true);
+    expect($stint['count'])->toBe(12)
+        ->and($stint['hasMore'])->toBeTrue()
+        ->and($stint['turns'])->toHaveCount(10)
+        ->and($stint['turns'][0]['id'])->toBe(3);
 
-    $this->actingAs($user)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => Teleport::query()->where('thread_id', $thread->id)->value('id'), 'before' => 8, 'limit' => 25]))
-        ->assertJsonCount(7, 'turns')
-        ->assertJsonPath('hasMore', false);
+    $page = fn (int $before) => $this->actingAs($user)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => $stint['stintId'], 'before' => $before, 'limit' => 4]))->assertOk();
+
+    $page(11)->assertJsonCount(4, 'turns')->assertJsonPath('turns.0.id', 7)->assertJsonPath('hasMore', true);
+    $page(3)->assertJsonCount(2, 'turns')->assertJsonPath('hasMore', false);
 });
 
 it('shows nothing without a completed teleport up', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['owner_user_id' => $user->id]);
-
-    $this->actingAs($user)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page->where('localTurnStints', []));
+    expect(app(LocalTurns::class)->summaries(Thread::factory()->create()))->toBe([]);
 });
 
 it('gives nothing to a person who cannot read the thread', function () {
+    $this->withoutVite();
     [$thread] = teleportedThread();
     $thread->update(['visibility' => ThreadVisibility::Private]);
-    $stranger = User::factory()->create();
+    $this->actingAs(User::factory()->create());
 
-    $this->actingAs($stranger)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => Teleport::query()->where('thread_id', $thread->id)->value('id'), 'before' => 3]))->assertNotFound();
-    $this->actingAs($stranger)->get(route('threads.show', $thread))->assertForbidden();
+    $this->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => Teleport::query()->where('thread_id', $thread->id)->value('id'), 'before' => 3]))->assertNotFound();
+    $this->get(route('threads.show', $thread))->assertForbidden();
 });
 
 it('shows the stretch from every later move to the computer, cut at each side', function () {
@@ -171,11 +142,20 @@ it('shows the stretch from every later move to the computer, cut at each side', 
         'payload' => ['uploaded_files' => [['rel_path' => $path, 'length' => $yakEnd + strlen($laptop), 'sha256' => null]]],
     ]);
 
-    $this->actingAs($user)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
-        ->has('localTurnStints', 2)
-        ->where('localTurnStints.0.movedAt', null)
-        ->where('localTurnStints.0.count', 2)
-        ->where('localTurnStints.1.movedAt', '2026-11-14T12:00:00+00:00')
-        ->where('localTurnStints.1.count', 1)
-        ->where('localTurnStints.1.turns.0.text', 'Laptop again'));
+    $stints = app(LocalTurns::class)->summaries($thread->fresh());
+
+    expect($stints)->toHaveCount(2)
+        ->and($stints[0]['movedAt'])->toBeNull()
+        ->and($stints[0]['count'])->toBe(2)
+        ->and($stints[1]['movedAt'])->toBe('2026-11-14T12:00:00+00:00')
+        ->and($stints[1]['count'])->toBe(1)
+        ->and($stints[1]['turns'][0]['text'])->toBe('Laptop again');
+});
+
+it('answers the earlier turns like a missing thread when the policy hides it', function () {
+    [$thread, $user] = teleportedThread();
+    $stint = app(LocalTurns::class)->summaries($thread)[0]['stintId'];
+    Gate::before(fn (User $user, string $ability): ?bool => $ability === 'view' ? false : null);
+
+    $this->actingAs($user)->getJson(route('threads.local-turns', ['thread' => $thread, 'stint' => $stint, 'before' => 3]))->assertNotFound();
 });

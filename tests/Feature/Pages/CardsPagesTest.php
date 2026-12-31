@@ -94,6 +94,8 @@ function landBackgroundReads(Thread $thread, array $alsoFetches = []): void
     Http::fake(gitHubTokenFake() + [
         'api.github.com/user/*' => Http::response(['login' => test()->jane->github_login]),
         'api.github.com/repos/*/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+        // The background search for work that already exists finds nothing; no saved page shows it.
+        'api.github.com/graphql' => Http::response([], 500),
     ]);
     test()->get(route('threads.show', $thread))->assertOk();
 

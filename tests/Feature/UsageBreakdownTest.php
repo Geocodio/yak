@@ -130,3 +130,15 @@ it('refuses the detail of an account the person cannot see', function (): void {
 
     usageDetail($other, 'fast')->assertRedirect();
 });
+
+it('lists only the own questions of the person, a row per day, while the total counts everyone', function (): void {
+    usageRun($this->shared, TaskRunKind::Ask, 1, 0, ['recorded_cost_usd' => 1.0, 'driver_user_id' => $this->user->id]);
+    usageRun($this->shared, TaskRunKind::Ask, 1, 0, ['recorded_cost_usd' => 5.0, 'driver_user_id' => User::factory()->create()->id]);
+
+    usageDetail($this->shared, 'ask')
+        ->assertJsonPath('props.usageDetail.byModel', [['name' => 'Other', 'costUsd' => 6]])
+        ->assertJsonPath('props.usageDetail.itemCount', 1)
+        ->assertJsonPath('props.usageDetail.items.0.title', 'Your questions of December 16')
+        ->assertJsonPath('props.usageDetail.items.0.detail', '1 question')
+        ->assertJsonPath('props.usageDetail.items.0.costUsd', 1);
+});

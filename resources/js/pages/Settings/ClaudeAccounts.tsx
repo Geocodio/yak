@@ -179,14 +179,14 @@ export default function ClaudeAccounts({ accounts, yakAccounts, routing: savedRo
                     {didLoadFail && !isLoaded ? failedCard : (
                         <Deferred data={['accounts', 'yakAccounts', 'routing']} fallback={<LoadingRows />}>
                             {isLoaded && (
-                                <>
+                                <div className="content-enter flex flex-col gap-3">
                                     {accounts.length === 0 && <EmptyAccounts docsUrl={docsUrl} sharedName={yakAccounts.find((account) => account.status === 'active')?.name} onAdd={() => setDialog({ mode: 'add' })} />}
                                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                                         {cards(accounts, false)}
                                         <div className="contents" data-testid="system-accounts">{cards(yakAccounts, !canManageYakAccounts)}</div>
                                     </div>
                                     {yakAccounts.length === 0 && <Card className="p-4"><EmptyState title="No shared account yet" body="Work nobody started, like Sentry alerts, cannot run until an admin adds one." action={canManageYakAccounts ? <Button variant="primary" icon={<Plus size={14} />} onClick={() => setDialog({ mode: 'addSystem' })} data-testid="add-yak-account">Add shared account</Button> : undefined} /></Card>}
-                                </>
+                                </div>
                             )}
                         </Deferred>
                     )}

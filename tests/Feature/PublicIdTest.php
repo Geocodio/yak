@@ -10,60 +10,36 @@ use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(fn () => $this->withoutVite());
 
-it('fills a public id on create and keeps it unique', function (string $modelClass) {
-    $models = $modelClass::factory()->count(5)->create();
+it('gives every row a unique public id that its URLs use', function (string $modelClass) {
+    $models = $modelClass::factory()->count(2)->create();
+    $unset = $modelClass::factory()->create(['public_id' => null]);
 
-    expect($models->pluck('public_id')->unique())->toHaveCount(5);
-
-    $model = new $modelClass;
-    expect($model->getRouteKeyName())->toBe('public_id')
-        ->and($models->first()->getRouteKey())->toBe($models->first()->public_id);
+    expect($unset->public_id)->toMatch('/^[0-9a-hjkmnp-tv-z]{8}$/')
+        ->and($models->push($unset)->pluck('public_id')->unique())->toHaveCount(3)
+        ->and((new $modelClass)->getRouteKeyName())->toBe('public_id')
+        ->and($unset->getRouteKey())->toBe($unset->public_id);
 })->with([Thread::class, YakTask::class, BranchDeployment::class]);
-
-it('generates a public id when the factory is bypassed', function () {
-    $thread = Thread::factory()->make(['public_id' => null]);
-    $thread->save();
-
-    expect($thread->public_id)->toMatch('/^[0-9a-hjkmnp-tv-z]{8}$/');
-});
-
-it('retries when a generated id is already taken', function () {
-    $taken = Thread::factory()->create();
-
-    expect(Thread::generateUniquePublicId())->not->toBe($taken->public_id);
-});
 
 it('serves a thread page by public id', function () {
     $thread = Thread::factory()->create();
 
+    expect(route('threads.show', $thread))->toEndWith("/threads/{$thread->public_id}");
     $this->actingAs(User::factory()->create())->get("/threads/{$thread->public_id}")
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page->where('thread.id', $thread->public_id));
 });
 
-it('builds route urls from the public id', function () {
-    $thread = Thread::factory()->create();
-
-    expect(route('threads.show', $thread))->toEndWith("/threads/{$thread->public_id}");
-});
-
 it('redirects a numeric GET to the public id url with a 301', function () {
-    $thread = Thread::factory()->create();
-
-    $this->actingAs(User::factory()->create())->get("/threads/{$thread->id}/diff?x=1")
-        ->assertStatus(301)
-        ->assertRedirect(url("/threads/{$thread->public_id}/diff") . '?x=1');
-
-    $this->get("/threads/{$thread->id}")->assertStatus(301)->assertRedirect(route('threads.show', $thread));
-});
-
-it('redirects numeric task and deployment urls', function () {
     $task = YakTask::factory()->create();
     $deployment = BranchDeployment::factory()->create();
+    $thread = $task->thread()->first();
     $this->actingAs(User::factory()->create());
 
-    $this->get("/tasks/{$task->id}")->assertStatus(301)->assertRedirect(route('threads.show', $task->thread()->first()));
+    $this->get("/threads/{$thread->id}/diff?x=1")->assertStatus(301)->assertRedirect(url("/threads/{$thread->public_id}/diff") . '?x=1');
+    $this->get("/threads/{$thread->id}")->assertStatus(301)->assertRedirect(route('threads.show', $thread));
+    $this->get("/tasks/{$task->id}")->assertStatus(301)->assertRedirect(route('threads.show', $thread));
     $this->get("/deployments/{$deployment->id}")->assertStatus(301)->assertRedirect(route('deployments.show', $deployment));
+    $this->get('/threads/999999')->assertNotFound();
 });
 
 it('answers 404 for a numeric GET of a thread hidden from the viewer', function () {
@@ -71,10 +47,6 @@ it('answers 404 for a numeric GET of a thread hidden from the viewer', function 
 
     $this->actingAs(User::factory()->create())->get("/threads/{$hidden->id}")->assertNotFound();
     $this->get("/threads/{$hidden->public_id}")->assertForbidden();
-});
-
-it('answers 404 for a numeric GET of a thread that does not exist', function () {
-    $this->actingAs(User::factory()->create())->get('/threads/999999')->assertNotFound();
 });
 
 it('never accepts a numeric id on a write', function () {

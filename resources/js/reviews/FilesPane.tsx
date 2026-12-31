@@ -1,6 +1,7 @@
 import { Button, Checkbox, EmptyState, IconButton, Menu, Sheet, Spinner, cn, type MenuItemSpec } from '@geocodio/console-ui';
 import { CheckCheck, ChevronDown, CircleAlert, FolderTree, GitCommitHorizontal, Minimize2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { keycapsFor } from '@/commandPalette/shortcuts';
 import type { PaletteAction } from '@/commandPalette/types';
@@ -300,6 +301,7 @@ export function FilesPane({ isShown, shown, range, rangePicks, since, onRange, f
 
     const tree = <FileTree sections={sections} marked={marked} current={other?.path ?? current} onPick={goTo} onPickAny={showOther} groupBy={groupBy} onGroupBy={setGroupBy} filterRef={filter} />;
     const isOnGitHub = isOnline && draft.waiting === 0 && draft.refused === 0;
+    const entrance = useContentEntrance(files === null && !shown.isFailed);
     let body: ReactNode;
 
     if (other !== null) {
@@ -330,7 +332,7 @@ export function FilesPane({ isShown, shown, range, rangePicks, since, onRange, f
         body = <EmptyState title="No files changed" body={range.kind === 'since' ? 'The new commits change nothing in the files of this pull request.' : range.kind === 'commit' ? 'This commit changes no files.' : 'The branch is the same as the base branch.'} action={range.kind === 'all' ? undefined : <Button onClick={() => onRange({ kind: 'all' })}>Show everything</Button>} />;
     } else {
         body = (
-            <div className="p-3">
+            <div className={cn('p-3', entrance)}>
                 {sections.map((section) => {
                     const inSection = section.files.map(({ path }) => path);
                     const seen = inSection.filter(isViewed).length;

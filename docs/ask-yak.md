@@ -9,7 +9,7 @@ Everybody who is signed in has Ask Yak. See [Setup](#setup) for what it needs.
 1. Press `Cmd+K` (`Ctrl+K` elsewhere) and type the question.
 2. Press `Enter`. The palette closes and you stay on your page. `Cmd+Enter` asks and opens the conversation too.
 
-The yak at the top left shows how it goes. It moves while Yak works, shows a number when an answer is new, and a red sign when a question needs a look. On a phone it sits in the middle of the bar at the bottom, and at the top right of a thread.
+The yak at the top left shows how it goes. While Yak works, it rocks and three dots jump between its horns. It shows a number when an answer is new, and a red sign when a question needs a look. On a phone it sits in the middle of the bar at the bottom, and at the top right of a thread.
 
 Words that look like a search, such as the name of a thread, still open the first match. Text that starts like work ("fix the login redirect") offers **Start a thread** first. `Enter` then starts the thread at once with your text, in the repository the row names.
 
@@ -17,6 +17,7 @@ Words that look like a search, such as the name of a thread, still open the firs
 
 Select the yak or press `Cmd+J`. The page drops down and shows the conversation behind it. `Esc`, `Cmd+J` or a click on the page brings the page back.
 
+- Your questions are in bubbles on the right. The answers of Yak are on the left, beside its head.
 - Yak knows which page you have open. The cross beside **Sees ...** leaves the page out of a question.
 - You can ask several questions at once. Yak answers them in order.
 - Yak can look up threads you can open, read from your connections, and read or run code in a private copy of a repository. It cannot change anything outside that copy.
