@@ -23,7 +23,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Ai\Ai;
 
-function previewPullRequest(int $number = 7, string $sha = 'sha7', array $overrides = []): array
+function stackViewPullRequest(int $number = 7, string $sha = 'sha7', array $overrides = []): array
 {
     return array_replace_recursive([
         'number' => $number, 'title' => "PR {$number}", 'html_url' => "https://github.com/acme/api/pull/{$number}",
@@ -32,12 +32,12 @@ function previewPullRequest(int $number = 7, string $sha = 'sha7', array $overri
     ], $overrides);
 }
 
-function previewFiles(string ...$paths): array
+function stackViewFiles(string ...$paths): array
 {
     return array_map(fn (string $path): array => ['filename' => $path, 'status' => 'modified', 'patch' => '+x'], $paths ?: ['app/Thing.php']);
 }
 
-function previewReview(array $attributes = [], array $assessment = []): PrReview
+function stackViewReview(array $attributes = [], array $assessment = []): PrReview
 {
     return PrReview::factory()->create($attributes + [
         'repo' => 'acme/api', 'pr_number' => 7, 'pr_url' => 'https://github.com/acme/api/pull/7',
@@ -46,13 +46,12 @@ function previewReview(array $attributes = [], array $assessment = []): PrReview
     ]);
 }
 
-function previewClassification(string $kind = 'presentation_or_internal'): array
+function stackViewClassification(string $kind = 'presentation_or_internal'): array
 {
     return ['touched_concerns' => [], 'change_kind' => $kind, 'is_uncertain' => false, 'failure' => null];
 }
 
 beforeEach(function () {
-    Http::fake();
     config(['ai.providers.anthropic.key' => 'sk-ant-test']);
     $this->repo = Repository::factory()->create(['slug' => 'acme/api', 'github_full_name' => 'acme/api', 'pr_review_enabled' => true, 'is_active' => true]);
     fakeYakFiles(['risk-profile.yml' => concernsYaml()]);
@@ -68,7 +67,7 @@ afterEach(function () {
 
 it('queues one check per open pull request and creates pending rows', function () {
     Queue::fake();
-    $this->github->shouldReceive('listOpenPullRequests')->andReturn([previewPullRequest(7), previewPullRequest(8, 'sha8')]);
+    $this->github->shouldReceive('listOpenPullRequests')->andReturn([stackViewPullRequest(7), stackViewPullRequest(8, 'sha8')]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
 
@@ -79,11 +78,11 @@ it('queues one check per open pull request and creates pending rows', function (
 it('does not recheck a pull request at an unchanged head and concerns version', function () {
     Queue::fake();
     $version = $this->repo->settings()->concernsVersion();
-    $fingerprint = fn (int $number, string $sha): string => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest($number, $sha), null, []);
+    $fingerprint = fn (int $number, string $sha): string => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest($number, $sha), null, []);
     ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7', 'concerns_version' => $version, 'fingerprint' => $fingerprint(7, 'sha7')]);
     ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 8, 'head_sha' => 'old', 'concerns_version' => $version, 'fingerprint' => $fingerprint(8, 'sha8')]);
     ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 9, 'head_sha' => 'sha9', 'concerns_version' => 'older', 'fingerprint' => $fingerprint(9, 'sha9')]);
-    $this->github->shouldReceive('listOpenPullRequests')->andReturn([previewPullRequest(7), previewPullRequest(8, 'sha8'), previewPullRequest(9, 'sha9')]);
+    $this->github->shouldReceive('listOpenPullRequests')->andReturn([stackViewPullRequest(7), stackViewPullRequest(8, 'sha8'), stackViewPullRequest(9, 'sha9')]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
 
@@ -130,44 +129,44 @@ it('exposes why the last listing failed and clears it on the next success', func
 });
 
 it('waits without a review at the head commit and never calls the classifier', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
-    previewReview(['commit_sha_reviewed' => 'other']);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
+    stackViewReview(['commit_sha_reviewed' => 'other']);
 
     $latest = PrReview::where('commit_sha_reviewed', 'sha7')->first();
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $latest, null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles(), $latest, null);
 
     expect($outcome['waiting'])->toBeTrue()->and($outcome['holds'])->toBe([])->and($outcome['classification'])->toBeNull();
     ConcernClassifier::assertNeverPrompted();
 });
 
 it('writes no review rows', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification(), previewClassification()]);
-    $review = previewReview();
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification(), stackViewClassification()]);
+    $review = stackViewReview();
     PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'resolution_status' => 'fixed']);
     $counts = [PrReview::count(), PrReviewComment::count()];
 
-    app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review->load('comments'), null);
+    app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles(), $review->load('comments'), null);
 
     expect([PrReview::count(), PrReviewComment::count()])->toBe($counts);
 });
 
 it('holds a migration file with the floor reason', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles('database/migrations/2026_01_01_000000_x.php'), previewReview(), null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles('database/migrations/2026_01_01_000000_x.php'), stackViewReview(), null);
 
     expect($outcome['holds'][0])->toBe('Always needs a human: database/migrations/2026_01_01_000000_x.php');
     ConcernClassifier::assertNeverPrompted();
 });
 
 it('holds draft, Yak-authored and findings without calling the classifier', function (array $pullRequest, ?string $findingSeverity, string $reason) {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
-    $review = previewReview();
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
+    $review = stackViewReview();
     if ($findingSeverity !== null) {
         PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'severity' => $findingSeverity, 'resolution_status' => 'fixed']);
     }
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(overrides: $pullRequest), previewFiles(), $review->load('comments'), null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(overrides: $pullRequest), stackViewFiles(), $review->load('comments'), null);
 
     expect($outcome['holds'])->toContain($reason);
     ConcernClassifier::assertNeverPrompted();
@@ -178,34 +177,38 @@ it('holds draft, Yak-authored and findings without calling the classifier', func
 ]);
 
 it('holds a repository without required checks only as a repository hold and skips the classifier', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
     $this->github->shouldReceive('hasRequiredStatusChecks')->andReturn(false);
     $policy = app(ReviewApprovalPolicy::class);
 
-    $outcome = $policy->preview($this->repo, previewPullRequest(), previewFiles(), previewReview(), null);
+    $outcome = $policy->preview($this->repo, stackViewPullRequest(), stackViewFiles(), stackViewReview(), null);
 
     expect($outcome['holds'])->toBe([])->and($outcome['changeKind'])->toBeNull()
         ->and($policy->repositoryHolds($this->repo))->toBe(['Branch protection on main has no required status checks.']);
     ConcernClassifier::assertNeverPrompted();
 });
 
-it('classifies once with two model calls when nothing else holds and reports the change kind', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [
-        ['touched_concerns' => [], 'change_kind' => 'behavior_change', 'is_uncertain' => false],
-        ['touched_concerns' => [], 'change_kind' => 'behavior_change', 'is_uncertain' => false],
-    ]);
+it('asks the classifier twice when nothing else holds and reports the change kind', function () {
+    $calls = 0;
+    Ai::fakeAgent(ConcernClassifier::class, function () use (&$calls): array {
+        $calls++;
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), previewReview(), null);
+        return ['touched_concerns' => [], 'change_kind' => 'behavior_change', 'is_uncertain' => false];
+    });
 
-    expect($outcome['holds'])->toBe([])->and($outcome['changeKind'])->toBe('behavior_change')->and($outcome['classification']['change_kind'])->toBe('behavior_change');
-    ConcernClassifier::assertPrompted(fn () => true);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles(), stackViewReview(), null);
+
+    expect($outcome['holds'])->toBe([])
+        ->and($outcome['changeKind'])->toBe('behavior_change')
+        ->and($outcome['classification']['change_kind'])->toBe('behavior_change')
+        ->and($calls)->toBe(2);
 });
 
 it('reuses the stored classification at the same concerns version without calling the classifier', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification('behavior_change')]);
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest());
-    $this->github->shouldReceive('listPullRequestFilesOrFail')->andReturn(previewFiles());
-    previewReview(assessment: ['concerns_version' => $this->repo->settings()->concernsVersion(), 'classification' => previewClassification()]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification('behavior_change')]);
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(stackViewPullRequest());
+    $this->github->shouldReceive('listPullRequestFilesOrFail')->andReturn(stackViewFiles());
+    stackViewReview(assessment: ['concerns_version' => $this->repo->settings()->concernsVersion(), 'classification' => stackViewClassification()]);
     $preview = ApprovalPreview::factory()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7']);
 
     (new CheckPullRequestApprovalJob($preview->id))->handle($this->github, app(ReviewApprovalPolicy::class));
@@ -216,10 +219,10 @@ it('reuses the stored classification at the same concerns version without callin
 });
 
 it('ignores a stored classification from another concerns version', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification('behavior_change'), previewClassification('behavior_change')]);
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest());
-    $this->github->shouldReceive('listPullRequestFilesOrFail')->andReturn(previewFiles());
-    previewReview(assessment: ['concerns_version' => 'stale', 'classification' => previewClassification()]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification('behavior_change'), stackViewClassification('behavior_change')]);
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(stackViewPullRequest());
+    $this->github->shouldReceive('listPullRequestFilesOrFail')->andReturn(stackViewFiles());
+    stackViewReview(assessment: ['concerns_version' => 'stale', 'classification' => stackViewClassification()]);
     $preview = ApprovalPreview::factory()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7']);
 
     (new CheckPullRequestApprovalJob($preview->id))->handle($this->github, app(ReviewApprovalPolicy::class));
@@ -276,7 +279,7 @@ it('clears the running flag when the listing fails', function () {
 /**
  * Runs the queued review request as the worker would, and returns the latest run of that pull request.
  */
-function runQueuedReview(int $number): ActionRun
+function stackViewRunQueuedReview(int $number): ActionRun
 {
     Queue::pushed(ReviewPullRequestJob::class)->each(fn (ReviewPullRequestJob $job) => $job->handle());
 
@@ -300,7 +303,7 @@ it('refuses to review a closed pull request', function () {
 
     $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
 
-    $run = runQueuedReview(7);
+    $run = stackViewRunQueuedReview(7);
     expect($run->status)->toBe('failed')->and($run->message)->toBe('Pull request #7 is not open for a check.');
 });
 
@@ -311,19 +314,19 @@ it('fails the review request when GitHub cannot load the pull request', function
 
     $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
 
-    expect(runQueuedReview(7)->message)->toBe('Could not load the pull request from GitHub. Try again.');
+    expect(stackViewRunQueuedReview(7)->message)->toBe('Could not load the pull request from GitHub. Try again.');
 });
 
 it('requests a review through the same path as the review-open-prs action and dispatches it', function () {
     Queue::fake();
     linkGitHubPerson();
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest(7, 'sha7', ['head' => ['ref' => 'feature'], 'base' => ['sha' => 'base'], 'html_url' => 'https://github.com/acme/api/pull/7']));
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(stackViewPullRequest(7, 'sha7', ['head' => ['ref' => 'feature'], 'base' => ['sha' => 'base'], 'html_url' => 'https://github.com/acme/api/pull/7']));
     $user = User::factory()->create(['is_admin' => true]);
 
     $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]));
-    $first = runQueuedReview(7);
+    $first = stackViewRunQueuedReview(7);
     $this->actingAs($user)->post(route('repos.approvals.review', [$this->repo, 7]));
-    $second = runQueuedReview(7);
+    $second = stackViewRunQueuedReview(7);
 
     expect($first->status)->toBe('done')->and($first->result['message'])->toBe('Check of pull request #7 requested.')
         ->and($second->status)->toBe('failed')->and($second->message)->toBe('A check of pull request #7 is already queued for this commit.')
@@ -334,40 +337,40 @@ it('requests a review through the same path as the review-open-prs action and di
 it('does not queue a review when the repository does not review pull requests', function () {
     Queue::fake();
     $this->repo->update(['pr_review_enabled' => false]);
-    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(previewPullRequest());
+    $this->github->shouldReceive('getPullRequestOrFail')->andReturn(stackViewPullRequest());
 
     $this->actingAs(User::factory()->create(['is_admin' => true]))->post(route('repos.approvals.review', [$this->repo, 7]));
 
-    expect(runQueuedReview(7)->status)->toBe('failed')
+    expect(stackViewRunQueuedReview(7)->status)->toBe('failed')
         ->and(YakTask::count())->toBe(0);
 });
 
 it('checks a waiting row again once the review has landed', function () {
     Queue::fake();
     $version = $this->repo->settings()->concernsVersion();
-    $fingerprint = CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest(), null, []);
+    $fingerprint = CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest(), null, []);
     ApprovalPreview::factory()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7', 'status' => 'done', 'concerns_version' => $version, 'fingerprint' => $fingerprint,
         'result' => ['holds' => [], 'changeKind' => null, 'hasTestChange' => false, 'waiting' => true, 'classification' => null]]);
-    $this->github->shouldReceive('listOpenPullRequests')->andReturn([previewPullRequest()]);
+    $this->github->shouldReceive('listOpenPullRequests')->andReturn([stackViewPullRequest()]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
     Queue::assertPushed(CheckPullRequestApprovalJob::class, 1);
 
     ApprovalPreview::where('pr_number', 7)->update(['status' => 'done', 'result' => ['holds' => [], 'changeKind' => 'no_runtime_change', 'hasTestChange' => false, 'waiting' => false, 'classification' => null]]);
-    $review = previewReview();
-    ApprovalPreview::where('pr_number', 7)->update(['fingerprint' => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest(), null, [])]);
+    $review = stackViewReview();
+    ApprovalPreview::where('pr_number', 7)->update(['fingerprint' => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest(), null, [])]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
 
-    expect(ApprovalPreview::where('pr_number', 7)->value('fingerprint'))->toBe(CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest(), $review->id, []));
+    expect(ApprovalPreview::where('pr_number', 7)->value('fingerprint'))->toBe(CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest(), $review->id, []));
     Queue::assertPushed(CheckPullRequestApprovalJob::class, 2);
 });
 
 it('checks a settled row again when the pull request is marked as a draft', function () {
     Queue::fake();
     $version = $this->repo->settings()->concernsVersion();
-    ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7', 'concerns_version' => $version, 'fingerprint' => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest(), null, [])]);
-    $this->github->shouldReceive('listOpenPullRequests')->andReturn([previewPullRequest(overrides: ['draft' => true])]);
+    ApprovalPreview::factory()->done()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7', 'concerns_version' => $version, 'fingerprint' => CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest(), null, [])]);
+    $this->github->shouldReceive('listOpenPullRequests')->andReturn([stackViewPullRequest(overrides: ['draft' => true])]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
 
@@ -377,9 +380,9 @@ it('checks a settled row again when the pull request is marked as a draft', func
 it('does not queue another check for a row that is already being checked', function () {
     Queue::fake();
     $version = $this->repo->settings()->concernsVersion();
-    $fingerprint = CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, previewPullRequest(), null, []);
+    $fingerprint = CheckOpenPullRequestApprovalsJob::fingerprint($this->repo, stackViewPullRequest(), null, []);
     $row = ApprovalPreview::factory()->create(['repository_id' => $this->repo->id, 'pr_number' => 7, 'head_sha' => 'sha7', 'status' => 'pending', 'concerns_version' => $version, 'fingerprint' => $fingerprint]);
-    $this->github->shouldReceive('listOpenPullRequests')->andReturn([previewPullRequest()]);
+    $this->github->shouldReceive('listOpenPullRequests')->andReturn([stackViewPullRequest()]);
 
     (new CheckOpenPullRequestApprovalsJob($this->repo->id))->handle($this->github);
     Queue::assertNothingPushed();
@@ -394,7 +397,7 @@ it('marks a row failed when its check job dies', function () {
 
     (new CheckPullRequestApprovalJob($row->id))->failed(new RuntimeException('killed'));
 
-    expect($row->refresh()->status)->toBe('failed')->and($row->error)->not->toBeNull();
+    expect($row->refresh()->status)->toBe('failed')->and($row->error)->toBe('The check did not finish. Check again.');
 });
 
 it('shows a row that has been pending for too long as failed and not pending', function () {
@@ -407,16 +410,16 @@ it('shows a row that has been pending for too long as failed and not pending', f
 });
 
 it('puts the protection holds of a non-default base branch on the row', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
     $this->github->shouldReceive('hasRequiredStatusChecks')->with(Mockery::any(), 'acme/api', 'release/x')->andReturn(false);
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(overrides: ['base' => ['ref' => 'release/x']]), previewFiles(), previewReview(), null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(overrides: ['base' => ['ref' => 'release/x']]), stackViewFiles(), stackViewReview(), null);
 
     expect($outcome['holds'])->toBe(['Branch protection on release/x has no required status checks.'])->and($outcome['changeKind'])->toBeNull();
     ConcernClassifier::assertNeverPrompted();
 });
 
-it('serves the repository holds from a deferred group and remembers them briefly', function () {
+it('asks GitHub for the repository holds once and remembers them briefly', function () {
     $this->github->shouldReceive('hasRequiredStatusChecks')->once()->andReturn(false);
     $policy = app(ReviewApprovalPolicy::class);
 
@@ -430,7 +433,7 @@ it('holds the repository with a distinct reason when branch protection cannot be
     expect(app(ReviewApprovalPolicy::class)->repositoryHolds($this->repo))->toBe(['Could not read branch protection on main.']);
 });
 
-function waitingRow(Repository $repository, int $number = 7, string $sha = 'sha7'): ApprovalPreview
+function stackViewWaitingRow(Repository $repository, int $number = 7, string $sha = 'sha7'): ApprovalPreview
 {
     return ApprovalPreview::factory()->create([
         'repository_id' => $repository->id, 'pr_number' => $number, 'head_sha' => $sha, 'status' => 'done', 'url' => "https://github.com/acme/api/pull/{$number}",
@@ -438,7 +441,7 @@ function waitingRow(Repository $repository, int $number = 7, string $sha = 'sha7
     ]);
 }
 
-function approvalPreviewReviewTask(string $status, string $sha, int $number = 7): YakTask
+function stackViewReviewTask(string $status, string $sha, int $number = 7): YakTask
 {
     return YakTask::factory()->create([
         'mode' => TaskMode::Review, 'status' => $status, 'external_id' => "https://github.com/acme/api/pull/{$number}", 'context' => json_encode(['head_sha' => $sha]),
@@ -446,8 +449,8 @@ function approvalPreviewReviewTask(string $status, string $sha, int $number = 7)
 }
 
 it('marks a waiting row reviewing only while a review task runs at its head commit', function (string $status, string $sha, bool $expected) {
-    waitingRow($this->repo);
-    approvalPreviewReviewTask($status, $sha);
+    stackViewWaitingRow($this->repo);
+    stackViewReviewTask($status, $sha);
 
     expect(ApprovalSettingsPageData::openPullRequests($this->repo)['rows'][0])->toMatchArray(['waiting' => true, 'reviewing' => $expected]);
 })->with([
@@ -459,8 +462,8 @@ it('marks a waiting row reviewing only while a review task runs at its head comm
 
 it('checks a waiting row again on its own once a review exists and only once', function () {
     Queue::fake();
-    $row = waitingRow($this->repo);
-    previewReview();
+    $row = stackViewWaitingRow($this->repo);
+    stackViewReview();
 
     expect(ApprovalSettingsPageData::openPullRequests($this->repo)['rows'][0]['status'])->toBe('pending');
     ApprovalSettingsPageData::openPullRequests($this->repo);
@@ -471,18 +474,18 @@ it('checks a waiting row again on its own once a review exists and only once', f
 
 it('leaves a waiting row without a review at its head alone', function () {
     Queue::fake();
-    waitingRow($this->repo);
-    previewReview(['commit_sha_reviewed' => 'old']);
+    stackViewWaitingRow($this->repo);
+    stackViewReview(['commit_sha_reviewed' => 'old']);
 
     expect(ApprovalSettingsPageData::openPullRequests($this->repo)['rows'][0]['status'])->toBe('done');
     Queue::assertNothingPushed();
 });
 
 it('holds while a deep review is pending or running, without calling the classifier', function (string $status) {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification()]);
-    $review = previewReview(['deep_review' => ['status' => $status]]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification()]);
+    $review = stackViewReview(['deep_review' => ['status' => $status]]);
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles(), $review, null);
 
     expect($outcome['holds'])->toBe(['A deep check is still running.'])
         ->and($outcome['waiting'])->toBeFalse()
@@ -491,10 +494,10 @@ it('holds while a deep review is pending or running, without calling the classif
 })->with(['pending', 'running']);
 
 it('does not hold for a finished deep review', function () {
-    Ai::fakeAgent(ConcernClassifier::class, [previewClassification(), previewClassification()]);
-    $review = previewReview(['deep_review' => ['status' => 'done']]);
+    Ai::fakeAgent(ConcernClassifier::class, [stackViewClassification(), stackViewClassification()]);
+    $review = stackViewReview(['deep_review' => ['status' => 'done']]);
 
-    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, previewPullRequest(), previewFiles(), $review, null);
+    $outcome = app(ReviewApprovalPolicy::class)->preview($this->repo, stackViewPullRequest(), stackViewFiles(), $review, null);
 
     expect($outcome['holds'])->not->toContain('A deep check is still running.');
 });

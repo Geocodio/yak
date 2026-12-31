@@ -14,7 +14,7 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-test('analytics page renders with every section present', function () {
+test('analytics renders every section, for signed-in people only', function () {
     $this->get('/analytics')
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
@@ -36,19 +36,21 @@ test('analytics page renders with every section present', function () {
             ->has('webhooks.byChannel')
             ->has('reviews')
             ->has('explorer.rows'));
-});
 
-test('guests cannot access analytics', function () {
     auth()->logout();
     $this->get('/analytics')->assertRedirect('/login');
 });
 
-test('an invalid period is rejected and blank filters are accepted', function () {
+test('an invalid period is refused, blank filters are accepted, and disabled telemetry is reported', function () {
     $this->get('/analytics?period=1y')->assertSessionHasErrors('period');
+
+    config(['yak.telemetry.enabled' => false]);
+    app()->forgetInstance(Telemetry::class);
+
     $this->get('/analytics?period=7d&repo=&source=&event=')
         ->assertOk()
         ->assertSessionHasNoErrors()
-        ->assertInertia(fn (Assert $page) => $page->where('filters.period', '7d')->has('throughput.days', 7));
+        ->assertInertia(fn (Assert $page) => $page->where('filters.period', '7d')->has('throughput.days', 7)->where('filters.enabled', false));
 });
 
 test('no work of a review counts in the cost of a merged pull request', function (TaskMode $mode) {
@@ -169,13 +171,4 @@ test('review quality rolls up findings, reactions and resolution', function () {
             ->where('reviews.timeToReview.n', 2)
             ->where('headline.reviews', 2)
             ->where('headline.reviewActedRate', 50));
-});
-
-test('the page reports when telemetry is disabled', function () {
-    config(['yak.telemetry.enabled' => false]);
-    app()->forgetInstance(Telemetry::class);
-
-    $this->get('/analytics')
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page->where('filters.enabled', false));
 });

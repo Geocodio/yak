@@ -116,6 +116,7 @@ it('records nothing for a run from a fork, from an outsider event or on a tag', 
 })->with([
     'fork' => [['run' => ['head_repository_full_name' => 'someone/widgets']], 'ci_failure.fork_run'],
     'issue comment' => [['run' => ['event' => 'issue_comment']], 'ci_failure.untrusted_event'],
+    'issues' => [['run' => ['event' => 'issues']], 'ci_failure.untrusted_event'],
     'pull request target' => [['run' => ['event' => 'pull_request_target']], 'ci_failure.untrusted_event'],
     'tag' => [['isTag' => true], null],
 ]);

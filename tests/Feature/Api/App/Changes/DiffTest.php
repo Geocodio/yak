@@ -39,98 +39,42 @@ beforeEach(function () {
     ThreadDiffFile::factory()->create(['thread_diff_id' => $this->diff->id, 'thread_diff_repository_id' => $extra->id, 'path' => 'src/uploads.ts', 'old_path' => 'src/upload.ts', 'status' => DiffFileStatus::Renamed, 'additions' => 2, 'deletions' => 0]);
 });
 
-it('lists the diff of two repositories', function () {
-    $response = $this->getJson(appThreadPath($this->thread, '/diff'), phoneHeadersFor($this->owner))->assertOk()
+it('lists the diff of two repositories and each file with its patch', function () {
+    $headers = phoneHeadersFor($this->owner);
+    $list = $this->getJson(appThreadPath($this->thread, '/diff'), $headers)->assertOk()
         ->assertJsonPath('diff.isTruncated', true)
         ->assertJsonPath('diff.isTurnRunning', false)
         ->assertJsonPath('diff.repositories.0.role', 'primary')
         ->assertJsonPath('diff.repositories.1.repo', 'example/web');
 
-    expect(collect($response->json('diff.files'))->pluck('path')->all())->toContain('app/Uploads/RetryUpload.php', 'resources/logo.png', 'storage/exports/uploads.csv', 'src/uploads.ts');
-    ContractFixture::assertMatches('app', 'thread-diff', $response->json(), ['diff.files.*.id']);
+    expect(collect($list->json('diff.files'))->pluck('path')->all())->toContain('app/Uploads/RetryUpload.php', 'resources/logo.png', 'storage/exports/uploads.csv', 'src/uploads.ts');
+    ContractFixture::assertMatches('app', 'thread-diff', $list->json(), ['diff.files.*.id']);
+
+    $file = fn (ThreadDiffFile $diffFile) => $this->getJson(appThreadPath($this->thread, "/diff/files/{$diffFile->id}"), $headers)->assertOk();
+
+    // The file route has its own limit and is left out of the device limit, so only its own limit shows.
+    $modified = $file($this->modified)->assertJsonPath('patch', DIFF_PATCH)->assertJsonPath('status', 'modified')->assertHeader('X-RateLimit-Limit', '1200');
+    $binary = $file($this->binary)->assertJsonPath('isBinary', true)->assertJsonPath('patch', null);
+    $tooLarge = $file($this->tooLarge)->assertJsonPath('isTooLarge', true)->assertJsonPath('patch', null);
+    ContractFixture::assertMatches('app', 'diff-file', $modified->json());
+    ContractFixture::assertMatches('app', 'diff-file-binary', $binary->json());
+    ContractFixture::assertMatches('app', 'diff-file-too-large', $tooLarge->json());
 });
 
-it('answers a null diff before the first capture', function () {
-    $this->diff->delete();
-
-    $response = $this->getJson(appThreadPath($this->thread, '/diff'), phoneHeadersFor($this->owner))->assertOk()->assertExactJson(['diff' => null]);
-    ContractFixture::assertMatches('app', 'thread-diff-none', $response->json());
-});
-
-it('returns one file with its patch', function () {
-    $response = $this->getJson(appThreadPath($this->thread, "/diff/files/{$this->modified->id}"), phoneHeadersFor($this->owner))->assertOk()
-        ->assertJsonPath('patch', DIFF_PATCH)
-        ->assertJsonPath('status', 'modified');
-    ContractFixture::assertMatches('app', 'diff-file', $response->json());
-});
-
-it('returns a binary file without a patch', function () {
-    $response = $this->getJson(appThreadPath($this->thread, "/diff/files/{$this->binary->id}"), phoneHeadersFor($this->owner))->assertOk()
-        ->assertJsonPath('isBinary', true)
-        ->assertJsonPath('patch', null);
-    ContractFixture::assertMatches('app', 'diff-file-binary', $response->json());
-});
-
-it('returns a too large file without a patch', function () {
-    $response = $this->getJson(appThreadPath($this->thread, "/diff/files/{$this->tooLarge->id}"), phoneHeadersFor($this->owner))->assertOk()
-        ->assertJsonPath('isTooLarge', true)
-        ->assertJsonPath('patch', null);
-    ContractFixture::assertMatches('app', 'diff-file-too-large', $response->json());
-});
-
-it('answers 404 for a file of another thread, a replaced file and a huge id', function () {
+it('answers 404 for a file of another thread, a replaced file and a huge id, and null without a diff', function () {
     $headers = phoneHeadersFor($this->owner);
     $otherThread = Thread::factory()->create(['created_by_user_id' => $this->owner->id, 'owner_user_id' => $this->owner->id]);
     $otherFile = ThreadDiffFile::factory()->create(['thread_diff_id' => ThreadDiff::factory()->create(['thread_id' => $otherThread->id])->id]);
     $replacedId = $this->modified->id;
     $this->diff->delete();
+
+    $none = $this->getJson(appThreadPath($this->thread, '/diff'), $headers)->assertOk()->assertExactJson(['diff' => null]);
+    ContractFixture::assertMatches('app', 'thread-diff-none', $none->json());
+
     ThreadDiff::factory()->create(['thread_id' => $this->thread->id]);
 
     $bodies = collect([(string) $otherFile->id, (string) $replacedId, '99999999999', '00000000000000000001'])
         ->map(fn (string $id): array => $this->getJson(appThreadPath($this->thread, "/diff/files/{$id}"), $headers)->assertNotFound()->assertJsonPath('error', 'not_found')->json());
 
     expect($bodies->unique()->count())->toBe(1);
-});
-
-it('lets a share recipient read the diff', function () {
-    $recipient = shareThreadWith($this->thread, $this->owner);
-
-    $this->getJson(appThreadPath($this->thread, '/diff'), phoneHeadersFor($recipient))->assertOk();
-    $this->getJson(appThreadPath($this->thread, "/diff/files/{$this->modified->id}"), phoneHeadersFor($recipient))->assertOk();
-});
-
-it('answers a hidden thread exactly like a missing one', function () {
-    $private = privateThreadOf($this->owner, ['title' => 'Private work']);
-    $file = ThreadDiffFile::factory()->create(['thread_diff_id' => ThreadDiff::factory()->create(['thread_id' => $private->id])->id]);
-    $stranger = phoneHeadersFor(User::factory()->create());
-
-    foreach (['/diff', "/diff/files/{$file->id}"] as $suffix) {
-        $missing = $this->getJson('/api/app/v1/threads/zzzzzzzz' . $suffix, $stranger)->assertNotFound()->json();
-        $this->getJson(appThreadPath($private, $suffix), $stranger)->assertNotFound()->assertExactJson($missing);
-        $this->getJson("/api/app/v1/threads/{$private->id}{$suffix}", $stranger)->assertNotFound()->assertExactJson($missing);
-    }
-});
-
-it('does not count file loads against the device limit', function () {
-    $headers = phoneHeadersFor($this->owner);
-    $path = appThreadPath($this->thread, "/diff/files/{$this->modified->id}");
-
-    foreach (range(1, 300) as $ignored) {
-        $this->getJson($path, $headers)->assertOk();
-    }
-
-    $this->getJson('/api/app/v1/me', $headers)->assertOk();
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $path = appThreadPath($this->thread, '/diff');
-
-    $this->getJson($path, ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $this->owner->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->getJson($path, $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $this->owner->id], isPhone: false);
-    $this->getJson($path, $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
 });

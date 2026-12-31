@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
-function sendDesktopPush(Thread $thread, User $user): int
+function sendToMac(Thread $thread, User $user): int
 {
     return app(ThreadPush::class)->send(PushEvent::TurnFinished, $thread, [$user], 'Turn done');
 }
@@ -26,102 +26,55 @@ beforeEach(function () {
     $this->user = User::factory()->create();
 });
 
-it('broadcasts once to each of the Macs of a person', function () {
+it('broadcasts the contract payload once to each live Mac of a person', function () {
     Event::fake([DesktopNotificationBroadcast::class]);
     $macs = Device::factory()->mac()->count(2)->create(['user_id' => $this->user->id]);
+    Device::factory()->mac()->create(['user_id' => $this->user->id, 'revoked_at' => now()]);
+    Device::factory()->mac()->create(['user_id' => User::factory()->create()->id]);
 
-    expect(sendDesktopPush($this->thread, $this->user))->toBe(1);
+    expect(sendToMac($this->thread, $this->user))->toBe(1);
 
-    Event::assertDispatchedTimes(DesktopNotificationBroadcast::class, 2);
-    foreach ($macs as $mac) {
-        Event::assertDispatched(DesktopNotificationBroadcast::class, function (DesktopNotificationBroadcast $event) use ($mac): bool {
-            return $event->device->is($mac)
-                && $event->broadcastAs() === 'desktop.notification'
-                && $event->broadcastOn()[0]->name === 'private-desktop.' . $mac->id
-                && $event->broadcastWith()['body'] === 'Turn done'
-                && $event->broadcastWith()['kind'] === 'thread'
-                && $event->broadcastWith()['needsYouCount'] === 0;
-        });
-    }
+    $events = Event::dispatched(DesktopNotificationBroadcast::class)->map(fn (array $arguments) => $arguments[0]);
+    expect($events->map(fn (DesktopNotificationBroadcast $event): string => $event->broadcastOn()[0]->name)->all())
+        ->toEqualCanonicalizing($macs->map(fn (Device $mac): string => "private-desktop.{$mac->id}")->all())
+        ->and($events[0]->broadcastAs())->toBe('desktop.notification')
+        ->and($events[0]->broadcastWith())->toMatchArray(['body' => 'Turn done', 'kind' => 'thread', 'needsYouCount' => 0]);
+    ContractFixture::assertMatches('app', 'desktop-notification', $events[0]->broadcastWith(), ['id', 'tag', 'url']);
 });
 
-it('does not broadcast on the channel of a revoked Mac', function () {
+it('sends nothing to a Mac when the switch is off, the person is viewing, the thread is hidden or the Mac is revoked', function (string $case) {
     Event::fake([DesktopNotificationBroadcast::class]);
-    $revoked = Device::factory()->mac()->create(['user_id' => $this->user->id, 'revoked_at' => now()]);
-    $live = Device::factory()->mac()->create(['user_id' => $this->user->id]);
-
-    sendDesktopPush($this->thread, $this->user);
-
-    Event::assertDispatchedTimes(DesktopNotificationBroadcast::class, 1);
-    Event::assertDispatched(DesktopNotificationBroadcast::class, fn (DesktopNotificationBroadcast $event): bool => $event->device->is($live) && ! $event->device->is($revoked));
-});
-
-it('queues the work instead of broadcasting inside the request', function () {
-    Queue::fake();
-    Device::factory()->mac()->create(['user_id' => $this->user->id]);
-
-    sendDesktopPush($this->thread, $this->user);
-
-    Queue::assertPushed(SendDesktopNotificationJob::class, 1);
-});
-
-it('matches the contract fixture', function () {
-    Event::fake([DesktopNotificationBroadcast::class]);
-    Device::factory()->mac()->create(['user_id' => $this->user->id]);
-    sendDesktopPush($this->thread, $this->user);
-
-    Event::assertDispatched(DesktopNotificationBroadcast::class, function (DesktopNotificationBroadcast $event): bool {
-        ContractFixture::assertMatches('app', 'desktop-notification', $event->broadcastWith(), ['id', 'tag', 'url']);
-
-        return true;
-    });
-});
-
-it('sends nothing when the toggle is off, the person is viewing, the thread is hidden, or the device is revoked', function (string $case) {
-    Event::fake([DesktopNotificationBroadcast::class]);
-    $device = Device::factory()->mac()->create(['user_id' => $this->user->id]);
+    $mac = Device::factory()->mac()->create(['user_id' => $this->user->id]);
 
     match ($case) {
         'toggle' => $this->user->setPushPreferences(['turn_finished' => false]),
         'viewing' => $this->mock(ThreadPresence::class)->shouldReceive('isViewing')->andReturnTrue(),
         'hidden' => $this->thread = privateThreadOf(User::factory()->create()),
-        'revoked' => $device->update(['revoked_at' => now()]),
+        'revoked' => $mac->update(['revoked_at' => now()]),
     };
 
-    expect(sendDesktopPush($this->thread, $this->user))->toBe(0);
+    expect(sendToMac($this->thread, $this->user))->toBe(0);
     Event::assertNotDispatched(DesktopNotificationBroadcast::class);
 })->with(['toggle', 'viewing', 'hidden', 'revoked']);
 
-it('shows the title and message of a private thread to a Mac', function () {
+it('shows the title and message of a private thread to the Mac of its owner', function () {
     Event::fake([DesktopNotificationBroadcast::class]);
     Device::factory()->mac()->create(['user_id' => $this->user->id]);
 
-    sendDesktopPush(privateThreadOf($this->user, ['title' => 'Plan the move']), $this->user);
+    sendToMac(privateThreadOf($this->user, ['title' => 'Plan the move']), $this->user);
 
-    Event::assertDispatched(DesktopNotificationBroadcast::class, fn (DesktopNotificationBroadcast $event): bool => $event->broadcastWith()['title'] === 'Plan the move' && $event->broadcastWith()['body'] !== 'Open Yak to read it.');
+    Event::assertDispatched(DesktopNotificationBroadcast::class, fn (DesktopNotificationBroadcast $event): bool => $event->broadcastWith()['title'] === 'Plan the move' && $event->broadcastWith()['body'] === 'Turn done');
 });
 
-it('sends nothing to a person with only a phone', function () {
+it('queues nothing for a person who only has a phone without a token', function () {
     Queue::fake();
     Device::factory()->phone()->create(['user_id' => $this->user->id]);
 
-    expect(sendDesktopPush($this->thread, $this->user))->toBe(0);
+    expect(sendToMac($this->thread, $this->user))->toBe(0);
     Queue::assertNothingPushed();
 });
 
-it('reaches the Mac and the phone when the person has both', function () {
-    Queue::fake();
-    fakeApns();
-    alertTokenFor($this->user);
-    Device::factory()->mac()->create(['user_id' => $this->user->id]);
-
-    sendDesktopPush($this->thread, $this->user);
-
-    Queue::assertPushed(SendDesktopNotificationJob::class, 1);
-    Queue::assertPushed(SendApnsAlertJob::class, 1);
-});
-
-it('reports a broadcast that throws, still tries the next Mac, and leaves the phone push alone', function () {
+it('queues the Mac and the phone, reports a broadcast that throws and still tries the next Mac', function () {
     Queue::fake();
     fakeApns();
     alertTokenFor($this->user);
@@ -137,7 +90,8 @@ it('reports a broadcast that throws, still tries the next Mac, and leaves the ph
         $reported[] = $exception->getMessage();
     });
 
-    expect(sendDesktopPush($this->thread, $this->user))->toBe(1);
+    expect(sendToMac($this->thread, $this->user))->toBe(1)->and($attempts)->toBe(0);
+    Queue::assertPushed(SendDesktopNotificationJob::class, 1);
     Queue::assertPushed(SendApnsAlertJob::class, 1);
 
     Queue::pushed(SendDesktopNotificationJob::class)->first()->handle();
