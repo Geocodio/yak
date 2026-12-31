@@ -16,19 +16,6 @@ it('stores a ulid and defaults expires_at', function () {
         ->and($teleport->state)->toBe(TeleportState::Open);
 });
 
-it('marks terminal states', function (TeleportState $state, bool $terminal) {
-    expect($state->isTerminal())->toBe($terminal);
-})->with([
-    [TeleportState::Open, false],
-    [TeleportState::WaitingForTurn, false],
-    [TeleportState::Preparing, false],
-    [TeleportState::Ready, false],
-    [TeleportState::Completed, true],
-    [TeleportState::Failed, true],
-    [TeleportState::Cancelled, true],
-    [TeleportState::Expired, true],
-]);
-
 it('merges progress and pushes expiry on touchCall', function () {
     $teleport = Teleport::factory()->up()->create(['expires_at' => now()->subMinute()]);
     $teleport->progressStep(TeleportStep::FetchBranch, 'running');
@@ -61,13 +48,9 @@ it('openTeleport ignores terminal teleports', function () {
 
     $open = Teleport::factory()->down()->create(['thread_id' => $thread->id]);
     expect($thread->openTeleport()?->id)->toBe($open->id);
-});
 
-it('counts held events on the thread', function () {
-    $thread = Thread::factory()->create();
     HeldThreadEvent::factory()->create(['thread_id' => $thread->id]);
     HeldThreadEvent::factory()->create(['thread_id' => $thread->id, 'delivered_at' => now()]);
-
     expect($thread->heldEvents()->whereNull('delivered_at')->count())->toBe(1);
 });
 

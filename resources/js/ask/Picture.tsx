@@ -42,7 +42,11 @@ function usePictureUrl({ id, isDrawing, width, height }: AskPicture, attempt: nu
 export function PictureThumb({ picture }: { picture: AskPicture }) {
     const url = usePictureUrl(picture, 0);
 
-    return <span className="ask-thumb block h-[58px] w-[92px] shrink-0 overflow-hidden rounded-[7px] border border-hair bg-panel">{url !== null && url !== 'failed' && <img src={url} alt="" className={cn('size-full', picture.isDrawing ? 'object-contain' : 'object-cover object-top')} />}</span>;
+    return <Thumb url={url === 'failed' ? null : url} isWhole={picture.isDrawing} />;
+}
+
+export function Thumb({ url, isWhole = false }: { url: string | null; /** Shows all of it, and not only its top. */ isWhole?: boolean }) {
+    return <span className="ask-thumb block h-[58px] w-[92px] shrink-0 overflow-hidden rounded-[7px] border border-hair bg-panel">{url !== null && <img src={url} alt="" className={cn('size-full', isWhole ? 'object-contain' : 'object-cover object-top')} />}</span>;
 }
 
 /** A picture in an answer. It has its place before it is there, and opens large on a click. */

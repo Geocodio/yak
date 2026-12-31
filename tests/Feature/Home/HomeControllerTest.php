@@ -6,78 +6,39 @@ use App\Models\Thread;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('a guest sees the landing page', function () {
-    $this->get('/')
-        ->assertOk()
-        ->assertViewIs('welcome')
-        ->assertSee('Beam it up to Yak')
-        ->assertSee('Meets you where you are')
-        ->assertSee('curl -fsSL ' . route('install') . ' | sh')
-        ->assertSee(route('login'));
+test('a guest is sent to the login page, also from the desktop app, and keeps the page they wanted', function () {
+    $this->get('/settings/claude-accounts')->assertRedirect(route('login'));
+
+    $this->get('/')->assertRedirect(route('login'))->assertSessionHas('url.intended', url('/settings/claude-accounts'));
+    $this->withHeader('User-Agent', 'Mozilla/5.0 YakDesktop/1.0.0')->get('/')->assertRedirect(route('login'));
 });
 
-test('a guest in the desktop app is sent to the login page', function () {
-    $this->withHeader('User-Agent', 'Mozilla/5.0 AppleWebKit Chrome/140 Electron/45 YakDesktop/1.0.0')
-        ->get('/')
-        ->assertRedirect(route('login'));
-});
-
-test('a signed-in person in the desktop app still sees the welcome page', function () {
-    $this->actingAs(User::factory()->create());
-
-    $this->withHeader('User-Agent', 'Mozilla/5.0 YakDesktop/1.0.0')
-        ->get('/')
-        ->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
-});
-
-test('a person with no visible threads sees the welcome page with an empty checklist', function () {
-    $this->actingAs(User::factory()->create());
-
-    $this->get('/')
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Home/Welcome')
-            ->where('welcome.hasRepository', false)
-            ->where('welcome.hasClaudeAccount', false)
-            ->where('repos', []));
-});
-
-test('a private thread owned by someone else does not count', function () {
+test('a new person sees the welcome page with an empty checklist, and it is done step by step', function () {
     $this->actingAs(User::factory()->create());
     Thread::factory()->private()->create();
 
-    $this->get('/')->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
-});
+    $this->get('/')->assertInertia(fn (Assert $page) => $page
+        ->component('Home/Welcome')
+        ->where('welcome.hasRepository', false)
+        ->where('welcome.hasClaudeAccount', false)
+        ->where('repos', []));
 
-test('home stays on the start screen when threads exist', function () {
-    $this->actingAs(User::factory()->create());
-    Thread::factory()->create(['last_activity_at' => now()->subDay()]);
-    Thread::factory()->create(['last_activity_at' => now()]);
-
-    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
-});
-
-test('a thread without activity does not redirect away from home either', function () {
-    $this->actingAs(User::factory()->create());
-    Thread::factory()->create(['last_activity_at' => null, 'created_at' => now()->subDay()]);
-
-    $this->get('/')->assertOk()->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
-});
-
-test('the checklist marks the repository and the Claude account done', function () {
-    $this->actingAs(User::factory()->create());
     Repository::factory()->create(['is_active' => true]);
     ClaudeAccount::factory()->system()->create(['validated_at' => now()]);
+    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@example.test']);
 
-    $this->get('/')
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('Home/Welcome')
-            ->where('welcome.hasRepository', true)
-            ->where('welcome.hasClaudeAccount', true));
+    $this->get('/')->assertInertia(fn (Assert $page) => $page
+        ->where('welcome.hasRepository', true)
+        ->where('welcome.hasClaudeAccount', true)
+        ->where('welcome.hasChannel', true));
 });
 
-test('the checklist counts an enabled channel', function () {
-    config()->set('yak.channels.email', ['webhook_password' => 'secret', 'inbound_address' => 'yak@example.test']);
+test('home stays on the start screen when threads exist, also in the desktop app', function () {
     $this->actingAs(User::factory()->create());
+    Thread::factory()->create(['last_activity_at' => now()]);
+    Thread::factory()->create(['last_activity_at' => null]);
 
-    $this->get('/')->assertInertia(fn (Assert $page) => $page->where('welcome.hasChannel', true));
+    $this->withHeader('User-Agent', 'Mozilla/5.0 YakDesktop/1.0.0')->get('/')
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('Home/Welcome'));
 });

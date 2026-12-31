@@ -9,16 +9,18 @@ import { QuestionAttachment } from './QuestionAttachment';
 
 type PictureState = 'loading' | 'shown' | 'failed';
 
-/** What Yak attached to a question or to one of its options: one picture at a time, scaled so that all of it shows. */
-export function QuestionPictures({ attachments, className, testId = 'question-context' }: { attachments: QuestionAttachmentData[]; className?: string; testId?: string }) {
+/** What Yak attached to a question or to one of its options: one picture at a time, scaled so that all of it shows. `onOpen` opens another viewer than the one for these pictures alone. */
+export function QuestionPictures({ attachments, className, testId = 'question-context', onOpen }: { attachments: QuestionAttachmentData[]; className?: string; testId?: string; onOpen?: (attachment: QuestionAttachmentData) => void }) {
     const [index, setIndex] = useState(0);
     const [isOpen, setIsOpen] = useState(false);
     const current = attachments[Math.min(index, attachments.length - 1)];
     const isPicture = current.missing === true || current.kind === 'image' || current.kind === 'report';
+    const viewable = attachments.filter((attachment) => attachment.missing !== true && (attachment.kind === 'image' || attachment.kind === 'report'));
+    const open = () => (onOpen === undefined ? setIsOpen(true) : onOpen(current));
 
     return (
         <div className={cn('flex min-w-0 flex-col gap-2', className)} data-testid={testId}>
-            {isPicture ? <Picture key={current.id} attachment={current} onOpen={() => setIsOpen(true)} /> : <QuestionAttachment attachment={current} size="context" />}
+            {isPicture ? <Picture key={current.id} attachment={current} onOpen={open} /> : <QuestionAttachment attachment={current} size="context" />}
             {(isPicture || attachments.length > 1) && (
                 <div className="flex shrink-0 items-center gap-1.5 text-[12.5px]">
                     {attachments.length > 1 ? (
@@ -40,7 +42,7 @@ export function QuestionPictures({ attachments, className, testId = 'question-co
                         <span className="min-w-0 truncate font-medium text-body">{current.alt}</span>
                     )}
                     {isPicture && current.missing !== true && (
-                        <button type="button" onClick={() => setIsOpen(true)} className="ml-auto inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-muted hover:bg-panel-2 hover:text-body max-lg:min-h-10" data-testid="question-picture-open">
+                        <button type="button" onClick={open} className="ml-auto inline-flex min-h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-control px-1.5 text-muted hover:bg-panel-2 hover:text-body max-lg:min-h-10" data-testid="question-picture-open">
                             <Maximize2 size={13} aria-hidden />
                             Open full size
                         </button>
@@ -48,10 +50,10 @@ export function QuestionPictures({ attachments, className, testId = 'question-co
                 </div>
             )}
             <MediaLightbox
-                media={isOpen ? [{ id: 0, kind: current.kind === 'report' ? 'report' : 'image', url: current.kind === 'report' ? current.rawUrl : current.url, thumbUrl: null, caption: current.alt, downloadUrl: current.kind === 'report' ? `${current.rawUrl}?download=1` : current.url, fileName: current.name }] : null}
-                index={0}
+                media={isOpen ? viewable.map((attachment, id) => ({ id, kind: attachment.kind === 'report' ? 'report' : 'image', url: attachment.kind === 'report' ? attachment.rawUrl : attachment.url, thumbUrl: null, caption: attachment.alt, downloadUrl: attachment.kind === 'report' ? `${attachment.rawUrl}?download=1` : attachment.url, fileName: attachment.name })) : null}
+                index={Math.max(0, viewable.indexOf(current))}
                 onOpenChange={setIsOpen}
-                onIndexChange={() => undefined}
+                onIndexChange={(position) => setIndex(attachments.indexOf(viewable[position]))}
             />
         </div>
     );

@@ -87,7 +87,7 @@ it('holds review comments and summons', function () {
     config()->set('yak.followup.github_prefixes', '/yak');
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 't', 'expires_at' => now()->addHour()]);
     Repository::factory()->create(['slug' => 'web', 'github_full_name' => 'acme/web', 'is_active' => true]);
-    Http::fake(['api.github.com/*' => Http::response([
+    Http::fake(['api.anthropic.com/*' => Http::response([], 500), 'api.github.com/*' => Http::response([
         'html_url' => HELD_PR, 'state' => 'open', 'id' => 1,
         'head' => ['ref' => 'feature/x', 'repo' => ['full_name' => 'acme/web']],
         'base' => ['repo' => ['full_name' => 'acme/web']],
@@ -105,7 +105,7 @@ it('holds review comments and summons', function () {
     Queue::assertNothingPushed();
 });
 
-it('names a private thread in the Slack message to its owner, and keeps it out of the email', function () {
+it('names a private thread in the Slack message and the email to its owner', function () {
     Mail::fake();
     Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
     config()->set('yak.channels.slack.bot_token', 'xoxb-test');
@@ -116,8 +116,8 @@ it('names a private thread in the Slack message to its owner, and keeps it out o
     Http::assertSent(fn ($request) => str_contains($request->url(), 'chat.postMessage')
         && str_contains($request['text'], 'Fix the secret cache')
         && str_contains($request['text'], HELD_PR));
-    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => $mail->envelope()->subject === 'A private thread needs you'
-        && ! str_contains($mail->render(), 'Sensitive') && ! str_contains($mail->render(), 'secret cache') && ! str_contains($mail->render(), HELD_PR));
+    Mail::assertSent(ThreadNoticeMail::class, fn (ThreadNoticeMail $mail) => str_contains($mail->envelope()->subject, 'Fix the secret cache')
+        && str_contains($mail->render(), 'Sensitive summary') && str_contains($mail->render(), HELD_PR));
 });
 
 it('names the thread and pull request for a team thread', function () {

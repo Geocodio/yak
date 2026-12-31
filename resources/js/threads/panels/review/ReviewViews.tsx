@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { ChevronRight, CircleCheck, ExternalLink, GitCompareArrows } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { RichTooltip, TipHint, TipTitle } from '@/components/RichTooltip';
 import { SEVERITY_DOT, clockTime } from '@/components/threads/reviews/reviewWords';
 import type { ReviewFindingDetail, ReviewTabItem, ReviewTabRound } from '@/types/reviews';
@@ -41,7 +42,7 @@ function Section({ title, count, children, testId }: { title: string; count?: nu
 }
 
 function roundTitle(round: ReviewTabRound): string {
-    return round.kind === 'deep' ? 'Deep review' : `Round ${round.number} · ${round.number === 1 ? 'Fast review' : 'Follow-up'}`;
+    return round.kind === 'deep' ? 'Deep check' : `Round ${round.number} · ${round.number === 1 ? 'First check' : 'Follow-up'}`;
 }
 
 /** What one round did: when, at which commit, what it found, and its items. */
@@ -79,7 +80,7 @@ export function RoundView({ view, roundKey, onSelect }: { view: ReviewView; roun
                 )}
                 {round.githubUrl !== null && (
                     <a href={round.githubUrl} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-control px-3 text-[12.5px] text-muted hover:bg-panel-2 hover:text-body" data-testid="review-round-github">
-                        Review on GitHub
+                        See it on GitHub
                         <ExternalLink size={12} aria-hidden />
                     </a>
                 )}
@@ -173,7 +174,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
                                     </a>
                                 </RichTooltip>
                             </div>
-                            {isOpen && (
+                            <Fold isOpen={isOpen}>
                                 <div className="flex flex-col gap-2 p-3">
                                     <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-muted">
                                         Resolves
@@ -192,7 +193,7 @@ export function CompareView({ view, from, to, findings, onSelect }: { view: Revi
                                         return change === null ? null : <ChangeDiff key={item.key} change={change} />;
                                     })}
                                 </div>
-                            )}
+                            </Fold>
                         </div>
                     );
                 })}

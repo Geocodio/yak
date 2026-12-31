@@ -1,6 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { keepHeldRows, withoutHiddenRows } from '@/components/shell/heldRows';
+import { unclaimed } from '@/components/errorFixes/errorFixes';
 import { asListTab, followOpenThread } from '@/components/shell/listTab';
 import { NO_FILTERS, readFilters, type ThreadFilters } from '@/components/shell/threadFilters';
 import { badgeCount } from '@/components/shell/threadStates';
@@ -18,27 +19,38 @@ const LIST_CHANGED_EVENT = '.thread-list.changed';
 const REQUEST_TIMEOUT_MS = 20000;
 const FILTERS_STORAGE_KEY = 'yak.threadList.filters';
 
-/** The attention count of the list on screen, so the badge changes in the same frame as the groups. */
+/** The counts of the list on screen, so the badges change in the same frame as the groups. */
 let liveAttentionCount: number | undefined;
-const attentionListeners = new Set<() => void>();
+let liveUnclaimedErrorCount: number | undefined;
+const badgeListeners = new Set<() => void>();
 
-function publishAttentionCount(count: number | undefined): void {
-    liveAttentionCount = count;
-    attentionListeners.forEach((listener) => listener());
+function publishBadgeCounts(attentionCount: number | undefined, unclaimedErrorCount: number | undefined): void {
+    liveAttentionCount = attentionCount;
+    liveUnclaimedErrorCount = unclaimedErrorCount;
+    badgeListeners.forEach((listener) => listener());
+}
+
+function listenToBadges(listener: () => void): () => void {
+    badgeListeners.add(listener);
+
+    return () => badgeListeners.delete(listener);
 }
 
 /** The number on the Threads badge: the open list's live count, else the one the page brought. */
 export function useBadgeCount(props: Pick<SharedProps, 'nav' | 'threadList'>): number | undefined {
-    const live = useSyncExternalStore(
-        (listener) => {
-            attentionListeners.add(listener);
-
-            return () => attentionListeners.delete(listener);
-        },
-        () => liveAttentionCount,
-    );
+    const live = useSyncExternalStore(listenToBadges, () => liveAttentionCount);
 
     return live ?? badgeCount(props.nav, props.threadList);
+}
+
+/**
+ * How many errors in Observations wait for somebody to claim them.
+ * shortcut: only the unfiltered Mine list has the errors, so beside another list the count is that of the last visit; send the count with every list once that is too old.
+ */
+export function useUnclaimedErrorCount({ threadList }: Pick<SharedProps, 'threadList'>): number {
+    const live = useSyncExternalStore(listenToBadges, () => liveUnclaimedErrorCount);
+
+    return live ?? unclaimed(threadList?.errorFixes ?? []).length;
 }
 
 /** The list last on screen, for the title of a thread that is still on its way. */
@@ -110,10 +122,10 @@ export function useThreadList(initial: ThreadListData | null, openThread: { thre
     }, [openThread.threadId, openThread.listTab, filter]);
 
     useEffect(() => {
-        publishAttentionCount(data?.attentionCount);
+        publishBadgeCounts(data?.attentionCount, data === null || filter !== 'mine' || hasPicks ? undefined : unclaimed(data.errorFixes ?? []).length);
         shownList = data ?? shownList;
-    }, [data]);
-    useEffect(() => () => publishAttentionCount(undefined), []);
+    }, [data, filter, hasPicks]);
+    useEffect(() => () => publishBadgeCounts(undefined, undefined), []);
 
     const selectTab = (tab: ThreadListFilter) => {
         setReturnTo(null);

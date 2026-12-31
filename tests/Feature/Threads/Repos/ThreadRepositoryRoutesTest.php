@@ -11,16 +11,14 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
 
-beforeEach(function (): void {
-    Repository::query()->where('slug', 'acme/web')->exists() || Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
-});
-
 beforeEach(function () {
     Queue::fake();
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'github_visibility' => 'private']);
     $this->owner = User::factory()->create();
     $this->thread = Thread::factory()->create(['owner_user_id' => $this->owner->id]);
 });
@@ -49,6 +47,16 @@ it('refuses to demote a repo with an open pull request', function () {
     expect($row->fresh()->role)->toBe(RepositoryRole::Changes);
 });
 
+it('changes no role in a thread with public repo limits', function () {
+    Repository::factory()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open', 'github_visibility' => 'public']);
+    $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->owner->id]);
+    $row = threadRepositoryRow($thread, 'changes');
+
+    $this->actingAs($this->owner)->patchJson(route('threads.repositories.update', [$thread, $row]), ['role' => 'context'])
+        ->assertJsonValidationErrors(['role' => RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS]);
+    expect($row->fresh()->role)->toBe(RepositoryRole::Changes);
+});
+
 it('rejects an unknown role', function () {
     $row = threadRepositoryRow($this->thread);
 
@@ -71,6 +79,7 @@ it('does not reach a repository of another thread', function () {
     $row = threadRepositoryRow(Thread::factory()->create());
 
     $this->actingAs($this->owner)->patchJson(route('threads.repositories.update', [$this->thread, $row]), ['role' => 'context'])->assertNotFound();
+    $this->actingAs($this->owner)->postJson(route('threads.repositories.retry', [$this->thread, $row]))->assertNotFound();
 });
 
 it('retry resets the row and dispatches the job', function () {

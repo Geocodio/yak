@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -118,6 +118,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -144,7 +148,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -217,7 +221,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -255,11 +259,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/api",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -267,8 +271,8 @@
                         "title": "Move invoices to cursor pagination",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -392,7 +396,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -464,7 +468,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -476,10 +480,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -584,6 +588,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": {
             "pull-request.merge:1": {
                 "id": 1,
@@ -636,6 +641,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -799,10 +811,13 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/widgets/pull/418": "/reviews/acme/api/418"
+        }
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "7b0b2884ec67c6cfdde63839555e74fe",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -835,7 +850,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "2f02a878371d"
+                        "showKey": "3a1160ac0a35"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -849,7 +864,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "7a00b2a2a9f2"
+                        "showKey": "b344317ccc97"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -863,7 +878,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "f407e83d3f79"
+                        "showKey": "7894eb0a9a16"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -877,7 +892,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "c9025c31659e"
+                        "showKey": "5b1dd32dc28d"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -898,6 +913,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -943,7 +960,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1026,7 +1043,7 @@
             "state": "ready",
             "banner": {
                 "title": "Ready to merge",
-                "body": "Checks pass. Merge in the order below.",
+                "body": "CI passed. Merge in the order below.",
                 "tone": "success"
             },
             "openCount": 1,
@@ -1139,7 +1156,10 @@
                         "changesRequestedBy": [],
                         "requestedReviewers": [],
                         "isReviewedByYou": false,
-                        "canMarkReviewed": true
+                        "canMarkReviewed": true,
+                        "isOwn": true,
+                        "isAskedOfYou": false,
+                        "selfReview": "none"
                     },
                     "merge": {
                         "isMergeable": true,
@@ -1178,6 +1198,11 @@
                                 "isYou": true
                             }
                         }
+                    },
+                    "mergeAll": {
+                        "isIncluded": true,
+                        "waitsFor": null,
+                        "mergesAfter": []
                     },
                     "armedMerge": null
                 }

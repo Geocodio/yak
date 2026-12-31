@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\BranchDeploymentFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $template_version
  * @property int|null $pr_number
  * @property int|null $github_deployment_id
+ * @property int|null $review_user_id set only on a {@see ReviewCopy}
  * @property bool $dirty
  * @property bool $long_lived
  * @property int|null $idle_timeout_minutes
@@ -54,6 +56,11 @@ class BranchDeployment extends Model
     protected array $state_machines = [
         'status',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('shared-previews', fn (Builder $query) => $query->whereNull($query->qualifyColumn('review_user_id')));
+    }
 
     /**
      * @return array<string, string>
@@ -104,7 +111,7 @@ class BranchDeployment extends Model
      */
     public function isBeingTornDown(): bool
     {
-        return in_array(self::query()->whereKey($this->id)->value('status'), [DeploymentStatus::Destroying, DeploymentStatus::Destroyed], true);
+        return in_array(static::query()->whereKey($this->id)->value('status'), [DeploymentStatus::Destroying, DeploymentStatus::Destroyed], true);
     }
 
     /**
@@ -119,7 +126,7 @@ class BranchDeployment extends Model
         $from = $this->status;
         $previousChange = $this->updated_at;
 
-        $written = self::query()->whereKey($this->id)
+        $written = static::query()->whereKey($this->id)
             ->whereNotIn('status', [DeploymentStatus::Destroying->value, DeploymentStatus::Destroyed->value])
             ->update(['status' => $status->value, 'updated_at' => now(), ...$attributes]);
 

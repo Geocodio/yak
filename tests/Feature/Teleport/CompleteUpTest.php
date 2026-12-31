@@ -13,10 +13,13 @@ use App\Jobs\PrepareTeleportUpJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
+use App\Models\SessionFile;
 use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
+use App\Models\ThreadRepository;
+use App\Models\ThreadSession;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -29,18 +32,13 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
-use Illuminate\Support\Str;
 
 const COMPLETE_SESSION = 'd3d3d3d3-0000-4000-8000-000000000004';
 const COMPLETE_HEAD = 'abc123def456';
 
 beforeEach(function () {
-    $this->storePath = sys_get_temp_dir() . '/' . Str::uuid();
-    config()->set('yak.threads.session_store_path', $this->storePath);
-    config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
     [$this->device, $this->token] = makeDevice();
 
@@ -73,38 +71,32 @@ beforeEach(function () {
     app()->instance(ThreadTurns::class, $this->turns);
 });
 
-afterEach(function () {
-    File::deleteDirectory($this->storePath);
-});
+/** Stores the session of a teleport as a finished upload leaves it. */
+function uploadedSession(int $threadId, bool $checkpoint = true): void
+{
+    $sha = hash('sha256', 'transcript');
+    SessionFile::query()->create([
+        'thread_id' => $threadId, 'session_id' => COMPLETE_SESSION, 'rel_path' => COMPLETE_SESSION . '.jsonl',
+        'mode' => 'append', 'length' => 10, 'sha256' => $sha, 'checkpoint_sha256' => $checkpoint ? $sha : null,
+    ]);
+}
 
 /**
- * Begins an up teleport and uploads a checkpointed session; returns the begin response body.
+ * The rows that begin and upload leave behind, without the requests.
  *
- * @return array<string, mixed>
+ * @return array{teleport_id: string, thread: array{id: int, public_id: string}}
  */
 function beginAndUpload(object $test, bool $checkpoint = true): array
 {
-    $begin = $test->postJson('/api/cli/v1/teleports', [
-        'direction' => 'up',
-        'session_id' => COMPLETE_SESSION,
-        'title_hint' => 'Fix the cache',
-        'local_path' => '/Users/ada/widgets',
-        'repos' => [['repo' => 'acme/widgets', 'role' => 'primary', 'branch' => 'main', 'on_default_branch' => true, 'head_sha' => COMPLETE_HEAD]],
-    ], cliHeaders($test->token))->assertOk()->json();
+    $thread = Thread::factory()->private($test->device->user)->ownedByDevice($test->device->id)
+        ->create(['repo' => 'acme/widgets', 'title' => 'Fix the cache', 'model' => null, 'local_repo_path' => '/Users/ada/widgets']);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'source' => YakTask::SOURCE_TELEPORT, 'repo' => 'acme/widgets']);
+    $teleport = Teleport::factory()->up()->create(['thread_id' => $thread->id, 'device_id' => $test->device->id, 'session_id' => COMPLETE_SESSION]);
+    ThreadSession::factory()->create(['thread_id' => $thread->id, 'session_id' => COMPLETE_SESSION]);
+    uploadedSession($thread->id, $checkpoint);
 
-    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
-    $chunk = "{\"type\":\"user\"}\n";
-    $rel = COMPLETE_SESSION . '.jsonl';
-    $test->postJson("{$base}/append", [
-        'session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'offset' => 0,
-        'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', ''),
-    ], cliHeaders($test->token))->assertOk();
-
-    if ($checkpoint) {
-        $test->postJson("{$base}/checkpoint", ['session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($test->token))->assertOk();
-    }
-
-    return $begin;
+    return ['teleport_id' => $teleport->id, 'thread' => ['id' => $thread->id, 'public_id' => $thread->public_id]];
 }
 
 /**
@@ -119,7 +111,11 @@ function completeBody(string $branch = 'yak/fix-the-cache', ?string $message = n
 }
 
 it('completes up and moves ownership last', function () {
-    $begin = beginAndUpload($this);
+    $begin = $this->postJson('/api/cli/v1/teleports', [
+        'direction' => 'up', 'session_id' => COMPLETE_SESSION, 'title_hint' => 'Fix the cache', 'local_path' => '/Users/ada/widgets',
+        'repos' => [['repo' => 'acme/widgets', 'role' => 'primary', 'branch' => 'main', 'on_default_branch' => true, 'head_sha' => COMPLETE_HEAD]],
+    ], cliHeaders($this->token))->assertOk()->json();
+    uploadedSession($begin['thread']['id']);
     $thread = Thread::withoutGlobalScopes()->findOrFail($begin['thread']['id']);
     $ownerDuringPreparation = null;
     $this->sandbox->shouldReceive('ensureAwake')->once()->andReturnUsing(function (Thread $thread) use (&$ownerDuringPreparation) {
@@ -146,6 +142,9 @@ it('completes up and moves ownership last', function () {
         ->and($thread->owner_side)->toBe(ThreadOwnerSide::Yak)
         ->and($thread->owner_device_id)->toBeNull()
         ->and($thread->first_teleported_at)->not->toBeNull()
+        ->and($thread->claude_account_id)->toBe($this->account->id)
+        ->and($thread->model)->toBe('sonnet')
+        ->and(array_column(Teleport::query()->find($begin['teleport_id'])->progress, 'status', 'step'))->toMatchArray(['restore' => 'done', 'fetch_branch' => 'done', 'setup' => 'done', 'refresh' => 'done', 'session_restore' => 'done'])
         ->and($thread->owner_changed_at)->not->toBeNull()
         ->and($thread->branch)->toBe('yak/fix-the-cache')
         ->and($thread->repositories()->first()->branch)->toBe('yak/fix-the-cache')
@@ -266,14 +265,14 @@ it('moves ownership once the slot frees', function () {
 });
 
 it('records when preparation started', function () {
-    Carbon::setTestNow(Carbon::parse('2026-11-11 09:30:00'));
+    $this->travel(1)->hours();
+    $this->freezeSecond();
     $begin = beginAndUpload($this);
     $this->sandbox->shouldReceive('ensureAwake')->once()->andReturn(SandboxWake::waitingForSlot());
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertStatus(202);
 
     expect(Carbon::parse(Teleport::query()->find($begin['teleport_id'])->payload['prepare_started_at'])->equalTo(now()))->toBeTrue();
-    Carbon::setTestNow();
 });
 
 it('starts a turn with the message', function () {
@@ -417,7 +416,6 @@ it('keeps the subagents and the message for the next turn when the first one can
 });
 
 it('returns the same body when complete is repeated', function () {
-    // Every call pushes expires_at forward from now(), so the repeat can only match inside one frozen second.
     $this->freezeTime();
     $begin = beginAndUpload($this);
     $this->turns->shouldReceive('start')->once();
@@ -428,30 +426,21 @@ it('returns the same body when complete is repeated', function () {
     expect($second->json())->toBe($first->json());
 });
 
-it('answers 202 while the teleport is preparing and teleport_failed after a failure', function () {
+it('completes only an open teleport', function (TeleportState $state, int $status, ?string $error) {
+    Queue::fake();
     $begin = beginAndUpload($this);
-    $teleport = Teleport::query()->find($begin['teleport_id']);
-    $teleport->update(['state' => TeleportState::Preparing]);
+    Teleport::query()->whereKey($begin['teleport_id'])->update(['state' => $state]);
 
-    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
-        ->assertStatus(202)->assertJsonPath('teleport.state', 'preparing');
+    $response = $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertStatus($status);
 
-    $teleport->update(['state' => TeleportState::Failed, 'failure_code' => 'teleport_failed', 'failure_message' => 'boom']);
-    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))
-        ->assertStatus(409)->assertJsonPath('error', 'teleport_failed');
-});
-
-it('fixes the account at the first up and records progress', function () {
-    $begin = beginAndUpload($this);
-
-    $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", completeBody(), cliHeaders($this->token))->assertOk();
-
-    $thread = Thread::withoutGlobalScopes()->find($begin['thread']['id']);
-    expect($thread->claude_account_id)->toBe($this->account->id)
-        ->and($thread->model)->toBe('sonnet');
-    $steps = collect(Teleport::query()->find($begin['teleport_id'])->progress)->pluck('status', 'step')->all();
-    expect($steps)->toMatchArray(['restore' => 'done', 'fetch_branch' => 'done', 'setup' => 'done', 'refresh' => 'done', 'session_restore' => 'done']);
-});
+    expect($response->json('error'))->toBe($error);
+    Queue::assertNothingPushed();
+})->with([
+    [TeleportState::Preparing, 202, null],
+    [TeleportState::Failed, 409, 'teleport_failed'],
+    [TeleportState::Cancelled, 409, 'teleport_cancelled'],
+    [TeleportState::Expired, 409, 'teleport_expired'],
+]);
 
 it('resets a live sandbox to the pushed head on a second up and runs the symlink', function () {
     $first = beginAndUpload($this);
@@ -464,9 +453,6 @@ it('resets a live sandbox to the pushed head on a second up and runs the symlink
         'direction' => 'up', 'session_id' => COMPLETE_SESSION,
         'repos' => [['repo' => 'acme/widgets', 'role' => 'primary', 'branch' => 'yak/fix-the-cache', 'on_default_branch' => false, 'head_sha' => COMPLETE_HEAD]],
     ], cliHeaders($this->token))->assertOk()->json();
-    $chunkSha = hash('sha256', "{\"type\":\"user\"}\n");
-    $this->postJson("/api/cli/v1/threads/{$thread->public_id}/session/checkpoint", ['session_id' => COMPLETE_SESSION, 'rel_path' => COMPLETE_SESSION . '.jsonl', 'sha256' => $chunkSha], cliHeaders($this->token))->assertOk();
-
     $this->sandboxes->calls = [];
     $this->sandbox->shouldReceive('endRunner')->once()->ordered();
     $this->sessions->shouldReceive('restoreIntoSandbox')->once()->ordered();
@@ -525,14 +511,7 @@ it('moves a session from a folder without a repository into a workspace thread',
         ->assertJsonPath('repos.0.branch', null)
         ->json();
 
-    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
-    $chunk = "{\"type\":\"user\"}\n";
-    $rel = COMPLETE_SESSION . '.jsonl';
-    $this->postJson("{$base}/append", [
-        'session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'offset' => 0,
-        'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', ''),
-    ], cliHeaders($this->token))->assertOk();
-    $this->postJson("{$base}/checkpoint", ['session_id' => COMPLETE_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($this->token))->assertOk();
+    uploadedSession($begin['thread']['id']);
     $this->heads->shouldNotReceive('headOf');
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", ['repos' => [['repo' => Repository::WORKSPACE_SLUG]]], cliHeaders($this->token))

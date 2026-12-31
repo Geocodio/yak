@@ -3,6 +3,7 @@
 namespace App\Mcp;
 
 use App\Mcp\Tools\AddRepository;
+use App\Mcp\Tools\AddToProject;
 use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Mcp\Tools\ApprovePlan;
@@ -80,6 +81,7 @@ class YakToolCatalog
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
         SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
         StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
+        AddToProject::class,
     ];
 
     /**

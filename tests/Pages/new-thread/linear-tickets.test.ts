@@ -3,7 +3,7 @@ import type { LinearTicketsData } from '@/types/linear';
 import { boxOf } from '../phone/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
-type Props = { linearTickets: LinearTicketsData };
+type Props = { linearTickets: LinearTicketsData; threadList: { projects: { openCount: number } } };
 
 const wide = { width: 1440, height: 900 };
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Your Linear tickets' });
@@ -13,9 +13,9 @@ const group = (page: Page, key: string) => page.getByTestId(`linear-group-status
 const openTicket = (page: Page) => ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ }).click();
 const answered = (data: object | null, state = 'ready') => ({ json: { state, data, updatedAt: null, error: null } });
 
-async function open(yak: Yak, page: Page, change?: (data: LinearTicketsData) => void): Promise<void> {
+async function open(yak: Yak, page: Page, change?: (data: LinearTicketsData, props: Props) => void): Promise<void> {
     await page.setViewportSize(wide);
-    await yak.open('new-thread/linear', (props: Props) => change?.(props.linearTickets));
+    await yak.open('new-thread/linear', (props: Props) => change?.(props.linearTickets, props));
     yak.answer('GET', '/threads/new/linear-tickets/WEB-91', answered(text));
     yak.answer('GET', /\/images\//, { body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>', contentType: 'image/svg+xml' });
     yak.answer('PATCH', '/settings/linear-ticket-list', { status: 204 });
@@ -83,6 +83,46 @@ test('a saved filter on a team that left the list hides nothing', async ({ yak, 
 
     await expect(ticket(page, 'ENG-244')).toBeVisible();
     await expect(page.getByTestId('linear-view-filters')).toHaveCount(0);
+});
+
+test('the title menu picks the cycle, and a cut-off list says so only where tickets are missing', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }) => fetched.data !== null && (fetched.data.cutOff = ['rest']));
+    await expect(ticket(page, 'ENG-244')).toBeVisible();
+    await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
+
+    await page.getByTestId('linear-view').click();
+    await expect(page.getByTestId('linear-scope-cycle')).toHaveText('This cycleCycle 9');
+    await expect(page.getByTestId('linear-scope-next')).toHaveText('Next cycleCycle 10');
+    await page.getByTestId('linear-scope-open').click();
+    await expect(page.getByTestId('linear-cycle')).toContainText('All open tickets');
+    await expect(page.getByTestId('linear-cut-off')).toHaveCount(0);
+
+    await page.getByTestId('linear-tab-free').click();
+    await expect(page.getByTestId('linear-cut-off')).toContainText('could not load every ticket');
+});
+
+for (const { teams, notes } of [{ teams: [], notes: 1 }, { teams: ['ENG'], notes: 0 }, { teams: ['ENG', 'WEB'], notes: 0 }]) {
+    test(`a cut-off backlog of a team without cycles counts only while that team is on screen: ${teams.join(' and ') || 'all teams'}`, async ({ yak, page }) => {
+        await open(yak, page, (data) => {
+            data.arrangement = { filters: { teams } };
+            data.fetched.data?.cutOff.push('rest');
+            data.fetched.data?.teams.push({ key: 'OPS', name: 'Operations', hasCycles: false, active: null, next: null });
+        });
+        await page.getByTestId('linear-tab-free').click();
+
+        await expect(ticket(page, 'ENG-247')).toBeVisible();
+        await expect(page.getByTestId('linear-cut-off')).toHaveCount(notes);
+    });
+}
+
+test('leads to Linear from the top, and has a bottom line only when there is something to say', async ({ yak, page }) => {
+    await open(yak, page);
+
+    await expect(panel(page).getByRole('link', { name: 'Open Linear' })).toHaveAttribute('href', /^https:\/\/linear\.app\//);
+    await expect(page.getByTestId('linear-bottom')).toHaveCount(0);
+
+    await open(yak, page, (data) => (data.isPersonPicked = true));
+    await expect(page.getByTestId('linear-bottom').getByRole('button', { name: /^Not / })).toBeVisible();
 });
 
 test('says that no ticket matches the filters', async ({ yak, page }) => {
@@ -285,6 +325,25 @@ test('a ticket of a private Linear team starts a thread for the person alone, un
     await page.getByTestId('start-visibility-team').click();
     await page.getByTestId('start-thread-submit').click();
     expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ linear_issue: 'ENG-244', visibility: 'team' });
+});
+
+test('a ticket of a private Linear team takes the thread out of the project that was picked before', async ({ yak, page }) => {
+    await open(yak, page, ({ fetched }, { threadList }) => {
+        threadList.projects.openCount = 1;
+        fetched.data?.tickets.forEach((entry) => (entry.isTeamPrivate = true));
+    });
+    yak.answer('GET', '/projects/list', { json: { projects: [{ id: 'prjct009', name: 'Search', tone: 1, isClosed: false, isPinned: false, linearNumber: null, linearName: null, openThreadCount: 1, issueKeys: [] }], linear: { state: 'fresh', data: [], updatedAt: null, error: null } } });
+    await page.getByTestId('start-project-pick').click();
+    await page.getByRole('option', { name: /^Search/ }).click();
+    await expect(page.getByTestId('start-visibility-team')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+
+    await expect(page.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByTestId('start-thread-submit').click();
+    const sent = (await yak.waitForSent('POST', '/threads')).body;
+    expect(sent).toMatchObject({ linear_issue: 'ENG-244', visibility: 'private' });
+    expect(sent).not.toHaveProperty('project');
 });
 
 test('a ticket from a list that does not say whether its team is private counts as private', async ({ yak, page }) => {

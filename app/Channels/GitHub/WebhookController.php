@@ -25,6 +25,7 @@ use App\Jobs\QuietPeriodReviewJob;
 use App\Jobs\RecordCiJobGreenJob;
 use App\Jobs\RefreshPullRequestMergeabilityJob;
 use App\Jobs\Repositories\SyncRepositoryPeopleJob;
+use App\Jobs\Reviews\SyncPullRequestJob;
 use App\Jobs\RunConfigCheckJob;
 use App\Jobs\StartSecondRoundJob;
 use App\Jobs\SyncPullRequestDescriptionJob;
@@ -38,6 +39,7 @@ use App\Models\BranchDeployment;
 use App\Models\FollowUpPendingComment;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
+use App\Models\PullRequest;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
@@ -51,6 +53,8 @@ use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigCheck;
+use App\Services\Reviews\App\ReviewCasePicking;
+use App\Services\Reviews\App\ReviewCopies;
 use App\Services\TaskLogger;
 use App\Services\Threads\PullRequests\ArmedMerges;
 use App\Services\Threads\PullRequests\CiCheckDetails;
@@ -343,6 +347,10 @@ class WebhookController extends Controller
             app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
         }
 
+        if (in_array($action, ['closed', 'synchronize'], true)) {
+            $this->updateReviewCopies($request, $action);
+        }
+
         if ($action === 'closed') {
             app(CiFailureIntake::class)->resolveClosedPullRequest($request);
             $this->maybeDispatchDeployment($request, 'closed');
@@ -440,6 +448,7 @@ class WebhookController extends Controller
             app(GitHubEventSource::class)->fromWebhook($request, $event);
         }
 
+        $this->recordPullRequestFacts(fn () => $this->queuePullRequestSync($request, $event));
         $this->recordPullRequestFacts(function (PullRequestFacts $facts) use ($request, $event): void {
             $action = (string) $request->input('action');
             $repoFullName = (string) $request->input('repository.full_name');
@@ -455,6 +464,10 @@ class WebhookController extends Controller
                 if (in_array($action, ['review_requested', 'review_request_removed'], true)) {
                     $isPersonAsked = $action === 'review_requested' && $request->input('requested_reviewer.type') !== 'Bot';
                     $facts->recordReviewRequest($repoFullName, $number, (string) $request->input('requested_reviewer.login', ''), $isPersonAsked);
+                }
+
+                if ($action === 'closed') {
+                    app(ArmedMerges::class)->pullRequestWithoutThreadEnded($repoFullName, $number, (bool) $request->input('pull_request.merged'));
                 }
 
                 $rows = $facts->rowsFor($repoFullName, $number);
@@ -497,6 +510,42 @@ class WebhookController extends Controller
                 }
             }
         });
+    }
+
+    /**
+     * Queues a fresh read of each pull request that a delivery changes, for the list of open pull requests. Pull
+     * requests from forks are not supported.
+     */
+    private function queuePullRequestSync(Request $request, string $event): void
+    {
+        if (! in_array($event, ['pull_request', 'pull_request_review', 'check_suite', 'check_run', 'status'], true)
+            || (in_array($event, ['check_suite', 'check_run'], true) && $request->input('action') !== 'completed')) {
+            return;
+        }
+
+        $head = $request->input('pull_request.head.repo.full_name');
+
+        if (is_string($head) && strcasecmp($head, (string) $request->input('repository.full_name')) !== 0) {
+            return;
+        }
+
+        $repository = $this->resolveRepositoryFromPayload($request);
+
+        // A deactivated repository stays in the list, so its pull requests are kept fresh too.
+        if ($repository === null) {
+            return;
+        }
+
+        $numbers = match ($event) {
+            'pull_request', 'pull_request_review' => [(int) $request->input('pull_request.number')],
+            default => PullRequest::query()->open()->where('repo', $repository->slug)
+                ->where('head_sha', (string) $request->input($event === 'status' ? 'sha' : "{$event}.head_sha"))
+                ->pluck('number')->all(),
+        };
+
+        foreach (array_filter($numbers) as $number) {
+            SyncPullRequestJob::dispatch($repository->id, (int) $number)->delay(now()->addSeconds(5));
+        }
     }
 
     /**
@@ -1214,6 +1263,27 @@ class WebhookController extends Controller
         }
     }
 
+    /** New commits get new cases and a notice in the copies of the reviewers; the end of a pull request removes both. */
+    private function updateReviewCopies(Request $request, string $action): void
+    {
+        $repository = $this->resolveRepositoryFromPayload($request);
+        $number = (int) $request->input('pull_request.number');
+
+        if ($repository === null || $number === 0) {
+            return;
+        }
+
+        if ($action === 'closed') {
+            app(ReviewCopies::class)->removeForPullRequest($repository, $number);
+
+            return;
+        }
+
+        $headSha = (string) $request->input('pull_request.head.sha');
+        app(ReviewCopies::class)->recordNewCommits($repository, $number, $headSha);
+        app(ReviewCasePicking::class)->request($repository, $number, pushedSha: $headSha);
+    }
+
     private function maybeDispatchConfigCheck(Request $request, string $action): void
     {
         if (! in_array($action, ['opened', 'reopened', 'ready_for_review', 'synchronize'], true)) {
@@ -1463,7 +1533,7 @@ class WebhookController extends Controller
     }
 
     /**
-     * A `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
+     * A `/yak check` or `/yak review` comment always gets an answer: the review itself, or a comment saying why none started.
      */
     private function answerReviewRequest(Request $request, int $prNumber): JsonResponse
     {
@@ -1507,7 +1577,7 @@ class WebhookController extends Controller
 
         $prUrl = (string) data_get($request->all(), 'issue.pull_request.html_url', '');
 
-        if (strcasecmp(trim((string) $request->input('comment.body', '')), '/yak review') === 0) {
+        if (in_array(strtolower(trim((string) $request->input('comment.body', ''))), ['/yak check', '/yak review'], true)) {
             if (! $this->mayRequestReview($request, $github)) {
                 return response()->json(['ok' => true, 'skipped' => 'commenter may not request a review']);
             }

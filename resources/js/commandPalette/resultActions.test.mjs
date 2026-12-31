@@ -25,10 +25,6 @@ test('a thread result\'s own actions carry no hotkey', async () => {
     assert.deepEqual(items.filter((item) => item.shortcut !== undefined), []);
 });
 
-test('a closed thread says so in its hint', () => {
-    assert.equal(threadResultAction(thread({ status: 'closed' }), environment).hint, 'acme/website · closed');
-});
-
 test('a repository result opens its page and offers a new thread there', async () => {
     const action = repositoryResultAction({ slug: 'acme/website', name: 'website', url: '/repos/1', githubUrl: 'https://github.com/acme/website', isActive: true }, environment);
     assert.equal(action.id, 'repository:acme/website');

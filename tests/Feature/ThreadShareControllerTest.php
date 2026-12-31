@@ -29,35 +29,33 @@ test('removing a person from a private thread keeps it private and shares with t
         ->and(ThreadShare::where('thread_id', $thread->id)->pluck('user_id')->all())->toBe([$second->id]);
 });
 
-test('removing the last person leaves the thread private and never team', function () {
+test('removing the last person, also when replayed, leaves the thread private and never team', function () {
     $owner = User::factory()->create();
     $guest = User::factory()->create();
     $thread = Thread::factory()->private($owner)->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+    $this->actingAs($owner);
 
-    $this->actingAs($owner)->putJson(route('threads.share.update', $thread), ['mode' => 'only_me', 'user_ids' => []])->assertOk();
+    foreach (['remove', 'replay'] as $attempt) {
+        $this->putJson(route('threads.share.update', $thread), ['mode' => 'only_me', 'user_ids' => []])->assertOk()->assertExactJson(['mode' => 'only_me', 'userIds' => []]);
 
-    expect($thread->fresh()->visibility)->toBe(ThreadVisibility::Private)
-        ->and(ThreadShare::where('thread_id', $thread->id)->count())->toBe(0);
+        expect($thread->fresh()->visibility)->toBe(ThreadVisibility::Private, $attempt)
+            ->and(ThreadShare::where('thread_id', $thread->id)->count())->toBe(0, $attempt);
+    }
+
+    $this->putJson(route('threads.share.update', $thread), ['mode' => 'people'])->assertJsonValidationErrors('user_ids');
 });
 
-test('a Remove replay on a private thread shares with nobody and stays private', function () {
+test('a person the thread is shared with cannot read or change sharing, and a stranger does not learn of it', function () {
     $owner = User::factory()->create();
-    $thread = Thread::factory()->private($owner)->create();
-
-    $this->actingAs($owner)->putJson(route('threads.share.update', $thread), ['mode' => 'only_me', 'user_ids' => []])->assertOk();
-
-    expect($thread->fresh()->visibility)->toBe(ThreadVisibility::Private)
-        ->and(ThreadShare::where('thread_id', $thread->id)->count())->toBe(0);
-});
-
-test('a non-owner cannot change sharing', function () {
-    $owner = User::factory()->create();
-    $guest = User::factory()->create();
+    [$guest, $stranger] = User::factory()->count(2)->create()->all();
     $thread = Thread::factory()->private($owner)->create();
     ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
 
+    $this->actingAs($guest)->getJson(route('threads.share.show', $thread))->assertForbidden();
     $this->actingAs($guest)->putJson(route('threads.share.update', $thread), ['mode' => 'everyone'])->assertForbidden();
+    $this->actingAs($stranger)->getJson(route('threads.share.show', $thread))->assertNotFound();
+    $this->actingAs($stranger)->putJson(route('threads.share.update', $thread), ['mode' => 'everyone'])->assertNotFound();
 
     expect($thread->fresh()->visibility)->toBe(ThreadVisibility::Private)
         ->and(ThreadShare::where('thread_id', $thread->id)->count())->toBe(1);

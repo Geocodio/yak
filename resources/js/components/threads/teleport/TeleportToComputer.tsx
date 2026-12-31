@@ -4,6 +4,7 @@ import { Terminal, TriangleAlert } from 'lucide-react';
 import { useState } from 'react';
 import { TeleportSetup } from '@/components/teleport/TeleportSetup';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
+import { TeleportProjectFiles } from '@/components/projects/thread/TeleportProjectFiles';
 import { StopNowButton } from '@/components/threads/teleport/StopNowButton';
 import { TeleportFailure, TeleportLiveLine } from '@/components/threads/teleport/TeleportStatus';
 import { useDocsUrl } from '@/lib/docsUrl';
@@ -103,6 +104,8 @@ export function TeleportToComputer({ thread, teleport, onClose }: { thread: Thre
 
                 </>
             )}
+
+            <TeleportProjectFiles />
 
             {teleport.runningTurn && (
                 <div className="rounded-lg bg-warn-soft p-3 text-[12.5px] leading-relaxed" data-testid="running-note">

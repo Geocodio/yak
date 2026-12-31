@@ -141,7 +141,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -255,6 +255,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -354,7 +358,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -834,9 +838,17 @@
         ],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -1137,7 +1149,8 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
     "version": "a1635e2ef4e15b4e84634d152ab67b76",
@@ -1204,6 +1217,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1478,7 +1493,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "cd000002",
@@ -1591,6 +1606,10 @@
             "unthreadedPullRequests": {
                 "state": "ready",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "views": []
         }

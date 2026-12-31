@@ -2,11 +2,16 @@ import { Link, router } from '@inertiajs/react';
 import { Button, Kbd, Skeleton, cn } from '@geocodio/console-ui';
 import { Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
+import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
+import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { isPageBlocked } from '@/commandPalette/ShortcutListener';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { claudeAccounts } from '@/routes/settings';
 import { AskLandscape } from './AskLandscape';
-import { ask, closeConversation, draftWork, readAgain, useAsk, type AskPage } from './askStore';
+import { ask, closeConversation, draftWork, fillTaken, readAgain, useAsk, type AskPage, type Upload } from './askStore';
 import { dayLabel, isWork, shortAnswer } from './askText';
 import { Exchange, UnsentExchange } from './Exchange';
 import { isCalm, SOFT_SPRING } from './motion';
@@ -39,24 +44,56 @@ function useGlide(log: RefObject<HTMLDivElement | null>, scroller: RefObject<HTM
     });
 }
 
-function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: string | null; isLoaded: boolean; isOnline: boolean; onSent: () => void }) {
+function Composer({ hasNoAccount, isOnline, onSent }: { hasNoAccount: boolean; isOnline: boolean; onSent: () => void }) {
     const field = useRef<HTMLTextAreaElement>(null);
+    const { fill } = useAsk();
+    const editor = useRef<AttachmentTextareaHandle>(null);
     const [text, setText] = useState(keptText);
+    const attached = useAttachmentDraft({ onAdd: (added) => editor.current?.insertTokens(added) });
+    const { items, add, adopt } = attached;
+    const toAdopt = useRef(keptFiles);
     const [page] = useState<AskPage>(currentPage);
     const [seesPage, setSeesPage] = useState(true);
 
     useEffect(() => {
         keptText = text;
-    }, [text]);
+        keptFiles = items.map(({ file, ref }) => ({ file, ref }));
+    }, [text, items]);
 
-    useEffect(() => field.current?.focus({ preventScroll: true }), []);
+    useEffect(() => {
+        field.current?.focus({ preventScroll: true });
+        field.current?.setSelectionRange(field.current.value.length, field.current.value.length);
+    }, []);
 
-    const send = (deliver: (text: string, page: AskPage | null) => unknown) => {
+    useEffect(() => {
+        if (toAdopt.current.length === 0 && fill === null) {
+            return;
+        }
+        // The kept files go first, because the new ones are numbered after them.
+        const frame = requestAnimationFrame(() => {
+            adopt(toAdopt.current);
+            toAdopt.current = [];
+
+            if (fill !== null) {
+                fillTaken();
+                // The labels of the files go in after this text.
+                flushSync(() => setText((typed) => [typed.trim(), fill.text].filter(Boolean).join(' ')));
+                field.current?.focus({ preventScroll: true });
+                field.current?.setSelectionRange(field.current.value.length, field.current.value.length);
+                void add(fill.files);
+            }
+        });
+
+        return () => cancelAnimationFrame(frame);
+    }, [fill, add, adopt]);
+
+    const send = (deliver: (text: string, page: AskPage | null, files: Upload[]) => unknown) => {
         if (text.trim() === '') {
             return;
         }
-        deliver(text, seesPage ? page : null);
+        deliver(text, seesPage ? page : null, items.map(({ file, ref }) => ({ file, ref })));
         setText('');
+        attached.clear();
         setSeesPage(true);
         field.current?.focus();
         onSent();
@@ -66,31 +103,38 @@ function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: st
         <form
             className="ask-composer relative rounded-[14px] border border-hair-strong bg-panel px-5 pt-3.5 pb-3 focus-within:border-accent"
             data-testid="ask-composer"
+            {...attached.dropzoneProps}
             onSubmit={(event) => {
                 event.preventDefault();
                 send(ask);
             }}
         >
-            <textarea
-                ref={field}
+            <AttachmentDropOverlay draft={attached} />
+            <AttachmentTextarea
+                ref={editor}
+                inputRef={field}
+                draft={attached}
                 value={text}
                 rows={1}
                 maxLength={8000}
                 aria-label="Ask Yak"
                 placeholder="Ask, or think out loud"
                 enterKeyHint="send"
-                onChange={(event) => setText(event.target.value)}
+                onValueChange={setText}
+                onPaste={attached.onPaste}
                 onKeyDown={(event) => {
                     if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                         event.preventDefault();
                         send(ask);
                     }
                 }}
-                className="ask-field block max-h-[30dvh] w-full resize-none bg-transparent text-[18px] leading-relaxed text-body outline-none placeholder:text-muted"
+                className="ask-field max-h-[30dvh] min-h-0 w-full resize-none rounded-none border-0 px-0 py-0 text-[18px] leading-relaxed shadow-none outline-none placeholder:text-muted hover:border-0 focus:shadow-none focus:ring-0"
                 data-testid="ask-field"
             />
+            <div className="-mx-3"><DraftAttachments draft={attached} errors={{}} progress={null} /></div>
             {!isOnline && <p role="status" className="mt-1 text-[12.5px] text-muted" data-testid="ask-offline">You are offline. Yak sends your question when you are back.</p>}
-            <div className="mt-1.5 flex min-h-8 items-center gap-x-5 text-[12.5px] text-muted">
+            <div className="mt-1.5 flex min-h-8 items-center gap-x-3 text-[12.5px] text-muted">
+                <AttachButton draft={attached} size={16} className="-ml-2 size-8 shrink-0 text-muted hover:text-body max-lg:size-10" />
                 {seesPage ? (
                     <span className="flex min-w-0 items-center gap-1">
                         <span className="truncate" data-testid="ask-sees">Sees {page.title}</span>
@@ -99,7 +143,7 @@ function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: st
                 ) : (
                     <button type="button" onClick={() => setSeesPage(true)} className="flex min-h-6 shrink-0 cursor-pointer items-center gap-1 rounded-control hover:text-body" data-testid="ask-sees-on"><Plus size={12} aria-hidden="true" />Add this page</button>
                 )}
-                {isLoaded && <Link href={claudeAccounts.url()} className={cn('shrink-0 rounded-[3px] underline decoration-hair-strong underline-offset-[3px] hover:text-body', accountName === null && 'text-fail')} data-testid="ask-account">{accountName === null ? 'No Claude account' : <span className="inline-block max-w-[9rem] truncate align-bottom">On {accountName}</span>}</Link>}
+                {hasNoAccount && <Link href={claudeAccounts.url()} className="shrink-0 rounded-[3px] text-fail underline decoration-hair-strong underline-offset-[3px] hover:text-body" data-testid="ask-account">No Claude account</Link>}
                 <span className="ml-auto flex shrink-0 gap-2">
                     {isWork(text) && <Button type="button" variant="secondary" onClick={() => send(draftWork)} data-testid="ask-start-thread">Start a thread</Button>}
                     <Button type="submit" variant="primary" disabled={text.trim() === ''}>Ask</Button>
@@ -111,6 +155,7 @@ function Composer({ accountName, isLoaded, isOnline, onSent }: { accountName: st
 
 /** What was typed stays when the conversation closes halfway. */
 let keptText = '';
+let keptFiles: Upload[] = [];
 
 /** A click on a link in an answer to a page of Yak stays in the app. Every other link here says itself what it does. */
 function followInside(event: ReactMouseEvent): void {
@@ -172,6 +217,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, []);
 
+    const entrance = useContentEntrance(load === 'loading' && messages.length === 0);
     let day: string | null = null;
 
     return (
@@ -189,7 +235,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                 }}
                 onClick={followInside}
             >
-                <div ref={log} className="mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-end gap-8 px-6 pt-10 pb-7" data-testid="ask-log">
+                <div ref={log} className={cn('mx-auto flex min-h-full w-full max-w-[680px] flex-col justify-end gap-8 px-6 pt-10 pb-7', entrance)} data-testid="ask-log">
                     {load === 'loading' && messages.length === 0 && (
                         <div role="status" aria-label="Loading the conversation" className="flex flex-col gap-3" data-testid="ask-loading">
                             {['w-1/3', 'w-3/4', 'w-11/12', 'w-1/2'].map((width) => <Skeleton key={width} className={cn('h-4', width)} />)}
@@ -207,7 +253,6 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                             <p className="mt-1.5 text-[15px] leading-relaxed text-muted">A quick question, half an idea, a fact to check. When it turns into real work, Yak starts a thread.</p>
                         </div>
                     )}
-                    {load === 'ready' && setup !== null && <p className="text-[12.5px] text-muted" data-testid="ask-kept">Only you can read this. Yak deletes each question after {setup.keepDays} days.</p>}
                     {messages.map((message) => {
                         const next = dayLabel(message.askedAt, Date.now()) ?? 'Today';
                         const isNewDay = next !== day && !(day === null && next === 'Today');
@@ -224,7 +269,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
                 </div>
             </div>
             <div className="relative mx-auto w-full max-w-[728px] shrink-0 px-3 pb-4 sm:px-6">
-                <Composer accountName={setup?.accountName ?? null} isLoaded={setup !== null} isOnline={isOnline} onSent={() => { isAtEnd.current = true; }} />
+                <Composer hasNoAccount={setup !== null && setup.accountName === null} isOnline={isOnline} onSent={() => { isAtEnd.current = true; }} />
             </div>
             <p className="sr-only" role="status">{lastEnded === undefined || isMessageOpen(messages.at(-1) ?? lastEnded) ? '' : lastEnded.state === 'answered' ? `Yak answered: ${shortAnswer(lastEnded.answer ?? '')}` : ''}</p>
             {keyboard === 0 && (

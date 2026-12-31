@@ -1,7 +1,7 @@
 import type { Page } from 'playwright/test';
 import { composeLook } from '../../../resources/js/look/look.ts';
 import { expect, savedPage, test, type Yak } from '../support/yak.ts';
-import { answerPaletteSearch, openFromMenu, openPalette } from '../shell/helpers.ts';
+import { answerPaletteSearch, openPalette } from '../shell/helpers.ts';
 import type { LookChoice, LookView } from '../../../resources/js/types/look.ts';
 
 const { parts } = savedPage('settings/look').props;
@@ -51,7 +51,7 @@ test.describe('on a computer in light mode', () => {
         await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
 
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(page.getByTestId('terminal-view').locator('.xterm-scrollable-element')).toHaveCSS('background-color', 'rgb(29, 38, 31)');
 
         await page.evaluate(() => {
@@ -68,7 +68,7 @@ test.describe('on a computer in light mode', () => {
         yak.answer('POST', '/threads/thread01/terminal-sessions', { json: { url: 'wss://bridge.example.test/terminal/ws?token=one' } });
         await page.routeWebSocket(/terminal\/ws/, (socket) => socket.send(Buffer.from('$ ')));
         await yak.open('thread/changes/terminal');
-        await openFromMenu(page, 'terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
         const terminal = page.getByTestId('terminal-view').locator('.xterm-scrollable-element');
         await expect(terminal).toHaveCSS('background-color', 'rgb(238, 240, 242)');
 
@@ -331,7 +331,9 @@ test('a word that finds a thread and a theme leads to the thread, not to a saved
     await page.getByTestId('app-palette').fill('yak');
     await expect(page.getByTestId('palette-action-thread:invoice1')).toBeVisible();
     await expect(page.getByTestId('palette-action-look-theme-yak')).toBeVisible();
-    await page.keyboard.press('Enter');
+    const rows = await page.getByTestId(/^palette-action-/).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
+    expect(rows.indexOf('palette-action-thread:invoice1')).toBeLessThan(rows.indexOf('palette-action-look-theme-yak'));
+    await page.getByTestId('palette-action-thread:invoice1').click();
 
     await yak.waitForSent('GET', '/threads/invoice1');
     expect(yak.sentTo('PATCH', '/settings/look')).toHaveLength(0);
@@ -354,7 +356,7 @@ test.describe('on a phone', () => {
     test.use({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
 
     const reviewsPage = (saved?: LookView) => {
-        const { props, ...rest } = savedPage('pr-reviews/index');
+        const { props, ...rest } = savedPage('reviews/list');
 
         return { json: { ...rest, props: saved === undefined ? props : { ...props, look: saved } }, headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' } };
     };
@@ -365,13 +367,13 @@ test.describe('on a phone', () => {
         answerSaves(yak);
         let answerOldPage = (): void => undefined;
         const isAnswered = new Promise<void>((resolve) => { answerOldPage = resolve; });
-        yak.answer('GET', '/pr-reviews', async () => {
+        yak.answer('GET', '/reviews', async () => {
             await isAnswered;
 
             return reviewsPage();
         });
         await yak.open('settings/look');
-        await yak.waitForSent('GET', '/pr-reviews');
+        await yak.waitForSent('GET', '/reviews');
         await page.getByTestId('look-theme-forest').click();
         await page.getByTestId('look-keep').click();
         await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
@@ -385,41 +387,41 @@ test.describe('on a phone', () => {
         await reviewsTab(page).click();
         answerOldPage();
 
-        await expect(page).toHaveURL(/\/pr-reviews$/);
+        await expect(page).toHaveURL(/\/reviews$/);
         await expect(page.getByTestId('look-bar')).toHaveCount(0);
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
-        expect(yak.sentTo('GET', '/pr-reviews')).toHaveLength(1);
+        expect(yak.sentTo('GET', '/reviews')).toHaveLength(1);
     });
 
     test('an old tab page that is shown while a fresh one loads does not bring the old look back', async ({ yak, page }) => {
         const { answerOldPage } = await keepForestBeside(yak, page);
-        const oldPage = page.waitForResponse('**/pr-reviews');
+        const oldPage = page.waitForResponse('**/reviews');
         answerOldPage();
         await (await oldPage).finished();
         // From 30 seconds on, a press on the tab loads the page again while the click shows the one it has.
         await page.clock.runFor(31_000);
-        yak.answer('GET', '/pr-reviews', () => new Promise(() => undefined));
+        yak.answer('GET', '/reviews', () => new Promise(() => undefined));
 
         await reviewsTab(page).click();
 
-        await expect(page).toHaveURL(/\/pr-reviews$/);
+        await expect(page).toHaveURL(/\/reviews$/);
         await expect(page.getByTestId('look-bar')).toHaveCount(0);
         await expect(page.locator('body')).toHaveCSS('background-color', FOREST_BACKGROUND);
-        expect(yak.sentTo('GET', '/pr-reviews')).toHaveLength(2);
+        expect(yak.sentTo('GET', '/reviews')).toHaveLength(2);
     });
 
     test('a tab page loaded ahead after a save brings a look saved on another device', async ({ yak, page }) => {
         answerSaves(yak);
-        yak.answer('GET', '/pr-reviews', () => reviewsPage());
+        yak.answer('GET', '/reviews', () => reviewsPage());
         await yak.open('settings/look');
         await page.getByTestId('look-theme-forest').click();
         await page.getByTestId('look-keep').click();
         await expect(page.getByTestId('look-bar')).toContainText('This is your look now, on all your devices.');
-        yak.answer('GET', '/pr-reviews', () => reviewsPage(look({ theme: 'sand' })));
+        yak.answer('GET', '/reviews', () => reviewsPage(look({ theme: 'sand' })));
 
         await reviewsTab(page).click();
 
-        await expect(page).toHaveURL(/\/pr-reviews$/);
+        await expect(page).toHaveURL(/\/reviews$/);
         await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(254, 251, 244)');
     });
 });

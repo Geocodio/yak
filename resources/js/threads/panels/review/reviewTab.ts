@@ -198,8 +198,8 @@ export function notFixedReason({ tries, foundIn }: Pick<ReviewTabItem, 'tries' |
     const fixes = tries.filter((entry) => entry.outcome === 'fixed').length;
 
     switch (last?.outcome) {
-        case undefined: return `${foundIn.kind === 'deep' ? 'Found by the deep review. ' : foundIn.kind === 'round' && (foundIn.round ?? 1) > 1 ? `New in round ${foundIn.round}. ` : ''}Not tried yet.`;
-        case 'fixed': return `Fixed ${fixes === 1 ? 'once' : fixes === 2 ? 'twice' : `${fixes} times`}. ${last.review ?? 'The review found it again.'}`;
+        case undefined: return `${foundIn.kind === 'deep' ? 'Found by the deep check. ' : foundIn.kind === 'round' && (foundIn.round ?? 1) > 1 ? `New in round ${foundIn.round}. ` : ''}Not tried yet.`;
+        case 'fixed': return `Fixed ${fixes === 1 ? 'once' : fixes === 2 ? 'twice' : `${fixes} times`}. ${last.review ?? 'The check found it again.'}`;
         case 'failed': return last.what ?? 'The fix failed.';
         case 'not_pushed': return 'The fix is not on GitHub.';
         default: return last.what ?? 'Yak left it as it is.';
@@ -212,7 +212,7 @@ export function keepFixing({ review, status }: ReviewView): Extract<StatusAction
 }
 
 /**
- * The one thing a person can do about a status, the same on the bar and in the Review tab; null when nothing is asked.
+ * The one thing a person can do about a status, the same on the bar and in the Feedback tab; null when nothing is asked.
  * The review loop takes presses only from the thread that owns the pull request.
  */
 export function actionOf(view: ReviewView, now: number): StatusAction | null {
@@ -240,7 +240,7 @@ export function actionOf(view: ReviewView, now: number): StatusAction | null {
         case 'paused': return loop('continue', 'Continue', status.at !== null && Date.parse(status.at) > now);
         case 'failed': return loop('review', 'Retry');
         case 'unreviewed_commits':
-        case 'not_reviewed': return loop('review', 'Review now');
+        case 'not_reviewed': return loop('review', 'Check now');
         case 'skipped':
         case 'off': return review.canReviewOnce || review.reviewOnce?.status === 'pending' ? { kind: 'once' } : null;
         case 'ready': return { kind: 'merge' };
@@ -280,7 +280,7 @@ export function roundSentence(round: ReviewTabRound): string {
             : round.state === 'held'
               ? 'Held: it waits for the usage limit. What it proved so far is in the list.'
               : round.state === 'failed'
-                ? "Didn't finish. The fast review stands."
+                ? "Didn't finish. The first check stands."
                 : 'Proving the findings with a test or a trace.';
     }
 

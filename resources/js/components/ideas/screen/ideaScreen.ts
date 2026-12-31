@@ -1,4 +1,4 @@
-import type { SharedFile, ThreadMessage } from '../../../types/threads.ts';
+import type { IdeaBuild, SharedFile, ThreadMessage } from '../../../types/threads.ts';
 import { plainText } from '../../threads/conversation/foldConversation.ts';
 
 /** The texts that a ticket and a build start from: one for each build; the same names as in `IdeaPages`. */
@@ -28,6 +28,11 @@ export function requestsOf(files: SharedFile[]): SharedFile[] {
     const requests = files.filter((file) => REQUESTS.test(file.name) && file.page?.isGone !== true);
 
     return requests.filter((file, index) => !requests.slice(index + 1).some(({ name }) => name === file.name));
+}
+
+/** The requests that no build works on or has finished. One whose build closed without a merge counts again. */
+export function unbuiltRequests(requests: SharedFile[], builds: Pick<IdeaBuild, 'request' | 'isOver'>[]): SharedFile[] {
+    return requests.filter(({ name }) => !builds.some((build) => build.request === name && !build.isOver));
 }
 
 /** The shared files that a request names by their exact names, which go along with the build. */

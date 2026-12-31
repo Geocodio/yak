@@ -1,14 +1,16 @@
 import { Textarea, cn } from '@geocodio/console-ui';
 import { Check, Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import type { QuestionAttachmentData, QuestionData, QuestionOptionData } from '@/types/tasks';
 import { noteAnchor, optionName, toggleOption, toggleOther, type QuestionAnswer } from './answers';
+import { OptionViewer } from './OptionViewer';
 import { QuestionAttachment } from './QuestionAttachment';
 import { QuestionPictures } from './QuestionPictures';
 
 type QuestionBodyProps = {
-    question: Pick<QuestionData, 'id' | 'context' | 'options' | 'multiSelect'>;
+    question: Pick<QuestionData, 'id' | 'context' | 'options' | 'multiSelect'> & { question?: string };
     answer: QuestionAnswer;
     who: string;
     error?: string;
@@ -28,13 +30,15 @@ type QuestionBodyProps = {
 /** What a person reads and picks for one question: the attached context, the options, Other, and the note on a picked option. */
 export function QuestionBody({ question, answer, who, error, onChange, recommended, newLabels = [], isLocked = false, canWrite = true, isCompact = false }: QuestionBodyProps) {
     const anchor = canWrite ? noteAnchor(question.options, answer) : null;
+    const [openPicture, setOpenPicture] = useState<string | null>(null);
+    const grid = useRef<HTMLDivElement>(null);
     const cards = question.options.filter(hasAttachment).length;
     const border = (selected: boolean) => (selected ? 'border-accent bg-accent-soft' : cn('border-hair-strong bg-panel', !isLocked && 'hover:border-accent'));
 
     return (
         <>
             {question.context.length > 0 && <QuestionContext attachments={question.context} />}
-            <div className={cn('grid grid-cols-1 gap-2 @min-[620px]:grid-cols-2', isCompact && 'short:lg:gap-1.5', cards === 3 && '@min-[780px]:grid-cols-3', cards === 4 && '@min-[900px]:grid-cols-4')}>
+            <div ref={grid} className={cn('grid grid-cols-1 gap-2 @min-[620px]:grid-cols-2', isCompact && 'short:lg:gap-1.5', cards === 3 && '@min-[780px]:grid-cols-3', cards === 4 && '@min-[900px]:grid-cols-4')}>
                 {question.options.map((option) => {
                     const selected = answer.choices.includes(option.label);
                     const isCard = hasAttachment(option);
@@ -50,17 +54,17 @@ export function QuestionBody({ question, answer, who, error, onChange, recommend
                             data-testid={isCard ? 'question-option-card' : undefined}
                         >
                             <OptionRow label={option.label} description={option.description} selected={selected} multiSelect={question.multiSelect} onClick={() => onChange(toggleOption(answer, option.label, question.multiSelect))} isCardHeader={isCard} isCompact={isCompact} isLocked={isLocked} isNew={newLabels.includes(option.label)} recommended={recommended?.label === option.label ? recommended : undefined} />
-                            {isCompact && option.attachments.length > 0 && <QuestionPictures attachments={option.attachments} className="h-[clamp(200px,32dvh,320px)] flex-none short:h-[200px]" testId="question-option-pictures" />}
+                            {isCompact && option.attachments.length > 0 && <QuestionPictures attachments={option.attachments} className="h-[clamp(200px,32dvh,320px)] flex-none short:h-[200px]" testId="question-option-pictures" onOpen={(attachment) => setOpenPicture(attachment.id)} />}
                             {!isCompact && option.attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="option" />)}
                             {isCard && option.previewHtml !== null && <Prose html={option.previewHtml} className="px-1 text-[12.5px]" />}
-                            {anchor === option.label && isLocked && answer.note !== '' && <p className={cn('text-[12.5px] whitespace-pre-line text-body', isCard ? 'pr-1.5 pb-1 pl-[34px]' : 'pr-3 pb-2.5 pl-10')}>{answer.note}</p>}
+                            {anchor === option.label && isLocked && answer.note !== '' && <p className={cn('text-[12.5px] whitespace-pre-line text-body', isCard ? 'pb-1' : 'px-3 pb-2.5')}>{answer.note}</p>}
                             {canWrite && !isLocked && (answer.noteOpen ? anchor === option.label : selected) && (
                                 <AnswerNote
                                     questionId={question.id}
                                     who={who}
                                     isOpen={answer.noteOpen}
                                     value={answer.note}
-                                    className={isCard ? 'pl-[34px] pr-1.5 pb-1' : 'pl-10 pr-3 pb-2.5'}
+                                    className={isCard ? 'pb-1' : 'px-3 pb-2.5'}
                                     onOpen={() => onChange({ ...answer, noteOpen: true, noteOn: option.label })}
                                     onChange={(note) => onChange({ ...answer, note })}
                                     onRemove={() => onChange({ ...answer, note: '', noteOpen: false })}
@@ -89,6 +93,22 @@ export function QuestionBody({ question, answer, who, error, onChange, recommend
                 )}
                 {error !== undefined && <p role="alert" className="text-[12px] text-fail">{error}</p>}
             </div>
+            {openPicture !== null && (
+                <OptionViewer
+                    question={question.question ?? 'Options'}
+                    options={question.options}
+                    startAt={openPicture}
+                    choices={answer.choices}
+                    multiSelect={question.multiSelect}
+                    recommendedLabel={recommended?.label}
+                    onPick={(label) => {
+                        onChange(toggleOption(answer, label, question.multiSelect));
+                        // The options come first in the grid. On a phone the picked one can be far from the one that was opened.
+                        grid.current?.children[question.options.findIndex((option) => option.label === label)]?.scrollIntoView({ block: 'nearest' });
+                    }}
+                    onClose={() => setOpenPicture(null)}
+                />
+            )}
         </>
     );
 }
@@ -107,11 +127,11 @@ function QuestionContext({ attachments }: { attachments: QuestionAttachmentData[
                     {isShown ? 'Hide context' : 'Show context'}
                 </button>
             </div>
-            {isShown && (
-                <div className={cn('grid grid-cols-1 gap-3', attachments.length > 1 && '@min-[520px]:grid-cols-2')}>
-                    {attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="context" />)}
-                </div>
-            )}
+            <Fold isOpen={isShown}>
+                    <div className={cn('grid grid-cols-1 gap-3', attachments.length > 1 && '@min-[520px]:grid-cols-2')}>
+                        {attachments.map((attachment) => <QuestionAttachment key={attachment.id} attachment={attachment} size="context" />)}
+                    </div>
+            </Fold>
         </div>
     );
 }

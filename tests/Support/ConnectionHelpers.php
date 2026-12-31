@@ -36,10 +36,11 @@ function actAs(?User $person): void
  *
  * @param  (callable(Request): mixed)|string  $toolAnswer  text, or a callback that returns a response for the tools/call request
  * @param  string|null  $protocolVersion  the version the server settles on, whatever the client asks for
+ * @param  string|null  $urls  the URL pattern the server answers; null for every request
  */
-function fakeMcpServer(callable|string $toolAnswer = 'Revenue: 42', bool $isError = false, ?string $protocolVersion = null): void
+function fakeMcpServer(callable|string $toolAnswer = 'Revenue: 42', bool $isError = false, ?string $protocolVersion = null, ?string $urls = null): void
 {
-    Http::fake(function (Request $request) use ($toolAnswer, $isError, $protocolVersion) {
+    $server = function (Request $request) use ($toolAnswer, $isError, $protocolVersion) {
         $body = json_decode($request->body(), true);
         $method = $body['method'] ?? null;
         $id = $body['id'] ?? null;
@@ -64,5 +65,7 @@ function fakeMcpServer(callable|string $toolAnswer = 'Revenue: 42', bool $isErro
         }
 
         return Http::response(['jsonrpc' => '2.0', 'id' => $id, 'result' => $result], 200, ['Content-Type' => 'application/json']);
-    });
+    };
+
+    Http::fake($urls === null ? $server : [$urls => $server]);
 }

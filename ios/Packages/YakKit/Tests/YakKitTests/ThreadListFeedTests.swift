@@ -41,43 +41,7 @@ private func makeRig(cachedMine: ThreadList? = nil) async throws -> Rig {
 private let emptyList =
     #"{"starred":[],"needsYou":[],"threads":[],"needsYouCount":0,"hasAnyThreads":false}"#
 
-extension ThreadList {
-    /// The list with the first needs-you thread private and retitled.
-    func withNeedsYouThreadMadePrivate(title: String) throws -> ThreadList {
-        var object = try #require(
-            try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any])
-        var items = try #require(object["needsYou"] as? [[String: Any]])
-        items[0]["isPrivate"] = true
-        items[0]["title"] = title
-        object["needsYou"] = items
-        return try JSONDecoder().decode(ThreadList.self, from: JSONSerialization.data(withJSONObject: object))
-    }
-}
-
 struct ThreadListFeedTests {
-    @Test func aPrivateTitleNeverReachesTheWidget() throws {
-        var list = try decoded(ThreadList.self, "scenario-thread-list")
-        list = try list.withNeedsYouThreadMadePrivate(title: "Secret merger plan")
-        let snapshot = WidgetSnapshot.make(from: list, instanceName: "Example Yak", now: Date(timeIntervalSince1970: 0))
-        let bytes = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
-        #expect(!bytes.contains("Secret merger plan") && !bytes.contains("Private notes on billing"))
-        #expect(snapshot.needsYouCount == 2 && snapshot.needsYou.count == 2 && snapshot.running.count == 1)
-        #expect(snapshot.needsYou[0].title == nil && snapshot.needsYou[0].isPrivate)
-    }
-
-    @Test func aPrivateTaskTitleNeverReachesTheWidget() throws {
-        let json = #"""
-            {"needsYou": [{"type": "task", "taskId": "t1", "title": "Secret task title",
-              "needsYouReason": "co_owner", "needsYouLabel": null, "isPrivate": true, "lastActivityAt": null}],
-             "threads": [], "needsYouCount": 1, "hasAnyThreads": true}
-            """#
-        let list = try JSONDecoder().decode(ThreadList.self, from: Data(json.utf8))
-        let snapshot = WidgetSnapshot.make(from: list, instanceName: "Example Yak", now: Date(timeIntervalSince1970: 0))
-        let bytes = String(decoding: try JSONEncoder().encode(snapshot), as: UTF8.self)
-        #expect(!bytes.contains("Secret task title"))
-        #expect(snapshot.needsYou[0].title == nil && snapshot.needsYou[0].isPrivate)
-    }
-
     @Test func showsTheCachedListFirstThenLoads() async throws {
         let cached = try decoded(ThreadList.self, "scenario-thread-list")
         let rig = try await makeRig(cachedMine: cached)

@@ -98,7 +98,7 @@ class SandboxPlacement
     {
         return YakTask::query()
             ->withoutGlobalScopes()
-            ->whereIn('mode', [TaskMode::Review, TaskMode::Setup])
+            ->whereIn('mode', TaskMode::withoutThread())
             ->where('status', TaskStatus::Running)
             ->where('sandbox_host', $server)
             ->when($except !== null, fn (Builder $query) => $query->whereKeyNot($except?->id))
@@ -115,7 +115,7 @@ class SandboxPlacement
         /** @var array<string, int> */
         return YakTask::query()
             ->withoutGlobalScopes()
-            ->where('mode', TaskMode::Review)
+            ->whereIn('mode', TaskMode::reviewWork())
             ->where('status', TaskStatus::Running)
             ->whereNotNull('sandbox_host')
             ->pluck('sandbox_host')

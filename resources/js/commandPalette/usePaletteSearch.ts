@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { search } from '@/routes/palette';
-import type { PaletteGitHubPullRequest, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchResults, PaletteSearchThread } from '@/types/paletteSearch';
+import type { PaletteGitHubPullRequest, PaletteSearchDoc, PaletteSearchPullRequest, PaletteSearchRepository, PaletteSearchResults, PaletteSearchThread } from '@/types/paletteSearch';
 import { latestOnly } from './latestOnly';
 
 const DEBOUNCE_MILLISECONDS = 150;
 const MINIMUM_CHARACTERS = 2;
+/** The server refuses a longer query, which is a question for Ask Yak rather than a name. */
+const MAXIMUM_CHARACTERS = 100;
 /** How often, and how many times, to ask again while the server reads GitHub for a pull request number. */
 const GITHUB_POLL_MILLISECONDS = 1000;
 const GITHUB_POLL_LIMIT = 15;
 
-type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[]; /** Whether the server did not answer this query yet. */ isPending: boolean };
+type Results = { threads: PaletteSearchThread[]; repositories: PaletteSearchRepository[]; pullRequests: PaletteSearchPullRequest[]; gitHubPullRequests: PaletteGitHubPullRequest[]; docs: PaletteSearchDoc[]; /** Whether the server did not answer this query yet. */ isPending: boolean; /** Whether the search for this query failed. */ hasFailed: boolean };
 
 const NO_RESULTS: PaletteSearchResults = { threads: [], repositories: [], pullRequests: [] };
 
@@ -23,15 +25,17 @@ const NO_RESULTS: PaletteSearchResults = { threads: [], repositories: [], pullRe
 export function usePaletteSearch(query: string, isOpen: boolean): Results {
     const [results, setResults] = useState<PaletteSearchResults>(NO_RESULTS);
     const [answered, setAnswered] = useState<string | null>(null);
+    const [hasFailed, setHasFailed] = useState(false);
     const guard = useRef<ReturnType<typeof latestOnly<PaletteSearchResults>> | null>(null);
     guard.current ??= latestOnly<PaletteSearchResults>();
     const trimmed = query.trim();
-    const isSearching = isOpen && trimmed.length >= MINIMUM_CHARACTERS;
+    const isSearching = isOpen && trimmed.length >= MINIMUM_CHARACTERS && trimmed.length <= MAXIMUM_CHARACTERS;
 
     useEffect(() => {
         if (!isSearching) {
             setResults(NO_RESULTS);
             setAnswered(null);
+            setHasFailed(false);
 
             return;
         }
@@ -46,6 +50,7 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
                     }
                     setResults(body);
                     setAnswered(trimmed);
+                    setHasFailed(false);
                     if (body.gitHubPullRequests?.state === 'loading' && polls < GITHUB_POLL_LIMIT) {
                         timer = setTimeout(() => fetchResults(polls + 1), GITHUB_POLL_MILLISECONDS);
                     }
@@ -54,6 +59,7 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
                     if (!controller.signal.aborted) {
                         setResults(NO_RESULTS);
                         setAnswered(trimmed);
+                        setHasFailed(true);
                     }
                 });
         };
@@ -65,5 +71,5 @@ export function usePaletteSearch(query: string, isOpen: boolean): Results {
         };
     }, [isSearching, trimmed]);
 
-    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [], isPending: isSearching && answered !== trimmed && navigator.onLine };
+    return { ...results, gitHubPullRequests: results.gitHubPullRequests?.pullRequests ?? [], docs: results.docs ?? [], isPending: isSearching && answered !== trimmed && navigator.onLine, hasFailed: isSearching && hasFailed && answered === trimmed };
 }

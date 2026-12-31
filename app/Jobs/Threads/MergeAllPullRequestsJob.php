@@ -43,7 +43,7 @@ class MergeAllPullRequestsJob extends ThreadActionJob
     {
         $thread = Thread::query()->withoutGlobalScopes()->findOrFail($this->threadId);
         $user = User::query()->findOrFail($this->userId);
-        $rows = app(MergeOrder::class)->forThread($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && array_key_exists($row->id, $this->seenHeadShas));
+        $rows = app(MergeOrder::class)->forMenu($thread)->filter(fn (ThreadRepository $row): bool => $row->hasOpenPullRequest() && array_key_exists($row->id, $this->seenHeadShas));
         $merged = [];
         $closesThread = false;
 

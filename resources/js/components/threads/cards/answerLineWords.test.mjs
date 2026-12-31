@@ -38,3 +38,11 @@ test('what Yak waits on comes before an open question', () => {
     assert.equal(words({ questions: form('Which width?'), repositoryQuestion: repository(true), openQuestions: [open()] }).detail, 'Which width?');
     assert.equal(words({ repositoryQuestion: repository(true), openQuestions: [open()] }).detail, 'Which repository?');
 });
+
+test('a proposed automation comes last, and says when it was not turned on', () => {
+    const automation = { name: 'Weekly report', hasFailed: false };
+
+    assert.deepEqual(words({ automation }), { title: 'Automation ready to check', detail: 'Weekly report', action: 'Show', hasFailed: false });
+    assert.equal(words({ automation: { ...automation, hasFailed: true } }).title, 'The automation was not turned on');
+    assert.equal(words({ automation, openQuestions: [open()] }).title, 'Yak asks');
+});

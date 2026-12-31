@@ -30,7 +30,7 @@ test('groups the work and filters it by title, number, branch and author', () =>
 test('describes a pull request in one line', () => {
     assert.equal(pullRequestLine(pullRequest()), '#482, feat/saved-views');
     assert.equal(pullRequestLine(pullRequest({ isMine: false, isFork: true })), '#482, Yak cannot push to a fork, by dana');
-    assert.equal(ownPullRequestLine(pullRequest({ isDraft: true, failedChecks: 1 })), 'acme/website #482, draft, 1 check failed');
+    assert.equal(ownPullRequestLine(pullRequest({ isDraft: true, failedChecks: 1 })), 'acme/website #482, draft, 1 CI job failed');
 });
 
 test('says what Yak does with the work', () => {

@@ -35,12 +35,12 @@ class ApprovalReportCommand extends Command
             ->filter(fn (PrReview $review): bool => in_array($review->risk_assessment['mode'] ?? null, ['shadow', 'enforce'], true));
 
         if ($reviews->isEmpty()) {
-            $this->components->info('No shadow or enforced review decisions in this window.');
+            $this->components->info('No shadow or enforced check decisions in this window.');
 
             return self::SUCCESS;
         }
 
-        $this->table(['Repository', 'Reviews', 'Approve', 'Request changes', 'Comment'], $reviews
+        $this->table(['Repository', 'Checks by Yak', 'Approve', 'Request changes', 'Comment'], $reviews
             ->groupBy('repo')
             ->map(fn (Collection $group, string $repo): array => [
                 $repo,
@@ -50,7 +50,7 @@ class ApprovalReportCommand extends Command
                 $group->where('risk_assessment.candidate', 'COMMENT')->count(),
             ])->values()->all());
 
-        $this->table(['Top reasons Yak held a review for a human', 'Reviews'], $reviews
+        $this->table(['Top reasons Yak left a pull request for a human', 'Checks by Yak'], $reviews
             ->flatMap(fn (PrReview $review): array => array_values(array_unique(array_map(
                 fn (string $reason): string => (string) preg_replace('/: .*/s', '', $reason),
                 (array) ($review->risk_assessment['reasons'] ?? []),
@@ -70,10 +70,10 @@ class ApprovalReportCommand extends Command
         $botLogin = $github->appBotLogin();
         $rows = $candidates->map(fn (PrReview $review): array => $this->audit($github, $installationId, $botLogin, $review));
 
-        $this->table(['Would-be approval', 'Outcome', 'Commits after review', 'Human changes requested'], $rows->all());
+        $this->table(['Would-be approval', 'Outcome', 'Commits after check', 'Human changes requested'], $rows->all());
 
         $needsLook = $rows->filter(fn (array $row): bool => $row[1] === 'needs a look')->count();
-        $this->components->info("{$candidates->count()} would-be approvals, {$needsLook} needed a human change after Yak's review.");
+        $this->components->info("{$candidates->count()} would-be approvals, {$needsLook} needed a human change after Yak's check.");
 
         return self::SUCCESS;
     }

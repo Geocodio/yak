@@ -132,7 +132,7 @@ final class ReviewTuningData
 
         foreach (['large_change_lines', 'risk_trigger'] as $key) {
             if (array_key_exists($key, $values)) {
-                $rows[] = ['label' => $key === 'risk_trigger' ? 'Risk concerns start a deep review' : 'Large change threshold', 'before' => self::show($now[$key]), 'after' => self::show($values[$key])];
+                $rows[] = ['label' => $key === 'risk_trigger' ? 'Risk concerns start a deep check' : 'Large change threshold', 'before' => self::show($now[$key]), 'after' => self::show($values[$key])];
             }
         }
 

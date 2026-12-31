@@ -73,7 +73,7 @@ test.describe('the thread page on a desktop', () => {
         await yak.open('thread/phone/changes');
         await expect(page.getByTestId('overview-fold')).toBeVisible();
         expect(await page.getByTestId('overview-fold').evaluate((element: HTMLDetailsElement) => element.open)).toBe(false);
-        await expect(page.getByText('Sandbox, account and run details')).toBeVisible();
+        await expect(page.getByText('Sandbox and run details')).toBeVisible();
     });
 
     test('a thread on the computer has no Open PR button and says so in the sandbox line', async ({ yak, page }) => {
@@ -95,7 +95,7 @@ test.describe('the thread page on a desktop', () => {
         await expect(page.getByTestId('thread-menu-close')).toBeVisible();
         await expect(page.getByTestId('thread-menu-delete')).toBeVisible();
         await expect(page.getByTestId('thread-menu-add-sub-thread')).toHaveCount(0);
-        await expect(page.getByTestId('thread-menu-teleport')).toHaveCount(0);
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveText('Teleport to your computer');
         await expect(page.getByTestId('thread-menu-share')).toHaveCount(0);
         await page.keyboard.press('Escape');
 

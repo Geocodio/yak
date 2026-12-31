@@ -8,11 +8,9 @@ use App\Models\PrReview;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Providers\ChannelServiceProvider;
-use Illuminate\Http\Client\Factory;
+use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
-
-const PUSH_PR_URL = 'https://github.com/acme/app/pull/7';
 
 beforeEach(function () {
     linkGitHubPerson();
@@ -20,7 +18,6 @@ beforeEach(function () {
     config()->set('yak.channels.github.webhook_secret', 'secret');
     (new ChannelServiceProvider(app()))->boot();
     Queue::fake()->except([ProcessWebhookJob::class, WithdrawApprovalsOnPushJob::class]);
-    Http::fake(gitHubTokenFake() + ['api.github.com/*' => Http::response([])]);
     $this->repository = Repository::factory()->create([
         'slug' => 'app',
         'github_full_name' => 'acme/app',
@@ -29,35 +26,53 @@ beforeEach(function () {
     ]);
 });
 
-function pushReview(string $event, array $attributes = []): PrReview
+/** @param array<string, mixed> $attributes */
+function yakVerdict(string $event, array $attributes = []): PrReview
 {
-    return PrReview::factory()->create([
+    return PrReview::factory()->create($attributes + [
         'yak_task_id' => YakTask::factory()->create(['mode' => TaskMode::Review]),
         'repo' => 'acme/app',
         'pr_number' => 7,
-        'pr_url' => PUSH_PR_URL,
         'github_review_id' => 4242,
         'risk_assessment' => ['event' => $event],
-    ] + $attributes);
+    ]);
 }
 
-function sendSynchronize(string $headSha = 'sha-new', array $overrides = [], string $action = 'synchronize'): void
+/** The answers of GitHub to each dismissal of review 4242, in order. */
+function fakeDismissalGitHub(int ...$statuses): void
 {
-    $payload = [
-        'action' => $action,
+    $dismissals = Http::sequence();
+    foreach ($statuses ?: [200] as $status) {
+        $dismissals->push([], $status);
+    }
+
+    Http::fake(gitHubTokenFake() + [
+        'api.github.com/repos/acme/app/pulls/7/reviews/4242/dismissals' => $dismissals->whenEmpty(Http::response([])),
+        'api.github.com/repos/acme/app/pulls/7' => Http::response([]),
+        'api.github.com/repos/acme/app/pulls/7/*' => Http::response([]),
+        'api.github.com/repos/acme/app/issues/*' => Http::response([]),
+        'api.github.com/repos/acme/app/compare/*' => Http::response([]),
+    ]);
+}
+
+/**
+ * @param  array<string, mixed>  $pullRequest  fields that differ from the usual pull request
+ * @param  array<string, mixed>  $payload  fields that differ from a push
+ */
+function deliverPush(string $headSha = 'sha-new', array $pullRequest = [], array $payload = []): void
+{
+    $payload += [
+        'action' => 'synchronize',
         'repository' => ['id' => 555, 'full_name' => 'acme/app'],
-        'pull_request' => [
+        'pull_request' => $pullRequest + [
             'number' => 7,
-            'html_url' => PUSH_PR_URL,
+            'html_url' => 'https://github.com/acme/app/pull/7',
             'title' => 'Change',
             'user' => ['login' => 'dev', 'id' => TEST_GITHUB_PERSON_ID],
             'head' => ['sha' => $headSha, 'ref' => 'feature', 'repo' => ['full_name' => 'acme/app']],
             'base' => ['sha' => 'base-sha', 'ref' => 'main'],
         ],
-    ] + $overrides;
-    if (isset($overrides['pull_request'])) {
-        $payload['pull_request'] = $overrides['pull_request'] + $payload['pull_request'];
-    }
+    ];
 
     test()->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'pull_request',
@@ -65,130 +80,85 @@ function sendSynchronize(string $headSha = 'sha-new', array $overrides = [], str
     ])->assertOk();
 }
 
-function dismissalRequests(): int
+/** @return list<string> the message of each dismissal of review 4242 */
+function dismissalMessages(): array
 {
-    return Http::recorded(fn ($request) => str_ends_with($request->url(), '/reviews/4242/dismissals'))->count();
+    return Http::recorded(fn (Request $request): bool => str_ends_with($request->url(), '/reviews/4242/dismissals'))
+        ->map(fn (array $pair): string => (string) $pair[0]['message'])->values()->all();
 }
 
-function enqueuedReviews(): int
+/** @return list<string> the scope of each queued review */
+function reviewsQueuedByPush(): array
 {
-    return YakTask::where('mode', TaskMode::Review)->where('external_id', PUSH_PR_URL)->where('status', 'pending')->count();
+    return YakTask::where('mode', TaskMode::Review)->where('external_id', 'https://github.com/acme/app/pull/7')->where('status', 'pending')->get()
+        ->map(fn (YakTask $task): string => json_decode((string) $task->context, true)['review_scope'])->all();
 }
 
-it('dismisses a standing approval and enqueues a full review on push', function () {
-    $review = pushReview('APPROVE');
+it('dismisses the standing approval on a push and queues one review for the head', function () {
+    fakeDismissalGitHub();
+    $approval = yakVerdict('APPROVE', ['commit_sha_reviewed' => 'sha-old']);
 
-    sendSynchronize();
+    deliverPush();
+    deliverPush();
 
-    expect(dismissalRequests())->toBe(1)
-        ->and($review->fresh()->dismissed_at)->not->toBeNull()
-        ->and(enqueuedReviews())->toBe(1);
-    Http::assertSent(fn ($request) => str_ends_with($request->url(), '/dismissals')
-        && $request['message'] === 'New commits since Yak approved. Reviewing again.');
+    expect(dismissalMessages())->toBe(['New commits since Yak approved. Checking again.'])
+        ->and($approval->fresh()->dismissed_at?->toDateTimeString())->toBe(now()->toDateTimeString())
+        ->and(reviewsQueuedByPush())->toBe(['incremental']);
+    Queue::assertNotPushed(DismissYakApprovalJob::class);
 });
 
-it('does nothing when the latest Yak review was a comment', function () {
-    pushReview('COMMENT');
+it('does nothing without a standing approval', function (string $event, array $attributes) {
+    yakVerdict($event, $attributes);
 
-    sendSynchronize();
+    deliverPush();
 
-    expect(dismissalRequests())->toBe(0)->and(enqueuedReviews())->toBe(0);
-});
+    expect(reviewsQueuedByPush())->toBe([]);
+    Http::assertNothingSent();
+})->with([
+    'the review was a comment' => ['COMMENT', []],
+    'the approval is already dismissed' => fn () => ['APPROVE', ['dismissed_at' => now()]],
+]);
 
-it('does nothing when the approval is already dismissed', function () {
-    pushReview('APPROVE', ['dismissed_at' => now()]);
+it('dismisses an older approval behind a newer comment, and tries again when GitHub refuses', function () {
+    fakeDismissalGitHub(422, 200);
+    $approval = yakVerdict('APPROVE');
+    yakVerdict('COMMENT', ['github_review_id' => 5151]);
 
-    sendSynchronize();
+    deliverPush('sha-one');
 
-    expect(dismissalRequests())->toBe(0)->and(enqueuedReviews())->toBe(0);
-});
+    expect($approval->fresh()->dismissed_at)->toBeNull()
+        ->and(reviewsQueuedByPush())->toHaveCount(1);
+    Queue::assertPushed(DismissYakApprovalJob::class, fn (DismissYakApprovalJob $job): bool => $job->prReviewId === $approval->id && $job->delay !== null);
 
-it('enqueues one review for two pushes of the same head', function () {
-    pushReview('APPROVE');
+    deliverPush('sha-two');
 
-    sendSynchronize('sha-new');
-    sendSynchronize('sha-new');
-
-    expect(enqueuedReviews())->toBe(1);
-});
-
-it('leaves dismissed_at null but still enqueues a review when GitHub rejects the dismissal', function () {
-    Http::swap(new Factory);
-    Http::fake(gitHubTokenFake() + ['api.github.com/repos/acme/app/pulls/7/reviews/4242/dismissals' => Http::response([], 422)]);
-    $review = pushReview('APPROVE');
-
-    sendSynchronize();
-
-    expect($review->fresh()->dismissed_at)->toBeNull()->and(enqueuedReviews())->toBe(1);
-});
-
-it('dismisses an older live approval even when a newer review is a comment', function () {
-    $approval = pushReview('APPROVE');
-    pushReview('COMMENT', ['github_review_id' => 5151]);
-
-    sendSynchronize();
-
-    expect(dismissalRequests())->toBe(1)
-        ->and($approval->fresh()->dismissed_at)->not->toBeNull()
-        ->and(enqueuedReviews())->toBe(1);
-});
-
-it('retries a failed dismissal on the next push', function () {
-    Http::swap(new Factory);
-    Http::fake(gitHubTokenFake() + ['api.github.com/repos/acme/app/pulls/7/reviews/4242/dismissals' => Http::sequence()
-        ->push([], 422)->push([], 200)]);
-    $approval = pushReview('APPROVE');
-    pushReview('COMMENT', ['github_review_id' => 5151]);
-
-    sendSynchronize('sha-one');
-    expect($approval->fresh()->dismissed_at)->toBeNull();
-
-    sendSynchronize('sha-two');
     expect($approval->fresh()->dismissed_at)->not->toBeNull();
 });
 
-it('still dismisses the approval but starts no review for an inactive repository', function () {
-    $this->repository->update(['is_active' => false]);
-    $review = pushReview('APPROVE');
+it('dismisses the approval but queues no review when the pull request is not reviewed', function (bool $isActive, bool $isDraft) {
+    fakeDismissalGitHub();
+    $this->repository->update(['is_active' => $isActive]);
+    $approval = yakVerdict('APPROVE');
 
-    sendSynchronize();
+    deliverPush(pullRequest: ['draft' => $isDraft]);
 
-    expect(dismissalRequests())->toBe(1)
-        ->and($review->fresh()->dismissed_at)->not->toBeNull()
-        ->and(enqueuedReviews())->toBe(0);
-});
+    expect($approval->fresh()->dismissed_at)->not->toBeNull()
+        ->and(dismissalMessages())->toHaveCount(1)
+        ->and(reviewsQueuedByPush())->toBe([]);
+})->with([
+    'inactive repository' => [false, false],
+    'draft' => [true, true],
+]);
 
-it('still dismisses the approval but starts no review for a draft pull request', function () {
-    $review = pushReview('APPROVE');
+it('withdraws the approval on an edit only when the base branch changed', function (array $changes, bool $isWithdrawn) {
+    fakeDismissalGitHub();
+    $approval = yakVerdict('APPROVE');
 
-    sendSynchronize('sha-new', ['pull_request' => ['draft' => true]]);
+    deliverPush('sha-old', payload: ['action' => 'edited', 'changes' => $changes]);
 
-    expect($review->fresh()->dismissed_at)->not->toBeNull()
-        ->and(enqueuedReviews())->toBe(0);
-});
-
-it('withdraws the approval when the base branch changes', function () {
-    $review = pushReview('APPROVE');
-
-    sendSynchronize('sha-old', ['changes' => ['base' => ['ref' => ['from' => 'side']]]], 'edited');
-
-    expect($review->fresh()->dismissed_at)->not->toBeNull()->and(enqueuedReviews())->toBe(1);
-});
-
-it('keeps the approval when a pull request edit does not change the base', function () {
-    $review = pushReview('APPROVE');
-
-    sendSynchronize('sha-old', ['changes' => ['title' => ['from' => 'Old']]], 'edited');
-
-    expect($review->fresh()->dismissed_at)->toBeNull();
-});
-
-it('queues a retry when the dismissal fails', function () {
-    Http::swap(new Factory);
-    Http::fake(gitHubTokenFake() + ['api.github.com/repos/acme/app/pulls/7/reviews/4242/dismissals' => Http::response([], 422)]);
-    $review = pushReview('APPROVE');
-
-    sendSynchronize();
-
-    Queue::assertPushed(DismissYakApprovalJob::class, fn (DismissYakApprovalJob $job): bool => $job->prReviewId === $review->id);
-});
+    expect($approval->fresh()->dismissed_at !== null)->toBe($isWithdrawn)
+        ->and(reviewsQueuedByPush())->toHaveCount($isWithdrawn ? 1 : 0);
+})->with([
+    'base changed' => [['base' => ['ref' => ['from' => 'side']]], true],
+    'title changed' => [['title' => ['from' => 'Old']], false],
+]);

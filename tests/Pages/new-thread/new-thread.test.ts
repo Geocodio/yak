@@ -1,7 +1,8 @@
+import type { Page } from 'playwright/test';
 import { expect, test } from '../support/yak.ts';
 
 const placeholder = 'What should Yak do?';
-const description = (page: import('playwright/test').Page) => page.getByTestId('start-thread-description');
+const description = (page: Page) => page.getByTestId('start-thread-description');
 
 test.describe('ready to start', () => {
     test('shows the start controls and no tips under the composer', async ({ yak, page }) => {
@@ -89,6 +90,33 @@ test.describe('ready to start', () => {
         await description(page).press('Meta+Enter');
         expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ repo: 'acme/site', mode: 'research', repositories: [{ repo: 'acme/api', role: 'changes' }] });
         await expect.poll(stored).toBeNull();
+    });
+
+    /** What the browser sees when Yak was updated: the page the start leads to answers 409, and Inertia loads it whole. */
+    const updatedAnswer = (path: string) => ({ status: 409, headers: { 'x-inertia-location': `http://yak.test${path}`, 'x-inertia-version': 'new-version' } });
+    const storedPrompt = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('yak.newThreadDraft') ?? '{}').description);
+
+    test('clears the prompt when Yak was updated and the new thread loads as a whole page', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        yak.serve('thread/cards/ready-for-pull-request');
+        yak.answer('POST', '/threads', updatedAnswer('/threads/thread01'));
+        await description(page).fill('Fix the flaky checkout test');
+        await expect.poll(() => storedPrompt(page)).toBe('Fix the flaky checkout test');
+
+        await page.getByTestId('start-thread-submit').click();
+        await page.waitForURL('**/threads/thread01');
+        expect(await storedPrompt(page)).toBeUndefined();
+    });
+
+    test('keeps the prompt when Yak was updated and the start leads to no thread', async ({ yak, page }) => {
+        const saved = await yak.open('new-thread/ready');
+        yak.answer('POST', '/threads', updatedAnswer(saved.url));
+        await description(page).fill('Fix the flaky checkout test');
+
+        const reloaded = page.waitForEvent('load');
+        await page.getByTestId('start-thread-submit').click();
+        await reloaded;
+        await expect(description(page)).toHaveValue('Fix the flaky checkout test');
     });
 
     test('restores a prompt the earlier version saved, and ignores a stored repo that is gone', async ({ yak, page }) => {
@@ -258,6 +286,56 @@ test('falls back to the shared account when the person has none of their own', a
     await page.getByTestId('start-thread-submit').click();
 
     await yak.waitForSent('POST', '/threads');
+});
+
+test.describe('the usage in the account menu', () => {
+    const RESETS_LATER = '2099-01-01T00:00:00Z';
+    const used = (percent: number, resetsAt = RESETS_LATER) => ({ percent, resetsAt });
+    const openMenu = async (page: Page) => {
+        await page.getByRole('button', { name: 'Claude account' }).click();
+        await expect(page.getByTestId('account-picker-menu')).toBeVisible();
+    };
+    const row = (page: Page, name: string) => page.getByRole('menuitemcheckbox', { name, exact: true });
+
+    test('shows what each account has used of the limits it has', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            const [main, spare] = props.picker.accounts;
+            Object.assign(main, { fiveHour: null, weekly: used(41) });
+            Object.assign(spare, { fiveHour: used(82), weekly: used(100, '2020-01-01T00:00:00Z') });
+            props.picker.accounts.push(
+                { ...spare, id: 90, name: 'Key', kind: 'api_key', fiveHour: null, weekly: null },
+                { ...spare, id: 91, name: 'New', fiveHour: null, weekly: null },
+                { ...spare, id: 92, name: 'Old', usable: false },
+            );
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('Used5-hourWeekly');
+        await expect(row(page, 'Main')).toHaveAccessibleDescription('5-hour: No limit Weekly: 41% used');
+        // The weekly limit of Spare reset since the page was made.
+        await expect(row(page, 'Spare')).toHaveAccessibleDescription('5-hour: 82% used Weekly: 0% used');
+        await expect(row(page, 'Key')).toContainText('No limits');
+        await expect(row(page, 'New')).toContainText('No reading yet');
+        await expect(row(page, 'Old (needs a new secret)')).not.toContainText('%');
+    });
+
+    test('leaves out the 5-hour column when no account has that limit', async ({ yak, page }) => {
+        await yak.open('new-thread/ready', (props) => {
+            props.picker.accounts.forEach((account: { weekly: unknown }) => { account.weekly = used(41); });
+        });
+        await openMenu(page);
+
+        await expect(page.getByTestId('account-picker-heads')).toHaveText('UsedWeekly');
+        await expect(row(page, 'Main')).not.toContainText('No limit');
+    });
+
+    test('shows no column heads before the first reading', async ({ yak, page }) => {
+        await yak.open('new-thread/ready');
+        await openMenu(page);
+
+        await expect(row(page, 'Main')).toContainText('No reading yet');
+        await expect(page.getByTestId('account-picker-heads')).toHaveCount(0);
+    });
 });
 
 test.describe('the account follows the repository', () => {

@@ -1,5 +1,5 @@
 import type { AskMessage } from '@/types/ask';
-import { expect, test, type Yak } from '../support/yak.ts';
+import { expect, test, type SavedPage, type Yak } from '../support/yak.ts';
 
 /* Real work leaves the conversation as a thread, and its readers see only the text that the person saw. */
 
@@ -204,6 +204,85 @@ test('an answer with sensitive data makes a private thread, and says why', async
     await expect(form.getByTestId('ask-draft-readers')).toHaveText('Only you read this, because the conversation read Billing');
     await expect(form.getByTestId('start-visibility-private')).toHaveAttribute('aria-pressed', 'true');
     await expect(form.getByTestId('start-visibility-team')).toBeDisabled();
+});
+
+const prepared = { title: 'Search the docs from the palette', description: 'Use full-text search.\n\nShow a snippet.', repo: 'acme/billing', kind: 'fix' as const, files: [] };
+
+/** Yak prepared a thread with the last answer of the saved conversation. */
+const preparing = (change: object = {}) => (saved: SavedPage): void => { Object.assign(saved.answers!['/ask/messages'].messages.at(-1), { threadDraft: { ...prepared, ...change } }); };
+
+test('a thread that Yak prepared opens as a filled form, and one key starts it', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, preparing());
+    startsThreads(yak);
+    await page.keyboard.press('Control+j');
+    await expect(page.getByTestId('ask-draft')).toHaveCount(1);
+    await expect(page.getByTestId('ask-draft-title')).toHaveValue(prepared.title);
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue(prepared.description);
+    await expect(page.getByTestId('ask-draft-fact')).toHaveCount(0);
+    await page.getByTestId('ask-draft-title').press('Control+Enter');
+
+    expect((await yak.waitForSent('POST', '/ask/threads')).body).toMatchObject({ title: prepared.title, repo: 'acme/billing', mode: 'fix', visibility: 'team', description: `${prepared.title}\n\n${prepared.description}` });
+    await expect(page.getByTestId('ask-draft')).toHaveCount(0);
+    await expect(page.getByTestId('ask-thread').last()).toContainText(prepared.title);
+});
+
+test('an earlier question opened from the palette stays in view beside a prepared form', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, (saved) => {
+        preparing()(saved);
+        const messages: AskMessage[] = saved.answers!['/ask/messages'].messages;
+        // Long enough that the earlier question and the form never fit together.
+        messages.splice(-1, 0, ...Array.from({ length: 12 }, (_, index) => ({ ...messages[1], id: 60 + index, question: `Filler ${index}`, thread: null })));
+        messages.forEach((message, index) => { message.id = index + 1; });
+    });
+    await page.keyboard.press('Control+k');
+    await page.getByTestId('app-palette').fill('nightly export');
+    await page.getByTestId('palette-asked-1').click();
+    await expect(page.getByTestId('ask-draft')).toHaveCount(1);
+    // The conversation stands still when two frames in a row show the same place.
+    const log = page.getByRole('region', { name: 'Questions and answers' });
+    await log.evaluate(async (element) => {
+        for (let still = 0, top = -1; still < 10; still = element.scrollTop === top ? still + 1 : 0) {
+            top = element.scrollTop;
+            await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
+    });
+    await expect(page.locator('#ask-1')).toBeInViewport();
+    await expect(page.getByTestId('ask-draft')).not.toBeInViewport();
+});
+
+test('a prepared thread without a repository asks for one, and a closed one stays closed with its words', async ({ yak, page }) => {
+    await yak.open('ask/home', undefined, undefined, preparing({ repo: null }));
+    await page.keyboard.press('Control+j');
+    await expect(page.getByRole('button', { name: 'Pick a repository' })).toBeVisible();
+    await page.getByTestId('ask-draft-added').fill('My own words');
+    await page.getByTestId('ask-draft-close').click();
+    await page.keyboard.press('Escape');
+    const reads = yak.sentTo('GET', '/ask/messages').length;
+    await page.keyboard.press('Control+j');
+    await yak.waitForSent('GET', '/ask/messages', reads + 1);
+    await expect(page.getByTestId('ask-draft')).toHaveCount(0);
+    await page.getByTestId('ask-make-thread').last().click();
+    await expect(page.getByTestId('ask-draft-added')).toHaveValue('My own words');
+});
+
+test('a prepared thread that arrives while the person writes leaves the focus alone, and a newer one takes its place', async ({ yak, page }) => {
+    await yak.open('ask/home');
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+    await page.keyboard.press('Control+j');
+    const messages: AskMessage[] = yak.answers['/ask/messages'].messages;
+    const arrives = (id: number, title: string): void => {
+        messages.push({ ...messages[1], id, thread: null, threadDraft: { ...prepared, title } });
+        yak.live.send('private-user.1', 'ask.changed', { id, state: 'answered', activity: null, failure: null, isAccountProblem: false, retryAt: null });
+    };
+    await page.getByTestId('ask-field').fill('And another');
+    arrives(97, 'First title');
+    await expect(page.getByTestId('ask-draft-title')).toHaveValue('First title');
+    await expect(page.getByTestId('ask-field')).toBeFocused();
+
+    await page.getByTestId('ask-field').fill('');
+    arrives(98, 'Better title');
+    await expect(page.locator('#ask-98').getByTestId('ask-draft-title')).toBeFocused();
+    await expect(page.getByTestId('ask-draft')).toHaveCount(1);
 });
 
 test('a person who can open no repository is told how to get one', async ({ yak, page }) => {

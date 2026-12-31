@@ -28,20 +28,17 @@ beforeEach(function (): void {
     $this->admin = User::factory()->admin()->create();
 });
 
-it('keeps the page and every save away from members', function (): void {
-    $this->actingAs(User::factory()->create());
+it('keeps the page and every save away from members, until config makes them admin', function (): void {
+    $member = User::factory()->create();
+    $this->actingAs($member);
 
     $this->get(route('settings.limits'))->assertForbidden();
     $this->put(route('settings.limits.update'), limitValues(['awake_cap' => 9]))->assertForbidden();
     $this->post(route('settings.limits.reset'))->assertForbidden();
     expect(Setting::query()->count())->toBe(0);
-});
 
-it('treats a config admin as an admin', function (): void {
-    $member = User::factory()->create();
     config(['claude-accounts.admin_user_ids' => [$member->id]]);
-
-    $this->actingAs($member)->get(route('settings.limits'))->assertOk();
+    $this->get(route('settings.limits'))->assertOk();
 });
 
 it('lists every setting with its default and current value', function (): void {

@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { Check, ChevronDown } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { TerrainWait } from '@/components/terrain/TerrainWait';
 import { setupSeconds, type ThreadSetup } from './threadStart';
 
@@ -27,19 +28,19 @@ export function ThreadSetupBand({ setup }: { setup: ThreadSetup }) {
     return (
         <div className="-my-2" data-testid="thread-setup">
             <TerrainWait steps={setup.steps} current={setup.current} since={setup.startedAt === null ? null : Date.parse(setup.startedAt)} ready={ready} testId="thread-setup-band" />
-            {isReady && isOpen && (
-                <ul className="ml-10 flex flex-col gap-1 pb-1" data-testid="thread-setup-steps">
-                    {setup.steps.map((step) => (
-                        <li key={step.key} className="flex items-center gap-2.5 rounded-lg py-1 pr-2.5 pl-1 text-[13px] text-muted">
-                            <span className="grid size-6 shrink-0 place-items-center rounded-[7px] bg-panel-2">
-                                <Check size={12} aria-hidden />
-                            </span>
-                            <span className="min-w-0 flex-1 truncate">{step.label}</span>
-                            {step.durationMs !== null && <span className="tnum text-[12px] text-faint">{setupSeconds(step.durationMs)}</span>}
-                        </li>
-                    ))}
-                </ul>
-            )}
+            <Fold isOpen={isReady && isOpen}>
+                    <ul className="ml-10 flex flex-col gap-1 pb-1" data-testid="thread-setup-steps">
+                        {setup.steps.map((step) => (
+                            <li key={step.key} className="flex items-center gap-2.5 rounded-lg py-1 pr-2.5 pl-1 text-[13px] text-muted">
+                                <span className="grid size-6 shrink-0 place-items-center rounded-[7px] bg-panel-2">
+                                    <Check size={12} aria-hidden />
+                                </span>
+                                <span className="min-w-0 flex-1 truncate">{step.label}</span>
+                                {step.durationMs !== null && <span className="tnum text-[12px] text-faint">{setupSeconds(step.durationMs)}</span>}
+                            </li>
+                        ))}
+                    </ul>
+            </Fold>
         </div>
     );
 }

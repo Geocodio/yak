@@ -57,8 +57,8 @@ final class PullRequestThreadHoldData
         }
 
         return [
-            'work' => ['repo' => $repo, 'branch' => (string) $task->branch_name, 'pullRequest' => ['number' => (int) $number, 'title' => (string) preg_replace('/^Review PR #\d+:?\s*/', '', (string) $task->description)], 'thread' => null],
-            'text' => "Address the review feedback on #{$number}",
+            'work' => ['repo' => $repo, 'branch' => (string) $task->branch_name, 'pullRequest' => ['number' => (int) $number, 'title' => (string) preg_replace('/^(?:Check|Review) PR #\d+:?\s*/', '', (string) $task->description)], 'thread' => null],
+            'text' => "Address the feedback on #{$number}",
         ];
     }
 

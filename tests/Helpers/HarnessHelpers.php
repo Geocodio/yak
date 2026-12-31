@@ -2,9 +2,13 @@
 
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
+use PHPUnit\Framework\Assert;
 
 /** The moment at which every test of a rewritten area starts: a Wednesday, far from the edge of a day, a month or a clock change. */
 const TEST_NOW = '2026-03-11 10:00:00 UTC';
+
+/** Far above what a test needs: most take 0.01 s. A slow CI machine needs up to 2.5 times what a fast one does, and must not fail a test. */
+const SLOWEST_TEST_SECONDS = 6.0;
 
 /** Stops now() at the given moment, else at the one that tests/Harness/diagnose.php asks for, else at TEST_NOW. */
 function freezeTestClock(?DateTimeInterface $moment = null): void
@@ -12,6 +16,25 @@ function freezeTestClock(?DateTimeInterface $moment = null): void
     $moment ??= getenv('YAK_TEST_NOW') ?: TEST_NOW;
     Carbon::setTestNow($moment);
     CarbonImmutable::setTestNow($moment);
+}
+
+/** Processor time of this process and the programs it ran. Unlike clock time, it hardly grows on a busy machine. */
+function processorSeconds(): float
+{
+    $seconds = 0.0;
+    foreach ([0, 1] as $ownOrChildren) {
+        $usage = getrusage($ownOrChildren);
+        $seconds += $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+    }
+
+    return $seconds;
+}
+
+function failSlowTest(float $seconds): void
+{
+    if ($seconds > SLOWEST_TEST_SECONDS) {
+        Assert::fail(sprintf('This test used %.1f s of processor time, and the limit is %.0f s. Set up less, or test at a cheaper level. See tests/README.md.', $seconds, SLOWEST_TEST_SECONDS));
+    }
 }
 
 /**
@@ -30,10 +53,12 @@ function rewrittenTestFolders(string $level): array
     }
     sort($files);
 
-    return chooseRewritten($files, [
-        ...require "{$tests}/Harness/old-areas.php",
-        ...array_merge(...array_values(require "{$tests}/Harness/old-files.php")),
-    ]);
+    $old = [];
+    foreach (glob("{$tests}/Harness/old/*.txt") ?: [] as $area) {
+        array_push($old, ...file($area, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: []);
+    }
+
+    return chooseRewritten($files, $old);
 }
 
 /**

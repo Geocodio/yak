@@ -21,7 +21,8 @@ use Illuminate\Support\Sleep;
  * once when GitHub says it is clean (or unstable with only optional checks failing), and otherwise answers with
  * the blockers and the fix for each, never merging. A bypass merge needs the explicit flag and GitHub's word that
  * the person may skip the rules, and is never offered past conflicts or a draft. On a base without required checks a failing check is a blocker of Yak's own (GitHub
- * would merge); `force` merges past exactly that, and past nothing GitHub enforces.
+ * would merge); `force` merges past exactly that, and past nothing GitHub enforces. The row can be unsaved, for a pull
+ * request that no thread holds: nothing is then recorded on it.
  *
  * @phpstan-type Blocker array{kind: 'failing_check'|'conflicts'|'behind'|'missing_approval'|'draft'|'other', label: string, detail: string, fix: 'ask_yak'|'update_branch'|'request_review'|null}
  * @phpstan-type MergeResult array{
@@ -48,10 +49,12 @@ class PullRequestMerger
     /** The labels of the blockers that pass by themselves. */
     public const string STILL_WORKING_OUT = 'GitHub is still working out the merge state';
 
-    public const string CHECKS_RUNNING = 'Required checks are running';
+    public const string CHECKS_RUNNING = 'Required CI is running';
 
     /** How many times the merge state is read while GitHub still answers UNKNOWN. */
     private const STATE_READS = 3;
+
+    private const REFRESH_AFTER_SECONDS = 15;
 
     public function __construct(
         private readonly GitHubAsPerson $github,
@@ -92,6 +95,8 @@ class PullRequestMerger
         }
 
         if ($state['mergeStateStatus'] === 'UNKNOWN') {
+            $this->recordMergeState($row, $state['mergeStateStatus']);
+
             return $this->result($row, 'blocked', ['blockers' => [['kind' => 'other', 'label' => self::STILL_WORKING_OUT, 'detail' => 'Try again in a moment.', 'fix' => null]], 'headSha' => $state['headSha']]);
         }
 
@@ -102,6 +107,8 @@ class PullRequestMerger
             $canMergeAnyway = $this->isOnlyYaksOwnBlocker($state);
 
             if ((! $bypass || ! $canBypass) && ! ($force && $canMergeAnyway)) {
+                $this->recordMergeState($row, $state['mergeStateStatus']);
+
                 return $this->result($row, 'blocked', ['blockers' => $blockers, 'canBypass' => $canBypass, 'canMergeAnyway' => $canMergeAnyway, 'bypassRole' => $canBypass ? $this->bypassRole($state['viewerPermission']) : null, 'headSha' => $state['headSha']]);
             }
         }
@@ -109,13 +116,13 @@ class PullRequestMerger
         $settings = $this->settings->forJob($row->repo);
         $method = $this->method($settings, $user, $requestedMethod);
         // Before the merge: GitHub's webhook about it can queue the close of the thread at once.
-        $row->forceFill(['merge_keeps_open' => $keepsOpen, 'merged_by_user_id' => $user->id])->save();
+        $this->recordChoice($row, $keepsOpen, $user->id);
         $merge = $this->github->merge($user, $repoName, $number, $seenHeadSha, $method);
 
         if (! $merge['ok']) {
             // A 5xx can hide a merge that went through: the webhook then still needs the choice.
             if ($merge['status'] < 500 || $this->isStillOpen($user, $repoName, $number)) {
-                $row->forceFill(['merge_keeps_open' => null, 'merged_by_user_id' => null])->save();
+                $this->recordChoice($row, null, null);
             }
 
             // GitHub answers 409 when the head commit is no longer the one sent.
@@ -132,9 +139,30 @@ class PullRequestMerger
             $this->outcome->record($row->pull_request_url, true, via: 'yak');
         }
 
-        RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
+        if ($row->exists) {
+            RefreshPullRequestMergeabilityJob::dispatch($repoName, $number);
+        }
 
         return $this->result($row, 'merged', ['method' => $method, 'branchDeleted' => (bool) ($settings['deletesBranchOnMerge'] ?? false), 'closesThread' => $this->closesThread($row)]);
+    }
+
+    /**
+     * Keeps what GitHub just said about a merge that it stopped, so the page starts from the same facts as the blockers and
+     * sees them clear. The refresh waits a moment: GitHub has only just answered.
+     */
+    private function recordMergeState(ThreadRepository $row, string $status): void
+    {
+        if ($row->exists) {
+            $row->forceFill(['pull_request_mergeable_state' => strtolower($status)])->save();
+            RefreshPullRequestMergeabilityJob::dispatch(Repository::githubNameFor($row->repo), (int) $row->pull_request_number)->delay(self::REFRESH_AFTER_SECONDS);
+        }
+    }
+
+    private function recordChoice(ThreadRepository $row, ?bool $keepsOpen, ?int $mergedByUserId): void
+    {
+        if ($row->exists) {
+            $row->forceFill(['merge_keeps_open' => $keepsOpen, 'merged_by_user_id' => $mergedByUserId])->save();
+        }
     }
 
     /**
@@ -199,7 +227,7 @@ class PullRequestMerger
 
         if ($failing !== []) {
             $names = implode(', ', array_column($failing, 'name'));
-            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required check failed' : count($failing) . ' required checks failed', 'detail' => $names, 'fix' => 'ask_yak'];
+            $blockers[] = ['kind' => 'failing_check', 'label' => count($failing) === 1 ? 'A required CI job failed' : count($failing) . ' required CI jobs failed', 'detail' => $names, 'fix' => 'ask_yak'];
         }
 
         if ($running !== []) {

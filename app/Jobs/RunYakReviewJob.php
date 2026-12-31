@@ -5,6 +5,7 @@ namespace App\Jobs;
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Channels\Linear\IdentifierExtractor as LinearIdentifierExtractor;
 use App\Channels\Linear\IssueFetcher as LinearIssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
@@ -52,6 +53,7 @@ use App\Services\DeepReview\FirstReviewStatus;
 use App\Services\DeepReview\ReviewCheck;
 use App\Services\DeepReview\StaleDeepReviews;
 use App\Services\IncusSandboxManager;
+use App\Services\Linear\LinearTickets;
 use App\Services\PriorFindingsHydrator;
 use App\Services\PriorFindingsRollup;
 use App\Services\PullRequestDescription\OwnedPullRequest;
@@ -62,6 +64,7 @@ use App\Services\ReviewGraphics\ReviewBodyComposer;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Services\ReviewGraphics\ReviewItem;
 use App\Services\ReviewOutputParser;
+use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Sandboxes\RunnerFault;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
@@ -192,6 +195,18 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         } finally {
             TaskContext::clear();
             rescue(fn () => app(ReviewLoop::class)->reviewEnded($this->task->refresh()));
+            rescue(fn () => $this->pickCases());
+        }
+    }
+
+    /** A reviewer finds the cases ready, so Yak picks them as soon as its own review is there. */
+    private function pickCases(): void
+    {
+        $repository = $this->task->status === TaskStatus::Success ? Repository::query()->withoutVisibilityScope()->where('slug', $this->task->repo)->first() : null;
+        $number = $this->task->pullRequestNumber();
+
+        if ($repository !== null && $number !== null) {
+            app(ReviewCasePicking::class)->request($repository, $number);
         }
     }
 
@@ -208,7 +223,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // Any other error can reach a task that was queued again meanwhile. The claim succeeds only for a task that
         // waits: one that runs can belong to another copy of this job.
         if ($exception instanceof MaxAttemptsExceededException && $this->claimTask()) {
-            $this->handleError('The review waited too long for its turn and was stopped. Run it again.');
+            $this->handleError('The check waited too long for its turn and was stopped. Run it again.');
         }
 
         app(ReviewCheck::class)->failed($this->task);
@@ -233,8 +248,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             }
 
             $failure = isset($review->deep_review['held'])
-                ? 'The Claude account stayed near its 5-hour limit, so the deep review never started.'
-                : 'The review job stopped before the deep review finished.';
+                ? 'The Claude account stayed near its 5-hour limit, so the deep check never started.'
+                : 'The job stopped before the deep check finished.';
             $review->update(['deep_review' => [
                 ...$review->deep_review,
                 'status' => 'failed',
@@ -254,7 +269,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         // A review a person asked for once runs while reviews are off for the repository.
         if ($repository === null || (! $repository->settings()->reviewEnabled() && ($this->metadata()['skip_bypass'] ?? null) !== ReviewSkipCode::ReviewDisabled->value)) {
-            $this->handleError('Repository missing or PR review not enabled');
+            $this->handleError('Repository missing or Yak checks not enabled');
 
             return;
         }
@@ -276,9 +291,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->task->update([
                 'status' => TaskStatus::Success,
                 'completed_at' => now(),
-                'result_summary' => 'No new commits since the last review',
+                'result_summary' => 'No new commits since the last check',
             ]);
-            TaskLogger::info($this->task, 'No new commits since the last review; skipping the review', ['head_sha' => $metadata['head_sha']]);
+            TaskLogger::info($this->task, 'No new commits since the last check; skipping it', ['head_sha' => $metadata['head_sha']]);
 
             return;
         }
@@ -305,7 +320,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $runnerFault = null;
         $recorder = RunRecorder::start($this->task, TaskRunKind::Review, self::class, $this->task->dispatched_at ?? $this->queuedAt, 'yak-one-shots');
 
-        TaskLogger::info($this->task, 'Picked up review task', ['pr' => $this->task->pr_url]);
+        TaskLogger::info($this->task, 'Picked up check task', ['pr' => $this->task->pr_url]);
         app(ReviewCheck::class)->start($this->task, $repository, $metadata);
 
         try {
@@ -346,10 +361,10 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $this->task->update([
                     'status' => TaskStatus::Success,
                     'completed_at' => now(),
-                    'result_summary' => "Reviewed PR #{$metadata['pr_number']}, review already posted{$deepSummary}",
+                    'result_summary' => "Checked PR #{$metadata['pr_number']}, result already posted{$deepSummary}",
                     'model_used' => config('yak.default_model'),
                 ]);
-                TaskLogger::info($this->task, 'Review already posted for this commit; skipped the fast review');
+                TaskLogger::info($this->task, 'Result already posted for this commit; skipped the first check');
 
                 return;
             }
@@ -403,7 +418,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             try {
                 $parsed = app(ReviewOutputParser::class)->parse($result->resultSummary);
             } catch (\Throwable $e) {
-                TaskLogger::error($this->task, 'Failed to parse agent review output', [
+                TaskLogger::error($this->task, 'Failed to parse agent check output', [
                     'error' => $e->getMessage(),
                     'raw_output' => mb_substr($result->resultSummary, 0, 10000),
                 ]);
@@ -441,11 +456,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->task->update([
                 'status' => TaskStatus::Success,
                 'completed_at' => now(),
-                'result_summary' => "Reviewed PR #{$metadata['pr_number']} — " . count($parsed->findings) . ' findings' . $deepSummary,
+                'result_summary' => "Checked PR #{$metadata['pr_number']}: " . count($parsed->findings) . ' findings' . $deepSummary,
                 'model_used' => config('yak.default_model'),
             ]);
 
-            TaskLogger::info($this->task, 'Review posted', ['findings' => count($parsed->findings)]);
+            TaskLogger::info($this->task, 'Check posted', ['findings' => count($parsed->findings)]);
         } catch (DeepReviewHeld $held) {
             // The fast review is posted; the retry finds it and runs only the deep pass once the window resets.
             $retryAfterSeconds = max(30, (int) ceil(now()->diffInSeconds($held->until)));
@@ -524,9 +539,9 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         $reason = match (true) {
             $fault instanceof SandboxServerUnreachable => "{$server} stopped answering.",
             $fault instanceof SandboxNotCreated => "The sandbox could not be made on {$server}.",
-            default => "The review could not run on {$server}.",
+            default => "The check could not run on {$server}.",
         };
-        TaskLogger::warning($this->task, "{$reason} The review starts again on another server.");
+        TaskLogger::warning($this->task, "{$reason} The check starts again on another server.");
     }
 
     /**
@@ -604,7 +619,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             $this->isLimited(),
         );
 
-        return ', deep review ' . ($review->deep_review['status'] ?? 'failed');
+        return ', deep check ' . ($review->deep_review['status'] ?? 'failed');
     }
 
     /**
@@ -642,7 +657,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             timeout: 60,
         );
         if ($fetchBase->exitCode() !== 0) {
-            throw new \RuntimeException('Could not fetch the review base commit.');
+            throw new \RuntimeException('Could not fetch the base commit of the check.');
         }
 
         // Fetch the PR's head commit and check it out at the exact SHA
@@ -659,7 +674,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             timeout: 30,
         );
         if ($fetchHead->exitCode() !== 0 || $checkout->exitCode() !== 0) {
-            throw new \RuntimeException('Could not check out the review head commit.');
+            throw new \RuntimeException('Could not check out the head commit.');
         }
     }
 
@@ -884,10 +899,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 return null;
             }
 
+            $comments = $this->ticketComments($identifier);
+
             return [
                 'identifier' => (string) $issue['identifier'],
                 'title' => (string) $issue['title'],
-                'description' => (string) $issue['description'],
+                'description' => implode("\n\n", [(string) $issue['description'], ...($comments === [] ? [] : ['Comments on the ticket, the newest last:', ...$comments])]),
                 'url' => (string) $issue['url'],
             ];
         } catch (\Throwable $e) {
@@ -897,6 +914,30 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             ]);
 
             return null;
+        }
+    }
+
+    /**
+     * The comments of a ticket in a public team that everybody may read. A review can quote a comment, and everybody who can
+     * open the repository reads the review. Without its comments the ticket is still worth reading.
+     *
+     * @return list<string>
+     */
+    private function ticketComments(string $identifier): array
+    {
+        try {
+            if (! app(LinearTickets::class)->isOpenTo(null) || app(LinearIssueClient::class)->lookup($identifier)->snapshot?->isTeamPrivate !== false) {
+                return [];
+            }
+
+            return array_map(
+                fn (array $comment): string => "{$comment['author']}, " . substr($comment['createdAt'], 0, 10) . ":\n" . trim($comment['body']),
+                app(LinearIssueFetcher::class)->fetchWithComments($identifier)['comments'] ?? [],
+            );
+        } catch (\Throwable $exception) {
+            Log::info('Linear comments fetch failed for review', ['identifier' => $identifier, 'error' => $exception->getMessage()]);
+
+            return [];
         }
     }
 
@@ -1083,7 +1124,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         );
 
         if ($placed->outOfDiff !== []) {
-            TaskLogger::info($this->task, 'Some findings landed outside the diff hunks — folded into review body', [
+            TaskLogger::info($this->task, 'Some findings landed outside the diff hunks, folded into the comment body', [
                 'out_of_diff_count' => count($placed->outOfDiff),
                 'line_comment_count' => count($placed->lineComments),
             ]);
@@ -1111,12 +1152,12 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     ['base' => ['sha' => $metadata['base_sha']], 'head' => ['sha' => $metadata['head_sha']]],
                 );
             } catch (\Throwable $e) {
-                TaskLogger::warning($this->task, 'Could not plan a deep review; posting the fast review alone', ['error' => $e->getMessage()]);
+                TaskLogger::warning($this->task, 'Could not plan a deep check; posting the first check alone', ['error' => $e->getMessage()]);
                 $plan = DeepReviewPlan::none('planner_failed', $this->diffStats['code_lines']);
                 // A repository with the deep pass on never approves without it.
                 if ($decision['candidate'] === 'APPROVE') {
                     $decision['event'] = $decision['candidate'] = 'COMMENT';
-                    $decision['reasons'][] = 'The deep review could not be planned. Approval is held.';
+                    $decision['reasons'][] = 'The deep check could not be planned. Approval is held.';
                 }
             }
         }
@@ -1124,7 +1165,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             // Yak never approves before the deep pass has run. A request for changes stands.
             if ($decision['candidate'] === 'APPROVE') {
                 $decision['event'] = $decision['candidate'] = 'COMMENT';
-                $decision['reasons'][] = 'A deep review is still running.';
+                $decision['reasons'][] = 'A deep check is still running.';
             }
             $deepLine = ReviewWording::statusLine('running', $style, $plan->reasonSentence(), isset($metadata['review_check_run_id']));
         }
@@ -1136,11 +1177,11 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         $policyNote = '';
         if ($decision['mode'] !== 'off') {
-            $policyNote = "\n\n<details><summary>Yak review policy</summary>\n\n"
+            $policyNote = "\n\n<details><summary>Yak check policy</summary>\n\n"
                 . "Mode: {$decision['mode']}. DEFCON {$decision['level']}. Decision: {$decision['candidate']}.\n\n"
                 . implode("\n", array_map(fn (string $reason): string => '- ' . $reason, $decision['reasons']))
                 . "\n\nApproval is not merge authorization. A human still merges.\n</details>";
-            TaskLogger::info($this->task, 'Review approval policy evaluated', $decision + [
+            TaskLogger::info($this->task, 'Approval policy evaluated', $decision + [
                 'head_sha' => $metadata['head_sha'], 'base_sha' => $metadata['base_sha'],
             ]);
         }
@@ -1163,7 +1204,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             // diff hunk. Rather than lose the whole review, fold the
             // non-consider findings into the body and submit without
             // per-line comments.
-            TaskLogger::warning($this->task, 'GitHub rejected line comments, falling back to body-only review', [
+            TaskLogger::warning($this->task, 'GitHub rejected line comments, falling back to body-only comment', [
                 'error' => $e->getMessage(),
                 'line_comment_count' => count($placed->lineComments),
             ]);
@@ -1181,7 +1222,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $rollupLine,
                 $rendered->verdict,
                 $table,
-                $this->withSecondRoundHint($rendered->after . $policyNote . "\n\nGitHub rejected the original review; posted as a comment only.", $parsed, $repository),
+                $this->withSecondRoundHint($rendered->after . $policyNote . "\n\nGitHub rejected the original comments; posted as a comment only.", $parsed, $repository),
             );
             $body = $this->withStatusLine($deepLine, $parts);
             $response = $github->createPullRequestReview(
@@ -1302,7 +1343,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 try {
                     $github->dismissPullRequestReviewOrFail(
                         $installationId, $repository->github_full_name, $prNumber, (int) $response['id'],
-                        'New commits arrived while Yak was approving. Reviewing again.',
+                        'New commits arrived while Yak was approving. Checking again.',
                     );
                     $review->update(['dismissed_at' => now()]);
                 } catch (\Throwable $e) {
@@ -1375,7 +1416,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     (int) $response['id'],
                 );
             } catch (\Throwable $e) {
-                TaskLogger::warning($this->task, 'Failed to fetch review comments after posting — reaction tracking will miss this review', [
+                TaskLogger::warning($this->task, 'Failed to fetch comments after posting, so reaction tracking will miss this check', [
                     'error' => $e->getMessage(),
                 ]);
             }
@@ -1386,7 +1427,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         try {
             app(ReviewFindingRecorder::class)->recordFast($review, $parsed->findings, count($findings), $placed, $records);
         } catch (\Throwable $e) {
-            TaskLogger::warning($this->task, 'Could not store the findings of the review', ['error' => $e->getMessage()]);
+            TaskLogger::warning($this->task, 'Could not store the findings of the check', ['error' => $e->getMessage()]);
         }
 
         if ($plan->shouldRun) {
@@ -1399,7 +1440,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             try {
                 AddReviewGraphicsJob::dispatch($review->id, 'first');
             } catch (\Throwable $e) {
-                TaskLogger::warning($this->task, 'Could not queue the graphics of the first review', ['error' => $e->getMessage()]);
+                TaskLogger::warning($this->task, 'Could not queue the graphics of the first check', ['error' => $e->getMessage()]);
             }
         }
 
@@ -1447,7 +1488,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             });
         } catch (\Throwable $e) {
             // The graphics job reads the ids again from the stored comments.
-            TaskLogger::warning($this->task, 'Could not store the comment ids of the review items', ['error' => $e->getMessage()]);
+            TaskLogger::warning($this->task, 'Could not store the comment ids of the items', ['error' => $e->getMessage()]);
         }
     }
 
@@ -1669,7 +1710,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             return $body;
         }
 
-        return $body . "\n\nWhen you have addressed these, resolve the threads or comment /yak review, and Yak will look again.";
+        return $body . "\n\nWhen you have addressed these, resolve the threads or comment /yak check, and Yak will look again.";
     }
 
     private function reReviewFooter(): string
@@ -1679,7 +1720,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // review page instead, where the button is one click away.
         $url = TaskPageUrl::forGitHub($this->task);
 
-        return $url === null ? '' : "---\n\n_Made an update? [Request a re-review →]({$url})_";
+        return $url === null ? '' : "---\n\n_Made an update? [Check again →]({$url})_";
     }
 
     private function handleError(string $message, ?TaskStop $stop = null): void
@@ -1698,7 +1739,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             'resets_at' => $stop !== null && TaskStop::isUsageLimitStop($stop) ? $stop->resetsAt : null,
         ]);
 
-        TaskLogger::log($this->task, 'Review failed', TaskStop::failureLogLevel($stop), ['error' => $message]);
+        TaskLogger::log($this->task, 'Yak could not finish its check', TaskStop::failureLogLevel($stop), ['error' => $message]);
         app(ReviewCheck::class)->failed($this->task, $stop);
 
         $this->notifySourceOfFailure($message, $stop);

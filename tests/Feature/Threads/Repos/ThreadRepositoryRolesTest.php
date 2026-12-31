@@ -8,11 +8,12 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\YakTask;
+use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryRoles;
 use Illuminate\Support\Facades\Event;
 
 beforeEach(function () {
-    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
+    Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib', 'github_visibility' => 'private']);
     Event::fake([ThreadRepositoryChanged::class]);
     $this->thread = Thread::factory()->create(['branch' => 'yak/thread-x']);
     $this->roles = app(ThreadRepositoryRoles::class);
@@ -73,6 +74,18 @@ it('rejects role changes on the primary repository and no-op switches', function
         ->and(fn () => $this->roles->makeContextOnly($primary))->toThrow(RepositoryRoleBlocked::class)
         ->and(fn () => $this->roles->promoteToChanges(extraRepositoryRow($this->thread, 'changes', ['repo' => 'acme/a'])))->toThrow(RepositoryRoleBlocked::class)
         ->and(fn () => $this->roles->makeContextOnly(extraRepositoryRow($this->thread, 'context', ['repo' => 'acme/b'])))->toThrow(RepositoryRoleBlocked::class);
+});
+
+it('never gives changes to a public repository or in an idea', function () {
+    $public = extraRepositoryRow($this->thread, 'context');
+    Repository::query()->where('slug', 'acme/lib')->update(['github_visibility' => 'public']);
+    $inIdea = extraRepositoryRow(Thread::factory()->create(['is_idea' => true]), 'context', ['repo' => 'acme/docs']);
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'github_visibility' => 'private']);
+
+    expect(fn () => $this->roles->promoteToChanges($public))->toThrow(RepositoryRoleBlocked::class, RepositoryMix::publicChanges('acme/lib'))
+        ->and(fn () => $this->roles->promoteToChanges($inIdea))->toThrow(RepositoryRoleBlocked::class, 'An idea only reads repositories.')
+        ->and($public->fresh()->role)->toBe(RepositoryRole::Context)
+        ->and($inIdea->fresh()->role)->toBe(RepositoryRole::Context);
 });
 
 it('marks what a person chose as context before the flag existed', function () {

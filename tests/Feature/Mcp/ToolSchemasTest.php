@@ -31,44 +31,35 @@ function normalizedSchema(array $schema): array
     return $schema;
 }
 
-it('pins every tool of the catalog and no tool that is gone', function () {
+it('keeps the name, description, schema and early loading of every tool in the catalog', function () {
     $fixture = json_decode((string) file_get_contents(base_path('tests/Fixtures/mcp/tool-schemas.json')), true);
-    $names = array_map(fn (string $class): string => app($class)->name(), YakToolCatalog::all());
+    $tools = array_map(fn (string $class) => app($class), YakToolCatalog::all());
 
-    expect(array_keys($fixture))->toEqualCanonicalizing($names);
-});
+    expect(array_keys($fixture))->toEqualCanonicalizing(array_map(fn ($tool): string => $tool->name(), $tools));
 
-it('keeps the name, description, schema and early loading of each tool', function () {
-    $fixture = json_decode((string) file_get_contents(base_path('tests/Fixtures/mcp/tool-schemas.json')), true);
-
-    foreach (YakToolCatalog::all() as $class) {
-        $tool = app($class);
-
-        expect($fixture)->toHaveKey($tool->name());
-
+    foreach ($tools as $tool) {
         $definition = json_decode(json_encode($tool->toArray()), true);
 
         expect($definition['description'])->toBe($fixture[$tool->name()]['description'], $tool->name());
         expect(normalizedSchema($definition['inputSchema']))->toEqual(normalizedSchema($fixture[$tool->name()]['inputSchema']), $tool->name());
         expect($tool->loadedAtStart())->toBe($fixture[$tool->name()]['alwaysLoad'], $tool->name());
     }
-
 });
 
-it('hides the same tools as before', function (Closure $makeThread, array $hidden) {
-    expect(YakToolCatalog::hiddenFor($makeThread()))->toBe($hidden);
-})->with([
-    'main thread' => [fn () => Thread::factory()->create(), ['finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory']],
-    'automation run' => [fn () => Thread::factory()->create(['automation_run_id' => AutomationRun::factory()->create()->id]), ['request_details', 'automation_inventory']],
-    'sub-thread' => [function () {
-        $parent = Thread::factory()->create();
+it('hides exactly these tools from each kind of thread', function () {
+    $main = Thread::factory()->create();
 
-        return Thread::factory()->create(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id]);
-    }, ['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread']],
-    'limited thread' => [function () {
-        $thread = Thread::factory()->create();
-        Thread::query()->whereKey($thread->id)->update(['has_public_repo_limits' => true]);
+    expect(YakToolCatalog::hiddenFor($main))->toBe(['finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory'], 'main thread');
 
-        return $thread->refresh();
-    }, ['finish_run', 'add_repository', 'propose_automation', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request', 'link_linear_issue', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory']],
-]);
+    $run = Thread::factory()->create(['automation_run_id' => AutomationRun::factory()->create()->id]);
+
+    expect(YakToolCatalog::hiddenFor($run))->toBe(['request_details', 'automation_inventory'], 'automation run');
+
+    $child = Thread::factory()->create(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
+
+    expect(YakToolCatalog::hiddenFor($child))->toBe(['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread'], 'sub-thread');
+
+    Thread::query()->whereKey($main->id)->update(['has_public_repo_limits' => true]);
+
+    expect(YakToolCatalog::hiddenFor($main->refresh()))->toBe(['finish_run', 'add_repository', 'propose_automation', 'thread_status', 'thread_pull_request', 'list_decisions', 'answer_question', 'approve_plan', 'interrupt_thread', 'close_thread', 'answer_decision', 'request_access', 'request_review', 'fix_ci', 'request_preview', 'list_automations', 'automation_runs', 'run_automation', 'wait_for_thread', 'send_api_request', 'link_linear_issue', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory'], 'limited thread');
+});

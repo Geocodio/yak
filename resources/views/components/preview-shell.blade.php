@@ -91,7 +91,6 @@
             display: block;
             width: 100%;
             height: auto;
-            filter: drop-shadow(0 18px 24px rgba(92, 74, 58, 0.15));
             z-index: 1;
             animation: breathe 2.8s ease-in-out infinite;
         }
@@ -100,7 +99,6 @@
         }
         .mascot.failed {
             animation: none;
-            filter: saturate(0.55) drop-shadow(0 18px 24px rgba(92, 74, 58, 0.15));
         }
         @keyframes breathe {
             0%, 100% { transform: translateY(0)    scale(1);     }
