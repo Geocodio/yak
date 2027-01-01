@@ -4,7 +4,6 @@ import YakKit
 struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
-    @State private var isLaunched = false
 
     var body: some View {
         Group {
@@ -22,17 +21,8 @@ struct RootView: View {
         }
         .animation(.easeOut(duration: 0.25), value: model.notificationOffer?.id)
         .overlay {
-            // The plain color of the launch screen. It fades above every route, so a new route does not cut the fade.
-            Color.yakBackground.ignoresSafeArea()
-                .opacity(isLaunched ? 0 : 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
-        .task(id: model.route == .loading) {
-            // The first web view holds up the app for a moment, which would stop the fade halfway.
-            let wait: Duration = model.route == .loading ? .milliseconds(400) : .milliseconds(50)
-            guard (try? await Task.sleep(for: wait)) != nil else { return }
-            withAnimation(.easeOut(duration: 0.25)) { isLaunched = true }
+            // Above every route, so a new route does not cut the fade.
+            LaunchFade().ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
         }
         .fullScreenCover(item: $model.over) { over in
             if case .yak(let yak) = model.route {
@@ -56,6 +46,31 @@ struct RootView: View {
             case .background: model.mainWindowResigned()
             default: break
             }
+        }
+    }
+}
+
+/// The plain color of the launch screen, which fades from the first frame. Making the first web view holds up the app for
+/// a moment. Core Animation runs outside the app, so that does not stop the fade.
+private struct LaunchFade: UIViewRepresentable {
+    func makeUIView(context: Context) -> UIView { FadingView() }
+    func updateUIView(_ view: UIView, context: Context) {}
+
+    private final class FadingView: UIView {
+        /// iOS can build the window twice while the app opens. The second one goes on with the same fade.
+        private static let start = CACurrentMediaTime()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, layer.opacity == 1 else { return }
+            backgroundColor = UIColor(Color.yakBackground)
+            let fade = CABasicAnimation(keyPath: "opacity")
+            fade.fromValue = 1
+            fade.beginTime = layer.convertTime(Self.start, from: nil)
+            fade.duration = 0.3
+            fade.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(fade, forKey: "fade")
+            layer.opacity = 0
         }
     }
 }
