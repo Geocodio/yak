@@ -47,6 +47,20 @@ it('shows a sub-thread as working while its turn runs and as waiting after it', 
         ->and(StackListing::states(collect([$child]))[$child->id])->toBe('waiting');
 });
 
+it('goes by the newest failure of a sub-thread that failed more than once', function () {
+    $child = Thread::factory()->child(Thread::factory()->create())->create();
+    $fail = fn (int $minutesAgo) => StackThreadMessage::factory()->create(['root_thread_id' => $child->root_thread_id, 'from_thread_id' => $child->id, 'to_thread_id' => $child->parent_thread_id, 'kind' => StackThreadMessageKind::Failure, 'created_at' => now()->subMinutes($minutesAgo)]);
+    $fail(30);
+    $fail(20);
+    stackViewRun($child)->forceFill(['turn_state' => TurnState::Completed, 'started_at' => now()->subMinutes(10)])->save();
+
+    expect(StackListing::state($child))->toBe('waiting');
+
+    $fail(5);
+
+    expect(StackListing::state($child))->toBe('failed');
+});
+
 it('shows a sub-thread as working while a helper goes on after the reply', function () {
     config(['yak.threads.subagents' => true]);
     $child = Thread::factory()->child(Thread::factory()->create())->create(['result_summary' => 'Done.']);
