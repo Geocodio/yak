@@ -178,6 +178,7 @@ use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
+use App\Http\Controllers\Threads\ThreadFeedbackController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
@@ -770,6 +771,14 @@ Route::middleware(['auth'])->group(function () {
         ->where(['card' => '[0-9]+']);
     Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
         ->name('threads.review-items');
+    Route::post('threads/{thread}/feedback/reply', [ThreadFeedbackController::class, 'reply'])
+        ->name('threads.feedback.reply');
+    Route::post('threads/{thread}/feedback/choose', [ThreadFeedbackController::class, 'choose'])
+        ->name('threads.feedback.choose');
+    Route::post('threads/{thread}/feedback/ask-again', [ThreadFeedbackController::class, 'askAgain'])
+        ->name('threads.feedback.ask-again');
+    Route::post('threads/{thread}/feedback/sync', [ThreadFeedbackController::class, 'sync'])
+        ->name('threads.feedback.sync');
     Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
         ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
