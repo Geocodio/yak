@@ -153,13 +153,12 @@ class ReviewBuilds
 
         $build = $this->find($repository, $number, $commit, $recipe);
 
-        if ($build === null) {
-            if ($this->isPoolFull()) {
-                return false;
-            }
-
-            $build = $this->request($repository, $number, $commit, $recipe);
+        // On a full disk a build starts only for a reviewer who waits for it.
+        if (($build === null || $build->status === DeploymentStatus::Pending) && $this->isPoolFull() && ($build === null || ! $this->copiesWaitingFor($build)->exists())) {
+            return false;
         }
+
+        $build ??= $this->request($repository, $number, $commit, $recipe);
 
         return $build->status === DeploymentStatus::Starting
             || ($build->status === DeploymentStatus::Pending && $build->created_at?->gt(now()->subMinutes(self::LINE_MINUTES)) === true);

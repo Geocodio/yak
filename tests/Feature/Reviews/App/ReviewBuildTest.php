@@ -286,6 +286,26 @@ test('builds that somebody waits for go first, and a full disk stops only the ot
     'wanted, the disk is almost full' => [1, true, true, true],
 ]);
 
+test('on a full disk the case picker waits only for a build that can start', function (?DeploymentStatus $status, bool $isWanted, bool $waits): void {
+    Cache::put('yak:sandbox-pool:main', ['usedBytes' => 86, 'totalBytes' => 100]);
+
+    if ($status !== null) {
+        $build = requestReviewBuild($this);
+        app(ReviewCopies::class)->move($build, $status);
+
+        if ($isWanted) {
+            reviewCopyFor($this)->putState(['code' => 'building', 'build' => $build->id]);
+        }
+    }
+
+    expect($this->builds->isWorthWaiting($this->repository, 7, REVIEW_HEAD, $this->recipe))->toBe($waits);
+})->with([
+    'no build yet' => [null, false, false],
+    'in the line, asked for ahead' => [DeploymentStatus::Pending, false, false],
+    'in the line, a reviewer waits' => [DeploymentStatus::Pending, true, true],
+    'it runs' => [DeploymentStatus::Starting, false, true],
+]);
+
 test('a new commit replaces the earlier build, except one that a person still looks at', function (bool $isUsed, DeploymentStatus $expected): void {
     $first = runReviewBuild(requestReviewBuild($this));
     $before = runReviewBuild($this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base'));
