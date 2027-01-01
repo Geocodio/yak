@@ -144,7 +144,7 @@ export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenP
             data-testid="my-pull-requests"
         >
             <div className="mb-2 flex items-center gap-2">
-                <h2 id="my-pull-requests-title" className="start-glow flex-1 text-[13px] font-semibold text-muted">Or continue one of your pull requests</h2>
+                <h2 id="my-pull-requests-title" className="start-glow flex-1 text-[13px] font-semibold text-body">Or continue one of your pull requests</h2>
                 {fetched.state === 'refreshing' && fetched.updatedAt !== null && (
                     <span role="status" className="flex items-center gap-1.5 text-[12px] text-faint" data-testid="my-pull-requests-refreshing">
                         <RefreshCw size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />

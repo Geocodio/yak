@@ -1,4 +1,14 @@
-import { expect, test } from '../support/yak.ts';
+import type { OpenPullRequest } from '@/types/existing-work';
+import { expect, test, type SavedPage } from '../support/yak.ts';
+
+const pullRequest = (number: number): OpenPullRequest => ({
+    repo: 'acme/billing', number, title: `Shorten the invoice footer ${number}`, url: `https://github.com/acme/billing/pull/${number}`, branch: `footer-${number}`,
+    isDraft: false, isMine: true, isFork: false, author: null, failedChecks: 0, thread: null,
+});
+
+const at = (clock: string) => (saved: SavedPage): void => {
+    saved.savedAt = `${saved.savedAt.slice(0, 10)}T${clock}:00Z`;
+};
 
 test.describe('home', () => {
     test('shows the splash and no checklist once a repository and an account exist', async ({ yak, page }) => {
@@ -6,7 +16,7 @@ test.describe('home', () => {
 
         await expect(page.getByRole('heading', { name: 'What should Yak do first?' })).toBeVisible();
         await expect(page.getByTestId('start-screen')).toBeVisible();
-        await expect(page.getByTestId('contour-field')).toBeVisible();
+        await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByTestId('start-thread-form')).toBeVisible();
         await expect(page.getByTestId('welcome-checklist')).toHaveCount(0);
     });
@@ -26,7 +36,7 @@ test.describe('home', () => {
         await yak.open('threads/new');
 
         await expect(page.getByRole('heading', { name: 'Where to next?' })).toBeVisible();
-        await expect(page.getByTestId('contour-field')).toBeVisible();
+        await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByText('Or start from an example')).toBeVisible();
     });
 
@@ -98,5 +108,76 @@ test.describe('the composer', () => {
             expect(start.y + start.height).toBeGreaterThan(mode.y);
             expect(start.x + start.width).toBeLessThanOrEqual(390);
         });
+    });
+
+    for (const [clock, light] of [['08:00', 'morning'], ['12:00', 'day'], ['18:00', 'evening'], ['23:00', 'night']]) {
+        test(`the land has the light of ${clock}`, async ({ yak, page }) => {
+            await yak.open('home/start', undefined, undefined, at(clock));
+
+            await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', light);
+        });
+    }
+
+    test('the light changes on a page that stays open', async ({ yak, page }) => {
+        await yak.open('home/start', undefined, undefined, at('16:59'));
+        await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', 'day');
+
+        await page.clock.runFor('02:00');
+
+        await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', 'evening');
+    });
+
+    test('the land stands still, so an open page costs nothing', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        await expect(page.getByTestId('start-land')).not.toHaveAttribute('data-moving', 'true');
+        const frames = await page.evaluate(() => {
+            let count = 0;
+            const request = window.requestAnimationFrame;
+            window.requestAnimationFrame = (callback) => {
+                count++;
+
+                return request(callback);
+            };
+
+            return new Promise<number>((resolve) => setTimeout(() => resolve(count), 1000));
+        });
+        expect(frames).toBe(0);
+    });
+
+    test('a long list of pull requests stays readable over the land', async ({ yak, page }) => {
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'ready', data: [1, 2, 3, 4, 5].map(pullRequest), updatedAt: null, error: null };
+        });
+
+        const last = page.getByText('Shorten the invoice footer 5', { exact: true });
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        const land = await page.getByTestId('start-land').boundingBox();
+        expect(land!.y + land!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+        // Nothing see-through lies between the words and the land.
+        const isSolid = await last.evaluate((element) => {
+            for (let box: Element | null = element; box !== null; box = box.parentElement) {
+                const color = getComputedStyle(box).backgroundColor;
+                if (!/^rgba\(.*, 0\)$/.test(color)) {
+                    return !/^rgba|\//.test(color);
+                }
+            }
+
+            return false;
+        });
+        expect(isSolid).toBe(true);
+    });
+
+    test('a low window keeps the composer free', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 800, height: 360 });
+        await yak.open('home/start');
+
+        const land = page.getByTestId('start-land');
+        const [summit, scale] = [Number(await land.getAttribute('data-summit-y')), Number(await land.getAttribute('data-scale'))];
+        expect(scale).toBeGreaterThan(0);
+        expect(summit - 300 * scale).toBeGreaterThanOrEqual(0);
+        await page.getByRole('textbox').first().fill('Shorten the invoice footer');
+        await page.getByTestId('start-thread-form').getByRole('button', { name: /start/i }).last().click({ trial: true });
     });
 });

@@ -1,5 +1,5 @@
 import land from './land.json' with { type: 'json' };
-import { frontTop, ridgeTop, type LandPlace, type Raise, type TimeOfDay } from './land.ts';
+import { frontTop, ridgeTop, type LandPlace, type Raise, type TimeOfDay } from './landShape.ts';
 
 export type Rgb = readonly [number, number, number];
 

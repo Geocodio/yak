@@ -4,7 +4,7 @@ import { isCalm, whileThinking } from '@/ask/motion';
 import { YakMark } from '@/components/brand/YakMark';
 import { useLookRevision } from '@/look/lookStore';
 import { blendPalettes, drawLand, PALETTES, type Palette, type Rgb } from './drawLand';
-import type { LandPlace, Raise } from './land';
+import type { LandPlace, Raise } from './landShape';
 import { useTimeOfDay } from './useTimeOfDay';
 
 /** How far the land passes by in one second while Yak works, in land units. */

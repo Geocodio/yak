@@ -74,9 +74,9 @@ export function frontTop(x: number): number {
     return -(58 * (1 - hill(x, 0, 210)) + (heightAt(land.front, x + 300) - 0.5) * 26 * (1 - hill(x, 0, 34)));
 }
 
-/** The summit on a start screen: right of the composer on a wide page, and always low enough to leave the text alone. */
+/** The summit on a start screen: right of the middle, where the example requests leave the yak free, and low enough for the composer. */
 export function startPlace(width: number, height: number): LandPlace {
     return width >= 700
         ? { summitX: Math.round(0.71 * width), summitY: height - 96, scale: Math.min(1, height / 660) }
-        : { summitX: Math.round(0.564 * width), summitY: height - 60, scale: Math.min(0.66, height / 1000) };
+        : { summitX: Math.round(0.88 * width), summitY: height - 60, scale: Math.min(0.66, height / 1000) };
 }

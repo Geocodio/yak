@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { msUntilNextTime, timeOfDay, type TimeOfDay } from './land';
+import { msUntilNextTime, timeOfDay, type TimeOfDay } from './landShape';
 
 /** The time of day on this device, also on a page that stays open, or comes back after a night asleep. */
 export function useTimeOfDay(): TimeOfDay {

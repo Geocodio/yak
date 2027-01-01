@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { frontTop, heightAt, msUntilNextTime, raiseCenters, ridgeTop, startPlace, timeOfDay } from './land.ts';
+import { frontTop, heightAt, msUntilNextTime, raiseCenters, ridgeTop, startPlace, timeOfDay } from './landShape.ts';
 
 const land = JSON.parse(readFileSync(new URL('./land.json', import.meta.url), 'utf8'));
 const at = (time) => new Date(`2027-01-15T${time}`);
@@ -58,7 +58,7 @@ test('a finished step raises its mountain and leaves the others alone', () => {
 
 test('the land leaves the composer free in every window', () => {
     assert.deepEqual(startPlace(922, 660), { summitX: 655, summitY: 564, scale: 1 });
-    assert.deepEqual(startPlace(382, 678), { summitX: 215, summitY: 618, scale: 0.66 });
+    assert.deepEqual(startPlace(382, 678), { summitX: 336, summitY: 618, scale: 0.66 });
     assert.ok(startPlace(800, 320).scale <= 0.5);
 });
 
