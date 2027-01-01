@@ -131,7 +131,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 * @see app/Http/Controllers/Projects/ProjectController.php:35
 * @route '/projects/{project}'
 */
-export const show = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+export const show = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: show.url(args, options),
     method: 'get',
 })
@@ -146,7 +146,7 @@ show.definition = {
 * @see app/Http/Controllers/Projects/ProjectController.php:35
 * @route '/projects/{project}'
 */
-show.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+show.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -179,7 +179,7 @@ show.url = (args: { project: string | { public_id: string } } | [project: string
 * @see app/Http/Controllers/Projects/ProjectController.php:35
 * @route '/projects/{project}'
 */
-show.get = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
+show.get = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
     url: show.url(args, options),
     method: 'get',
 })
@@ -189,7 +189,7 @@ show.get = (args: { project: string | { public_id: string } } | [project: string
 * @see app/Http/Controllers/Projects/ProjectController.php:35
 * @route '/projects/{project}'
 */
-show.head = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
+show.head = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
     url: show.url(args, options),
     method: 'head',
 })
@@ -199,7 +199,7 @@ show.head = (args: { project: string | { public_id: string } } | [project: strin
 * @see app/Http/Controllers/Projects/ProjectController.php:45
 * @route '/projects/{project}'
 */
-export const update = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const update = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -214,7 +214,7 @@ update.definition = {
 * @see app/Http/Controllers/Projects/ProjectController.php:45
 * @route '/projects/{project}'
 */
-update.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+update.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -247,7 +247,7 @@ update.url = (args: { project: string | { public_id: string } } | [project: stri
 * @see app/Http/Controllers/Projects/ProjectController.php:45
 * @route '/projects/{project}'
 */
-update.patch = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+update.patch = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -257,7 +257,7 @@ update.patch = (args: { project: string | { public_id: string } } | [project: st
 * @see app/Http/Controllers/Projects/ProjectStateController.php:22
 * @route '/projects/{project}/close'
 */
-export const close = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const close = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: close.url(args, options),
     method: 'post',
 })
@@ -272,7 +272,7 @@ close.definition = {
 * @see app/Http/Controllers/Projects/ProjectStateController.php:22
 * @route '/projects/{project}/close'
 */
-close.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+close.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -305,7 +305,7 @@ close.url = (args: { project: string | { public_id: string } } | [project: strin
 * @see app/Http/Controllers/Projects/ProjectStateController.php:22
 * @route '/projects/{project}/close'
 */
-close.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+close.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: close.url(args, options),
     method: 'post',
 })
@@ -315,7 +315,7 @@ close.post = (args: { project: string | { public_id: string } } | [project: stri
 * @see app/Http/Controllers/Projects/ProjectStateController.php:33
 * @route '/projects/{project}/open'
 */
-export const open = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const open = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: open.url(args, options),
     method: 'post',
 })
@@ -330,7 +330,7 @@ open.definition = {
 * @see app/Http/Controllers/Projects/ProjectStateController.php:33
 * @route '/projects/{project}/open'
 */
-open.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+open.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -363,7 +363,7 @@ open.url = (args: { project: string | { public_id: string } } | [project: string
 * @see app/Http/Controllers/Projects/ProjectStateController.php:33
 * @route '/projects/{project}/open'
 */
-open.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+open.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: open.url(args, options),
     method: 'post',
 })
@@ -373,7 +373,7 @@ open.post = (args: { project: string | { public_id: string } } | [project: strin
 * @see app/Http/Controllers/Projects/ProjectStateController.php:47
 * @route '/projects/{project}/pin'
 */
-export const pin = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+export const pin = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: pin.url(args, options),
     method: 'put',
 })
@@ -388,7 +388,7 @@ pin.definition = {
 * @see app/Http/Controllers/Projects/ProjectStateController.php:47
 * @route '/projects/{project}/pin'
 */
-pin.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+pin.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -421,7 +421,7 @@ pin.url = (args: { project: string | { public_id: string } } | [project: string 
 * @see app/Http/Controllers/Projects/ProjectStateController.php:47
 * @route '/projects/{project}/pin'
 */
-pin.put = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+pin.put = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: pin.url(args, options),
     method: 'put',
 })
@@ -431,7 +431,7 @@ pin.put = (args: { project: string | { public_id: string } } | [project: string 
 * @see app/Http/Controllers/Projects/ProjectStateController.php:54
 * @route '/projects/{project}/pin'
 */
-export const unpin = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const unpin = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: unpin.url(args, options),
     method: 'delete',
 })
@@ -446,7 +446,7 @@ unpin.definition = {
 * @see app/Http/Controllers/Projects/ProjectStateController.php:54
 * @route '/projects/{project}/pin'
 */
-unpin.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+unpin.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -479,7 +479,7 @@ unpin.url = (args: { project: string | { public_id: string } } | [project: strin
 * @see app/Http/Controllers/Projects/ProjectStateController.php:54
 * @route '/projects/{project}/pin'
 */
-unpin.delete = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+unpin.delete = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: unpin.url(args, options),
     method: 'delete',
 })
@@ -489,7 +489,7 @@ unpin.delete = (args: { project: string | { public_id: string } } | [project: st
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-export const roadmap = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const roadmap = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: roadmap.url(args, options),
     method: 'post',
 })
@@ -504,7 +504,7 @@ roadmap.definition = {
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-roadmap.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+roadmap.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -537,7 +537,7 @@ roadmap.url = (args: { project: string | { public_id: string } } | [project: str
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-roadmap.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+roadmap.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: roadmap.url(args, options),
     method: 'post',
 })

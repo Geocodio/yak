@@ -59,7 +59,8 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
                         setState(body.state);
                         setDetail(body);
                     } else {
-                        setError(`Request failed (${status})`);
+                        setState('ready');
+                        setError(body.message || `Request failed (${status})`);
                     }
                 })
                 .catch(() => setError('Request failed'))
@@ -74,7 +75,7 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
         load('');
     }, [load]);
 
-    const isUnavailable = state !== 'ready';
+    const isUnavailable = state !== 'ready' || error !== null;
     const readFor = useRef(situation);
     useEffect(() => {
         if (readFor.current !== situation && isUnavailable) {

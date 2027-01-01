@@ -2,11 +2,17 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\RestoreStepName;
 use App\Enums\RestoreStepStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\SandboxNotReady;
+use App\Exceptions\SandboxServerUnreachable;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Models\Artifact;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -15,6 +21,10 @@ use App\Models\ThreadRestoreStep;
 use App\Services\Datasets\DatasetAvailability;
 use App\Services\Datasets\DatasetClones;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\LostServers;
+use App\Services\Sandboxes\SandboxPlacement;
+use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Teleport\TeleportWorktrees;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
@@ -22,6 +32,8 @@ use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ExtraRepositorySetup;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -47,6 +59,13 @@ class SandboxRestorer
         private DatasetClones $datasetClones,
     ) {}
 
+    /**
+     * False when a step failed, which blocks the thread. When its server went away, the step waits and the block goes
+     * by itself once the server is back.
+     *
+     * @throws SandboxNotCreated when a thread without a sandbox could not get one because of its server. The thread names no
+     *                           server and no container then, and a server that failed is not chosen for it again: ask for another place.
+     */
     public function restore(Thread $thread): bool
     {
         if (! $thread->hasRepository()) {
@@ -55,18 +74,46 @@ class SandboxRestorer
 
         $this->secrets = array_values(array_filter($this->refresh->storedCredentials($thread), fn (string $value): bool => $value !== ''));
 
+        $hadSandbox = ! $thread->isWithoutSandbox();
+
         foreach ($this->stepsFor($thread) as $step) {
             if (in_array($step->status, [RestoreStepStatus::Succeeded, RestoreStepStatus::Skipped], true)) {
                 continue;
             }
 
-            $step->update(['status' => RestoreStepStatus::Running, 'output' => null, 'error' => null, 'started_at' => now(), 'finished_at' => null]);
+            $server = $thread->sandboxServer();
 
             try {
-                $ran = $this->perform($step, $thread);
-                $step->update(['status' => $ran ? RestoreStepStatus::Succeeded : RestoreStepStatus::Skipped, 'finished_at' => now()]);
+                try {
+                    $this->attempt($step, $thread);
+                } catch (Throwable $exception) {
+                    if ($thread->isWithoutSandbox() || ! $this->isServerFault($exception, $thread)) {
+                        throw $exception;
+                    }
+
+                    if (app(SandboxServers::class)->wentAway($thread->sandboxServer())) {
+                        $step->update(['status' => RestoreStepStatus::Pending]);
+                        app(LostServers::class)->block($thread);
+
+                        return false;
+                    }
+
+                    // The server answers, so the command itself was too slow, and a second run would be too.
+                    if ($exception instanceof ProcessTimedOutException) {
+                        throw $step->step === RestoreStepName::CreateSandbox ? $exception : new RuntimeException('A command of this step did not finish in time.', previous: $exception);
+                    }
+
+                    // The server is there again, so the cut was a short one.
+                    $this->attempt($step, $thread);
+                }
             } catch (Throwable $exception) {
-                $step->update(['status' => RestoreStepStatus::Failed, 'error' => $this->scrub($exception->getMessage()), 'finished_at' => now()]);
+                if ($step->step === RestoreStepName::CreateSandbox && $this->mayMoveAfter($exception, $thread, $hadSandbox)) {
+                    $thread->restoreSteps()->delete();
+
+                    throw new SandboxNotCreated('The sandbox could not be made on its server.');
+                }
+
+                $step->update(['status' => RestoreStepStatus::Failed, 'error' => $this->sentenceFor($exception, $thread, $server), 'finished_at' => now()]);
                 $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => $thread->blocked_at ?? now()]);
 
                 return false;
@@ -78,6 +125,33 @@ class SandboxRestorer
         }
 
         return true;
+    }
+
+    private function attempt(ThreadRestoreStep $step, Thread $thread): void
+    {
+        $step->update(['status' => RestoreStepStatus::Running, 'output' => null, 'error' => null, 'started_at' => now(), 'finished_at' => null]);
+        $ran = $this->perform($step, $thread);
+        $step->update(['status' => $ran ? RestoreStepStatus::Succeeded : RestoreStepStatus::Skipped, 'finished_at' => now()]);
+    }
+
+    /** Whether the step failed because of another server and not because of its own command. */
+    private function isServerFault(Throwable $exception, Thread $thread): bool
+    {
+        return $thread->sandboxServer() !== SandboxReference::LOCAL && ($exception instanceof ProcessTimedOutException
+            || $exception instanceof SandboxServerUnreachable
+            || ($exception instanceof SandboxCommandFailed && SandboxCommandFailed::isConnectionError($exception->getMessage())));
+    }
+
+    /** What the person reads. Text that another server wrote stays in the log. */
+    private function sentenceFor(Throwable $exception, Thread $thread, string $server): string
+    {
+        $sentence = SandboxCommandFailed::sentenceFor($exception, $server);
+
+        if ($sentence === SandboxCommandFailed::SENTENCE) {
+            Log::warning('A restore step failed on another server', ['thread' => $thread->id, 'server' => $server, 'error' => $exception instanceof SandboxCommandFailed ? $this->scrub($exception->getMessage()) : $exception::class]);
+        }
+
+        return $this->scrub($sentence);
     }
 
     /**
@@ -136,10 +210,13 @@ class SandboxRestorer
             $this->sandboxes->start($thread);
             $this->datasetClones->settleStarted($thread, $thread->sandbox_container ?? 'yak-thread-' . $thread->id);
         } catch (Throwable $exception) {
-            try {
-                $this->sandboxes->destroy($thread);
-            } catch (Throwable $destroyFailure) {
-                report($destroyFailure);
+            // On a runner the caller deletes it, after it paused a server that hangs.
+            if ($thread->sandboxServer() === SandboxReference::LOCAL) {
+                $hadSandbox = ! $thread->isWithoutSandbox();
+
+                if (! $this->deleteNew($thread) && ! $hadSandbox) {
+                    $this->leaveContainer($thread);
+                }
             }
 
             throw $exception;
@@ -148,16 +225,111 @@ class SandboxRestorer
         return $this->recordRunning($thread);
     }
 
+    /**
+     * The new sandbox on a runner failed. A thread that had none before lets go of it, and true says that another place may
+     * give it one: after a failure of the runner itself, or when the template copy there was replaced. A thread that has a
+     * sandbox keeps its row and the container, which can be the one it works in.
+     */
+    private function mayMoveAfter(Throwable $exception, Thread $thread, bool $hadSandbox): bool
+    {
+        $reference = SandboxReference::of($thread);
+
+        if ($reference->isLocal()) {
+            return false;
+        }
+
+        $isServerFault = $exception instanceof ProcessTimedOutException
+            || ($exception instanceof SandboxCommandFailed && ! ($exception instanceof SandboxNotCreated && ! $exception->isServerFault));
+
+        if ($isServerFault) {
+            // Only the class of a timeout: its message is the command.
+            Log::warning('A sandbox could not be made on its server', ['thread' => $thread->id, 'server' => $reference->server, 'error' => $exception instanceof SandboxCommandFailed ? $exception->getMessage() : $exception::class]);
+
+            // A template that does not boot would pause every server in turn.
+            if (! $exception instanceof SandboxNotReady) {
+                app(SandboxServers::class)->pause($reference->server);
+            }
+        }
+
+        if ($hadSandbox) {
+            return false;
+        }
+
+        // The container with that name is of an earlier sandbox. The job deletes it once no thread names it there.
+        $isNameTaken = $exception instanceof SandboxNotCreated && $exception->isNameTaken;
+        $isDeleted = ! $isNameTaken && $this->deleteNew($thread);
+
+        if (! $isDeleted) {
+            $this->leaveContainer($thread);
+        }
+
+        // A sub-thread is offered the server of its parent also without a template copy there.
+        $hasNoCopy = $exception instanceof SandboxNotCreated && $exception->isCopyGone
+            && app(TemplateCopies::class)->sourceFor(Repository::query()->withoutVisibilityScope()->where('slug', $thread->repo)->firstOrFail(), $reference->server) === null;
+
+        // Where the old container is still there its name is taken too.
+        if ($isServerFault || ! $isDeleted || $hasNoCopy) {
+            app(SandboxPlacement::class)->avoid($thread, $reference->server);
+        }
+
+        return $isServerFault || $isNameTaken || ($exception instanceof SandboxNotCreated && $exception->isCopyGone);
+    }
+
+    /**
+     * The thread lets go of a new container that could not be deleted, and a job deletes it: it can hold private files,
+     * and the thread may never start again.
+     */
+    private function leaveContainer(Thread $thread): void
+    {
+        $reference = SandboxReference::of($thread);
+        DeleteUnnamedSandboxJob::dispatch($reference->server, $reference->container);
+        $this->forgetSandbox($thread);
+    }
+
+    /** Deletes the container that this restore made. False when that failed; the row then keeps its name and server. */
+    private function deleteNew(Thread $thread): bool
+    {
+        try {
+            if ($thread->sandbox_container !== null || $thread->sandboxServer() === SandboxReference::LOCAL) {
+                $this->sandboxes->destroy($thread);
+            }
+        } catch (Throwable $failure) {
+            report($failure instanceof ProcessTimedOutException ? new SandboxCommandFailed("Deleting the new sandbox of thread {$thread->id} did not finish.") : $failure);
+
+            return false;
+        }
+
+        // On the main server a sandbox that is gone keeps its name, which the next one gets again.
+        if ($thread->sandbox_state === ThreadSandboxState::None || $thread->sandboxServer() !== SandboxReference::LOCAL) {
+            $this->forgetSandbox($thread);
+        }
+
+        return true;
+    }
+
+    /** The row lets go of the container that this restore built, and of no other. */
+    private function forgetSandbox(Thread $thread): void
+    {
+        // Another process can clear the server of a thread that has no sandbox yet.
+        Thread::query()->withoutGlobalScopes()->whereKey($thread->id)
+            ->where('sandbox_container', $thread->sandbox_container)
+            ->where(fn (Builder $query) => $query->where('sandbox_host', $thread->sandbox_host)->orWhereNull('sandbox_host'))
+            ->update(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null]);
+        $thread->refresh();
+    }
+
     private function recordRunning(Thread $thread): bool
     {
         $values = ['sandbox_state' => ThreadSandboxState::Running->value, 'sandbox_state_changed_at' => now(), 'sandbox_deleted_unchecked_reason' => null];
 
         if ($thread->sandbox_container !== null) {
-            Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update($values);
+            // A research sub-thread left the old server with its parent, and the new sandbox can be on another one.
+            Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->update([...$values, 'sandbox_host' => $thread->sandbox_host]);
         }
 
         $thread->forceFill($values)->save();
         $thread->refresh();
+        app(SandboxPlacement::class)->stopAvoiding($thread);
 
         return true;
     }
@@ -306,6 +478,9 @@ class SandboxRestorer
                 $shell->pushFile((string) $thread->sandbox_container, $disk->path($source), $target);
                 $room -= $size;
                 $this->append($step, "Put back: {$name}\n");
+            } catch (SandboxServerUnreachable $unreachable) {
+                // Every file would fail now, so the step fails and its next run puts back all of them.
+                throw $unreachable;
             } catch (Throwable $exception) {
                 Log::warning('A shared file was not put back into the sandbox', ['thread' => $thread->id, 'file' => $name, 'error' => $this->scrub($exception->getMessage())]);
                 $this->append($step, "Not put back: {$name}\n");
@@ -348,6 +523,7 @@ class SandboxRestorer
             return;
         }
 
+        app(SandboxServers::class)->assertReachable($thread->sandboxServer());
         $incus = app(IncusSandboxManager::class);
         $container = $this->sandboxes->containerName($thread);
         $incus->configureGitIdentity($container, CommitAuthor::for($thread));

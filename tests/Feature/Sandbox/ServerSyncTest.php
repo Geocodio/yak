@@ -174,12 +174,15 @@ test('a runner that stops answering is marked with its last answer until it answ
     syncServers();
     $server = SandboxServer::query()->where('name', 'runner-1')->sole();
 
-    expect($server->unreachable_since?->getTimestamp())->toBe($answeredAt);
+    expect($server->unreachable_since?->getTimestamp())->toBe($answeredAt)
+        ->and(app(SandboxServers::class)->silentSince('runner-1'))->not->toBeNull();
 
     reachableServer('runner-1');
     syncServers();
 
-    expect($server->refresh()->unreachable_since)->toBeNull();
+    // The next silence counts from its own start.
+    expect($server->refresh()->unreachable_since)->toBeNull()
+        ->and(app(SandboxServers::class)->silentSince('runner-1'))->toBeNull();
 });
 
 test('a runner that never answered is marked with the time of the check and gets no command', function (): void {

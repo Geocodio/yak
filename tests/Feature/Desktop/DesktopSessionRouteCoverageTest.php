@@ -341,6 +341,12 @@ function desktopCoverageAllowed(): array
             'repository-access.check',
             'repos.update',
         ],
+        'What a sandbox server runs, for admins only, and a new sandbox for a thread; issues no credential' => [
+            'servers.drain.destroy',
+            'servers.drain.store',
+            'servers.settings.update',
+            'threads.rebuild-elsewhere',
+        ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
             'automations.built-in.update',
             'automations.built-in.sentry-policy.update',

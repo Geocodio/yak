@@ -5,10 +5,12 @@ namespace App\Services\Ssh;
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\PrepareShellUserJob;
 use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadRecovery;
 use App\Services\Threads\ThreadSandbox;
@@ -24,6 +26,7 @@ class TerminalSessions
         private readonly ThreadSandbox $sandbox,
         private readonly TerminalTokens $tokens,
         private readonly SandboxCapacity $capacity,
+        private readonly SandboxServers $servers,
     ) {}
 
     /**
@@ -62,6 +65,10 @@ class TerminalSessions
 
         if (($refusal = WakeThreadSandboxJob::takeRefusal($thread)) !== null) {
             return TerminalSessionResult::refused($refusal);
+        }
+
+        if (! $this->servers->isReachable($thread->sandboxServer())) {
+            return TerminalSessionResult::refused(SandboxServerUnreachable::CODE);
         }
 
         if (! WakeThreadSandboxJob::isAwake($thread)) {

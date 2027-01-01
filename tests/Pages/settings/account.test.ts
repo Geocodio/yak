@@ -258,3 +258,12 @@ test.describe('thread cards and notifications opened from the Mac app', () => {
         await expect(page.getByTestId('desktop-notice')).toContainText(notice);
     });
 });
+
+test('the capacity suggestion says that it is about the main server when other servers take threads', async ({ yak, page }) => {
+    await yak.open('settings/limits', (props) => {
+        props.suggestion = { ...props.suggestion, state: 'fits', servers: 2 };
+    });
+
+    await expect(page.getByTestId('capacity-suggestion')).toContainText('The limit fits the main server');
+    await expect(page.getByTestId('capacity-suggestion')).toContainText('the main server used at most');
+});

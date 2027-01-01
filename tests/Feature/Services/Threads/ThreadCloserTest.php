@@ -8,9 +8,9 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
-use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -76,12 +76,12 @@ it('stops, closes and deletes a thread of another server on the channel of that 
     app(ThreadCloser::class)->close($closed, 'manual');
     app(ThreadDeleter::class)->delete($deleted);
 
-    // The plain channels stand for threads of the main server that have the same number.
+    // The channel on the main server goes too: the next runner there counts its lines from a new clock.
     expect($streams->channels('threads:'))
         ->not->toContain("threads:{$closed->id}@runner-1")
         ->not->toContain("threads:{$deleted->id}@runner-1")
-        ->toContain("threads:{$closed->id}")
-        ->toContain("threads:{$deleted->id}");
+        ->not->toContain("threads:{$closed->id}")
+        ->not->toContain("threads:{$deleted->id}");
 });
 
 /** A sub-thread whose copy on another server could not be deleted, so it waits with the name of that container. */
@@ -105,13 +105,16 @@ it('deletes the leftover copy on another server when the waiting sub-thread is c
     expect($child->fresh()?->status)->toBe($action === 'close' ? ThreadStatus::Closed : null);
 })->with(['close', 'delete']);
 
-it('keeps the row of a waiting sub-thread while the leftover copy cannot be deleted', function () {
+it('leaves a leftover copy that cannot be deleted now to a job, with the server and the name of the container', function () {
+    Queue::fake([DeleteUnnamedSandboxJob::class]);
     Process::fake();
     $child = childWithUndeletedCopy();
 
-    expect(fn () => app(ThreadDeleter::class)->delete($child))->toThrow(SandboxServerUnreachable::class)
-        ->and($child->fresh()->sandbox_container)->toBe('yak-thread-77')
-        ->and($child->fresh()->queued_for_slot_at)->not->toBeNull();
+    app(ThreadDeleter::class)->delete($child);
+
+    Process::assertNothingRan();
+    expect($child->fresh())->toBeNull();
+    Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => [$job->server, $job->container] === ['runner-1', 'yak-thread-77']);
 });
 
 it('is idempotent', function () {

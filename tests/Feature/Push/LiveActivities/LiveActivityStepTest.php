@@ -159,7 +159,7 @@ it('costs nothing for a thread without a channel', function () {
     Queue::assertNothingPushed();
 });
 
-it('shows waiting, and ends for a block that needs a person', function () {
+it('shows waiting, and ends for a block that needs a person', function (ThreadBlockReason $reason) {
     fakeApns();
     phoneShowing($this->thread);
 
@@ -171,13 +171,13 @@ it('shows waiting, and ends for a block that needs a person', function () {
         ->and(stepBroadcasts()[0]['content-state'])->toMatchArray(['state' => 'working', 'step' => 'Waiting for a sandbox'])
         ->and(DeviceLiveActivity::query()->count())->toBe(1);
 
-    $this->thread->update(['blocked_reason' => ThreadBlockReason::UsageLimit]);
+    $this->thread->update(['blocked_reason' => $reason]);
 
     expect(stepBroadcasts())->toHaveCount(2)
         ->and(stepBroadcasts()[1]['event'])->toBe('end')
         ->and(stepBroadcasts()[1]['content-state']['state'])->toBe('needs_you')
         ->and(DeviceLiveActivity::query()->count())->toBe(0);
-});
+})->with([ThreadBlockReason::UsageLimit, ThreadBlockReason::ServerUnreachable]);
 
 it('deletes the activity rows of an end without a channel', function () {
     fakeApns();

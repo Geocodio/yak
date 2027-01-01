@@ -19,6 +19,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property bool $accepts_threads
  * @property bool $accepts_reviews
  * @property CarbonImmutable|null $unreachable_since
+ * @property CarbonImmutable|null $draining_since
  * @property CarbonImmutable $created_at
  * @property CarbonImmutable $updated_at
  */
@@ -36,8 +37,14 @@ class SandboxServer extends Model
             'accepts_threads' => 'boolean',
             'accepts_reviews' => 'boolean',
             'unreachable_since' => 'immutable_datetime',
+            'draining_since' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
             'updated_at' => 'immutable_datetime',
         ];
+    }
+
+    public static function isDraining(string $name): bool
+    {
+        return self::query()->where('name', $name)->where('state', SandboxServerState::Draining)->exists();
     }
 }

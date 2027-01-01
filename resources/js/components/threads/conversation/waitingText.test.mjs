@@ -49,3 +49,10 @@ test('names the account', () => {
     assert.equal(account({ accountName: 'the account' }).title, 'Next in line for the account');
     assert.equal(account({ position: null }).title, null);
 });
+
+test('names the number of servers only when the thread can use more than one', () => {
+    const slots = [running('long', 60)];
+
+    assert.equal(text(waiting(slots, { awakeCap: 10 })).count, '1 of 10 sandboxes awake');
+    assert.equal(text(waiting(slots, { awakeCap: 24, servers: 2 })).count, '1 of 24 sandboxes awake on 2 servers');
+});

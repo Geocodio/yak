@@ -9,8 +9,10 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
@@ -32,6 +34,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
@@ -129,6 +132,21 @@ function heldForCoOwner(): array
 function savedBlockedThread(ThreadBlockReason $reason, array $attributes = []): Thread
 {
     return savedCardsThread(['blocked_reason' => $reason, 'blocked_at' => now(), 'owner_user_id' => test()->jane->id, ...$attributes], 'running')[0];
+}
+
+/** A thread in the middle of a turn whose server gives no answer. */
+function threadOnLostServer(): Thread
+{
+    $thread = savedBlockedThread(ThreadBlockReason::ServerUnreachable, [
+        'sandbox_host' => 'runner-1',
+        'sandbox_container' => 'yak-thread-1',
+        'sandbox_state' => ThreadSandboxState::Running,
+        'blocked_at' => now()->subMinutes(4),
+        'work_saved_at' => now()->subMinutes(35),
+    ]);
+    TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinutes(20)]);
+
+    return $thread;
 }
 
 /** A thread whose sandbox is rebuilt: two steps done, the third running or failed. */
@@ -309,6 +327,14 @@ $notices = [
 
         return savedBlockedThread(ThreadBlockReason::WaitingForSandbox, ['claude_account_id' => ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2])->id]);
     },
+    'server-unreachable' => fn () => threadOnLostServer(),
+    'server-unreachable-rebuilding' => function () {
+        $thread = threadOnLostServer();
+        ActionRuns::start($thread, RebuildElsewhereJob::KIND, test()->jane)->heartbeat(RebuildElsewhereJob::STEP_LEAVE);
+
+        return $thread;
+    },
+    'server-unreachable-only-copy' => fn () => tap(threadOnLostServer())->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => test()->jane->id, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE, 'unpushed_commits_at' => now()->subMinutes(35)]),
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
         Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RunnerState;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadAgentKind;
 use App\Enums\ThreadAgentStatus;
@@ -193,6 +194,21 @@ it('opens no follow-up for agents it failed itself', function () {
     expect(TaskRun::query()->where('thread_id', $thread->id)->where('kind', TaskRunKind::AgentFollowUp)->count())->toBe(0)
         ->and(ThreadAgent::query()->where('needs_follow_up', false)->count())->toBe(2);
     Event::assertNotDispatched(TurnStarted::class);
+});
+
+it('lets a reply to an agent run on while the server of the sandbox is unreachable', function () {
+    Event::fake([TurnStarted::class]);
+    [$thread, $run] = agentFixtureTurn();
+    $run->update(['turn_state' => TurnState::Completed]);
+    $thread->forceFill(['blocked_reason' => ThreadBlockReason::ServerUnreachable])->save();
+    ThreadAgent::factory()->finished()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id]);
+
+    playAgentFixture($thread, 'natural-turn-end', 0, 4);
+
+    $reply = agentReplyOf($thread);
+    expect($reply->turn_state)->toBe(TurnState::Running)
+        ->and($reply->completion_event_emitted_at)->toBeNull()
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Busy);
 });
 
 it('records a reply to an agent as failed and silent when the thread is blocked or not Yak\'s', function (Closure $block) {

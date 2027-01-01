@@ -72,7 +72,7 @@ retry.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
-export const link = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+export const link = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: link.url(args, options),
     method: 'put',
 })
@@ -87,7 +87,7 @@ link.definition = {
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
-link.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+link.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -120,7 +120,7 @@ link.url = (args: { project: string | { public_id: string } } | [project: string
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:40
 * @route '/projects/{project}/linear'
 */
-link.put = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
+link.put = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
     url: link.url(args, options),
     method: 'put',
 })
@@ -130,7 +130,7 @@ link.put = (args: { project: string | { public_id: string } } | [project: string
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
-export const unlink = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const unlink = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: unlink.url(args, options),
     method: 'delete',
 })
@@ -145,7 +145,7 @@ unlink.definition = {
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
-unlink.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+unlink.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -178,7 +178,7 @@ unlink.url = (args: { project: string | { public_id: string } } | [project: stri
 * @see app/Http/Controllers/Projects/ProjectLinearController.php:52
 * @route '/projects/{project}/linear'
 */
-unlink.delete = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+unlink.delete = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: unlink.url(args, options),
     method: 'delete',
 })

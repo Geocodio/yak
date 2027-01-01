@@ -8,6 +8,8 @@ use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishResearchFollowUpTurnJob;
 use App\Jobs\AfterTurn\FinishResearchTurnJob;
@@ -15,6 +17,8 @@ use App\Jobs\AfterTurn\FinishRetryTurnJob;
 use App\Jobs\AfterTurn\FinishThreadTurnJob;
 use App\Models\Repository;
 use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Services\Stacks\ChildOutcomeRecorder;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
@@ -188,4 +192,42 @@ it('queues the finisher that fits the kind of turn and the mode of the task', fu
     'research follow-up' => [TaskRunKind::FollowUp, TaskMode::Research, FinishResearchFollowUpTurnJob::class],
     'retry' => [TaskRunKind::Retry, TaskMode::Fix, FinishRetryTurnJob::class],
     'research' => [TaskRunKind::Research, TaskMode::Research, FinishResearchTurnJob::class],
+]);
+
+it('waits for a server that went silent, and gives a failed command there one more try', function (Closure $failure, bool $isSilent) {
+    [, $run, $thread] = endedTurn();
+    $thread->update(['sandbox_host' => 'runner-1']);
+    reachableServer('runner-1');
+    TurnsRecordingFinishJob::$throws = $failure();
+
+    $try = function () use ($run): TurnsRecordingFinishJob {
+        $job = (new TurnsRecordingFinishJob($run->id))->withFakeQueueInteractions();
+        app()->call([$job, 'handle']);
+
+        return $job;
+    };
+
+    $try()->assertReleased(60);
+    // The clean-up after a turn runs on each try, and the person hears nothing yet.
+    expect(TurnsRecordingFinishJob::$events)->toBe(['finishTurn:yak-thread-test', 'afterTurn']);
+
+    $isSilent ? $try()->assertReleased(60) : $try()->assertNotReleased();
+    expect(in_array('reportFailure:' . SandboxCommandFailed::SENTENCE, TurnsRecordingFinishJob::$events, true))->toBe(! $isSilent)
+        ->and(TurnsRecordingFinishJob::$events)->not->toContain('reportFailure:boom');
+})->with([
+    'silent' => [fn () => SandboxServerUnreachable::named('runner-1'), true],
+    'a failed command' => [fn () => new SandboxCommandFailed('boom'), false],
+]);
+
+it('keeps the sandbox of a sub-thread for the next try, and removes it after the last one', function (?SandboxWake $wake, int $removals) {
+    fakeAfterTurnCollaborators($wake);
+    [, $run, $thread] = endedTurn();
+    $parent = Thread::factory()->create();
+    $thread->update(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id]);
+    $this->mock(ChildOutcomeRecorder::class)->shouldIgnoreMissing()->shouldReceive('removeSandboxAfterTurn')->times($removals);
+
+    runFinisher($run, TurnsRecordingFinishJob::class);
+})->with([
+    'the sandbox cannot wake yet' => [fn () => SandboxWake::waitingForSlot(), 0],
+    'the turn is finished' => [null, 1],
 ]);

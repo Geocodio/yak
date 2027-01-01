@@ -7,6 +7,7 @@ use App\Jobs\Threads\CheckCommitChecksStartedJob;
 use App\Models\Thread;
 use App\Services\RepositoryConfig;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 /**
@@ -65,19 +66,57 @@ trait HasCommitChecks
 
     /**
      * Keeps the commit that GitHub has on the branch now. A row with such a commit waits for a pull request, so the row
-     * of a sub-thread whose parent takes its branch in gets none.
+     * of a sub-thread whose parent takes its branch in gets none. The sandbox of the thread has the commit too, so its
+     * work is saved up to there.
      */
     public function recordPush(Thread $thread, string $commitSha): void
     {
-        if ($commitSha === '' || ($this->isPrimary() && $thread->isChild() && ! $thread->opens_pull_request)) {
+        if ($commitSha === '') {
             return;
         }
 
-        if ($thread->isOpen() && $this->hasEnded() && ! $this->endedWith($commitSha)) {
-            $this->leavePullRequest();
+        if ($this->isTakenInByParent($thread)) {
+            self::recordSavedWork($thread->id, now());
+
+            return;
         }
 
+        $this->leaveEndedPullRequest($thread, $commitSha);
+        // GitHub can name the commit before Yak hears of the push, with a CI result or on the pull request. It came then.
+        $cameAt = match (true) {
+            $this->last_pushed_sha !== $commitSha => now(),
+            $this->pull_request_head_sha === $commitSha => $this->ci_started_at ?? $this->pull_request_head_moved_at,
+            default => $this->ci_started_at,
+        };
         $this->forceFill(['last_pushed_sha' => $commitSha])->save();
+
+        if ($cameAt !== null) {
+            self::recordSavedWork($thread->id, $cameAt);
+        }
+    }
+
+    private function isTakenInByParent(Thread $thread): bool
+    {
+        return $this->isPrimary() && $thread->isChild() && ! $thread->opens_pull_request;
+    }
+
+    /** Takes a pull request that ended without this commit off the row of an open thread. The caller saves the row. */
+    public function leaveEndedPullRequest(Thread $thread, string $commitSha): void
+    {
+        if (! $this->isTakenInByParent($thread) && $thread->isOpen() && $this->hasEnded() && ! $this->endedWith($commitSha)) {
+            $this->leavePullRequest();
+        }
+    }
+
+    /**
+     * The thread names this time when its server is lost, as the state that a new sandbox starts from. A commit that
+     * somebody else pushed changes the row too, but saves nothing of the sandbox.
+     */
+    private static function recordSavedWork(int $threadId, CarbonInterface $savedAt): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($threadId)
+            ->where(fn (Builder $query) => $query->whereNull('work_saved_at')->orWhere('work_saved_at', '<', $savedAt))
+            ->update(['work_saved_at' => $savedAt]);
     }
 
     /**

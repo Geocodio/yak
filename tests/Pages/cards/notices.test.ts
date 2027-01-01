@@ -68,6 +68,98 @@ test.describe('the rebuild card', () => {
     });
 });
 
+test.describe('the card of a server that does not answer', () => {
+    test('says what is lost with a rebuild, and starts it', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable');
+        const { lostAt, savedAt } = (yak.props.notice as { server: { lostAt: string; savedAt: string } }).server;
+        const clock = (iso: string) => page.evaluate((value) => new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), iso);
+
+        await expect(notice(page)).toContainText('The server of this sandbox does not answer');
+        await expect(notice(page)).toContainText(`Yak lost contact with runner-1 at ${await clock(lostAt)}. If it comes back, this thread continues by itself. You can also rebuild the sandbox on another server from the last saved work (${await clock(savedAt)}). Changes after that are lost.`);
+        await expect(notice(page).getByRole('button')).toHaveText(['Rebuild on another server']);
+        await expect(page.getByTestId('thread-status-pill')).toHaveText('Server does not answer');
+        await expect(page.getByTestId('environment-status-card')).toContainText('The server of this sandbox does not answer');
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        await yak.waitForSent('POST', '/threads/thread01/rebuild-elsewhere');
+    });
+
+    test('says that work which was not pushed is lost when nothing was saved', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable', ({ notice }) => {
+            Object.assign((notice as unknown as { server: object }).server, { savedAt: null });
+        });
+
+        await expect(notice(page)).toContainText('You can also rebuild the sandbox on another server from the branch as it is on GitHub. Changes that were not pushed are lost.');
+    });
+
+    test('shows the step of the rebuild, and no second start', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-rebuilding');
+
+        await expect(notice(page)).toContainText('Leaving the lost server');
+        await expect(page.getByTestId('rebuild-elsewhere')).toBeDisabled();
+    });
+
+    test('offers another try after a rebuild that failed', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-rebuilding', (props) => {
+            const runs = props.actionRuns as unknown as Record<string, object>;
+            Object.assign(runs['thread.rebuild-elsewhere']!, { status: 'failed', message: 'Yak could not leave the lost server. Try again in a minute.' });
+        });
+
+        await expect(page.getByTestId('rebuild-elsewhere-failure')).toHaveText('Yak could not leave the lost server. Try again in a minute.');
+        await expect(page.getByTestId('rebuild-elsewhere')).toHaveText('Try again');
+        await expect(page.getByTestId('rebuild-elsewhere')).toBeEnabled();
+    });
+
+    test('asks the owner before the only copy of unpublished work goes, also on another try', async ({ yak, page }) => {
+        const warning = 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.';
+
+        await yak.open('thread/cards/server-unreachable-only-copy');
+        await expect(notice(page)).toContainText(`this thread continues by itself. ${warning}`);
+        await expect(notice(page)).not.toContainText('You can also rebuild');
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        const dialog = page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' });
+        await expect(dialog).toContainText(warning);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        await dialog.getByRole('button', { name: 'Rebuild and lose the work' }).click();
+        const sent = await yak.waitForSent('POST', '/threads/thread01/rebuild-elsewhere');
+        expect(sent.body).toEqual({ loses_unpublished_work: true });
+    });
+
+    test('asks again before another try', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', (props) => {
+            const startedAt = new Date().toISOString();
+            Object.assign(props, { actionRuns: { 'thread.rebuild-elsewhere': { id: 1, kind: 'thread.rebuild-elsewhere', status: 'failed', message: 'Yak could not leave the lost server. Try again in a minute.', result: null, startedAt, finishedAt: startedAt } } });
+        });
+
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' })).toBeVisible();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+    });
+
+    test('names the owner to everybody else, without a button', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', ({ notice }) => {
+            Object.assign((notice as unknown as { server: object }).server, { onlyOwner: 'Ada' });
+        });
+
+        await expect(notice(page)).toContainText('If you rebuild, that work is lost. Only Ada can rebuild it.');
+        await expect(notice(page).getByRole('button')).toHaveCount(0);
+    });
+
+    test('shows only the text to somebody who may not write in the thread', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable', (props) => {
+            Object.assign(props.composer!, { state: 'readonly' });
+        });
+
+        await expect(notice(page)).toContainText('Yak lost contact with runner-1');
+        await expect(notice(page).getByRole('button')).toHaveCount(0);
+    });
+});
+
 test.describe('the waiting cards', () => {
     test('shows the account card with its place in line and its limit', async ({ yak, page }) => {
         await yak.open('thread/cards/waiting-for-account');
