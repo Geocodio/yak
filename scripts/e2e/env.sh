@@ -30,6 +30,7 @@ export YAK_CHANGELOG_PATH=tests/Fixtures/changelog/empty
 export YAK_PLUGINS_DIR=/nonexistent/plugins
 export YAK_THREAD_TITLE_WRITER_ENABLED=false
 export YAK_GITHUB_INSTALLATION_ID=0
+export YAK_LINEAR_DEMO=false
 export TELEMETRY_STORE=array
 export QUEUE_METRICS_ENABLED=false
 export PULSE_ENABLED=false
