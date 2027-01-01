@@ -434,6 +434,20 @@ test('the sweep gives up old builds first and removes them after the clones had 
     }],
 ]);
 
+test('saved builds go before the watermark at which the sandboxes of threads go', function (): void {
+    config(['yak.threads.pool_watermark_percent' => 70]);
+    $build = runReviewBuild(requestReviewBuild($this));
+    $this->travel(61)->minutes();
+
+    Cache::put('yak:sandbox-pool:main', ['usedBytes' => 65, 'totalBytes' => 100]);
+    $this->builds->sweep();
+    expect($build->fresh()->status)->toBe(DeploymentStatus::Hibernated);
+
+    Cache::put('yak:sandbox-pool:main', ['usedBytes' => 66, 'totalBytes' => 100]);
+    $this->builds->sweep();
+    expect($build->fresh()->status)->toBe(DeploymentStatus::Destroying);
+});
+
 test('a lost build fails, and a copy whose wake-up was lost goes on', function (): void {
     $copy = reviewCopyFor($this);
     app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);

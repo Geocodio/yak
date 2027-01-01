@@ -42,8 +42,8 @@ class ReviewBuilds
 
     private const int OLD_DAYS = 14;
 
-    /** Above this share of the pool, saved builds go and none is made ahead. */
-    private const int FULL_PERCENT = 85;
+    /** This far below the watermark at which the sandboxes of threads go, saved builds go and none is made ahead. */
+    private const int PERCENT_BELOW_WATERMARK = 5;
 
     /** A clone that started before the build was given up can still read it: longer than the copy may take. */
     private const int REMOVE_AFTER_MINUTES = 15;
@@ -337,7 +337,7 @@ class ReviewBuilds
     {
         $usage = $this->pool->cached();
 
-        return $usage !== null && $usage['usedBytes'] * 100 > $usage['totalBytes'] * self::FULL_PERCENT;
+        return $usage !== null && $usage['usedBytes'] * 100 > $usage['totalBytes'] * ((int) config('yak.threads.pool_watermark_percent') - self::PERCENT_BELOW_WATERMARK);
     }
 
     /**
