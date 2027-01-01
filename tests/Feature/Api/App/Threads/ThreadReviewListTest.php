@@ -151,7 +151,7 @@ it('keeps the review count when the review tab is searched, and adds no task ite
     $user = User::factory()->create(['github_login' => 'test-person']);
     appReviewThread($user, [], ['title' => 'Retry failed uploads']);
     appReviewThread($user, ['pull_request_number' => 2], ['title' => 'Tidy the README']);
-    YakTask::factory()->create(['thread_id' => null, 'status' => TaskStatus::AwaitingClarification, 'started_by_user_id' => $user->id]);
+    YakTask::factory()->create(['thread_id' => null, 'status' => TaskStatus::AwaitingClarification, 'started_by_user_id' => $user->id, 'description' => 'Pick the upload limit']);
 
     $response = $this->getJson('/api/app/v1/threads?filter=review&search=upload', phoneHeadersFor($user))->assertOk()
         ->assertJsonPath('reviewCount', 2)
