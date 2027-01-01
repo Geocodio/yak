@@ -5,7 +5,7 @@
 # Facts from the cache can name the kernel that ran before a reboot.
 - name: Read the running kernel
   ansible.builtin.setup:
-    filter: ansible_kernel
+    filter: kernel
 
 # Fresh lists decide, also in a check run.
 - name: Refresh the package lists
