@@ -42,11 +42,11 @@ struct YakTimelineProvider: AppIntentTimelineProvider {
         return Timeline(entries: Self.entries(now: now, refresh: refresh), policy: .after(next))
     }
 
-    /// The same content at later dates, so ages and "Updated" lines advance without a reload.
+    /// The same content at later dates, so ages, "Updated" lines and the light advance without a reload.
     static func entries(now: Date, refresh: WidgetRefresh) -> [YakEntry] {
-        [0, 1, 2, 3, 6].map {
-            YakEntry(date: now.addingTimeInterval(TimeInterval($0) * 3600), refresh: refresh, isPlaceholder: false)
-        }
+        let dates = [0, 1, 2, 3, 6].map { now.addingTimeInterval(TimeInterval($0) * 3600) }
+        return (dates + [TimeOfDay.nextChange(after: now)]).sorted()
+            .map { YakEntry(date: $0, refresh: refresh, isPlaceholder: false) }
     }
 
     /// Neutral sample rows; the views redact them.

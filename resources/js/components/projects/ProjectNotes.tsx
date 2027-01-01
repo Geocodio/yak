@@ -2,7 +2,7 @@ import { Button, Textarea } from '@geocodio/console-ui';
 import { Link, router } from '@inertiajs/react';
 import { Plus, X } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
-import { dayOf } from '@/components/projects/projectThreads';
+import { dayOf } from '@/components/projects/threadsOfProject';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { update } from '@/routes/projects';
 import { destroy, store } from '@/routes/projects/decisions';

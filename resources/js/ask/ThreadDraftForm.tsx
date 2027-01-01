@@ -12,7 +12,7 @@ import { WORK_TYPES } from '@/components/threads/threadMarks';
 import { claudeAccounts } from '@/routes/settings';
 import { connect } from '@/routes/settings/github';
 import type { AskSetup } from '@/types/ask';
-import { Trail } from './AskLandscape';
+import { Trail } from './Trail';
 import { changeDraft, type ThreadDraft } from './askStore';
 import { isCalm, SOFT_SPRING } from './motion';
 import { isTyping } from './page';

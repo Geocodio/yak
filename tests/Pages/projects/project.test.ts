@@ -3,6 +3,12 @@ import { expect, test } from '../support/yak.ts';
 const project = '/projects/prjct001';
 
 test.describe('a project', () => {
+    test('stands in its own mountains', async ({ yak, page }) => {
+        await yak.open('projects/full');
+
+        await expect(page.getByTestId('project-header').getByTestId('project-land')).toBeVisible();
+    });
+
     test('answers the question of a thread in place', async ({ yak, page }) => {
         await yak.open('projects/full');
 

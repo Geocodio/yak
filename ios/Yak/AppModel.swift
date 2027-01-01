@@ -21,6 +21,10 @@ final class AppModel {
     var over: ShellModel?
     private(set) var yaks: [Instance] = []
     private(set) var removing: Set<UUID> = []
+    /// The Yaks that no longer know this phone.
+    private(set) var signedOut: Set<UUID> = []
+    /// The Yak that was just paired, while the app offers its notifications.
+    private(set) var notificationOffer: Instance?
     var showsSettings = false
 
     /// The pairing in progress for a scanned or opened link, kept while it shows a problem.
@@ -113,8 +117,15 @@ final class AppModel {
         await eraseOldApp()
     }
 
-    private func showActiveYak(at path: String? = nil) async {
+    private func reloadYaks() async {
         yaks = await instances.all()
+        var signedOut: Set<UUID> = []
+        for yak in yaks where await instances.state(of: yak.id) == .needsPairing { signedOut.insert(yak.id) }
+        self.signedOut = signedOut
+    }
+
+    private func showActiveYak(at path: String? = nil) async {
+        await reloadYaks()
         guard let active = await instances.active() else {
             shell = nil
             over = nil
@@ -269,7 +280,7 @@ final class AppModel {
             _ = await revoked(yak, token: token)
             return
         } catch { return }
-        yaks = await instances.all()
+        await reloadYaks()
         guard let updated = yaks.first(where: { $0.id == yak.id }) else { return }
         let links = ShellLinks(instanceURL: updated.url, previewHostSuffix: updated.previewHostSuffix)
         for pane in openPanes(of: yak) { pane.shell.links = links }
@@ -328,6 +339,7 @@ final class AppModel {
         await push.forget(yak)
         eraseFiles(of: yak.id)
         WidgetCenter.shared.reloadAllTimelines()
+        await reloadYaks()
         for pane in openPanes(of: yak) {
             pane.over = nil
             pane.shell.showSignedOut()
@@ -516,10 +528,27 @@ final class AppModel {
         pairingCount += 1
         // The pairing screen closes when this returns, so nothing here waits for a server or for the person.
         Task {
-            await push.paired(yak)
+            await offerNotifications(for: yak)
             await refreshYaks()
         }
     }
+
+    func offerNotifications(for yak: Instance) async {
+        // The Yak says with its first answer whether it can push. One that did not answer yet is asked again.
+        var current = await instances.all().first { $0.id == yak.id } ?? yak
+        if current.push == nil {
+            await refresh(yak)
+            current = await instances.all().first { $0.id == yak.id } ?? yak
+        }
+        if await push.paired(current) { notificationOffer = yak }
+    }
+
+    func acceptNotificationOffer() async {
+        await push.turnOn()
+        notificationOffer = nil
+    }
+
+    func declineNotificationOffer() { notificationOffer = nil }
 
     func pairAgain(_ yak: Instance) {
         addressToConnect = yak.url
@@ -546,7 +575,8 @@ final class AppModel {
     func scanAgain() {
         dismissLinkPairing()
         wantsScanner = true
-        if route != .connect { showsConnect = true }
+        // The settings open the scanner in their own pairing sheet. A second sheet would wait behind them.
+        if route != .connect, !showsSettings { showsConnect = true }
     }
 
     /// Gives up on a redeem that takes too long without asking the Yak anything else.

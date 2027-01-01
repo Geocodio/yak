@@ -8,6 +8,9 @@ targets:
       - path: Shared/Storage
       - path: Shared/Intents
       - path: Shared/Widgets
+      - path: Shared/Land
+      - path: ../resources/js/land/land.json
+        buildPhase: resources
     dependencies:
       - package: YakKit
     settings:

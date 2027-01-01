@@ -10,7 +10,7 @@ final class ShareExtensionModel {
         case signedOut(String)
         /// The Keychain could not be read: not the same as signed out, and worth another try.
         case unreadable
-        case loading, ready, sending
+        case loading, ready, sending, sent
     }
 
     private(set) var phase: Phase = .loading
@@ -64,6 +64,15 @@ final class ShareExtensionModel {
         guard instance != nil else { return nil }
         return ShareDraft(
             typed: typed, inputs: importResult.inputs, target: target, form: form, model: model, context: context)
+    }
+
+    /// The pictures that are sent, in their order.
+    var pictures: [URL] {
+        let all: [URL] = importResult.inputs.compactMap {
+            guard case .image(let name) = $0 else { return nil }
+            return try? files.fileURL("\(stagingFolder)/\(name)")
+        }
+        return Array(all.prefix(context?.limits.maxFiles ?? 8))
     }
 
     var problem: ShareProblem? { draft?.problem }
@@ -226,6 +235,7 @@ final class ShareExtensionModel {
             try await sender.send(outbox, stagingFolder: stagingFolder, to: instance, token: token)
             removeStaging()
             rememberRepository(on: instance)
+            phase = .sent
             return true
         } catch {
             phase = .ready

@@ -31,7 +31,7 @@ actor RecordingTransport: HTTPTransport {
     }
 }
 
-private final class FakePermission: NotificationPermission, @unchecked Sendable {
+final class FakePermission: NotificationPermission, @unchecked Sendable {
     private let lock = NSLock()
     private var state: NotificationAuthorization
     private(set) var requests = 0
@@ -95,7 +95,7 @@ struct PushRig {
     let instances: InstanceStore
     let tokens = InMemoryTokenStore()
     let transport = RecordingTransport()
-    fileprivate let permission: FakePermission
+    let permission: FakePermission
     fileprivate let center = FakeCenter()
     fileprivate let activities = FakeActivityHost()
     let home: Instance
@@ -150,13 +150,15 @@ private func payload(_ name: String) throws -> PushPayload {
 
 @MainActor
 struct PushControllerTests {
-    @Test func pairingAsksForThePermissionOnce() async throws {
+    @Test func aPairingOffersNotificationsUntilIOSHasAsked() async throws {
         let rig = try await PushRig(.notDetermined)
-        await rig.push.paired(rig.home)
+        #expect(await rig.push.paired(rig.home))
+        #expect(rig.permission.requests == 0)
+        await rig.push.turnOn()
         #expect(rig.permission.requests == 1)
         #expect(rig.push.authorization == .authorized)
         #expect(rig.permission.registrations == 1)
-        await rig.push.paired(rig.other)
+        #expect(await rig.push.paired(rig.other) == false)
         #expect(rig.permission.requests == 1)
     }
 

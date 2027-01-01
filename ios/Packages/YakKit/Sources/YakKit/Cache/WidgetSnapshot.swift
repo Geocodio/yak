@@ -95,7 +95,11 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
                 isPrivate: row.isPrivate, detail: detail(row.step),
                 lastActivityAt: date(row.lastActivityAt))
         }
-        let needsYou: [WidgetItem] = list.needsYou.prefix(itemLimit * 4).compactMap { entry in
+        // The server counts a starred thread that needs the person, but lists it only under its star. A finished
+        // thread that the person did not open yet has the reason `unseen`, and is not in the count.
+        let starred = list.starred.lazy.filter { $0.needsYouReason != nil && $0.needsYouReason != .unseen }
+            .prefix(itemLimit).map(needsYouItem)
+        let others: [WidgetItem] = list.needsYou.prefix(itemLimit * 4).compactMap { entry in
             switch entry {
             case .thread(let row): needsYouItem(row)
             case .task(let task):
@@ -117,7 +121,7 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
         return WidgetSnapshot(
             instanceName: WidgetText.bounded(instanceName, limit: WidgetText.instanceNameLimit),
             needsYouCount: WidgetText.clamped(list.needsYouCount),
-            needsYou: Array(needsYou.prefix(itemLimit)), running: running, updatedAt: now)
+            needsYou: Array((starred + others).prefix(itemLimit)), running: running, updatedAt: now)
     }
 
     private static func date(_ text: String?) -> Date? {

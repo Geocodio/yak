@@ -10,6 +10,8 @@ host_allowed_files=(
     Packages/YakKit/Sources/YakKit/Intents/QuickActionItems.swift
     # The reserved .invalid domain builds a response object for a stored answer; no request is made.
     Packages/YakKit/Sources/YakKit/Uploads/UploadLedger.swift
+    # Apple's page about TestFlight, where updates of the app come from.
+    Yak/Support/AppUpdate.swift
 )
 
 release_swift_files() {

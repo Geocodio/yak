@@ -13,17 +13,9 @@ struct ConnectView: View {
     @ScaledMetric(relativeTo: .subheadline) private var stepSize: CGFloat = 28
 
     var body: some View {
-        ActionPage {
-            Image(systemName: "qrcode.viewfinder")
-                .font(.system(size: 44, weight: .light))
-                .foregroundStyle(Color.yakMuted)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 12) {
-                Text("connect.title").font(.yak(.largeTitle, .bold))
-                Text("connect.body")
-                    .font(.yak(.body)).foregroundStyle(Color.yakMuted)
-            }
-            VStack(alignment: .leading, spacing: 16) {
+        LandPage(isHigh: true) {
+            VStack(alignment: .leading, spacing: 18) {
+                Text("connect.title").font(.yak(.largeTitle, .bold)).accessibilityAddTraits(.isHeader)
                 #if os(visionOS)
                     hint(number: 1, title: "connect.typed.hint1.title", detail: "connect.typed.hint1.detail")
                     hint(number: 2, title: "connect.typed.hint2.title", detail: "connect.typed.hint2.detail")
@@ -31,15 +23,18 @@ struct ConnectView: View {
                     hint(number: 1, title: "connect.hint1.title", detail: "connect.hint1.detail")
                     hint(number: 2, title: "connect.hint2.title", detail: "connect.hint2.detail")
                 #endif
+                Spacer(minLength: 12)
+                VStack(spacing: 10) {
+                    // Apps on the headset cannot use its cameras, so a person types the address there.
+                    #if os(visionOS)
+                        Button("connect.enterAddress") { showsAddress = true }.buttonStyle(PrimaryButtonStyle())
+                    #else
+                        Button("connect.scan") { showsScan = true }.buttonStyle(PrimaryButtonStyle())
+                        Button("connect.enterAddress") { showsAddress = true }.buttonStyle(LandButtonStyle())
+                    #endif
+                }
             }
-        } actions: {
-            // Apps on the headset cannot use its cameras, so a person types the address there.
-            #if os(visionOS)
-                Button("connect.enterAddress") { showsAddress = true }.buttonStyle(PrimaryButtonStyle())
-            #else
-                Button("connect.scan") { showsScan = true }.buttonStyle(PrimaryButtonStyle())
-                Button("connect.enterAddress") { showsAddress = true }.buttonStyle(SecondaryButtonStyle())
-            #endif
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onChange(of: model.wantsScanner, initial: true) {
             guard model.wantsScanner else { return }
@@ -48,11 +43,7 @@ struct ConnectView: View {
         }
         .navigationDestination(isPresented: $showsScan) {
             ScanCodeView(
-                onLink: { link in
-                    // Back to the connect screen, so a failed pairing leaves a scanner that works again.
-                    showsScan = false
-                    Task { await model.pair(link: link) }
-                },
+                isPaused: model.linkPairing != nil, onLink: { link in Task { await model.pair(link: link) } },
                 onEnterAddress: {
                     showsScan = false
                     showsAddress = true
@@ -71,15 +62,15 @@ struct ConnectView: View {
     }
 
     private func hint(number: Int, title: LocalizedStringKey, detail: LocalizedStringKey) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(spacing: 14) {
             Text(verbatim: "\(number)")
                 .font(.yak(.subheadline, .bold))
                 .frame(minWidth: stepSize, minHeight: stepSize)
-                .overlay(Circle().stroke(Color.yakMuted, lineWidth: 1))
+                .background(Color.onLandFill, in: .circle)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.yak(.headline))
-                Text(detail).font(.yak(.subheadline)).foregroundStyle(Color.yakMuted)
+                Text(detail).font(.yak(.subheadline)).foregroundStyle(Color.onLandMuted)
             }
         }
         .accessibilityElement(children: .combine)

@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - 'ios/**'
+      - 'resources/js/land/land.json'
       - '.github/workflows/ios-release.yml'
   schedule:
     # The 1st of every other month. TestFlight builds expire after 90 days; `refresh` rebuilds the

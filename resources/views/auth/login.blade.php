@@ -3,7 +3,7 @@
         <video id="yak-video" muted playsinline preload="auto" poster="{{ asset('videos/yak-sunglasses-poster.jpg') }}" src="{{ asset('videos/yak-sunglasses.mp4') }}"></video>
     </div>
 
-    <h1 class="title">Y<span class="a">a</span>k.</h1>
+    <h1 class="title">Yak.</h1>
     <p class="eyebrow">Your team's coding agent</p>
 
     <a href="{{ route('auth.google') }}" data-testid="google-signin" class="btn">
