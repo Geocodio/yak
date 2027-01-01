@@ -37,7 +37,7 @@ require_once __DIR__ . '/../../../Support/ReviewCopyHelpers.php';
 beforeEach(function (): void {
     reviewWorld($this);
     Queue::fake();
-    $this->commandFailures = ['test -f' => ''];
+    $this->commandFailures = ['test -f' => '', 'test -e' => ''];
     $this->recipe = ['port' => 8000, 'health_probe_path' => '/up', 'cold_start' => 'docker compose up -d', 'checkout_refresh' => 'make build'];
     $this->repository->update(['preview_manifest' => $this->recipe]);
     $this->builds = app(ReviewBuilds::class);
@@ -560,9 +560,10 @@ test('the case picker waits for the build and then uses it', function (bool $has
         ->and(timesRan($this, 'incus copy'))->toBe(0);
 
     runReviewBuild($build);
+    $this->ran = [];
     app()->call([new PickReviewCasesJob($task), 'handle']);
 
     expect(implode("\n", $this->ran))->toContain("incus copy {$build->container_name} task-{$task->id}")
         ->and(timesRan($this, 'make build'))->toBe($refreshes)
         ->and($task->refresh()->status)->not->toBe(TaskStatus::Pending);
-})->with(['no dataset' => [false, 1], 'the build lost its data' => [true, 2]]);
+})->with(['no dataset' => [false, 0], 'the build lost its data' => [true, 1]]);
