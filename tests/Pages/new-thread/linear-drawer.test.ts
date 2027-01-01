@@ -176,3 +176,23 @@ test('"New thread" in the palette keeps the ticket of the dialog that is open', 
     await expect(page.getByTestId('app-palette')).toHaveCount(0);
     await expect(ticket).toContainText('ENG-244');
 });
+
+test('the tickets stay away after a visit to the start screen, which has them in the page', async ({ yak, page }) => {
+    // The rail loads the start screen ahead as soon as a page opens.
+    yak.serve('home/start', (props) => {
+        props.nav = { ...props.nav, hasLinearTickets: true };
+        props.linearTickets = savedPage('new-thread/linear').props.linearTickets;
+    });
+    await open(yak, page);
+    await tab(page).click();
+    await expect(page.getByTestId('linear-ticket-ENG-244')).toBeVisible();
+
+    await page.locator('a[href="/"]').first().click();
+    await expect(page.getByTestId('start-screen')).toBeVisible();
+    await expect(tab(page)).toHaveCount(0);
+    await page.goBack();
+
+    await expect(tab(page)).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByTestId('linear-drawer')).toHaveAttribute('data-state', 'closed');
+    await expect(panel(page)).toHaveCount(0);
+});

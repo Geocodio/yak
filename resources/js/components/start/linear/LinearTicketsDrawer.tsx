@@ -68,6 +68,7 @@ export function LinearTicketsDrawer() {
     useLayoutEffect(() => {
         const layer = layerRef.current;
         if (layer === null || !isMounted) {
+            setIsMounted(false);
             slide.current?.cancel();
             slide.current = null;
 
