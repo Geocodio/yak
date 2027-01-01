@@ -168,6 +168,10 @@ export function LandYak({ ref: yakRef, place, hasHat }: { ref: RefObject<HTMLSpa
     }, [scene]);
 
     useEffect(() => {
+        // A yak that nobody touched yet stands still, so the page draws nothing.
+        if (!isClose && scene.walksUntil === 0) {
+            return;
+        }
         scene.walksUntil = performance.now() / 1000 + WALK_SECONDS;
         run();
     }, [isClose, run, scene]);
