@@ -10,6 +10,9 @@ targets:
           - Support/Info.plist
           - Yak.entitlements
       - path: Shared/Storage
+      - path: Shared/Land
+      - path: ../resources/js/land/land.json
+        buildPhase: resources
       - path: YakVision
         excludes:
           - target.yml
