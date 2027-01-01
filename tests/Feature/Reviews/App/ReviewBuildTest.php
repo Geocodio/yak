@@ -274,6 +274,18 @@ test('the request asks GitHub for the commit, and leaves out one that is not the
     'a recipe that builds nothing' => [fn (object $test): mixed => $test->repository->update(['preview_manifest' => ['port' => 8000, 'health_probe_path' => '/up']]), false],
 ]);
 
+test('a build that waited in the line runs no code when the pull request may not run any more', function (Closure $change, string $code): void {
+    $build = requestReviewBuild($this);
+    $change($this);
+
+    expect(runReviewBuild($build)->status)->toBe(DeploymentStatus::Failed)
+        ->and($build->fresh()->review_state['code'])->toBe($code)
+        ->and(timesRan($this, 'incus copy'))->toBe(0);
+})->with([
+    'the author lost write access' => [fn (object $test): string => $test->authorRole = 'read', 'refused'],
+    'the pull request closed' => [fn (object $test): string => $test->pullRequest['state'] = 'closed', 'closed'],
+]);
+
 test('each night builds the default branch of the repositories that are reviewed in Yak', function (): void {
     $this->builds->requestNightly();
     Queue::assertNothingPushed();
