@@ -19,50 +19,63 @@
         @endif
     @else
         <h1>{{ $outcome->state === 'waiting_for_slot' ? 'Waiting for a free sandbox' : 'Waking up the preview' }}</h1>
-        {{-- The app's terrain wait, drawn on the server: the same rings and CSS, moving with CSS only. --}}
-        <style>
-            {!! file_get_contents(resource_path('css/terrain.css')) !!}
-            .terrain-band { --accent-text: var(--yak-orange); width: 100%; margin: 4px 0 26px; text-align: left; }
-            .terrain-labels ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
-            .terrain-labels li { color: color-mix(in srgb, var(--yak-slate) 55%, transparent); }
-            .terrain-labels li.is-current { order: -1; font-size: 16px; font-weight: 500; color: var(--yak-slate); }
-            .terrain-labels li:not(.is-current)::before { content: '\2713\00a0'; color: var(--yak-green); }
-        </style>
+        {{-- The land of the app, drawn on the server from the same numbers. It rises with CSS only. --}}
         @php
             $steps = $outcome->steps === [] ? [$outcome->state === 'waiting_for_slot' ? 'Waiting for a free sandbox' : 'Waking the sandbox'] : $outcome->steps;
+            [$farRidge, $middleRidge, $nearRidge, $nearestRidge, $front] = \App\Support\LandRidges::paths();
+            $strengths = [34, 39, 44, 49];
         @endphp
-        <div class="terrain-band" data-testid="preview-terrain">
-            <svg class="terrain-svg" width="1100" height="140" viewBox="0 0 1100 140" aria-hidden="true">
-                <g class="terrain-settle">
-                    <g class="terrain-breathe">
-                        <g class="terrain-drift">
-                            @foreach (\App\Support\TerrainRings::terrain() as $ring)
-                                <path d="{{ $ring['d'] }}" stroke-width="{{ $ring['width'] }}" stroke-opacity="{{ $ring['opacity'] }}"/>
-                            @endforeach
-                        </g>
-                        @foreach (\App\Support\TerrainRings::steps(count($steps)) as $ring)
-                            <path class="terrain-step" d="{{ $ring }}" stroke-width="1.8"/>
-                            <path class="terrain-wave" d="{{ $ring }}" stroke-width="1.4"/>
-                        @endforeach
-                        <circle class="terrain-dot" cx="{{ \App\Support\TerrainRings::CENTER }}" cy="{{ \App\Support\TerrainRings::CENTER }}" r="4"/>
-                    </g>
-                </g>
-            </svg>
-            <div class="terrain-labels">
-                <ul data-testid="preview-steps">
-                    @foreach ($steps as $step)
-                        <li @class(['is-current' => $loop->last])>{{ $step }}</li>
+        <style>
+            @foreach (\App\Support\LandRidges::palettes() as $time => $palette)
+                .land{{ $time === 'day' ? '' : "[data-time={$time}]" }} {
+                    @foreach ($palette['ridges'] as $index => $color)
+                        --ridge-{{ $index }}: color-mix(in srgb, {{ $color }} {{ $strengths[$index] }}%, var(--yak-cream));
+                        --mist-{{ $index }}: color-mix(in srgb, color-mix(in srgb, {{ $palette['sky'][2] }} {{ 62 - 10 * $index }}%, {{ $color }}) {{ $strengths[$index] }}%, var(--yak-cream));
                     @endforeach
-                </ul>
-            </div>
+                    --front: color-mix(in srgb, {{ $palette['front'] }} 38%, var(--yak-cream));
+                }
+            @endforeach
+            .land { position: fixed; z-index: 0; left: 0; bottom: 0; width: 100%; height: min(42vh, 37vw); pointer-events: none; }
+            .land-peak { transform: scaleY(0.05); transform-origin: 0 6px; opacity: 0; transition: transform 1s cubic-bezier(0.2, 1.3, 0.4, 1), opacity 0.5s ease-out; }
+            .land-peak.is-raised { transform: none; opacity: 1; }
+            .land-steps ul { list-style: none; margin: 4px 0 26px; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 14px; }
+            .land-steps li { color: color-mix(in srgb, var(--yak-slate) 80%, transparent); }
+            .land-steps li.is-current { order: -1; font-size: 16px; font-weight: 500; color: var(--yak-slate); }
+            .land-steps li:not(.is-current)::before { content: '\2713\00a0'; color: var(--yak-green); }
+            @media (prefers-reduced-motion: reduce) { .land-peak { transition: none; } }
+        </style>
+        <svg class="land" viewBox="{{ -\App\Support\LandRidges::WIDTH / 2 }} -250 {{ \App\Support\LandRidges::WIDTH }} {{ 250 + \App\Support\LandRidges::BOTTOM }}" preserveAspectRatio="xMidYMax slice" aria-hidden="true" data-testid="preview-land">
+            <defs>
+                @foreach ($strengths as $index => $strength)
+                    <linearGradient id="ridge-{{ $index }}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="{{ [-140, 10, 30, 50][$index] }}" y2="{{ [20, 48, 72, 98][$index] }}">
+                        <stop offset="0" style="stop-color: var(--ridge-{{ $index }})"/>
+                        <stop offset="1" style="stop-color: var(--mist-{{ $index }})"/>
+                    </linearGradient>
+                @endforeach
+            </defs>
+            <path d="{{ $farRidge }}" fill="url(#ridge-0)"/>
+            @for ($step = 0; $step < \App\Support\LandRidges::peakCount(); $step++)
+                <path class="{{ $step < count($steps) - 1 ? 'land-peak is-raised' : 'land-peak' }}" d="{{ \App\Support\LandRidges::peak($step) }}" fill="url(#ridge-0)"/>
+            @endfor
+            @foreach ([1 => $middleRidge, 2 => $nearRidge, 3 => $nearestRidge] as $index => $ridge)
+                <path d="{{ $ridge }}" fill="url(#ridge-{{ $index }})"/>
+            @endforeach
+            <path d="{{ $front }}" style="fill: var(--front)"/>
+        </svg>
+        <div class="land-steps">
+            <ul data-testid="preview-steps">
+                @foreach ($steps as $step)
+                    <li @class(['is-current' => $loop->last])>{{ $step }}</li>
+                @endforeach
+            </ul>
         </div>
         <script>
             (function () {
                 const startedAt = Date.now();
                 const stepList = document.querySelector('[data-testid="preview-steps"]');
-                const band = document.querySelector('[data-testid="preview-terrain"]');
-                const pause = () => band && band.classList.toggle('is-paused', document.hidden);
-                document.addEventListener('visibilitychange', pause);
+                const land = document.querySelector('[data-testid="preview-land"]');
+                const hours = @json(\App\Support\LandRidges::hours());
+                land.dataset.time = Object.keys(hours).filter((time) => new Date().getHours() >= hours[time]).pop() ?? 'night';
                 function next() {
                     setTimeout(probe, Date.now() - startedAt < 3000 ? 250 : 1000);
                 }
@@ -89,6 +102,7 @@
                                 item.classList.toggle('is-current', index === status.steps.length - 1);
                                 return item;
                             }));
+                            land.querySelectorAll('.land-peak').forEach((peak, index) => peak.classList.toggle('is-raised', index < status.steps.length - 1));
                         }
                     } catch (_) {
                     } finally {
