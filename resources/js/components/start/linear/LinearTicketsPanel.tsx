@@ -289,7 +289,8 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const doneInCycle = inCycle.filter(isDone).length;
     const hasProgress = isOwnTab && scope === 'cycle' && inCycle.length > 0;
     const frame = cn(
-        'flex flex-col bg-[var(--tickets-surface)] text-[13px]',
+        // A click on plain text focuses the panel itself, so Escape still reaches it.
+        'flex flex-col bg-[var(--tickets-surface)] text-[13px] outline-none',
         // Beside the page it is a sidebar like the one on the left. Under the composer it is a card.
         isDocked ? '[--tickets-surface:var(--sidebar)]' : '[--tickets-surface:var(--panel)]',
         !isDocked ? 'mt-6 w-full overflow-hidden rounded-xl border border-hair' : isTicketDocked && isCovering ? 'absolute inset-0 z-10' : cn('shrink-0 border-hair transition-[width] duration-200 ease-out motion-reduce:transition-none', isTicketDocked ? 'w-[clamp(560px,calc(100%-360px),920px)]' : 'w-[clamp(350px,36%,400px)]', drawer === undefined ? 'border-l' : 'max-w-full overflow-hidden rounded-xl border shadow-overlay'),
@@ -301,7 +302,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     };
 
     if (isPickingPerson) {
-        return <aside className={cn(frame, !isDocked && 'max-h-[70svh]')} aria-label="Your Linear tickets"><LinearPersonPicker onClose={closePersonPicker} /></aside>;
+        return <aside tabIndex={-1} className={cn(frame, !isDocked && 'max-h-[70svh]')} aria-label="Your Linear tickets"><LinearPersonPicker onClose={closePersonPicker} /></aside>;
     }
 
     const details = () => {
@@ -323,11 +324,11 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     };
 
     if (isTicketDocked) {
-        return <aside className={frame} aria-label="Your Linear tickets" onKeyDown={backOnEscape}>{details()}</aside>;
+        return <aside tabIndex={-1} className={frame} aria-label="Your Linear tickets" onKeyDown={backOnEscape}>{details()}</aside>;
     }
 
     return (
-        <aside id="linear-tickets" className={cn(frame, !isDocked && 'scroll-mt-3')} aria-label="Your Linear tickets" data-testid="linear-tickets">
+        <aside tabIndex={-1} id="linear-tickets" className={cn(frame, !isDocked && 'scroll-mt-3')} aria-label="Your Linear tickets" data-testid="linear-tickets">
             <div className={cn('px-3.5 pb-3 pt-3', data.connection === 'connected' && 'border-b border-hair')}>
                 <div className="flex min-h-[30px] items-center gap-2">
                     {isListed ? (

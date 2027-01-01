@@ -148,3 +148,16 @@ test('with reduced motion the tickets open and close at once', async ({ yak, pag
     await tab(page).click();
     await expect(panel(page)).toHaveCount(0);
 });
+
+test('Escape still works after a click on plain text in the tickets', async ({ yak, page }) => {
+    await open(yak, page);
+    await tab(page).click();
+    await page.getByTestId('linear-ticket-ENG-244').getByRole('button', { name: /^Password reset/ }).click();
+    await panel(page).getByRole('heading', { name: /^Password reset/ }).click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('linear-list')).toBeVisible();
+
+    await page.getByTestId('linear-cycle').getByText('Cycle 9', { exact: true }).click();
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toHaveCount(0);
+});
