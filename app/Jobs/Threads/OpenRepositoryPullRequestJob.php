@@ -105,7 +105,7 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
         }
 
         if (! isset($pull['number'], $pull['html_url'])) {
-            throw new \RuntimeException('GitHub PR creation failed: ' . ($pull['message'] ?? json_encode($pull)));
+            throw new \RuntimeException('GitHub PR creation failed: ' . GitHubAppService::pullRequestRefusal($pull));
         }
 
         $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? ''), $pull);

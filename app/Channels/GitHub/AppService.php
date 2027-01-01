@@ -449,6 +449,24 @@ class AppService
     }
 
     /**
+     * Why GitHub refused a pull request. Its message is often only "Validation Failed"; the errors say what was wrong.
+     *
+     * @param  array<string, mixed>  $answer
+     */
+    public static function pullRequestRefusal(array $answer): string
+    {
+        $message = (string) ($answer['message'] ?? json_encode($answer));
+        $reasons = array_filter(array_map(
+            fn (mixed $error): string => is_array($error)
+                ? (string) ($error['message'] ?? trim(($error['field'] ?? '') . ' ' . ($error['code'] ?? '')))
+                : (string) $error,
+            (array) ($answer['errors'] ?? []),
+        ));
+
+        return $reasons === [] ? $message : $message . ': ' . implode('; ', $reasons);
+    }
+
+    /**
      * Open a pull request, throwing a RequestException on a non-2xx answer so
      * the caller sees GitHub's status and message.
      *
