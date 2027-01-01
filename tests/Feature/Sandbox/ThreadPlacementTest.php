@@ -931,6 +931,14 @@ test('a route says when an equally full server that goes first had no room', fun
     expect(routeOf($thread))->toBe(['local', PlacementReason::NextBest, ['local' => 'Chosen', 'runner-1' => 'No free place']]);
 });
 
+test('a route shows no memory below zero when the disk cache counts as free', function (): void {
+    app(SandboxManager::class)->memoryBytes = 80 * PLACEMENT_GB;
+    threadRunner('runner-1');
+    takesPlace(newThread());
+
+    expect(ThreadPlacement::query()->sole()->compared[0]['memory'])->toBe(0);
+});
+
 test('a route names the warm sandbox and the parent', function (): void {
     threadRunner('runner-1', load: 3.0);
     threadRunner('runner-2');

@@ -241,7 +241,8 @@ class SandboxPlacement
      */
     private function compared(string $server, array $measure, string $result): array
     {
-        $percent = fn (?float $share): ?int => $share === null ? null : (int) round($share * 100);
+        // The disk cache counts as free memory, which can make more free than there is.
+        $percent = fn (?float $share): ?int => $share === null ? null : (int) round(max(0, $share) * 100);
 
         return [
             'server' => $server,
