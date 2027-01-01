@@ -168,6 +168,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $all_ready_notified_at
  * @property int|null $continued_from_thread_id
  * @property int|null $follows_thread_id
+ * @property int|null $moved_to_thread_id The thread that the request of this one went to, when the task that holds it left.
  * @property int|null $automation_run_id
  * @property int|null $started_by_run_id The run that started this thread with `start_thread`.
  * @property string|null $automation_key What makes two threads of an automation the same work.

@@ -373,6 +373,9 @@ class VisibilityRoutes
             // Host-only protocol for the broker and the CLI behind the session-store token: no signed-in user exists to filter for.
             'session-store.append', 'session-store.checkpoint', 'session-store.file', 'session-store.files',
             'session-store.length', 'session-store.read', 'session-store.tree',
+            // Build Mac protocol behind a Mac's own token: no signed-in person exists to filter for. A run is found only for
+            // the Mac that claimed it; MacApiTest covers another Mac and every other token.
+            'mac.report', 'mac.runs.files', 'mac.runs.log', 'mac.runs.results', 'mac.runs.finish',
             ...self::groupNames('global'),
         ];
     }
