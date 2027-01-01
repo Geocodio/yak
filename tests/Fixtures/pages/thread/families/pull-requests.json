@@ -390,11 +390,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_started",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -402,8 +402,8 @@
                         "title": "Launch the widget",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_started",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -630,6 +630,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -838,7 +839,6 @@
         ],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "secretRequests": [],
@@ -1097,6 +1097,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/7",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -1140,6 +1160,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/website/12",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -1155,7 +1195,7 @@
         "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "a1635e2ef4e15b4e84634d152ab67b76",
+    "version": "15864db1aa5620dcab50241b00c532d0",
     "sharedProps": [
         "errors",
         "userActionRuns",

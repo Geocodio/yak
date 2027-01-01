@@ -6,6 +6,7 @@ use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TeleportError;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
+use App\Http\Middleware\AuthenticateBuildMac;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ClientProtocol;
 use App\Http\Middleware\DesktopSession;
@@ -73,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ssh-internal-token' => VerifySshInternalToken::class,
             'client.protocol' => ClientProtocol::class,
             'auth.device' => AuthenticateDevice::class,
+            'auth.mac' => AuthenticateBuildMac::class,
             'device.kind' => EnsureDeviceKind::class,
             'not.desktop' => EnsureNotDesktopSession::class,
             'task.drive' => EnsureTaskDriveRights::class,
@@ -83,7 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // The preview cookie is minted as a raw Set-Cookie header on the preview host, so it is never Laravel-encrypted.
         $middleware->encryptCookies(except: [PreviewAccess::COOKIE_NAME]);
         // The embed hand-off has no session yet; the single-use code in its body, the user agent and Sec-Fetch-Site guard it.
-        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'internal/*', 'app/embed/session', 'desktop/session']);
+        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'api/mac/*', 'internal/*', 'app/embed/session', 'desktop/session']);
         $middleware->web(append: [
             AppEmbedSession::class,
             DesktopSession::class,
@@ -129,7 +131,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // A tab still open on a thread that was just deleted lands on the home page with the delete's outcome, not on a 404 it would reload into.
         $exceptions->render(fn (NotFoundHttpException $e, Request $request) => ThreadActionRunsData::redirectAfterDelete($request));
 
-        // The CLI and app APIs answer every error as {"error", "message", "details"?}.
+        // The CLI, app and build Mac APIs answer every error as {"error", "message", "details"?}.
         $exceptions->render(function (ValidationException $e, Request $request) {
             if (ClientApi::for($request) === null) {
                 return null;

@@ -310,7 +310,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -421,11 +421,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -433,8 +433,8 @@
                         "title": "Add the export",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -567,7 +567,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -639,7 +639,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -651,10 +651,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -762,6 +762,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -1059,7 +1060,6 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "secretRequests": [],
@@ -1224,6 +1224,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/12",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -1241,7 +1261,7 @@
         }
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "15864db1aa5620dcab50241b00c532d0",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1274,7 +1294,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d3d2f2bbc678"
+                        "showKey": "652d1a2b5e00"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1282,7 +1302,7 @@
                     "sequence": 2,
                     "type": "child",
                     "data": {
-                        "childThreadId": "w2xphf36",
+                        "childThreadId": "6xqrrt02",
                         "name": "api",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1305,7 +1325,7 @@
                     "sequence": 3,
                     "type": "child",
                     "data": {
-                        "childThreadId": "7ygr071c",
+                        "childThreadId": "15btk5zk",
                         "name": "website",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1328,7 +1348,7 @@
                     "sequence": 4,
                     "type": "child",
                     "data": {
-                        "childThreadId": "4dp38q45",
+                        "childThreadId": "dfhqydbg",
                         "name": "docs",
                         "kind": "implement",
                         "model": "sonnet",
@@ -1357,7 +1377,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "fa5a72971ea2"
+                        "showKey": "24505d5a199c"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1371,7 +1391,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d9ac2d8e5d7b"
+                        "showKey": "a83fb5045534"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1385,7 +1405,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "0be362ab1589"
+                        "showKey": "42514557a338"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1521,7 +1541,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

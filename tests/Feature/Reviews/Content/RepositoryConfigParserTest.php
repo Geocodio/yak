@@ -129,3 +129,21 @@ it('limits AGENTS.md to 10000 characters and passes preview.sh through', functio
         ->and(reviewsG5Parse(str_repeat('a', 10001), 'AGENTS.md')['errors'])->toBe(['AGENTS.md: must be at most 10000 characters'])
         ->and(reviewsG5Parse("#!/bin/sh\nmake\n", 'preview.sh')['data'])->toBe("#!/bin/sh\nmake\n");
 });
+
+it('accepts a mac setup command', function () {
+    $result = reviewsG5Parse("version: 1\nmac: {setup: \"brew install xcodegen\"}\n");
+
+    expect($result['errors'])->toBe([])
+        ->and($result['data']['mac']['setup'])->toBe('brew install xcodegen');
+});
+
+it('rejects an empty or too long mac setup and other mac keys', function (string $mac, string $expectedKey) {
+    $errors = reviewsG5Parse("version: 1\nmac: {$mac}\n")['errors'];
+
+    expect(collect($errors)->contains(fn (string $error): bool => str_starts_with($error, "{$expectedKey}: ")))->toBeTrue();
+})->with([
+    'empty' => ['{setup: ""}', 'mac.setup'],
+    'too long' => ['{setup: ' . str_repeat('a', 2001) . '}', 'mac.setup'],
+    'unknown key' => ['{image: x}', 'mac.image'],
+    'not a mapping' => ['xcode', 'mac'],
+]);

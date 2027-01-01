@@ -6,6 +6,10 @@ const failing = (blockers: ReviewStatus['blockers']) => ({ reviews }: { reviews:
     for (const holder of [...reviews.pullRequests, ...(reviews.tabs ?? [])]) {
         (holder as { status: ReviewStatus }).status = { ...(holder as { status: ReviewStatus }).status, key: 'reviewed', tone: 'you', blockers };
     }
+    // The server lets a failed check lead over a person who was asked.
+    for (const tab of reviews.tabs ?? []) {
+        tab.feedback!.headline.kind = 'status';
+    }
 };
 const check = (name: string, job: number, fix?: KnownCiFix): ReviewStatus['blockers'][number] => ({ kind: 'checks', name, url: `https://github.com/acme/app/actions/runs/1/job/${job}`, ...(fix === undefined ? {} : { fix }) });
 const openFix: KnownCiFix = { state: 'open', number: 9, url: 'https://github.com/acme/app/pull/9', isAwaited: true };

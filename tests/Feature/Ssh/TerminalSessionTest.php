@@ -10,6 +10,7 @@ use App\Exceptions\PushRightNotTaken;
 use App\Jobs\PlaceShellGitHubTokenJob;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Jobs\WakeThreadSandboxJob;
+use App\Models\SshKey;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -27,6 +28,7 @@ use App\Services\Threads\Preview\ThreadPreviewDevServer;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -362,4 +364,29 @@ it('answers the app like a missing thread when the policy hides it', function ()
 
     $this->postJson(appThreadPath($thread, '/terminal-sessions'), [], [...phoneHeadersFor($user), 'Origin' => SSH_TERMINAL_ORIGIN])
         ->assertNotFound();
+});
+
+it('records only the person of the terminal as a shell user of the thread', function () {
+    SshKey::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    $driver = User::factory()->create();
+
+    terminalRedeem(terminalToken($thread, $driver))->assertOk();
+
+    expect(DB::table('thread_shell_users')->where('thread_id', $thread->id)->pluck('user_id')->all())->toBe([$driver->id]);
+});
+
+it('installs no terminal key when it cannot record the person', function () {
+    $thread = Thread::factory()->paused()->create();
+    $token = terminalToken($thread);
+    $line = sshAreaKeyLine();
+    DB::beforeExecuting(function (string $query): void {
+        if (str_contains($query, 'thread_shell_users')) {
+            throw new RuntimeException('The database is gone.');
+        }
+    });
+
+    terminalRedeem($token, $line)->assertServerError();
+
+    expect(implode('', array_column(sshAreaExecs(), 'stdin')))->not->toContain($line);
 });

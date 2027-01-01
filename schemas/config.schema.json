@@ -79,6 +79,19 @@
         }
       }
     },
+    "mac": {
+      "type": "object",
+      "description": "Settings for runs on a build Mac.",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "The command that prepares a fresh macOS VM, for example the installation of build tools. It runs once per VM."
+        }
+      }
+    },
     "data": {
       "type": "object",
       "description": "A large shared dataset that Yak keeps current and clones into every sandbox and preview of this repository. Either the repository names its own download command, or Yak fetches a prefix from the S3-compatible store.",

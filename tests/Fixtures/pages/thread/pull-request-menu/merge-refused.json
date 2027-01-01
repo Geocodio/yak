@@ -814,6 +814,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": true,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/api/418",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -831,7 +851,7 @@
         }
     },
     "url": "/threads/thread01",
-    "version": "7b0b2884ec67c6cfdde63839555e74fe",
+    "version": "d5221ac6f6f1889db0bd047a6d5bad55",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -77,10 +77,10 @@
                     "lastActivityAt": null,
                     "group": "today",
                     "children": [],
-                    "viewerState": "review_for_you",
+                    "viewerState": "checks_running",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "CI passed · your review",
+                    "stateLine": "Yak is checking",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -111,7 +111,7 @@
                     }
                 ]
             },
-            "attentionCount": 1,
+            "attentionCount": 0,
             "grouping": "state",
             "arrangement": [],
             "collapsedGroups": [
@@ -152,7 +152,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -263,11 +263,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -275,8 +275,8 @@
                         "title": "Export usage as CSV",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -400,7 +400,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -472,7 +472,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -484,10 +484,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -592,6 +592,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -631,7 +632,6 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "secretRequests": [],
@@ -1176,9 +1176,208 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/214",
+                        "headline": {
+                            "kind": "outside",
+                            "people": [
+                                {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                }
+                            ],
+                            "itemKey": "thread:1",
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [
+                            {
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": true,
+                                "verdict": "changes_requested",
+                                "isAsked": false,
+                                "askedAt": null,
+                                "open": 2,
+                                "reviews": [
+                                    {
+                                        "key": "said:thread:1",
+                                        "verdict": "comment",
+                                        "at": "2026-03-02T09:30:00+00:00",
+                                        "url": "https://github.com/acme/widgets/pull/42#discussion_r601150909",
+                                        "itemKeys": [
+                                            "thread:1"
+                                        ]
+                                    },
+                                    {
+                                        "key": "review:1",
+                                        "verdict": "changes_requested",
+                                        "at": "2026-03-02T09:30:00+00:00",
+                                        "url": null,
+                                        "itemKeys": [
+                                            "review:1"
+                                        ]
+                                    }
+                                ],
+                                "askAgain": null,
+                                "canAskAgain": false
+                            },
+                            {
+                                "author": {
+                                    "login": "sam-lee",
+                                    "name": "sam-lee",
+                                    "avatarUrl": "https://github.com/sam-lee.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "verdict": null,
+                                "isAsked": true,
+                                "askedAt": null,
+                                "open": 0,
+                                "reviews": [],
+                                "askAgain": null,
+                                "canAskAgain": false
+                            }
+                        ],
+                        "items": [
+                            {
+                                "key": "thread:1",
+                                "kind": "line",
+                                "state": "outside",
+                                "isOpen": true,
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": true,
+                                "file": "app/Services/Example.php",
+                                "line": 13,
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r601150909",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "sentence": "Est ipsam voluptatem ut.",
+                                "html": "<p>Est ipsam voluptatem ut.</p>\n",
+                                "textHash": "037d216ef134f38124ed6e24d6dab07d347b07bc",
+                                "code": [
+                                    {
+                                        "number": 1,
+                                        "text": "ctx",
+                                        "change": null
+                                    },
+                                    {
+                                        "number": 2,
+                                        "text": "added",
+                                        "change": "added"
+                                    }
+                                ],
+                                "talk": [],
+                                "reply": null,
+                                "clash": null,
+                                "reason": null,
+                                "isFixed": false,
+                                "sha": null,
+                                "commitUrl": null,
+                                "canUndo": false
+                            },
+                            {
+                                "key": "review:1",
+                                "kind": "review",
+                                "state": "outside",
+                                "isOpen": true,
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": true,
+                                "file": null,
+                                "line": null,
+                                "url": null,
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "sentence": "Consectetur aut repellat qui alias et ad.",
+                                "html": "<p>Consectetur aut repellat qui alias et ad.</p>\n",
+                                "textHash": "9fa2d1b31e39f363315a1c88905251b1ac740570",
+                                "code": [],
+                                "talk": [],
+                                "reply": null,
+                                "clash": null,
+                                "reason": null,
+                                "isFixed": false,
+                                "sha": null,
+                                "commitUrl": null,
+                                "canUndo": false
+                            }
+                        ],
+                        "events": [
+                            {
+                                "key": "feedback-said:thread:1",
+                                "kind": "reviewed",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": true,
+                                "verdict": "comment",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r601150909",
+                                "html": "",
+                                "itemKeys": [
+                                    "thread:1"
+                                ],
+                                "more": 0,
+                                "count": 0,
+                                "total": 1,
+                                "sha": null,
+                                "commitUrl": null
+                            },
+                            {
+                                "key": "feedback-review:1",
+                                "kind": "reviewed",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "priya-shah",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": true,
+                                "verdict": "changes_requested",
+                                "url": null,
+                                "html": "<p>Consectetur aut repellat qui alias et ad.</p>\n",
+                                "itemKeys": [
+                                    "review:1"
+                                ],
+                                "more": 0,
+                                "count": 0,
+                                "total": 1,
+                                "sha": null,
+                                "commitUrl": null
+                            }
+                        ]
                     }
                 }
             ]
+        },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
         },
         "familyLinearIssues": {
             "canEdit": true,
@@ -1187,13 +1386,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviewPages": {
-            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "f5280eb752be18e3ee3b48a70b1d37de",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1226,7 +1422,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "99910ee9f932"
+                        "showKey": "217e13c56cbc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1240,7 +1436,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "6285f2d54586"
+                        "showKey": "b848a7b2b7b2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1254,7 +1450,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "64b186a7d83f"
+                        "showKey": "c6f16e64fd75"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1322,7 +1518,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

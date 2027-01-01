@@ -42,6 +42,7 @@ import diff from './diff'
 import reviews from './reviews'
 import reviewQuestions from './review-questions'
 import reviewItemsDae946 from './review-items'
+import feedback from './feedback'
 import runs from './runs'
 import tasks from './tasks'
 import environment from './environment'
@@ -1284,7 +1285,7 @@ destroy.delete = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:85
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:88
 * @route '/threads/{thread}/review-items'
 */
 export const reviewItems = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1299,7 +1300,7 @@ reviewItems.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:85
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:88
 * @route '/threads/{thread}/review-items'
 */
 reviewItems.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -1332,7 +1333,7 @@ reviewItems.url = (args: { thread: string | { public_id: string } } | [thread: s
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewItems
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:85
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:88
 * @route '/threads/{thread}/review-items'
 */
 reviewItems.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1342,7 +1343,7 @@ reviewItems.post = (args: { thread: string | { public_id: string } } | [thread: 
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:123
 * @route '/threads/{thread}/review-loop'
 */
 export const reviewLoop = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1357,7 +1358,7 @@ reviewLoop.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:123
 * @route '/threads/{thread}/review-loop'
 */
 reviewLoop.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -1390,7 +1391,7 @@ reviewLoop.url = (args: { thread: string | { public_id: string } } | [thread: st
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadReviewAddressController::reviewLoop
-* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:120
+* @see app/Http/Controllers/Threads/ThreadReviewAddressController.php:123
 * @route '/threads/{thread}/review-loop'
 */
 reviewLoop.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -1789,7 +1790,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:992
+* @see routes/web.php:1003
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1803,7 +1804,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:992
+* @see routes/web.php:1003
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1829,7 +1830,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:992
+* @see routes/web.php:1003
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1838,7 +1839,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:992
+* @see routes/web.php:1003
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1911,6 +1912,7 @@ const threads = {
     reviews: Object.assign(reviews, reviews),
     reviewQuestions: Object.assign(reviewQuestions, reviewQuestions),
     reviewItems: Object.assign(reviewItems, reviewItemsDae946),
+    feedback: Object.assign(feedback, feedback),
     reviewLoop: Object.assign(reviewLoop, reviewLoop),
     runs: Object.assign(runs, runs),
     tasks: Object.assign(tasks, tasks),

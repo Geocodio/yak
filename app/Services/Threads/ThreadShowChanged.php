@@ -53,9 +53,9 @@ class ThreadShowChanged
 
         $queued = DB::table('pending_steering_messages')
             ->whereIn('root_task_id', DB::table('tasks')->where('thread_id', $threadId)->select('id'))
-            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')
-                ->where(fn ($match) => $match->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id')
-                    ->orWhereColumn('thread_turn_messages.uuid', 'pending_steering_messages.uuid')))
+            // Two conditions in place of one with an "or": the "or" uses no index and reads every turn message for each row.
+            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id'))
+            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')->whereColumn('thread_turn_messages.uuid', 'pending_steering_messages.uuid'))
             ->orderBy('id')
             ->get(['id', 'mode', 'text', 'position'])
             ->map(fn (object $message): array => [$message->id, $message->mode, md5((string) $message->text), $message->position])

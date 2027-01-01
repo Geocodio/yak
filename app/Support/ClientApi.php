@@ -5,18 +5,19 @@ namespace App\Support;
 use Illuminate\Http\Request;
 
 /**
- * Tells which client API (`cli` or `app`) a request belongs to and carries its per-API wording.
+ * Tells which client API (`cli`, `app` or `mac`, a build Mac) a request belongs to and carries its per-API wording.
  */
 class ClientApi
 {
     /**
-     * @return 'cli'|'app'|null
+     * @return 'cli'|'app'|'mac'|null
      */
     public static function for(Request $request): ?string
     {
         return match (true) {
             $request->is('api/cli/*') => 'cli',
             $request->is('api/app/*') => 'app',
+            $request->is('api/mac/*') => 'mac',
             default => null,
         };
     }
@@ -44,6 +45,10 @@ class ClientApi
 
     public static function unauthenticatedMessage(string $api): string
     {
-        return $api === 'app' ? 'Pair this device with Yak again.' : 'Sign in with yak login.';
+        return match ($api) {
+            'app' => 'Pair this device with Yak again.',
+            'mac' => 'Add this Mac to Yak again.',
+            default => 'Sign in with yak login.',
+        };
     }
 }
