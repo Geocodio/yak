@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
-import { addOutput, NO_OUTPUT } from './copyOutput.ts';
+import { addOutput, NO_OUTPUT } from './outputText.ts';
 import { nextTask, walkStart, withAnswer } from './caseWalk.ts';
 
 const copy = { state: 'running', step: null, startedAt: null, code: null, reason: null, host: 'h', sha: 'a', hasNewCommits: false, shown: null };
