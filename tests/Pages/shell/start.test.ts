@@ -275,12 +275,12 @@ test.describe('the secrets of the mountains', () => {
         await expect(page.getByTestId('land-yak-face')).toBeVisible();
         await expect(figure, 'it goes back to its summit').not.toHaveClass(/is-close/);
         await expect.poll(async () => (await figure.boundingBox())!.width).toBeLessThan(small * 1.2);
-        // The pile of hair gets smaller with the yak.
+        // The pile of hair lies there and gets smaller with the yak; no pile at all is endlessly wide, so it fails too.
         await expect.poll(() => page.locator('.land-shavings').evaluate((canvas: HTMLCanvasElement) => {
             const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
             const columns = Array.from({ length: canvas.width * canvas.height }, (_, index) => index).filter((index) => data[index * 4 + 3] > 0).map((index) => index % canvas.width);
 
-            return columns.length === 0 ? 0 : (columns.reduce((most, column) => Math.max(most, column)) - columns.reduce((least, column) => Math.min(least, column))) / canvas.width * canvas.clientWidth;
+            return columns.length === 0 ? Infinity : (columns.reduce((most, column) => Math.max(most, column)) - columns.reduce((least, column) => Math.min(least, column))) / canvas.width * canvas.clientWidth;
         })).toBeLessThan(small * 1.6);
 
         await yak.open('home/start');
