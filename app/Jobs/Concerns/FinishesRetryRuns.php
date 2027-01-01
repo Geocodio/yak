@@ -175,11 +175,21 @@ trait FinishesRetryRuns
             return;
         }
 
+        $isGreen = $this->hasOnlyPassingCiRuns($repository);
+
+        // CI results of an ended pull request are ignored, so nothing would finish the task later.
+        if ($isGreen && $this->task->pr_url !== null && ! $this->task->prIsOpen()) {
+            $this->finishWithoutChanges($result, 'No new changes, CI already passed and the pull request has ended');
+
+            return;
+        }
+
         $this->task->update($this->postAgentUpdate($repository, $result));
 
         // A branch whose newest commit already passed CI goes on as passed:
         // no CI event is coming for an unchanged head.
-        if ($this->hasOnlyPassingCiRuns($repository)) {
+        if ($isGreen) {
+            $this->task->update(['pushed_nothing' => $this->task->pr_url !== null]);
             TaskLogger::info($this->task, 'No new changes and CI already passed', ['branch' => $this->task->branch_name]);
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
 
@@ -277,6 +287,7 @@ trait FinishesRetryRuns
             // follow-up's commits and only rebases, so the replies still
             // answer the reviewer's comments correctly.
             'pr_body_update' => null,
+            'pushed_nothing' => false,
             'model_used' => config('yak.default_model'),
         ];
 
