@@ -1,5 +1,5 @@
 import { Check } from 'lucide-react';
-import { TerrainMark } from '@/components/terrain/TerrainWait';
+import { RidgeMark } from '@/components/brand/RidgeMark';
 import { Fragment, useId, type ReactNode } from 'react';
 import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
@@ -67,7 +67,7 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
                 onToggle={onToggle}
                 bodyId={bodyId}
                 testId="thread-steps-toggle"
-                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><TerrainMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><RidgeMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
                 className={isLive ? 'border border-(--accent-edge) bg-accent-soft hover:bg-accent-soft' : undefined}
                 meta={
                     <>

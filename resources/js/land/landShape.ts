@@ -80,3 +80,8 @@ export function startPlace(width: number, height: number): LandPlace {
         ? { summitX: Math.round(0.71 * width), summitY: height - 96, scale: Math.min(1, height / 660) }
         : { summitX: Math.round(0.88 * width), summitY: height - 60, scale: Math.min(0.66, height / 1000) };
 }
+
+/** The summit behind a wait: in the middle at the bottom, with room for the mountain of each step. */
+export function waitPlace(width: number, height: number): LandPlace {
+    return { summitX: Math.round(width / 2) - 5, summitY: height - 53, scale: Math.max(0, Math.min(0.55, width / 720, (height - 53) / 300)) };
+}

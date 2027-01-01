@@ -3,6 +3,7 @@ import { usePage } from '@inertiajs/react';
 import { Check, RefreshCw, WifiOff, X } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CommandBlock } from '@/components/threads/teleport/CommandBlock';
+import { TerrainFieldHost, TerrainFieldLayer } from '@/components/terrain/TerrainField';
 import { TerrainWait } from '@/components/terrain/TerrainWait';
 import type { SharedProps } from '@/types/shared';
 import type { TeleportData, ThreadData } from '@/types/threads';
@@ -139,6 +140,7 @@ type WaitProps = {
 function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxState, onReconnect }: WaitProps) {
     const starts = useRef<Partial<Record<TerminalPhase, number>>>({});
     const [now, setNow] = useState(() => Date.now());
+    const [land, setLand] = useState<HTMLDivElement | null>(null);
     starts.current[phase] ??= Date.now();
 
     useEffect(() => {
@@ -164,12 +166,15 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
     const steps = STEPS.map((step, index) => ({ key: step.phase, label: index < activeIndex ? doneText[step.phase] : currentText[step.phase], state: index < activeIndex ? ('done' as const) : index === activeIndex ? ('current' as const) : ('upcoming' as const) }));
 
     return (
-        <div className="h-full overflow-auto bg-panel-2 p-3 sm:p-4">
-            <div aria-live="polite" data-testid={isWaitingForSlot ? 'terminal-waiting' : 'terminal-connecting'}>
-                <TerrainWait steps={steps} current={currentText[phase]} since={starts.current.sandbox ?? null} testId="terminal-terrain" />
+        <div className="relative h-full overflow-auto bg-panel-2 p-3 sm:p-4">
+            <TerrainFieldLayer onHost={setLand} />
+            <div className="relative z-[1]" aria-live="polite" data-testid={isWaitingForSlot ? 'terminal-waiting' : 'terminal-connecting'}>
+                <TerrainFieldHost value={land}>
+                    <TerrainWait steps={steps} current={currentText[phase]} since={starts.current.sandbox ?? null} testId="terminal-terrain" />
+                </TerrainFieldHost>
             </div>
             {isWaitingForSlot && !restoring && limit !== null && (
-                <div className="activity-rise mt-[18px] max-w-[62ch] rounded-card bg-warn-soft px-3.5 py-3 font-sans" data-testid="terminal-limit">
+                <div className="activity-rise relative z-[1] mt-[18px] max-w-[62ch] rounded-card bg-warn-soft px-3.5 py-3 font-sans" data-testid="terminal-limit">
                     <p className="flex items-center gap-[7px] text-[13.5px] font-medium text-body">
                         <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
                         {limit === 'person_share' ? `You have reached your limit of ${personAwakeCap} awake sandboxes` : LIMIT_COPY[limit]}
@@ -180,7 +185,7 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
                 </div>
             )}
             {isSlow && (
-                <div className="activity-rise mt-3 max-w-[58ch] text-[12.5px] text-muted">
+                <div className="activity-rise start-glow relative z-[1] mt-3 max-w-[58ch] text-[12.5px] text-muted">
                     <p>This is taking longer than usual. You can keep waiting, or start again.</p>
                     <Button variant="secondary" icon={<RefreshCw size={14} />} onClick={onReconnect} className="mt-2.5" data-testid="terminal-retry">
                         Try again

@@ -107,6 +107,8 @@ test.describe('on a desktop', () => {
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('terminal-limit')).toContainText('You have reached your limit of');
         await expect(page.getByTestId('terminal-waiting')).toContainText('Waiting for a free slot');
+        await expect(page.getByTestId('terminal-waiting').getByText('Waiting for a free slot')).toBeVisible();
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-raised', '0');
     });
 
     test('shows a restore as restoring, not as a wait for a slot, however long it takes', async ({ yak, page }) => {

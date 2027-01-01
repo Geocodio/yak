@@ -16,22 +16,17 @@ const waitingRowText: Record<WaitingRowView['kind'], { label: string; testId: st
 
 /**
  * One row that says what Yak does with the message now. The words change in place and the clock runs on. While the
- * sandbox sleeps the mark lies low; once it is awake the rings rise and a ripple runs along the row.
+ * sandbox sleeps the mark lies low; once it is awake the mountain behind rises.
  */
 function WaitingRow({ kind, since, label: ownLabel }: WaitingRowView) {
     const now = useNow();
     const isWaking = kind === 'waking';
     const [firstKind] = useState(kind);
-    const [hasSlept, setHasSlept] = useState(isWaking);
-    if (isWaking && !hasSlept) {
-        setHasSlept(true);
-    }
     const isSlow = isWaking && since !== null && now - Date.parse(since) >= STILL_WORKING_AFTER_MS;
     const label = isSlow ? 'Still waking the sandbox' : ownLabel ?? waitingRowText[kind].label;
 
     return (
         <div className={cn('relative flex min-w-0 items-center gap-[9px] overflow-hidden rounded-lg py-1 pr-2.5 pl-[3px]', kind !== 'queued' && 'bg-accent-soft')} data-asleep={isWaking || undefined} data-testid={waitingRowText[kind].testId}>
-            {hasSlept && kind === 'thinking' && <span className="waiting-ripple" aria-hidden="true" data-testid="waiting-ripple" />}
             <StepTile category="thinking" current />
             <span role="status" className="relative min-w-0 flex-1 text-[13px] text-muted">
                 <span key={label} className={cn('inline-block', (isSlow || kind !== firstKind) && 'terrain-fade')}>

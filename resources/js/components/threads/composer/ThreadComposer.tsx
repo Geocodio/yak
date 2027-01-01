@@ -36,7 +36,7 @@ import { MENTION_MENU_ID, MentionMenu, mentionOptionId } from './MentionMenu';
 import { ComposerModeSwitch, type ComposerMode } from './ComposerModeSwitch';
 import { ContextRing } from './ContextRing';
 import { Elapsed } from '@/components/activity/Elapsed';
-import { TerrainMark } from '@/components/terrain/TerrainWait';
+import { RidgeMark } from '@/components/brand/RidgeMark';
 import { SLASH_MENU_ID, SlashMenu, slashOptionId } from './SlashMenu';
 import { filterCommands, groupCommands, menuOrder, slashQuery, startsWithCommand, type SlashCommand, type SlashCommandsData } from './slashCommands';
 import { useFoldMotion } from './useFoldMotion';
@@ -394,7 +394,7 @@ export function ThreadComposer({ queuedCount = 0, onEditLatestQueued, isAnswerin
                     <QueueStatus queue={queue} />
                     {bar?.kind === 'working' && isCollapsed && (
                         <span className="flex shrink-0 items-center gap-1.5 pl-3 text-[13px] text-muted" data-testid="thread-composer-working">
-                            <TerrainMark size={14} />
+                            <RidgeMark size={14} />
                             <span className="sr-only">{bar.label}</span>
                             {bar.since !== null && <Elapsed since={bar.since} className="tnum" />}
                         </span>

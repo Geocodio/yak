@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { frontTop, heightAt, msUntilNextTime, raiseCenters, ridgeTop, startPlace, timeOfDay } from './landShape.ts';
+import { frontTop, heightAt, msUntilNextTime, raiseCenters, ridgeTop, startPlace, timeOfDay, waitPlace } from './landShape.ts';
 
 const land = JSON.parse(readFileSync(new URL('./land.json', import.meta.url), 'utf8'));
 const at = (time) => new Date(`2027-01-15T${time}`);
@@ -60,6 +60,17 @@ test('the land leaves the composer free in every window', () => {
     assert.deepEqual(startPlace(922, 660), { summitX: 655, summitY: 564, scale: 1 });
     assert.deepEqual(startPlace(382, 678), { summitX: 336, summitY: 618, scale: 0.66 });
     assert.ok(startPlace(800, 320).scale <= 0.5);
+});
+
+test('every mountain of a wait fits in its pane', () => {
+    for (const [width, height] of [[300, 600], [390, 700], [760, 800], [1400, 900], [900, 200]]) {
+        const { summitX, summitY, scale } = waitPlace(width, height);
+
+        for (const center of raiseCenters(4)) {
+            assert.ok(summitX + center * scale > 0 && summitX + center * scale < width, `${width}`);
+        }
+        assert.ok(summitY - 300 * scale >= 0, `${height}`);
+    }
 });
 
 test('the shared numbers are complete', () => {
