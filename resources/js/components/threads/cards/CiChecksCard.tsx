@@ -281,7 +281,7 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
         ? `${names} ${failing.length === 1 ? 'fails' : 'fail'} on ${defaultBranch} too, so Yak left the branch as it is.${ciChecks.pullRequestUrl !== null ? ' The pull request is ready for review.' : ''}`
         : sync === 'synced' ? 'These are the results from before the sync.' : causeOf(ciChecks);
     const Icon = wait !== null || fix?.isAwaited === true ? Clock : isShared ? TriangleAlert : XCircle;
-    const isSyncLeading = sync === 'behind' || sync === 'syncing' || sync === 'failed' || (sync === 'conflict' && ciChecks.conflictFix !== null);
+    const isSyncLeading = sync === 'behind' || sync === 'syncing' || sync === 'failed' || sync === 'resolving' || (sync === 'conflict' && ciChecks.conflictFix !== null);
     const isBusy = action.busy || isRetrying || isRerunning || isAsking || sync === 'syncing' || sync === 'resolving';
     const hasActions = sync !== 'synced' && (fix?.url != null || actions.canRetry || ciChecks.canRerun || onShowLog !== null);
 
