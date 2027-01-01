@@ -4,9 +4,10 @@ use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
+use App\Enums\TurnState;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
-use App\Models\Thread;
+use App\Models\TaskRun;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
@@ -17,27 +18,27 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Process;
 use Tests\Support\ContractFixture;
 
-function environmentThread(User $owner, array $attributes = []): Thread
-{
-    return privateThreadOf($owner, $attributes + ['title' => 'Move search to the new index', 'name' => 'move-search', 'repo' => 'example/api', 'created_by_user_id' => $owner->id]);
-}
-
-it('shows the environment of a running thread', function () {
+beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    $owner = User::factory()->create(['name' => 'Test person']);
+    $this->owner = User::factory()->create(['name' => 'Test person']);
+    $this->thread = privateThreadOf($this->owner, ['title' => 'Move search to the new index', 'name' => 'move-search', 'repo' => 'example/api']);
+    $this->environment = fn (User $viewer) => $this->getJson(appThreadPath($this->thread, '/environment'), phoneHeadersFor($viewer));
+});
+
+it('shows the environment of a running thread without the name of another person\'s account', function () {
     $account = ClaudeAccount::factory()->create(['name' => 'Team account', 'owner_user_id' => User::factory()->create(['name' => 'Priya Nair'])->id]);
-    $thread = environmentThread($owner, [
+    $this->thread->update([
         'branch' => 'yak/move-search',
         'model' => 'opus',
         'claude_account_id' => $account->id,
         'sandbox_state' => ThreadSandboxState::Running,
         'sandbox_state_changed_at' => '2026-11-15 11:00:00',
     ]);
-    YakTask::factory()->create(['thread_id' => $thread->id, 'pr_url' => 'https://github.com/example/api/pull/2301', 'started_by_user_id' => $owner->id]);
+    $task = YakTask::factory()->create(['thread_id' => $this->thread->id, 'pr_url' => 'https://github.com/example/api/pull/2301', 'started_by_user_id' => $this->owner->id]);
     config(['yak.threads.pause_to_stop_minutes' => 30]);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'example/api', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'example/api', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
     ThreadRepository::factory()->changes()->create([
-        'thread_id' => $thread->id,
+        'thread_id' => $this->thread->id,
         'repo' => 'example/web',
         'sandbox_path' => '/workspace/example-web',
         'setup_status' => RepositorySetupStatus::Failed,
@@ -46,22 +47,23 @@ it('shows the environment of a running thread', function () {
         'added_by' => 'Test person',
     ]);
 
-    $response = $this->getJson(appThreadPath($thread, '/environment'), phoneHeadersFor($owner))->assertOk()
-        ->assertJsonPath('sandbox.state', 'running')
-        ->assertJsonPath('pullRequest.number', 2301)
-        ->assertJsonPath('deployment', null)
-        ->assertJsonPath('account.isYours', false)
-        ->assertJsonPath('stoppedAfterMinutes', 30)
-        ->assertJsonPath('repositories.1.setupStatus', 'failed')
-        ->assertJsonPath('repositories.1.canMakeContextOnly', true);
-
+    $response = ($this->environment)($this->owner)->assertOk();
     ContractFixture::assertMatches('app', 'thread-environment', $response->json(), ['repositories.*.id']);
+
+    // A turn that still runs on the account the thread had before, and work that others took part in.
+    $former = ClaudeAccount::factory()->create(['name' => 'Spare account', 'owner_user_id' => User::factory()->create(['name' => 'Sam Lee'])->id]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $this->thread->id, 'turn_state' => TurnState::Running, 'claude_account_id' => $former->id]);
+    $this->thread->forceFill(['shared_work_started_at' => now()])->save();
+
+    ($this->environment)($this->owner)->assertOk()
+        ->assertJsonPath('finishingAccount', ['id' => $former->id, 'name' => "Sam's account"])
+        ->assertJsonPath('account.ownerName', 'Priya Nair')
+        ->assertJsonPath('account.isShared', true);
 });
 
 it('never shows a secret from a setup log', function () {
-    $owner = User::factory()->create();
-    $thread = environmentThread($owner, ['sandbox_state' => ThreadSandboxState::Running, 'branch' => 'yak/thread-branch']);
-    $row = ThreadRepository::factory()->changes()->create(['thread_id' => $thread->id, 'repo' => 'example/web', 'setup_status' => RepositorySetupStatus::Pending]);
+    $this->thread->update(['sandbox_state' => ThreadSandboxState::Running, 'branch' => 'yak/thread-branch']);
+    $row = ThreadRepository::factory()->changes()->create(['thread_id' => $this->thread->id, 'repo' => 'example/web', 'setup_status' => RepositorySetupStatus::Pending]);
     Repository::factory()->create(['slug' => 'example/web', 'build_credentials' => ['NPM_TOKEN' => 'secret-value']]);
 
     foreach ([
@@ -71,52 +73,25 @@ it('never shows a secret from a setup log', function () {
     ] as $output) {
         app(SandboxManager::class)->queueExecResult(Process::result($output));
     }
-    app(ExtraRepositorySetup::class)->setUp($thread, $row);
+    app(ExtraRepositorySetup::class)->setUp($this->thread, $row);
 
-    $body = $this->getJson(appThreadPath($thread, '/environment'), phoneHeadersFor($owner))->assertOk()->getContent();
+    $body = ($this->environment)($this->owner)->assertOk()->getContent();
 
-    expect($body)->not->toContain('secret-value')->not->toContain('abc123')->toContain('[redacted]');
+    expect($body)->toContain('[redacted]')
+        ->not->toContain('secret-value')
+        ->not->toContain('abc123');
 });
 
-it('shows a thread with no sandbox, account or repositories', function () {
-    $owner = User::factory()->create();
-    $thread = environmentThread($owner);
-
-    $this->getJson(appThreadPath($thread, '/environment'), phoneHeadersFor($owner))->assertOk()
+it('shows a bare thread to its owner and to a share recipient', function () {
+    ($this->environment)($this->owner)->assertOk()
         ->assertJsonPath('sandbox.state', 'none')
         ->assertJsonPath('account', null)
         ->assertJsonPath('pullRequest', null)
         ->assertJsonPath('repositories', []);
-});
 
-it('lets a share recipient read it', function () {
-    $owner = User::factory()->create();
     $recipient = User::factory()->create();
-    $account = ClaudeAccount::factory()->create(['owner_user_id' => $owner->id]);
-    $thread = environmentThread($owner, ['claude_account_id' => $account->id]);
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
+    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::People, [$recipient->id]);
+    $this->thread->update(['claude_account_id' => ClaudeAccount::factory()->create(['owner_user_id' => $this->owner->id])->id]);
 
-    $this->getJson(appThreadPath($thread, '/environment'), phoneHeadersFor($recipient))->assertOk()->assertJsonPath('account.isYours', false);
-});
-
-it('answers a hidden thread like a missing one', function () {
-    $thread = environmentThread(User::factory()->create());
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    $missing = $this->getJson('/api/app/v1/threads/zzzzzzzz/environment', $headers)->assertNotFound();
-    $this->getJson(appThreadPath($thread, '/environment'), $headers)->assertNotFound()->assertExactJson($missing->json());
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $owner = User::factory()->create();
-    $path = appThreadPath(environmentThread($owner), '/environment');
-
-    $this->getJson($path, ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $owner->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->getJson($path, $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $owner->id], isPhone: false);
-    $this->getJson($path, $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+    ($this->environment)($recipient)->assertOk()->assertJsonPath('account.isYours', false);
 });

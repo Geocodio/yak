@@ -548,7 +548,7 @@ class DatasetClones
         }
     }
 
-    private function hasLiveCopy(Thread|BranchDeployment $owner): bool
+    public function hasLiveCopy(Thread|BranchDeployment $owner): bool
     {
         $row = $this->rowFor($owner);
 

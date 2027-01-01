@@ -4,6 +4,7 @@ use App\Enums\DeploymentStatus;
 use App\Enums\RepositoryPermission;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
+use App\Jobs\Reviews\RunReviewBuildJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Models\BranchDeployment;
@@ -16,6 +17,7 @@ use App\Models\User;
 use App\Providers\ChannelServiceProvider;
 use App\Services\IncusSandboxManager;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Support\Facades\Http;
@@ -320,7 +322,9 @@ test('a push only marks the copy, and a merge removes it with its cases', functi
     Queue::assertNotPushed(RunReviewCopyJob::class);
     Queue::assertPushed(StartReviewCasesJob::class);
 
+    $build = app(ReviewBuilds::class)->request($this->repository, 7, $newHead, $this->repository->preview_manifest);
     $deliver('closed');
+    Queue::assertPushed(RunReviewBuildJob::class, fn (RunReviewBuildJob $job): bool => $job->buildId === $build->id && $job->action === 'remove');
     Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'remove');
     expect(ReviewCaseSet::query()->count())->toBe(0);
     app()->call([new RunReviewCopyJob($copy->id, 'remove'), 'handle']);

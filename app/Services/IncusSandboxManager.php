@@ -85,9 +85,10 @@ class IncusSandboxManager implements SandboxShell
      *
      * If the repo has a sandbox snapshot, clones from it (instant CoW).
      * Otherwise, clones from the base template. `$isLimited` carries the answer the caller
-     * already acted on; it defaults to the visibility of the repository.
+     * already acted on; it defaults to the visibility of the repository. `$source` is a stopped sandbox on the main
+     * server to clone in place of the template.
      */
-    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL, ?string $source = null): string
     {
         app(SandboxServers::class)->assertReachable($server);
 
@@ -95,7 +96,7 @@ class IncusSandboxManager implements SandboxShell
         $task->forceFill(['sandbox_host' => $server])->saveQuietly();
 
         $containerName = $this->containerName($task);
-        $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id]);
+        $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id], $source);
 
         return $containerName;
     }
@@ -109,7 +110,7 @@ class IncusSandboxManager implements SandboxShell
      *
      * @throws SandboxCommandFailed when such a server has no usable copy, or the sandbox cannot be made there
      */
-    public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
+    public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = [], ?string $builtSource = null): void
     {
         $server = SandboxReference::parse($containerName)->server;
         app(SandboxServers::class)->assertReachable($server);
@@ -129,7 +130,9 @@ class IncusSandboxManager implements SandboxShell
             throw $this->creationFailure($server, $containerName, $exception);
         }
 
-        $this->cloneTemplate($containerName, $repository, $isLimited, function (string $source) use ($containerName, $logContext): void {
+        $this->cloneTemplate($containerName, $repository, $isLimited, function (string $source) use ($containerName, $logContext, $builtSource): void {
+            $source = $builtSource ?? $source;
+
             Log::channel('yak')->info('Creating sandbox container', [
                 'container' => $containerName,
                 'source' => $source,

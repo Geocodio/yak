@@ -5,7 +5,7 @@ import { MediaLightbox } from '@/components/tasks/MediaLightbox';
 import { useLookRevision } from '@/look/lookStore';
 import { show } from '@/routes/ask/pictures';
 import type { AskPicture } from '@/types/ask';
-import { Trail } from './AskLandscape';
+import { Trail } from './Trail';
 import { paintedDrawing } from './pictures';
 
 /** A drawing is painted here in the colors of the look, so it changes with the look; a screenshot is a file. */

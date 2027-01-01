@@ -341,16 +341,6 @@
         }
       }
     },
-    "widget.row.detailAge %@ %@" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%1$@, %2$@"
-          }
-        }
-      }
-    },
     "widget.row.private" : {
       "localizations" : {
         "en" : {

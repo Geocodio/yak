@@ -4,13 +4,14 @@ namespace App\Jobs\Reviews;
 
 use App\DataTransferObjects\PreviewManifest;
 use App\Enums\DeploymentStatus;
-use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\PreviewCommandFailed;
-use App\Exceptions\PreviewStartTooSlow;
 use App\Exceptions\ReviewCopyRefused;
+use App\Jobs\Reviews\Concerns\StartsReviewSandbox;
+use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Services\DeploymentContainerManager;
 use App\Services\PreviewManifestResolver;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyCases;
 use App\Services\Reviews\App\ReviewCopyOutput;
@@ -28,6 +29,7 @@ use Throwable;
 class RunReviewCopyJob implements ShouldQueue
 {
     use Queueable;
+    use StartsReviewSandbox;
 
     /** The limit of a case, a sleep and a removal. A start takes its own from ReviewStartLimit. */
     private const int SHORT_SECONDS = 900;
@@ -64,7 +66,7 @@ class RunReviewCopyJob implements ShouldQueue
         return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter($this->timeout + 60)];
     }
 
-    public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewCopyShells $shells): void
+    public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewBuilds $builds, ReviewCopyShells $shells): void
     {
         $copy = ReviewCopy::findAnyones($this->copyId);
 
@@ -79,7 +81,7 @@ class RunReviewCopyJob implements ShouldQueue
             'shell' => $shells->startSandbox($copy),
             'variables' => $shells->restartWithoutVariables($copy),
             'case' => $copy->status === DeploymentStatus::Running ? $cases->prepare($copy) : null,
-            default => $this->bringUp($copy, $copies, $cases, $pullRequests, $containers, $manifests, $shells),
+            default => $this->bringUp($copy, $copies, $cases, $pullRequests, $containers, $manifests, $builds, $shells),
         };
     }
 
@@ -104,7 +106,7 @@ class RunReviewCopyJob implements ShouldQueue
         return in_array($this->action, ['restart', 'start', 'wake'], true);
     }
 
-    private function bringUp(ReviewCopy $copy, ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewCopyShells $shells): void
+    private function bringUp(ReviewCopy $copy, ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewBuilds $builds, ReviewCopyShells $shells): void
     {
         if ($copy->status !== DeploymentStatus::Pending) {
             return;
@@ -124,6 +126,7 @@ class RunReviewCopyJob implements ShouldQueue
 
             $commit = null;
             $recipe = $copy->preview_manifest ?? [];
+            $build = null;
 
             if ($this->action !== 'wake') {
                 // The template can be a newer one since the person asked, and the earlier one is deleted then.
@@ -136,6 +139,16 @@ class RunReviewCopyJob implements ShouldQueue
                 if ($recipe === []) {
                     throw new ReviewCopyRefused('no_recipe', 'This repository has no .yak/preview.yml, so Yak does not know how to start the app.');
                 }
+
+                if (ReviewBuilds::saves($copy->repository, $recipe)) {
+                    $build = $this->build($copy, $commit, $recipe, $builds);
+
+                    if ($build->status !== DeploymentStatus::Hibernated) {
+                        $build->status === DeploymentStatus::Failed ? $this->failLike($copy, $build, $copies, $containers) : $this->waitFor($copy, $build, $recipe);
+
+                        return;
+                    }
+                }
             }
 
             if (! $copies->takePlace($copy)) {
@@ -144,19 +157,19 @@ class RunReviewCopyJob implements ShouldQueue
                 return;
             }
 
-            $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null);
+            $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null || ($build !== null && ! $copy->repository->hasDatasetVersion()));
             $deadline = min($lastMoment, now()->getTimestamp() + $allowed);
             $copy->forceFill(['preview_manifest' => $recipe])->saveQuietly();
-            $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null, 'builds' => $commit !== null]);
+            $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null, 'is_built' => $build !== null, 'builds' => $commit !== null]);
 
             if ($commit !== null) {
                 $copy->putState(['variables_out' => null]);
-                $containers->createFromTemplate($copy);
+                $containers->createFromTemplate($copy, $build?->container_name);
                 $this->limit($copy);
                 $copy->putState(['step' => 'start']);
             }
 
-            $containers->start($copy, $commit, $deadline, fn () => $copy->putState(['builds' => false]));
+            $containers->start($copy, $commit, $deadline, fn () => $copy->putState(['builds' => false]), isBuilt: $build !== null);
             $copy->putState(['step' => 'data', 'step_at' => now()->getTimestamp()]);
             $cases->afterStart($copy, isNew: $commit !== null);
 
@@ -187,58 +200,60 @@ class RunReviewCopyJob implements ShouldQueue
     }
 
     /**
-     * The code of the failure, and Yak's own sentence about it when the output alone does not say it.
+     * The build that the copy starts from. The one it waited for counts also when it failed: a new one would fail again.
      *
-     * @return array{'start_failed'|'too_slow', string|null}
+     * @param  array<string, mixed>  $recipe
      */
-    private function explain(ReviewCopy $copy, Throwable $exception, int $deadline): array
+    private function build(ReviewCopy $copy, string $commit, array $recipe, ReviewBuilds $builds): ReviewBuild
     {
-        // The count of killed processes covers the whole life of the sandbox, so it says nothing about a start that ran into its limit.
-        if (! $exception instanceof PreviewStartTooSlow && $this->ranOutOfMemory($copy)) {
-            return ['start_failed', sprintf('A process was stopped because the copy ran out of memory. A copy has %s GB.', round((int) config('yak.review_app.memory_mb') / 1024, 1))];
-        }
+        $waitedFor = $this->waitedFor($copy);
 
-        $isProbe = $exception instanceof DeploymentStartTimeoutException && $exception->phase === 'health_probe';
-
-        if (($exception instanceof PreviewStartTooSlow && $exception->isWholeStart) || ($isProbe && now()->getTimestamp() >= $deadline)) {
-            $seconds = min((int) ($copy->review_state['allowed'] ?? 0), ReviewStartLimit::MAX_SECONDS);
-
-            return ['too_slow', sprintf('Yak waits %s for a start of this repository. “%s” was still busy.', self::minutes($seconds), $this->busyStep($copy))];
-        }
-
-        if ($exception instanceof PreviewStartTooSlow) {
-            return ['too_slow', sprintf('The recipe allows %s for “%s”. It was still busy.', self::minutes($exception->seconds), $this->busyStep($copy))];
-        }
-
-        if ($isProbe) {
-            $manifest = PreviewManifest::fromArray($copy->preview_manifest);
-
-            return ['start_failed', "The app did not answer at {$manifest->healthProbePath} within {$manifest->healthProbeTimeoutSeconds} seconds. The recipe sets this in health_probe_timeout_seconds."];
-        }
-
-        return ['start_failed', null];
+        return $waitedFor?->status === DeploymentStatus::Failed
+            ? $waitedFor
+            : $builds->request($copy->repository, (int) $copy->pr_number, $commit, $recipe, $copy->review_side);
     }
 
-    /** The count of the whole sandbox, so it also has the processes of the containers inside it. */
-    private function ranOutOfMemory(ReviewCopy $copy): bool
+    private function waitedFor(ReviewCopy $copy): ?ReviewBuild
     {
-        $events = rescue(fn (): string => Process::timeout(30)->run("incus exec {$copy->container_name} -- cat /sys/fs/cgroup/memory.events")->output(), '', report: false);
+        $id = $copy->review_state['build'] ?? null;
 
-        return preg_match('/^oom_kill [1-9]/m', $events) === 1;
+        return $id === null ? null : ReviewBuild::query()->withoutGlobalScopes()->whereKey($id)->first();
     }
 
-    private function busyStep(ReviewCopy $copy): string
+    /**
+     * The build starts this job again when it ends, so the copy holds no worker and no place meanwhile.
+     *
+     * @param  array<string, mixed>  $recipe
+     */
+    private function waitFor(ReviewCopy $copy, ReviewBuild $build, array $recipe): void
     {
-        $progress = ReviewCopyOutput::progress($copy);
+        $copy->forceFill(['preview_manifest' => $recipe])->saveQuietly();
+        $copy->putState([
+            'code' => 'building', 'note' => null, 'build' => $build->id, 'waits_for' => 'start', 'is_wake' => false, 'is_built' => false,
+            'started_at' => $copy->review_state['started_at'] ?? now()->getTimestamp(),
+            'allowed' => ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: false),
+        ]);
 
-        return collect($progress['steps'])->firstWhere('key', $progress['step'])['label'] ?? 'The start';
+        // It can have ended before the copy said that it waits.
+        if (! in_array($build->fresh()?->status, [DeploymentStatus::Pending, DeploymentStatus::Starting], true)) {
+            self::dispatch($copy->id, 'start');
+        }
     }
 
-    private static function minutes(int $seconds): string
+    private function failLike(ReviewCopy $copy, ReviewBuild $build, ReviewCopies $copies, DeploymentContainerManager $containers): void
     {
-        $minutes = max(1, (int) round($seconds / 60));
+        $code = $build->review_state['code'] ?? 'start_failed';
 
-        return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
+        // The sandbox of the failed build, stopped, so the person can look for the cause in a terminal. It takes no place.
+        if (! in_array($code, ['closed', 'refused'], true)) {
+            rescue(function () use ($copy, $build, $containers): void {
+                $containers->createFromTemplate($copy, $build->container_name);
+                $this->limit($copy);
+            }, report: false);
+        }
+
+        $copy->putState(['code' => $code, 'note' => $build->review_state['note'] ?? null]);
+        $copies->fail($copy, (string) $build->failure_reason);
     }
 
     /**
@@ -262,26 +277,12 @@ class RunReviewCopyJob implements ShouldQueue
         $copy->putState(['latest_sha' => $pullRequest['headSha'], 'base_sha' => $pullRequest['baseSha']]);
 
         // Only a copy that starts over for clean data has a commit here: new commits wait until the person takes them.
-        return $copy->current_commit_sha ?? ($copy->review_side === 'base' ? $pullRequest['baseSha'] : $pullRequest['headSha']);
+        // The same goes for the commit whose build the copy waited for.
+        return $copy->current_commit_sha ?? $this->waitedFor($copy)->current_commit_sha ?? ($copy->review_side === 'base' ? $pullRequest['baseSha'] : $pullRequest['headSha']);
     }
 
     private function templateVersion(ReviewCopy $copy): int
     {
         return (int) ($copy->repository->fresh()->current_template_version ?? $copy->template_version);
-    }
-
-    /** One copy can never take the memory of the others, also when its app starts a worker per processor. */
-    private function limit(ReviewCopy $copy): void
-    {
-        $workers = max(1, (int) config('yak.review_app.web_workers'));
-
-        foreach ([
-            'limits.memory=' . max(512, (int) config('yak.review_app.memory_mb')) . 'MiB',
-            "environment.WEB_CONCURRENCY={$workers}",
-            "environment.PHP_CLI_SERVER_WORKERS={$workers}",
-            "environment.OCTANE_WORKERS={$workers}",
-        ] as $setting) {
-            Process::timeout(30)->run(['incus', 'config', 'set', $copy->container_name, $setting])->throw();
-        }
     }
 }

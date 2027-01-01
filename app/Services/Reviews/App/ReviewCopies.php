@@ -265,8 +265,13 @@ class ReviewCopies
                 RunReviewCopyJob::dispatch($copy->id, 'sleep');
             } elseif ($copy->status === DeploymentStatus::Pending && ($copy->review_state['code'] ?? null) === 'waiting' && $copy->lastUsedAt()->gt(now()->subMinutes(self::WAITS_FOR_MINUTES))) {
                 RunReviewCopyJob::dispatch($copy->id, $copy->review_state['waits_for'] ?? 'start');
+            } elseif ($copy->status === DeploymentStatus::Pending && ($copy->review_state['code'] ?? null) === 'building' && ! app(ReviewBuilds::class)->isUnderWay((int) $copy->review_state['build'])) {
+                // The build ended, and the job that it queued for this copy was lost.
+                RunReviewCopyJob::dispatch($copy->id, 'start');
             } elseif ($copy->status === DeploymentStatus::Starting && $copy->updated_at?->lt($isLostAfter) === true) {
                 $this->fail($copy, 'The start of your copy was interrupted.');
+                // Its worker was killed, so nothing stopped the sandbox.
+                rescue(fn () => $this->containers->stop($copy));
             }
         }
 

@@ -339,6 +339,16 @@
         }
       }
     },
+    "share.sent %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sent to %@"
+          }
+        }
+      }
+    },
     "share.signedOut.body" : {
       "localizations" : {
         "en" : {

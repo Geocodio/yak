@@ -26,6 +26,7 @@ use App\Models\TaskAttachment;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\Devices\DeviceFlow;
 use App\Services\Devices\PairingCodes;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
@@ -104,6 +105,8 @@ Schedule::command('yak:sweep-api-requests')->everyMinute()->withoutOverlapping(1
 Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:ask-sweep')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => app(ReviewCopies::class)->sweep())->everyMinute()->name('review-copies:sweep')->withoutOverlapping(15);
+Schedule::call(fn () => app(ReviewBuilds::class)->sweep())->everyMinute()->name('review-builds:sweep')->withoutOverlapping(15);
+Schedule::call(fn () => app(ReviewBuilds::class)->requestNightly())->dailyAt('03:00')->name('review-builds:nightly')->withoutOverlapping(60);
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
 Schedule::command('yak:mac-runs')->everyThirtySeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);

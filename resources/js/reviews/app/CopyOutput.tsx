@@ -5,7 +5,7 @@ import { fetchJsonWithRetry } from '@/lib/fetchJsonWithRetry';
 import { output as outputRoute } from '@/routes/reviews/app';
 import { DevServerOutput } from '@/threads/panels/preview/PreviewStateCard';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
-import { addOutput, NO_OUTPUT, type Output, type OutputPage } from './copyOutput';
+import { addOutput, NO_OUTPUT, type Output, type OutputPage } from './outputText';
 import type { ReviewCopy, Side } from './types';
 import type { ReviewApp } from './useReviewApp';
 

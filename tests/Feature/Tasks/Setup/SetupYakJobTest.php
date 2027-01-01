@@ -42,7 +42,7 @@ function tasksG4SetupSandbox(): FakeSandboxManager
     {
         public ?string $hostWhenDestroyed = null;
 
-        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
+        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL, ?string $source = null): string
         {
             Carbon::setTestNow(now()->addSeconds(600));
             CarbonImmutable::setTestNow(Carbon::now());

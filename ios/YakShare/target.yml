@@ -6,6 +6,9 @@ targets:
       - path: YakShare
       - path: Shared/Storage
       - path: Shared/Share
+      - path: Shared/Land
+      - path: ../resources/js/land/land.json
+        buildPhase: resources
     dependencies:
       - package: YakKit
     settings:

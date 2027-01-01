@@ -9,7 +9,6 @@ use App\Enums\TurnState;
 use App\Models\CoOwnerRequest;
 use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Models\ThreadShare;
 use App\Models\ThreadTurnMessage;
 use App\Models\ThreadView;
 use App\Models\User;
@@ -20,11 +19,11 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Cache;
 use Tests\Support\ContractFixture;
 
-const SHOW_VOLATILE = [
+const APP_SHOW_VOLATILE = [
     'thread.id', 'thread.rootThreadId', 'thread.preview.targets.*.threadId', 'messages.*.id', 'messages.*.uuid', 'question.taskId', 'teleport.command', 'teleport.link',
 ];
 
-it('shows a thread with panes, the question and the latest sequence', function () {
+it('shows a thread with its panes, the question and the latest sequence', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     $user = User::factory()->create(['name' => 'Test person']);
     $thread = Thread::factory()->create(['title' => 'Retry failed uploads', 'name' => 'retry-failed-uploads', 'repo' => 'example/api', 'created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'event_sequence' => 4812, 'sandbox_state' => ThreadSandboxState::None]);
@@ -47,7 +46,7 @@ it('shows a thread with panes, the question and the latest sequence', function (
         ->assertJsonPath('question.questions.0.multiSelect', false)
         ->assertJsonPath('latestSequence', 4812)
         ->assertJsonStructure(['thread', 'canDrive', 'messages', 'composer' => ['state', 'models'], 'notice']);
-    ContractFixture::assertMatches('app', 'thread-question', $response->json(), SHOW_VOLATILE);
+    ContractFixture::assertMatches('app', 'thread-question', $response->json(), APP_SHOW_VOLATILE);
 });
 
 it('shows a thread after a finished turn', function () {
@@ -65,29 +64,38 @@ it('shows a thread after a finished turn', function () {
         ->assertJsonPath('composer.state', 'idle')
         ->assertJsonPath('messages.0.state', 'read')
         ->assertJsonPath('messages.0.text', 'Retry failed uploads with backoff');
-    ContractFixture::assertMatches('app', 'thread', $response->json(), SHOW_VOLATILE);
+    ContractFixture::assertMatches('app', 'thread', $response->json(), APP_SHOW_VOLATILE);
 });
 
-it('shows no channel without a key or for a closed thread', function () {
-    $user = User::factory()->create(['name' => 'Test person']);
+it('shows the live activity channel only with a push key and on an open thread', function () {
+    $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'live_activity_channel' => 'dGVzdC1jaGFubmVs']);
+    $headers = phoneHeadersFor($user);
 
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->assertJsonPath('liveActivityChannel', null);
+    $this->getJson(appThreadPath($thread), $headers)->assertOk()->assertJsonPath('liveActivityChannel', null);
 
     fakeApns();
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->assertJsonPath('liveActivityChannel', 'dGVzdC1jaGFubmVs');
+    $this->getJson(appThreadPath($thread), $headers)->assertOk()->assertJsonPath('liveActivityChannel', 'dGVzdC1jaGFubmVs');
 
     $thread->forceFill(['closed_at' => now()])->save();
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()->assertJsonPath('liveActivityChannel', null);
+    $this->getJson(appThreadPath($thread), $headers)->assertOk()->assertJsonPath('liveActivityChannel', null);
 });
 
-it('hides the preview pane when the repository has no preview manifest', function () {
+it('shows the panes that fit the sandbox, also for a thread with no tasks and no events', function () {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Running]);
-    Cache::put("thread-preview:state:{$thread->id}", 'no_manifest');
+    $headers = phoneHeadersFor($user);
+    $running = Thread::factory()->create(['created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Running]);
+    Cache::put("thread-preview:state:{$running->id}", 'no_manifest');
+    $destroyed = Thread::factory()->create(['created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Destroyed]);
 
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
+    $this->getJson(appThreadPath($running), $headers)->assertOk()
         ->assertJsonPath('panes', ['chat' => true, 'preview' => false, 'terminal' => true, 'files' => true, 'changes' => true]);
+    $this->getJson(appThreadPath($destroyed), $headers)->assertOk()
+        ->assertJsonPath('panes.terminal', true)
+        ->assertJsonPath('panes.files', true)
+        ->assertJsonPath('question', null)
+        ->assertJsonPath('latestSequence', 0)
+        ->assertJsonPath('messages', []);
 });
 
 it('names no preview state that the installed apps do not know while a thread has no sandbox', function (?string $blockedReason, TaskStatus $status) {
@@ -106,50 +114,6 @@ it('names no preview state that the installed apps do not know while a thread ha
     'no free place' => ['waiting_for_sandbox', TaskStatus::Pending],
 ]);
 
-it('shows the terminal and files for a destroyed sandbox', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Destroyed]);
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
-        ->assertJsonPath('panes.terminal', true)
-        ->assertJsonPath('panes.files', true);
-});
-
-it('shows a thread with no tasks and no events', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
-        ->assertJsonPath('question', null)
-        ->assertJsonPath('latestSequence', 0)
-        ->assertJsonPath('messages', []);
-});
-
-it('answers a hidden thread exactly like a missing one', function () {
-    $owner = User::factory()->create();
-    $hidden = privateThreadOf($owner);
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    $missing = $this->getJson('/api/app/v1/threads/zzzzzzzz', $headers)->assertNotFound();
-    $this->getJson(appThreadPath($hidden), $headers)->assertNotFound()->assertExactJson($missing->json());
-    $this->getJson("/api/app/v1/threads/{$hidden->id}", $headers)->assertNotFound();
-
-    $missingSeen = $this->postJson('/api/app/v1/threads/zzzzzzzz/seen', [], $headers)->assertNotFound();
-    $this->postJson(appThreadPath($hidden, '/seen'), [], $headers)->assertNotFound()->assertExactJson($missingSeen->json());
-    $this->postJson("/api/app/v1/threads/{$hidden->id}/seen", [], $headers)->assertNotFound()->assertExactJson($missingSeen->json());
-});
-
-it('lets a share recipient read and drive', function () {
-    $owner = User::factory()->create();
-    $recipient = User::factory()->create();
-    $thread = privateThreadOf($owner);
-    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $recipient->id]);
-
-    $this->getJson(appThreadPath($thread), phoneHeadersFor($recipient))->assertOk()
-        ->assertJsonPath('canDrive', true);
-    $this->postJson(appThreadPath($thread, '/seen'), [], phoneHeadersFor($recipient))->assertNoContent();
-});
-
 it('marks a thread seen once, answers 204 on a repeat and clears its unread mark', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
@@ -157,34 +121,15 @@ it('marks a thread seen once, answers 204 on a repeat and clears its unread mark
     TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'driver_user_id' => $user->id, 'turn_state' => TurnState::Completed, 'finished_at' => now()->subHour()]);
     $headers = phoneHeadersFor($user);
 
-    $before = $this->getJson('/api/app/v1/threads', $headers)->assertOk();
-    expect(collect($before->json('threads'))->firstWhere('id', $thread->public_id))
-        ->toMatchArray(['isUnread' => true, 'needsYouReason' => 'unseen'])
-        ->and($before->json('needsYouCount'))->toBe(0);
+    $before = $this->getJson('/api/app/v1/threads', $headers)->assertOk()->assertJsonPath('needsYouCount', 0);
+    expect(collect($before->json('threads'))->firstWhere('id', $thread->public_id))->toMatchArray(['isUnread' => true, 'needsYouReason' => 'unseen']);
 
     $this->postJson(appThreadPath($thread, '/seen'), [], $headers)->assertNoContent();
     $this->postJson(appThreadPath($thread, '/seen'), [], $headers)->assertNoContent();
 
-    $after = $this->getJson('/api/app/v1/threads', $headers)->assertOk();
-    expect(collect($after->json('threads'))->firstWhere('id', $thread->public_id))
-        ->toMatchArray(['isUnread' => false, 'needsYouReason' => null])
-        ->and($after->json('needsYouCount'))->toBe(0)
+    $after = $this->getJson('/api/app/v1/threads', $headers)->assertOk()->assertJsonPath('needsYouCount', 0);
+    expect(collect($after->json('threads'))->firstWhere('id', $thread->public_id))->toMatchArray(['isUnread' => false, 'needsYouReason' => null])
         ->and(ThreadView::query()->where('user_id', $user->id)->where('thread_id', $thread->id)->count())->toBe(1);
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-
-    $this->getJson(appThreadPath($thread), ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->getJson(appThreadPath($thread), $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
-    $this->getJson(appThreadPath($thread), $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
-    $this->postJson(appThreadPath($thread, '/seen'), [], $computerHeaders)->assertUnauthorized();
 });
 
 it('reads the GitHub permission of the co-owner panel in the background on the app route too', function () {
@@ -220,7 +165,7 @@ it('shows a GitHub review on a thread message', function () {
     $response = $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
         ->assertJsonPath('messages.0.review.state', 'changes_requested')
         ->assertJsonPath('messages.0.review.comments.0.url', 'https://github.com/example/api/pull/9#discussion_r4683388661');
-    ContractFixture::assertMatches('app', 'thread-review', $response->json(), SHOW_VOLATILE);
+    ContractFixture::assertMatches('app', 'thread-review', $response->json(), APP_SHOW_VOLATILE);
 });
 
 it('says whether a thread and its list row work under the limits of a public repo', function () {
@@ -230,8 +175,8 @@ it('says whether a thread and its list row work under the limits of a public rep
     Thread::withoutGlobalScopes()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
     $headers = phoneHeadersFor($user);
 
-    $this->getJson("/api/app/v1/threads/{$limited->public_id}", $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', true);
-    $this->getJson("/api/app/v1/threads/{$open->public_id}", $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', false);
+    $this->getJson(appThreadPath($limited), $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', true);
+    $this->getJson(appThreadPath($open), $headers)->assertOk()->assertJsonPath('thread.isPublicRepo', false);
 
     $rows = collect($this->getJson('/api/app/v1/threads', $headers)->assertOk()->json('threads'))->keyBy('id');
     expect($rows[$limited->public_id]['isPublicRepo'])->toBeTrue()

@@ -10,7 +10,6 @@ use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\CredentialSocketServer;
 use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
 
 beforeEach(function () {
@@ -63,26 +62,20 @@ function allowedServer(string $path, ?int $reportedUid = -1): CredentialSocketSe
     return $server;
 }
 
-it('returns kind, secret and account id to the allowed peer', function () {
-    $server = allowedServer($this->path);
-    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.5')))
-        ->toBe(['kind' => 'setup_token', 'secret' => 'sk-ant-secret-value', 'account_id' => $this->account->id]);
-
-    $server->close();
-});
-
-it('waits for a peer that writes a moment after it connected', function () {
-    $server = allowedServer($this->path);
-    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
-    $peer = Process::start([PHP_BINARY, '-r', '$s = stream_socket_client("unix://" . $argv[1]); usleep(200_000); fwrite($s, $argv[2] . "\n"); echo fgets($s);', $this->path, redeemRequest($placeholder, '172.20.0.5')]);
+it('answers a peer whose request arrives a moment after it connects', function () {
+    $server = new CredentialSocketServer($this->placeholders);
+    $server->listen($this->path, posix_geteuid(), posix_geteuid(), posix_getegid());
+    $request = redeemRequest($this->placeholders->issue('run:8', $this->account, '172.20.0.5'), '172.20.0.5');
+    // The client stays silent for 200 ms after it connects, and would see a server that hangs up in that time.
+    $silentThenAsk = '$c = stream_socket_client("unix://" . $argv[1]); $read = [$c]; $write = $except = null; stream_select($read, $write, $except, 0, 200000); fwrite($c, $argv[2] . "\n"); echo fgets($c);';
+    $client = proc_open([PHP_BINARY, '-r', $silentThenAsk, $this->path, $request], [1 => ['pipe', 'w']], $pipes);
 
     $server->serve(5_000_000);
 
-    expect(json_decode($peer->wait()->output(), true))->toMatchArray(['kind' => 'setup_token', 'account_id' => $this->account->id]);
+    expect(json_decode((string) stream_get_contents($pipes[1]), true))->toMatchArray(['account_id' => $this->account->id]);
+    proc_close($client);
     $server->close();
-});
+})->skip(! defined('SCM_CREDENTIALS'), 'The kernel reports no peer here.');
 
 it('gives up on a peer that never writes', function () {
     $server = allowedServer($this->path);
@@ -97,47 +90,34 @@ it('gives up on a peer that never writes', function () {
     $server->close();
 });
 
-it('answers a peer whose request arrives a moment after it connects', function () {
-    $server = new CredentialSocketServer($this->placeholders);
-    $server->listen($this->path, posix_geteuid(), posix_geteuid(), posix_getegid());
-    $request = redeemRequest($this->placeholders->issue('run:8', $this->account, '172.20.0.5'), '172.20.0.5');
-    $client = proc_open([PHP_BINARY, '-r', '$c = stream_socket_client("unix://" . $argv[1]); usleep(200000); fwrite($c, $argv[2] . "\n"); echo fgets($c);', $this->path, $request], [1 => ['pipe', 'w']], $pipes);
-
-    $server->serve(5_000_000);
-
-    expect(json_decode((string) stream_get_contents($pipes[1]), true))->toMatchArray(['account_id' => $this->account->id]);
-    proc_close($client);
-    $server->close();
-})->skip(! defined('SCM_CREDENTIALS'), 'The kernel reports no peer here.');
-
-it('an api key account replies kind api_key', function () {
-    $account = ClaudeAccount::factory()->create(['secret' => 'sk-ant-api03-abcdefgh', 'kind' => ClaudeAccountKind::ApiKey]);
+it('gives the allowed peer the credential behind its placeholder and nothing for any other request', function () {
+    Log::spy();
+    config(['yak.threads.auth_proxy_validation_address' => '172.30.0.2']);
     $server = allowedServer($this->path);
-    $placeholder = $this->placeholders->issue('run:7', $account, '172.20.0.6');
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.6')))->toMatchArray(['kind' => 'api_key', 'account_id' => $account->id]);
-
-    $server->close();
-});
-
-it('a revoked placeholder gets unknown', function () {
-    $server = allowedServer($this->path);
+    $ask = fn (string $request): array => redeemOverSocket($server, $this->path, $request);
+    $apiAccount = ClaudeAccount::factory()->create(['secret' => 'sk-ant-api03-abcdefgh', 'kind' => ClaudeAccountKind::ApiKey]);
     $thread = Thread::factory()->create();
     $placeholder = $this->placeholders->issue($thread, $this->account, '172.20.0.5');
+    $apiPlaceholder = $this->placeholders->issue('run:7', $apiAccount, '172.20.0.6');
+    $validation = $this->placeholders->issue('validation-' . $this->account->id, $this->account, AuthProxyPlaceholders::VALIDATION_BINDING);
+    $unknown = ['error' => 'unknown'];
+
+    expect($ask(redeemRequest($placeholder, '172.20.0.5')))->toBe(['kind' => 'setup_token', 'secret' => 'sk-ant-secret-value', 'account_id' => $this->account->id])
+        ->and($ask(redeemRequest($apiPlaceholder, '172.20.0.6')))->toMatchArray(['kind' => 'api_key', 'account_id' => $apiAccount->id])
+        ->and($ask(redeemRequest($validation, '172.30.0.2'))['secret'])->toBe('sk-ant-secret-value')
+        ->and($ask(redeemRequest($validation, '172.18.0.5')))->toBe($unknown)
+        ->and($ask(redeemRequest($placeholder, '172.20.0.9')))->toBe($unknown)
+        ->and($ask('{not json'))->toBe($unknown)
+        ->and($ask(str_repeat('a', 6_000)))->toBe($unknown);
+
     $this->placeholders->revoke($thread);
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.5')))->toBe(['error' => 'unknown']);
-
-    $server->close();
-});
-
-it('a wrong container ip gets unknown', function () {
-    $server = allowedServer($this->path);
-    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.9')))->toBe(['error' => 'unknown']);
+    expect($ask(redeemRequest($placeholder, '172.20.0.5')))->toBe($unknown);
 
     $server->close();
+    Log::shouldNotHaveReceived('channel');
+    Log::shouldNotHaveReceived('info');
+    Log::shouldNotHaveReceived('error');
+    Log::shouldNotHaveReceived('warning');
 });
 
 it('gives the hidden keys of the sandbox at an address for an approved website only', function () {
@@ -162,68 +142,19 @@ it('gives the hidden keys of the sandbox at an address for an approved website o
     $stranger->close();
 });
 
-it('refuses a peer with another uid and reveals nothing', function () {
-    $server = allowedServer($this->path, 1000);
-    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
+it('refuses a peer with another uid, or one whose uid the kernel did not report, and reveals nothing', function (?int $reportedUid) {
+    Log::spy();
+    $server = allowedServer($this->path, $reportedUid);
+    $placeholder = $this->placeholders->issue('run:1', $this->account, '172.20.0.5');
 
     expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.5')))->toBe(['error' => 'forbidden']);
 
     $server->close();
-});
-
-it('refuses a peer whose uid the kernel did not report', function () {
-    $server = allowedServer($this->path, null);
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest('x', '1.1.1.1')))->toBe(['error' => 'forbidden']);
-
-    $server->close();
-});
-
-it('malformed json gets unknown without throwing', function () {
-    $server = allowedServer($this->path);
-
-    expect(redeemOverSocket($server, $this->path, '{not json'))->toBe(['error' => 'unknown']);
-
-    $server->close();
-});
-
-it('an oversized request gets unknown without throwing', function () {
-    $server = allowedServer($this->path);
-
-    expect(redeemOverSocket($server, $this->path, str_repeat('a', 6_000)))->toBe(['error' => 'unknown']);
-
-    $server->close();
-});
-
-it('never logs the secret and a forbidden reply carries none', function () {
-    Log::spy();
-    $placeholder = $this->placeholders->issue(Thread::factory()->create(), $this->account, '172.20.0.5');
-
-    $server = allowedServer($this->path);
-    redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.20.0.5'));
-    $server->close();
-
-    $denied = allowedServer($this->path, 1000);
-    $forbidden = redeemOverSocket($denied, $this->path, redeemRequest($placeholder, '172.20.0.5'));
-    $denied->close();
-
-    expect(json_encode($forbidden))->not->toContain('sk-ant-secret-value');
     Log::shouldNotHaveReceived('channel');
     Log::shouldNotHaveReceived('info');
     Log::shouldNotHaveReceived('error');
     Log::shouldNotHaveReceived('warning');
-});
-
-it('serves a validation placeholder to the validation address and refuses other peers', function () {
-    config(['yak.threads.auth_proxy_validation_address' => '172.30.0.2']);
-    $server = allowedServer($this->path);
-    $placeholder = $this->placeholders->issue('validation-' . $this->account->id, $this->account, AuthProxyPlaceholders::VALIDATION_BINDING);
-
-    expect(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.30.0.2'))['secret'])->toBe('sk-ant-secret-value')
-        ->and(redeemOverSocket($server, $this->path, redeemRequest($placeholder, '172.18.0.5')))->toBe(['error' => 'unknown']);
-
-    $server->close();
-});
+})->with([1000, null]);
 
 it('binds a 0660 socket in the directory group without chown or chmod', function () {
     $server = allowedServer($this->path);

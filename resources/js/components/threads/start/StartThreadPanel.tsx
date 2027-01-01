@@ -4,7 +4,7 @@ import { Loader2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AccountDialog } from '@/components/accounts/AccountDialog';
 import { YakMark } from '@/components/brand/YakMark';
-import type { StartExample, StartWork } from '@/components/start/StartFieldContext';
+import type { StartExample, StartWork } from '@/components/start/startPicks';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';

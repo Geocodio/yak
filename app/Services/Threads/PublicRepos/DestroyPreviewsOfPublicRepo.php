@@ -6,6 +6,7 @@ use App\Enums\DeploymentStatus;
 use App\Events\RepositoryBecamePublic;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\BranchDeployment;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewCopies;
 
 /**
@@ -17,12 +18,13 @@ class DestroyPreviewsOfPublicRepo
 {
     public function handle(RepositoryBecamePublic $event): void
     {
-        BranchDeployment::query()->withoutGlobalScopes()->whereNull('review_user_id')
+        BranchDeployment::query()->withoutGlobalScopes()->whereNull('review_user_id')->whereNull('review_side')
             ->where('repository_id', $event->repository->id)
             ->whereNotIn('status', [DeploymentStatus::Destroyed->value, DeploymentStatus::Destroying->value])
             ->pluck('id')
             ->each(fn (int $id) => DestroyDeploymentJob::dispatch($id));
 
         app(ReviewCopies::class)->removeForRepository($event->repository);
+        app(ReviewBuilds::class)->removeForRepository($event->repository);
     }
 }

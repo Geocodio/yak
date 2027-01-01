@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Models\Automation;
@@ -124,7 +125,11 @@ it('seeds twice without doubling anything, with files, connections and automatio
 
 it('opens the page of every demo thread', function (int $slice) {
     seedRedesignDemo();
-    $this->actingAs(demoPerson());
+    // What the browser sends when a person goes from one thread to the next: it has the sidebar, which costs more than the thread.
+    $this->actingAs(demoPerson())->withHeaders([
+        'X-Inertia' => 'true', 'X-Inertia-Version' => (string) app(HandleInertiaRequests::class)->version(request()),
+        'X-Inertia-Except-Once-Props' => 'threadList,nav', HandleInertiaRequests::KEEPS_SIDEBAR_HEADER => '1',
+    ]);
 
     foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(8, $slice) as $thread) {
         $this->get(route('threads.show', $thread))->assertOk();

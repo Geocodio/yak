@@ -41,62 +41,45 @@ struct EnterAddressView: View {
     }
 
     private func content(_ pairingModel: PairingModel) -> some View {
-        ScrollViewReader { scroller in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("address.title").font(.yak(.largeTitle, .bold))
-                    switch pairingModel.state {
-                    case .problem(let problem):
-                        PairingProblemView(problem: problem, address: address, isTypedAddress: true) {
-                            pairingModel.reset()
-                        }
-                    case .waitingForApproval:
-                        waiting(pairingModel)
-                    case .paired:
-                        ProgressView()
-                    default:
-                        form(pairingModel)
-                    }
+        Group {
+            switch pairingModel.state {
+            case .problem(let problem):
+                PairingProblemView(problem: problem, address: address, isTypedAddress: true) {
+                    Button("problem.tryAgain") { pairingModel.reset() }.buttonStyle(PrimaryButtonStyle())
                 }
-                .frame(maxWidth: 560, alignment: .leading)
-                .frame(maxWidth: .infinity)
-                .padding(24)
+            case .waitingForApproval: waiting(pairingModel)
+            case .paired: LandPage(isPassing: true) { EmptyView() }
+            default: form(pairingModel)
             }
-            #if !os(visionOS)
-                .scrollDismissesKeyboard(.interactively)
-            #endif
-            .onChange(of: pairingModel.confirmation != nil) { _, isFound in
-                // The keyboard may cover the button that the found instance makes useful.
-                if isFound { withAnimation { scroller.scrollTo("continue", anchor: .bottom) } }
-            }
-            .onChange(of: pairingModel.state) { _, newState in handle(newState, pairingModel) }
-            .onChange(of: model.network.isOnline) { _, isOnline in
-                guard isOnline else { return }
-                // The connection is back: run again what the lost connection stopped.
-                if pairingModel.state == .problem(.unreachable) {
-                    pairingModel.reset()
-                    start(pairingModel)
-                } else if pairingModel.checkProblem == .unreachable {
-                    Task { await pairingModel.check(address: address) }
-                }
-            }
-            .task(id: pairingModel.state == .checking) {
-                // Nothing for the first 300 ms, then the progress state.
-                guard pairingModel.state == .checking else {
-                    showsChecking = false
-                    return
-                }
-                do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-                showsChecking = true
-            }
-            .sensoryFeedback(.success, trigger: isPaired(pairingModel.state))
-            .sensoryFeedback(.error, trigger: isProblem(pairingModel.state))
         }
+        .onChange(of: pairingModel.state) { _, newState in handle(newState, pairingModel) }
+        .onChange(of: model.network.isOnline) { _, isOnline in
+            guard isOnline else { return }
+            // The connection is back: run again what the lost connection stopped.
+            if pairingModel.state == .problem(.unreachable) {
+                pairingModel.reset()
+                start(pairingModel)
+            } else if pairingModel.checkProblem == .unreachable {
+                Task { await pairingModel.check(address: address) }
+            }
+        }
+        .task(id: pairingModel.state == .checking) {
+            // Nothing for the first 300 ms, then the progress state.
+            guard pairingModel.state == .checking else {
+                showsChecking = false
+                return
+            }
+            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            showsChecking = true
+        }
+        .sensoryFeedback(.success, trigger: isPaired(pairingModel.state))
+        .sensoryFeedback(.error, trigger: isProblem(pairingModel.state))
     }
 
     private func form(_ pairingModel: PairingModel) -> some View {
         let isChecking = pairingModel.state == .checking
-        return VStack(alignment: .leading, spacing: 20) {
+        return ActionPage {
+            Text("address.title").font(.yak(.title, .bold)).accessibilityAddTraits(.isHeader)
             // The prefix goes above the field at accessibility sizes, where both would not fit on one line.
             let layout =
                 dynamicTypeSize.isAccessibilitySize
@@ -116,7 +99,7 @@ struct EnterAddressView: View {
             .font(.yak(.body))
             .padding(14)
             .frame(minHeight: 44)
-            .background(.quaternary, in: .rect(cornerRadius: 12))
+            .background(Color.yakFill, in: .rect(cornerRadius: 14))
             .task(id: address) {
                 do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
                 await pairingModel.check(address: address)
@@ -128,16 +111,15 @@ struct EnterAddressView: View {
                 Text(LocalizedStringKey(problem.titleKey)).font(.yak(.subheadline)).foregroundStyle(Color.yakMuted)
             }
             if let info = pairingModel.confirmation, !isChecking {
-                HStack(spacing: 12) {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(info.name).font(.yak(.headline))
-                        Text("address.found").font(.yak(.subheadline)).foregroundStyle(Color.yakMuted)
-                    }
+                YakCard(
+                    name: info.name, url: InstanceAddress.normalize(address), detail: String(localized: "address.found")
+                ) {
+                    Image(systemName: "checkmark").font(.yak(.headline)).foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 }
-                .accessibilityElement(children: .combine)
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
+        } actions: {
             Button {
                 start(pairingModel)
             } label: {
@@ -151,24 +133,20 @@ struct EnterAddressView: View {
                 }
             }
             .buttonStyle(PrimaryButtonStyle())
-            .id("continue")
             if isChecking {
                 SlowHint { retry(pairingModel) }
             }
-            Text("address.footnote").font(.yak(.footnote)).foregroundStyle(Color.yakMuted)
         }
         .animation(.spring, value: pairingModel.confirmation != nil)
         .animation(.spring, value: pairingModel.checkProblem)
     }
 
     private func waiting(_ pairingModel: PairingModel) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 10) {
-                ProgressView().accessibilityHidden(true)
-                Text("address.waiting")
+        LandPage(isPassing: true) {
+            VStack(spacing: 22) {
+                LandMessage(title: "address.waiting", detail: "address.waitingDetail")
+                Button("address.cancel") { pairingModel.cancel() }.buttonStyle(LandButtonStyle())
             }
-            Text("address.waitingDetail").font(.yak(.body)).foregroundStyle(Color.yakMuted)
-            Button("address.cancel") { pairingModel.cancel() }.buttonStyle(SecondaryButtonStyle())
         }
     }
 

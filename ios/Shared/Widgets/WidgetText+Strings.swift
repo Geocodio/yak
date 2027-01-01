@@ -30,9 +30,6 @@ enum WidgetStrings {
     static func task(_ title: String) -> LocalizedStringResource { resource("widget.row.task \(title)") }
     static func lockMany(_ countLabel: String) -> LocalizedStringResource { resource("widget.lock.many \(countLabel)") }
     static func updated(_ age: String) -> LocalizedStringResource { resource("widget.updated \(age)") }
-    static func detailWithAge(_ detail: String, _ age: String) -> LocalizedStringResource {
-        resource("widget.row.detailAge \(detail) \(age)")
-    }
 
     static func title(_ title: WidgetRowTitle) -> LocalizedStringResource {
         switch title {
