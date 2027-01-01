@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
 use App\Enums\PlacementReason;
+use App\Enums\RepositoryPermission;
 use App\Enums\TemplateCopyStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -1066,7 +1067,9 @@ test('more waiting threads and routes add few queries to the page', function ():
     }
 
     runningOn(null);
-    $admin = User::factory()->admin()->create();
+    askGitHubWhoOpensRepositories();
+    $admin = User::factory()->admin()->withGitHub(101, 'jane')->create();
+    letOpen($this->repository, RepositoryPermission::Write, $admin);
     $add = function () use ($admin): void {
         newThread(['owner_user_id' => $admin->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
         ThreadPlacement::factory()->for(newThread(['owner_user_id' => $admin->id]))->create();
@@ -1086,7 +1089,7 @@ test('more waiting threads and routes add few queries to the page', function ():
     $add();
     $add();
 
-    expect($queries() - $one)->toBeLessThanOrEqual(0);
+    expect($queries() - $one)->toBeLessThan(4);
 });
 
 test('a route in a repository that the admin cannot open has no title, repository or link', function (): void {

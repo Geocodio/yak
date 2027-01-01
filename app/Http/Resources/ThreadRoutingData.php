@@ -57,6 +57,7 @@ class ThreadRoutingData
         $placement = $this->placement->readingOnce();
         $reasons = [];
         $placed = ThreadPlacement::query()->with('thread')->latest('id')->limit(self::SHOWN_PLACED)->get();
+        $this->people->readFamilies([...$waiting->take(self::SHOWN_WAITING), ...$placed->pluck('thread')]);
 
         return [
             'share' => array_map(
