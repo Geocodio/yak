@@ -71,10 +71,10 @@ function reviewsG1Green(object $test, string $repository, Thread $thread): void
 }
 
 /** A main thread that splits the job into one part for each name, in the repository `acme/{name}`. */
-function reviewsG1Plan(object $test, array $names, bool $needsJointTest = false): void
+function reviewsG1Plan(object $test, array $names): void
 {
-    $test->world->claude('main', function (Thread $thread, string $text, WholeJobWorld $world) use ($names, $needsJointTest): string {
-        $world->tool($thread, 'propose_plan', ['headline' => 'Monthly report', 'needs_joint_test' => $needsJointTest, 'parts' => array_map(
+    $test->world->claude('main', function (Thread $thread, string $text, WholeJobWorld $world) use ($names): string {
+        $world->tool($thread, 'propose_plan', ['headline' => 'Monthly report', 'needs_joint_test' => false, 'parts' => array_map(
             fn (string $name): array => ['key' => $name, 'name' => $name, 'title' => "Part {$name}", 'brief' => "Do {$name}.", 'repo' => "acme/{$name}", 'why' => 'It is needed.'],
             $names,
         )]);

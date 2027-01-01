@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\YakToolCall;
 use App\Enums\JointTestState;
 use App\Enums\TaskStatus;
 use App\Mail\ThreadNoticeMail;
@@ -7,8 +8,13 @@ use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
+use App\Models\ThreadRepository;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\ThreadRequestStatus;
+use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\Mail;
 use Tests\Support\WholeJobWorld;
 
@@ -51,12 +57,11 @@ it('takes a job from the email to the merge, past a dead Claude and a red CI', f
         ->and(reviewsG1Main()->isOpen())->toBeFalse();
 });
 
-it('takes a plan from its parts to one ready message when a part needed no change', function (): void {
-    $world = reviewsG1Story($this, 'acme/api', 'acme/docs');
-    reviewsG1Plan($this, ['api', 'docs'], needsJointTest: true);
+it('takes a plan from the email to one ready message, once the checks of its part pass', function (): void {
+    $world = reviewsG1Story($this, 'acme/api');
+    reviewsG1Plan($this, ['api']);
     $world->claude('api', reviewsG1Commits('page.html'));
-    $world->claude('docs', fn (): string => 'The docs are right already, nothing to change.');
-    $world->claude('main', fn (): string => 'Both parts reported.');
+    $world->claude('main', fn (): string => 'The part reported.');
     reviewsG1Email($this);
 
     // A part waits for CI also in the repository of the main thread.
@@ -64,12 +69,31 @@ it('takes a plan from its parts to one ready message when a part needed no chang
         ->and($world->github->pulls)->toBe([])
         ->and(reviewsG1Main()->all_ready_notified_at)->toBeNull();
 
+    reviewsG1Green($this, 'acme/api', reviewsG1Part('api'));
+
+    expect(array_column($world->github->pulls, 'repo'))->toBe(['acme/api'])
+        ->and(reviewsG1Main()->all_ready_notified_at)->not->toBeNull();
+});
+
+it('tests the parts together and sends one ready message when the last part needed no change', function (): void {
+    $world = reviewsG1Story($this, 'acme/api', 'acme/docs');
+    // The first part has its green pull request already: the test above takes a part that far.
+    $main = Thread::factory()->create(['repo' => 'acme/api', 'branch' => 'yak/plan']);
+    ThreadRepository::factory()->create(['thread_id' => $main->id, 'repo' => 'acme/api']);
+    YakTask::factory()->success()->create(['thread_id' => $main->id, 'repo' => 'acme/api', 'started_by_user_id' => $this->jane->id]);
+    $api = Thread::factory()->child($main)->create(['name' => 'api', 'repo' => 'acme/api', 'branch' => 'yak/api', 'opens_pull_request' => true]);
+    ThreadRepository::factory()->withPullRequest()->create(['thread_id' => $api->id, 'repo' => 'acme/api', 'ci_status' => 'passing', 'ci_finished_at' => now()]);
+    YakTask::factory()->success()->create(['thread_id' => $api->id, 'repo' => 'acme/api']);
+    $plan = ThreadPlan::factory()->create(['thread_id' => $main->id, 'needs_joint_test' => true, 'started_at' => now(), 'requested_by_user_id' => $this->jane->id]);
+    ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id, 'key' => 'api', 'name' => 'api', 'child_thread_id' => $api->id]);
+    app(YakToolRouter::class)->handle($main, new YakToolCall('call', 'propose_plan', ['headline' => 'Monthly report', 'parts' => [['key' => 'docs', 'name' => 'docs', 'title' => 'Part docs', 'brief' => 'Do docs.', 'repo' => 'acme/docs']]]));
+    $world->claude('docs', fn (): string => 'The docs are right already, nothing to change.');
     $world->claude('main', function (Thread $thread, string $text, WholeJobWorld $world): string {
         $world->tool($thread, 'report_joint_test', ['passed' => true, 'summary' => 'The page works.']);
 
         return 'The page works.';
     });
-    reviewsG1Green($this, 'acme/api', reviewsG1Part('api'));
+    $world->settle();
 
     expect(reviewsG1Main()->plan->joint_test_state)->toBe(JointTestState::Passed)
         ->and(collect($world->turns)->where('thread', 'main')->last()['text'])->toContain('Not part of this test: docs needed no change.')
