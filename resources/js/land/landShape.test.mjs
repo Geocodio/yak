@@ -58,7 +58,7 @@ test('a finished step raises its mountain and leaves the others alone', () => {
 
 test('the land leaves the composer free in every window', () => {
     assert.deepEqual(startPlace(922, 660), { summitX: 655, summitY: 564, scale: 1 });
-    assert.deepEqual(startPlace(382, 678), { summitX: 336, summitY: 618, scale: 0.66 });
+    assert.deepEqual(startPlace(382, 678), { summitX: 351, summitY: 618, scale: 0.66 });
     assert.ok(startPlace(800, 320).scale <= 0.5);
 });
 

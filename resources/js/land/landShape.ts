@@ -78,7 +78,7 @@ export function frontTop(x: number): number {
 export function startPlace(width: number, height: number): LandPlace {
     return width >= 700
         ? { summitX: Math.round(0.71 * width), summitY: height - 96, scale: Math.min(1, height / 660) }
-        : { summitX: Math.round(0.88 * width), summitY: height - 60, scale: Math.min(0.66, height / 1000) };
+        : { summitX: Math.round(0.92 * width), summitY: height - 60, scale: Math.min(0.66, height / 1000) };
 }
 
 /** The summit behind a wait: in the middle at the bottom, with room for the mountain of each step. */
