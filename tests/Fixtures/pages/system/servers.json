@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "01qta184",
+                    "id": "s3xh8w66",
                     "title": "Et consequatur earum aut consectetur.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -68,7 +68,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "zj3bmtck",
+                    "id": "w8zc7thn",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -399,10 +399,28 @@
             ]
         },
         "copies": null,
-        "controls": null
+        "controls": null,
+        "routing": {
+            "share": [
+                {
+                    "label": "Main server",
+                    "count": 0
+                },
+                {
+                    "label": "runner-1",
+                    "count": 0
+                },
+                {
+                    "label": "runner-2",
+                    "count": 0
+                }
+            ],
+            "threads": [],
+            "moreWaiting": 0
+        }
     },
     "url": "/system/servers",
-    "version": "b1bbd3c9ffd26e4e4e00e0b404e3583d",
+    "version": "04915b0b3436e887e4e4212a7baa5d94",
     "sharedProps": [
         "errors",
         "userActionRuns",

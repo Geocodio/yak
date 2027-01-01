@@ -2,6 +2,8 @@
 
 use App\DataTransferObjects\SandboxWake;
 use App\Enums\EvictionReason;
+use App\Enums\PlacementReason;
+use App\Enums\RepositoryPermission;
 use App\Enums\TemplateCopyStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -18,6 +20,7 @@ use App\Models\SandboxTemplateCopy;
 use App\Models\SandboxWarmup;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadPlacement;
 use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Sandboxes\SandboxPlacement;
@@ -35,6 +38,8 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WarmSandboxes;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +47,7 @@ use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Inertia\Testing\AssertableInertia as Assert;
 
 const PLACEMENT_GB = 1024 ** 3;
 
@@ -125,7 +131,8 @@ test('without a runner a thread goes to the main server and nothing else is read
 
     expect(takesPlace($thread))->toBeTrue()
         ->and($thread->refresh()->sandboxServer())->toBe('local')
-        ->and($thread->place_taken_at)->not->toBeNull();
+        ->and($thread->place_taken_at)->not->toBeNull()
+        ->and(ThreadPlacement::query()->exists())->toBeFalse();
 });
 
 test('a runner that may take the thread comes before a fuller main server', function (): void {
@@ -869,4 +876,282 @@ test('a full main server does not let one reading of a runner stop two sandboxes
         ->and(app(ThreadSandbox::class)->takePlace($thread))->toBeFalse()
         ->and($idle[0]->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped)
         ->and($idle[1]->fresh()->sandbox_state)->toBe(ThreadSandboxState::Paused);
+});
+
+/** @return array{0: string, 1: PlacementReason, 2: array<string, string>} the server, the rule, and the result of each server */
+function routeOf(Thread $thread): array
+{
+    $placement = ThreadPlacement::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
+
+    return [$placement->server, $placement->reason, array_column($placement->compared, 'result', 'server')];
+}
+
+test('a new sandbox saves why its server was chosen, with the numbers from before it took the place', function (): void {
+    threadRunner('runner-1');
+    threadRunner('runner-2', load: 4.0);
+    runningOn('runner-1');
+    $thread = newThread();
+
+    expect(takesPlace($thread))->toBeTrue()
+        ->and(routeOf($thread))->toBe(['runner-1', PlacementReason::LeastFull, ['local' => 'Fuller', 'runner-1' => 'Chosen', 'runner-2' => 'Fuller']])
+        ->and(ThreadPlacement::query()->sole()->compared[1])->toBe(['server' => 'runner-1', 'awake' => 1, 'cap' => 4, 'cpu' => 10, 'memory' => 25, 'full' => 25, 'result' => 'Chosen']);
+});
+
+test('a route names what closes each server that could not take the thread', function (Closure $close, string $reason): void {
+    $runner = threadRunner('runner-1');
+    $thread = newThread();
+    $close($runner, $thread);
+    takesPlace($thread);
+
+    expect(routeOf($thread))->toBe(['local', PlacementReason::OnlyOption, ['local' => 'Chosen', 'runner-1' => $reason]]);
+})->with([
+    'threads are off' => [fn (SandboxServer $runner) => $runner->update(['accepts_threads' => false]), 'Takes no threads'],
+    'it drains' => [fn (SandboxServer $runner) => $runner->update(['state' => 'draining']), 'Draining'],
+    'it is silent' => [fn () => app('test.reachable-servers')->offsetUnset('broker:host@runner-1'), 'No answer'],
+    'its disk is full' => [fn () => runnerReading('runner-1', poolUsed: 90), 'Disk too full'],
+    'no template' => [fn () => SandboxTemplateCopy::query()->delete(), 'No template of this repository'],
+    'a start failed' => [fn (SandboxServer $runner, Thread $thread) => app(SandboxPlacement::class)->avoid($thread, 'runner-1'), 'A start failed there before'],
+]);
+
+test('a route says when a less full server had no room', function (): void {
+    threadRunner('runner-1', availableGb: 7);
+    config()->set('yak.threads.memory_floor_gb', 8);
+    reachableServer('runner-1', ['memory_total' => 8 * PLACEMENT_GB, 'memory_available' => 7 * PLACEMENT_GB, 'load1' => 1.0, 'cpu_threads' => 10, 'pool_used' => 10]);
+    $thread = newThread();
+    takesPlace($thread);
+
+    expect(routeOf($thread))->toBe(['local', PlacementReason::NextBest, ['local' => 'Chosen', 'runner-1' => 'Too little memory']]);
+});
+
+test('the reason comes from the numbers of the choice, also when the load of the main server changes meanwhile', function (): void {
+    threadRunner('runner-1', load: 5.2);
+    $manager = app(SandboxManager::class);
+    $changing = Mockery::mock($manager)->makePartial();
+    $changing->shouldReceive('cpuUsedRatio')->andReturn(0.50, 0.53);
+    $this->instance(SandboxManager::class, $changing);
+    $thread = newThread();
+    takesPlace($thread);
+
+    expect(routeOf($thread))->toBe(['local', PlacementReason::LeastFull, ['local' => 'Chosen', 'runner-1' => 'Fuller']]);
+});
+
+test('a route says when an equally full server that goes first had no room', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
+    app(SandboxManager::class)->cpuRatio = 1.0;
+    threadRunner('runner-1');
+    runningOn('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+
+    expect(routeOf($thread))->toBe(['local', PlacementReason::NextBest, ['local' => 'Chosen', 'runner-1' => 'No free place']]);
+});
+
+test('a route shows no memory below zero when the disk cache counts as free', function (): void {
+    app(SandboxManager::class)->memoryBytes = 80 * PLACEMENT_GB;
+    threadRunner('runner-1');
+    takesPlace(newThread());
+
+    expect(ThreadPlacement::query()->sole()->compared[0]['memory'])->toBe(0);
+});
+
+test('a route names the warm sandbox and the parent', function (): void {
+    threadRunner('runner-1', load: 3.0);
+    threadRunner('runner-2');
+    $warm = newThread();
+    SandboxWarmup::factory()->create(['thread_id' => $warm->id, 'sandbox_host' => 'runner-1', 'repository_id' => $this->repository->id]);
+    takesPlace($warm);
+    $parent = runningOn('runner-1');
+    $child = newThread(['parent_thread_id' => $parent->id, 'root_thread_id' => $parent->id, 'kind' => ThreadKind::Implement]);
+    takesPlace($child);
+
+    expect(routeOf($warm))->toBe(['runner-1', PlacementReason::WarmSandbox, ['local' => 'Fuller', 'runner-1' => 'Chosen', 'runner-2' => 'Less full, not warm']])
+        ->and(routeOf($child))->toBe(['runner-1', PlacementReason::Parent, []]);
+});
+
+test('no route is saved without a choice', function (): void {
+    threadRunner('runner-1');
+    takesPlace(runningOn('runner-1', ['sandbox_state' => ThreadSandboxState::Stopped]));
+    $asksTwice = newThread();
+    takesPlace($asksTwice);
+    takesPlace($asksTwice);
+
+    expect(ThreadPlacement::query()->pluck('thread_id')->all())->toBe([$asksTwice->id]);
+});
+
+test('a start that made no sandbox leaves no route, also after the next server took the thread', function (ThreadSandboxState $state): void {
+    threadRunner('runner-1');
+    threadRunner('runner-2', load: 2.0);
+    $thread = newThread(['sandbox_state' => $state]);
+    takesPlace($thread);
+    takesPlace($thread);
+    app(SandboxPlacement::class)->avoid($thread, 'runner-1');
+    app(SandboxCapacity::class)->leavePlace($thread);
+
+    expect(ThreadPlacement::query()->exists())->toBeFalse();
+
+    takesPlace($thread);
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-1'])->save();
+    app(SandboxCapacity::class)->leavePlace($thread);
+
+    expect(ThreadPlacement::query()->pluck('server')->all())->toBe(['runner-2'])
+        ->and(routeOf($thread)[2]['runner-1'])->toBe('A start failed there before');
+})->with(['a first sandbox' => ThreadSandboxState::None, 'a new sandbox for an old thread' => ThreadSandboxState::Destroyed]);
+
+test('a first start whose worker died leaves no second route', function (): void {
+    threadRunner('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+    $this->travel(11)->minutes();
+    runnerReading('runner-1');
+    takesPlace($thread);
+
+    expect(ThreadPlacement::query()->where('thread_id', $thread->id)->count())->toBe(1);
+});
+
+test('a route that cannot be saved does not stop the start', function (): void {
+    Exceptions::fake();
+    threadRunner('runner-1');
+    ThreadPlacement::creating(fn () => throw new RuntimeException('The disk is full.'));
+    $thread = newThread();
+
+    expect(takesPlace($thread))->toBeTrue()->and($thread->refresh()->sandbox_host)->toBe('runner-1');
+    Exceptions::assertReported(RuntimeException::class);
+});
+
+test('admins see the routes of all servers, with waiting threads first', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
+    threadRunner('runner-1');
+    runningOn('runner-1');
+    runningOn(null);
+    newThread(['title' => 'Waits', 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    idleOn('runner-1', 0, ['title' => 'Goes back', 'sandbox_state' => ThreadSandboxState::Stopped, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+    ThreadPlacement::factory()->for(newThread(['title' => 'Private one', 'visibility' => 'private']))->create();
+    ThreadPlacement::factory()->for(newThread(['title' => 'Older one']))->create(['server' => 'runner-gone', 'created_at' => now()->subDays(2)]);
+    $admin = User::factory()->admin()->create();
+
+    $this->actingAs($admin)->get(route('servers.index'))->assertOk()->assertInertia(fn (Assert $page) => $page
+        ->where('routing.share', [['label' => 'Main server', 'count' => 0], ['label' => 'runner-1', 'count' => 1]])
+        ->where('routing.moreWaiting', 0)
+        ->has('routing.threads', 3)
+        ->where('routing.threads.0.title', 'Waits')
+        ->where('routing.threads.0.server', null)
+        ->where('routing.threads.0.why', 'Every server that may take it is full. It takes the next free place.')
+        ->where('routing.threads.0.compared.1.result', 'No free place')
+        ->where('routing.threads.1.title', 'Older one')
+        ->where('routing.threads.2.title', 'Private one')
+        ->where('routing.threads.2.url', null));
+
+    $this->actingAs($admin)->get(route('servers.show', 'runner-1'))->assertInertia(fn (Assert $page) => $page->where('routing', null));
+    $this->actingAs(User::factory()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page->where('routing', null));
+});
+
+test('a waiting thread says whether its servers or the share of its owner hold it back', function (): void {
+    config()->set('yak.threads.person_awake_cap', 1);
+    threadRunner('runner-1');
+    $owner = User::factory()->create();
+    runningOn(null, ['owner_user_id' => $owner->id]);
+    newThread(['owner_user_id' => $owner->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinute()]);
+    waitsFirst(['owner_user_id' => User::factory()->create()->id, 'repo' => 'app']);
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.why', 'There is a place for it now. It starts soon.')
+        ->where('routing.threads.0.compared.1.result', 'Has room')
+        ->where('routing.threads.1.why', 'Its owner has as many awake sandboxes as one person may have while somebody else waits.')
+        ->where('routing.threads.1.compared.1.result', 'Has room'));
+});
+
+test('a share that holds a thread back is named also while every server is full', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 2, 'yak.threads.awake_cap_automation' => 1]);
+    threadRunner('runner-1');
+    threadRunner('runner-2');
+    $owner = User::factory()->create();
+    runningOn(null, ['owner_user_id' => $owner->id]);
+    runningOn('runner-1', ['owner_user_id' => $owner->id]);
+    runningOn('runner-2', ['source' => ThreadSource::Automation]);
+    $waits = ['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()];
+    newThread(['title' => 'Of the owner', 'owner_user_id' => $owner->id, ...$waits]);
+    newThread(['title' => 'Of an automation', 'source' => ThreadSource::Automation, ...$waits]);
+    newThread(['title' => 'Of somebody else', 'owner_user_id' => User::factory()->create()->id, ...$waits]);
+
+    $response = $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'));
+
+    expect(array_column($response->inertiaProps('routing.threads'), 'why', 'title'))->toEqual([
+        'Of the owner' => 'Its owner has as many awake sandboxes as one person may have while somebody else waits.',
+        'Of an automation' => 'Automations have as many awake sandboxes as they may have.',
+        'Of somebody else' => 'Every server that may take it is full. It takes the next free place.',
+    ]);
+});
+
+test('more waiting threads and routes add few queries to the page', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
+
+    foreach (['runner-1', 'runner-2', 'runner-3'] as $runner) {
+        threadRunner($runner);
+        runningOn($runner);
+    }
+
+    runningOn(null);
+    askGitHubWhoOpensRepositories();
+    $admin = User::factory()->admin()->withGitHub(101, 'jane')->create();
+    letOpen($this->repository, RepositoryPermission::Write, $admin);
+    $add = function () use ($admin): void {
+        newThread(['owner_user_id' => $admin->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+        ThreadPlacement::factory()->for(newThread(['owner_user_id' => $admin->id]))->create();
+    };
+    $queries = function () use ($admin): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->actingAs($admin)->get(route('servers.index'))->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $add();
+    $queries();
+    $one = $queries();
+    $add();
+    $add();
+    $add();
+    $add();
+
+    expect($queries() - $one)->toBeLessThan(4);
+});
+
+test('the list shows five waiting threads and counts the rest', function (): void {
+    threadRunner('runner-1');
+    Thread::factory()->count(7)->create(['repo' => 'app', 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->has('routing.threads', 5)->where('routing.moreWaiting', 2));
+});
+
+test('a route in a repository that the admin cannot open has no title, repository or link', function (): void {
+    askGitHubWhoOpensRepositories();
+    threadRunner('runner-1');
+    ThreadPlacement::factory()->for(newThread(['title' => 'Secret plan']))->create();
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertDontSee('Secret plan')->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.title', null)->where('routing.threads.0.repo', null)->where('routing.threads.0.url', null)
+        ->where('routing.threads.0.server', 'runner-1'));
+});
+
+test('a private thread that read a sensitive connection shows its title only to people who can open it', function (): void {
+    threadRunner('runner-1');
+    $owner = User::factory()->admin()->create();
+    $thread = readsSensitiveConnection(Thread::factory()->private()->create(['repo' => 'app', 'owner_user_id' => $owner->id, 'title' => 'Refund Jane Cooper']));
+    ThreadPlacement::factory()->for($thread)->create();
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.title', 'Private thread')->where('routing.threads.0.url', null));
+    $this->actingAs($owner)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.title', 'Refund Jane Cooper'));
+});
+
+test('routes are kept for 14 days', function (): void {
+    ThreadPlacement::factory()->create(['created_at' => now()->subDays(15)]);
+    $kept = ThreadPlacement::factory()->create(['created_at' => now()->subDays(13)]);
+    $daily = collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => str_contains((string) $event->command, 'model:prune'));
+    $this->artisan('model:prune', ['--model' => [ThreadPlacement::class]])->assertSuccessful();
+
+    expect(ThreadPlacement::query()->pluck('id')->all())->toBe([$kept->id])
+        ->and($daily->command)->toContain('ThreadPlacement');
 });

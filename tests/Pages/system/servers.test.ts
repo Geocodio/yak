@@ -593,3 +593,57 @@ test.describe('on a phone', () => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
 });
+
+test('thread routing shows the spread, and on a click why a thread went to its server', async ({ yak, page }) => {
+    await yak.open('system/servers-routing', (props) => {
+        Object.assign(props.routing.threads[1], { title: null, repo: null, url: null });
+        props.routing.moreWaiting = 2;
+    });
+    const routing = page.getByTestId('thread-routing');
+    const rows = routing.getByTestId('routed-thread');
+
+    await expect(routing.getByTestId('routing-share')).toContainText('2 threads, 67%');
+    await expect(rows.first()).toContainText('No server yet');
+    await expect(rows.nth(1)).toContainText('A thread in a repository you cannot open');
+    await expect(routing).toContainText('2 more threads wait for a server.');
+
+    const last = rows.last().getByRole('button');
+    await last.press('Enter');
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await expect(rows.last()).toContainText('The main server was the only server that could take it.');
+    await expect(rows.last().getByRole('row', { name: /^runner-1/ })).toHaveText(/Unknown.*No answer/);
+    await expect(rows.last().getByRole('link', { name: 'Open thread' })).toBeVisible();
+
+    // A sub-thread follows its parent, so there is nothing to compare.
+    await rows.nth(2).getByRole('button').click();
+    await expect(rows.nth(2)).toContainText('was the server for the parent thread');
+    await expect(rows.nth(2).getByRole('table')).toHaveCount(0);
+});
+
+test('thread routing is empty before the first thread, and absent with one server', async ({ yak, page }) => {
+    await yak.open('system/servers');
+    await expect(page.getByTestId('thread-routing')).toContainText('The next one shows here.');
+
+    await yak.open('system/servers-one');
+    await expect(page.getByTestId('server-card')).toBeVisible();
+    await expect(page.getByTestId('thread-routing')).toHaveCount(0);
+});
+
+test('a page that the browser kept from before the deploy opens without thread routing', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        delete props.routing;
+    });
+
+    await expect(page.getByTestId('server-runner-1')).toBeVisible();
+    await expect(page.getByTestId('thread-routing')).toHaveCount(0);
+});
+
+test('thread routing takes in a new thread while the page is open', async ({ yak, page }) => {
+    await yak.open('system/servers-routing');
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Translate the checkout');
+
+    yak.props.routing.threads.unshift({ ...yak.props.routing.threads[1], key: 'placed-999', title: 'Just came in' });
+    await page.clock.runFor(11_000);
+
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Just came in');
+});
