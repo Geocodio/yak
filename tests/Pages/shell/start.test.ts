@@ -289,6 +289,22 @@ test.describe('the secrets of the mountains', () => {
         await expect(hair).toBeVisible();
     });
 
+    test.describe('with a finger', () => {
+        test.use({ hasTouch: true });
+
+        test('a tap brings the yak close and cuts nothing', async ({ yak, page }) => {
+            await page.setViewportSize({ width: 1440, height: 900 });
+            await yak.open('home/start');
+            const figure = page.locator('.land-yak');
+            const box = (await figure.boundingBox())!;
+
+            await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+
+            await expect(figure).toHaveClass(/is-close/);
+            await expect(figure).not.toHaveAttribute('data-shaved');
+        });
+    });
+
     test('a half-shaved yak goes back to its summit on Escape, and when somebody goes on with the page', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await yak.open('home/start');
