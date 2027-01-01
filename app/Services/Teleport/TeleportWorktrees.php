@@ -143,7 +143,14 @@ class TeleportWorktrees
         foreach ($this->withClaudesOwn($thread, $checkout) as $worktree) {
             $path = "{$checkout}/{$worktree['path']}";
 
-            if ($this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"])->failed()) {
+            $lookup = $this->sandboxes->exec($thread, ['test', '-e', "{$path}/.git"]);
+
+            // Only 1 says that it is not there. Work in it would be forgotten after any other failure.
+            if ($lookup->failed() && $lookup->exitCode() !== 1) {
+                throw $this->failure($worktree['path']);
+            }
+
+            if ($lookup->failed()) {
                 if ($worktree['is_missing'] ?? false) {
                     $kept[] = $worktree;
                 } elseif ($worktree['saved_branch'] !== null && ! $this->isMerged($thread, $checkout, $worktree['head_sha'], $defaultBranch)) {

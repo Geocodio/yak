@@ -5,6 +5,7 @@ use App\DataTransferObjects\SandboxWake;
 use App\Enums\ThreadSandboxState;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
+use App\Models\SessionFile;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
@@ -15,9 +16,7 @@ use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\Process\ProcessResult;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 
 const MULTI_SESSION = 'e4e4e4e4-0000-4000-8000-000000000005';
@@ -40,9 +39,6 @@ class ScriptedSandboxManager extends FakeSandboxManager
 }
 
 beforeEach(function () {
-    $this->storePath = sys_get_temp_dir() . '/' . Str::uuid();
-    config()->set('yak.threads.session_store_path', $this->storePath);
-    config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);
     Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib', 'git_url' => 'https://github.com/acme/lib.git']);
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/docs', 'git_url' => 'https://github.com/acme/docs.git']);
@@ -74,10 +70,6 @@ beforeEach(function () {
     app()->instance(ThreadTurns::class, Mockery::mock(ThreadTurns::class));
 });
 
-afterEach(function () {
-    File::deleteDirectory($this->storePath);
-});
-
 /**
  * Begins a three-repo up teleport, uploads the session and completes it.
  *
@@ -94,11 +86,7 @@ function completeMultiRepoUp(object $test): array
         'direction' => 'up', 'session_id' => MULTI_SESSION, 'title_hint' => 'Multi', 'local_path' => '/Users/ada/widgets', 'repos' => $repos,
     ], cliHeaders($test->token))->assertOk()->json();
 
-    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
-    $chunk = "{\"type\":\"user\"}\n";
-    $rel = MULTI_SESSION . '.jsonl';
-    $test->postJson("{$base}/append", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'offset' => 0, 'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', '')], cliHeaders($test->token))->assertOk();
-    $test->postJson("{$base}/checkpoint", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($test->token))->assertOk();
+    multiRepoSession($begin['thread']['id']);
 
     Thread::withoutGlobalScopes()->whereKey($begin['thread']['id'])->update(['sandbox_state' => ThreadSandboxState::Running]);
 
@@ -110,21 +98,25 @@ function completeMultiRepoUp(object $test): array
     return ['response' => $response, 'thread' => Thread::withoutGlobalScopes()->findOrFail($begin['thread']['id']), 'teleport' => Teleport::query()->findOrFail($begin['teleport_id'])];
 }
 
+function multiRepoSession(int $threadId): void
+{
+    $sha = hash('sha256', 'transcript');
+    SessionFile::query()->create([
+        'thread_id' => $threadId, 'session_id' => MULTI_SESSION, 'rel_path' => MULTI_SESSION . '.jsonl',
+        'mode' => 'append', 'length' => 10, 'sha256' => $sha, 'checkpoint_sha256' => $sha,
+    ]);
+}
+
 function multiRepoCommands(object $test): array
 {
     return collect($test->sandboxes->calls)->where('operation', 'exec')->map(fn (array $call): string => implode(' ', $call['arguments']['command']))->all();
 }
 
-it('links the local path of each changes repo to its extras folder', function () {
+it('links the local path of each changes repo to its extras folder and never a context repo', function () {
     completeMultiRepoUp($this)['response']->assertOk();
 
-    expect(multiRepoCommands($this))->toContain('sh -c sudo mkdir -p "$(dirname "$1")" && sudo ln -sfn "$2" "$1" sh /Users/ada/lib /home/yak/extras/lib');
-});
-
-it('never links a context repo', function () {
-    completeMultiRepoUp($this)['response']->assertOk();
-
-    expect(collect(multiRepoCommands($this))->filter(fn (string $command): bool => str_contains($command, '/Users/ada/docs')))->toBeEmpty();
+    expect(multiRepoCommands($this))->toContain('sh -c sudo mkdir -p "$(dirname "$1")" && sudo ln -sfn "$2" "$1" sh /Users/ada/lib /home/yak/extras/lib')
+        ->and(array_filter(multiRepoCommands($this), fn (string $command): bool => str_contains($command, '/Users/ada/docs')))->toBe([]);
 });
 
 it('runs setup and refresh inside each changes extra', function () {
@@ -177,11 +169,8 @@ it('completes a teleport begun with a public and a private repo with the body in
         ['repo' => 'acme/lib', 'role' => 'changes', 'local_path' => '/Users/ada/lib', 'branch' => 'feature/x', 'head_sha' => MULTI_HEAD],
     ];
     $begin = $this->postJson('/api/cli/v1/teleports', ['direction' => 'up', 'session_id' => MULTI_SESSION, 'title_hint' => 'Mixed', 'local_path' => '/Users/ada/open', 'repos' => $repos], cliHeaders($this->token))->assertOk()->json();
-    $base = "/api/cli/v1/threads/{$begin['thread']['id']}/session";
-    $chunk = "{\"type\":\"user\"}\n";
-    $rel = MULTI_SESSION . '.jsonl';
-    $this->postJson("{$base}/append", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'offset' => 0, 'chunk' => base64_encode($chunk), 'chunk_sha256' => hash('sha256', $chunk), 'tail_sha256' => hash('sha256', '')], cliHeaders($this->token))->assertOk();
-    $this->postJson("{$base}/checkpoint", ['session_id' => MULTI_SESSION, 'rel_path' => $rel, 'sha256' => hash('sha256', $chunk)], cliHeaders($this->token))->assertOk();
+    multiRepoSession($begin['thread']['id']);
+
     Thread::withoutGlobalScopes()->whereKey($begin['thread']['id'])->update(['sandbox_state' => ThreadSandboxState::Running]);
 
     $this->postJson("/api/cli/v1/teleports/{$begin['teleport_id']}/complete", ['repos' => array_map(

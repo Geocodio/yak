@@ -4,6 +4,7 @@ namespace App\Services\Settings;
 
 use App\DataTransferObjects\SandboxReference;
 use App\Models\CapacitySample;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Collection;
 
@@ -31,7 +32,8 @@ use Illuminate\Support\Collection;
  *     measuredCap: int,
  *     from: string,
  *     to: string,
- *     series: list<array{at: string, awake: int, memory: float}>
+ *     series: list<array{at: string, awake: int, memory: float}>,
+ *     servers?: int
  * }
  */
 class CapacitySuggestion
@@ -40,7 +42,7 @@ class CapacitySuggestion
 
     private const TARGET_RATIO = 0.7;
 
-    public function __construct(private SandboxManager $sandboxes) {}
+    public function __construct(private SandboxManager $sandboxes, private SandboxPlacement $placement) {}
 
     /**
      * @return Suggestion
@@ -67,6 +69,8 @@ class CapacitySuggestion
         // The epsilon keeps an exact ratio such as 0.7 / 0.05 from flooring to 13.
         $fittingCap = (int) floor(self::TARGET_RATIO / max($peakPerSandbox, 0.0001) + 1e-9);
         $latest = $samples->last();
+        // The suggestion is about the main server, which the card has to say when other servers take threads too.
+        $servers = count($this->placement->serversTakingThreads());
 
         [$state, $suggested] = match (true) {
             $atLimit->isEmpty() && $evictions === 0 => ['wait', null],
@@ -75,7 +79,7 @@ class CapacitySuggestion
             default => ['fits', null],
         };
 
-        return [
+        $suggestion = [
             'state' => $state,
             'cap' => $cap,
             'suggested' => $suggested,
@@ -93,6 +97,12 @@ class CapacitySuggestion
             'to' => $to->toIso8601String(),
             'series' => $this->series($samples, $memoryRatio),
         ];
+
+        if ($servers > 1) {
+            $suggestion['servers'] = $servers;
+        }
+
+        return $suggestion;
     }
 
     /**

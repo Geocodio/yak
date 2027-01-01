@@ -48,30 +48,17 @@ beforeEach(function () {
         ],
     ]);
     $this->manifest = fn (): array => app(DownManifestBuilder::class)->build($this->teleport);
-    $this->repo = fn (string $slug): array => collect(($this->manifest)()['repos'])->firstWhere('repo', $slug);
 });
 
-it('lists status ready and failed per repo', function () {
-    expect(($this->repo)('acme/api'))->toMatchArray(['status' => 'ready', 'failure' => null, 'pushed' => true, 'head_sha' => 'bbb'])
-        ->and(($this->repo)('acme/lib'))->toMatchArray(['status' => 'failed', 'pushed' => false, 'head_sha' => null, 'failure' => ['code' => 'push_failed', 'message' => 'WIP push failed (exit 1): rejected']]);
-});
-
-it('sets wip_commit_made per repo', function () {
-    expect(($this->repo)('acme/widgets')['wip_commit_made'])->toBeTrue()
-        ->and(($this->repo)('acme/api')['wip_commit_made'])->toBeFalse();
-});
-
-it('gives each repo its own refresh commands', function () {
-    expect(($this->repo)('acme/api')['refresh'])->toBe([['glob' => 'composer.lock', 'command' => 'composer install']])
-        ->and(($this->repo)('acme/widgets')['refresh'])->toBe([['glob' => 'package-lock.json', 'command' => 'npm ci']])
-        ->and(($this->repo)('acme/lib')['refresh'])->toBe([]);
-});
-
-it('lists context repos and omits them from repos', function () {
+it('describes each repo with its own state and refresh commands, and lists context repos apart', function () {
     $manifest = ($this->manifest)();
+    $repos = array_column($manifest['repos'], null, 'repo');
 
-    expect($manifest['context_repos'])->toBe(['acme/docs'])
-        ->and(collect($manifest['repos'])->pluck('repo')->all())->not->toContain('acme/docs');
+    expect(array_keys($repos))->toBe(['acme/widgets', 'acme/api', 'acme/lib'])
+        ->and($manifest['context_repos'])->toBe(['acme/docs'])
+        ->and($repos['acme/api'])->toMatchArray(['status' => 'ready', 'failure' => null, 'pushed' => true, 'head_sha' => 'bbb', 'wip_commit_made' => false, 'refresh' => [['glob' => 'composer.lock', 'command' => 'composer install']]])
+        ->and($repos['acme/widgets'])->toMatchArray(['wip_commit_made' => true, 'refresh' => [['glob' => 'package-lock.json', 'command' => 'npm ci']]])
+        ->and($repos['acme/lib'])->toMatchArray(['status' => 'failed', 'pushed' => false, 'head_sha' => null, 'refresh' => [], 'failure' => ['code' => 'push_failed', 'message' => 'WIP push failed (exit 1): rejected']]);
 });
 
 it('keeps single-repo manifests unchanged apart from new optional fields', function () {

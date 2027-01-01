@@ -34,7 +34,7 @@ beforeEach(function () {
 });
 
 /** The ids that the sidebar of a person lists on Mine. */
-function sidebarOf(User $person, ?string $search = null): array
+function stackViewSidebarOf(User $person, ?string $search = null): array
 {
     $list = ThreadList::for($person, ThreadListFilter::Mine, $search);
 
@@ -208,16 +208,16 @@ it('lets everybody who can write change it, and hides the rest of the threads', 
 });
 
 it('keeps growing ideas in the sidebar and leaves out the resting and let-go ones', function () {
-    expect(sidebarOf($this->jane))->toBe([$this->idea->public_id]);
+    expect(stackViewSidebarOf($this->jane))->toBe([$this->idea->public_id]);
 
     ($this->change)(['action' => 'rest', 'until' => now()->addWeek()->toDateString(), 'timezone' => 'UTC']);
-    expect(sidebarOf($this->jane))->toBe([])->and(sidebarOf($this->jane, 'offline'))->toBe([$this->idea->public_id]);
+    expect(stackViewSidebarOf($this->jane))->toBe([])->and(stackViewSidebarOf($this->jane, 'offline'))->toBe([$this->idea->public_id]);
 
     $this->travel(8)->days();
-    expect(sidebarOf($this->jane))->toBe([$this->idea->public_id]);
+    expect(stackViewSidebarOf($this->jane))->toBe([$this->idea->public_id]);
 
     ($this->change)(['action' => 'let_go']);
-    expect(sidebarOf($this->jane))->toBe([]);
+    expect(stackViewSidebarOf($this->jane))->toBe([]);
 });
 
 it('shows a resting idea that asks something as needing the person', function () {
@@ -234,11 +234,11 @@ it('shows a resting idea that asks something as needing the person', function ()
 it('keeps a resting idea in the sidebar while its sub-thread asks the person something', function () {
     ($this->change)(['action' => 'rest']);
     $child = Thread::factory()->child($this->idea->refresh())->create(['brief_by_user_id' => $this->jane->id]);
-    expect(sidebarOf($this->jane))->toBe([]);
+    expect(stackViewSidebarOf($this->jane))->toBe([]);
 
     $child->update(['open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]]]);
 
-    expect(sidebarOf($this->jane))->toBe([$this->idea->public_id])->and(ThreadList::for($this->jane)['needsYouCount'])->toBe(1);
+    expect(stackViewSidebarOf($this->jane))->toBe([$this->idea->public_id])->and(ThreadList::for($this->jane)['needsYouCount'])->toBe(1);
 });
 
 it('tells only the person who asked for the day', function () {
@@ -291,3 +291,17 @@ it('becomes a change of the repository it moves to', function () {
 
     expect($moved->is_idea)->toBeFalse()->and($moved->continued_from_thread_id)->toBe($this->idea->id)->and($this->idea->refresh()->is_idea)->toBeFalse();
 });
+
+it('does not let a person who cannot see the idea end its rest by opening it', function (bool $isPhone) {
+    ($this->change)(['action' => 'rest']);
+    $this->idea->update(['visibility' => ThreadVisibility::Private, 'idea_rested_by_user_id' => null]);
+
+    if ($isPhone) {
+        [, $headers] = phoneWithHeaders(['user_id' => $this->priya->id]);
+        $this->postJson(appThreadPath($this->idea, '/seen'), [], $headers)->assertNotFound();
+    } else {
+        $this->actingAs($this->priya)->post(route('threads.seen', $this->idea), ['opened' => true])->assertNotFound();
+    }
+
+    expect(($this->state)())->toBe(IdeaState::Resting);
+})->with(['the web page' => [false], 'the phone app' => [true]]);

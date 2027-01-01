@@ -115,6 +115,27 @@ class ShellGitHubCredentials
     }
 
     /**
+     * The tokens in the shells of these threads, for a caller that ends them.
+     *
+     * @param  list<int>  $threadIds
+     * @return array<string, int> the person of each token, by its encrypted value
+     */
+    public function tokensOf(array $threadIds): array
+    {
+        return array_column(array_filter($this->entries(), fn (array $entry): bool => $entry['token'] !== null && in_array($entry['thread_id'], $threadIds, true)), 'user_id', 'token');
+    }
+
+    /** @param  list<int>  $threadIds  threads whose sandbox was given up, so a shell of the next one starts anew */
+    public function forgetShellsOf(array $threadIds): void
+    {
+        foreach ($this->entries() as $key => $entry) {
+            if (in_array($entry['thread_id'], $threadIds, true)) {
+                $this->forget($key);
+            }
+        }
+    }
+
+    /**
      * @param  array{thread_id: int, user_id: int, token: ?string, placed_at: int}  $entry
      */
     private function sweepEntry(string $key, array $entry): void

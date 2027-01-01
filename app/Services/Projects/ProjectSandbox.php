@@ -3,6 +3,7 @@
 namespace App\Services\Projects;
 
 use App\Contracts\SandboxShell;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\ProjectFileVersion;
@@ -48,6 +49,9 @@ class ProjectSandbox
 
         try {
             return $this->sync($thread, $root, $isForMessage);
+        } catch (SandboxServerUnreachable $unreachable) {
+            // The turn waits for the server, and its next try brings the files.
+            throw $unreachable;
         } catch (Throwable $exception) {
             // The turn goes on without the files; the thread page says which did not open.
             report($exception);
@@ -269,6 +273,8 @@ class ProjectSandbox
             $this->asRoot($shell, $container, "tar --no-same-owner --no-same-permissions -xf {$remote} -C " . self::DIRECTORY . "; code=\$?; rm -f {$remote}; exit \$code", 120);
 
             return array_keys($paths);
+        } catch (SandboxServerUnreachable $unreachable) {
+            throw $unreachable;
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Could not put project files into the sandbox', ['container' => $container, 'error' => $exception->getMessage()]);
             // Some can lie there without a place on the list, and nothing would take them away.

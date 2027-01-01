@@ -6,6 +6,7 @@ use App\Enums\RepositoryPermission;
 use App\Exceptions\GitHubNeedsToken;
 use App\Exceptions\GitHubRequestFailed;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -346,9 +347,60 @@ GRAPHQL;
     public function reactToReviewComment(User $user, string $repoFullName, int $commentId, string $content): array
     {
         $response = $this->send($user, fn (PendingRequest $client): Response => $client->post("https://api.github.com/repos/{$repoFullName}/pulls/comments/{$commentId}/reactions", ['content' => $content]));
-        $id = $response->json('id');
 
-        return [...$this->outcome($response), 'id' => $response->successful() && is_numeric($id) ? (int) $id : null];
+        return $this->created($response);
+    }
+
+    /**
+     * Answers in a review thread, under its first comment.
+     *
+     * @return array{ok: bool, status: int, message: string|null, id: int|null}
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function replyToReviewComment(User $user, string $repoFullName, int $number, int $commentId, string $body): array
+    {
+        return $this->created($this->send($user, fn (PendingRequest $client): Response => $client->post("https://api.github.com/repos/{$repoFullName}/pulls/{$number}/comments/{$commentId}/replies", ['body' => $body])));
+    }
+
+    /**
+     * Comments on the pull request itself.
+     *
+     * @return array{ok: bool, status: int, message: string|null, id: int|null}
+     *
+     * @throws GitHubNeedsToken
+     */
+    public function commentOnPullRequest(User $user, string $repoFullName, int $number, string $body): array
+    {
+        return $this->created($this->send($user, fn (PendingRequest $client): Response => $client->post("https://api.github.com/repos/{$repoFullName}/issues/{$number}/comments", ['body' => $body])));
+    }
+
+    /**
+     * The id of a comment with exactly this text that the person wrote since then, so a try whose answer got lost is not
+     * sent again. Null when there is none.
+     *
+     * @param  int|null  $threadCommentId  the first comment of the review thread to look in; null for the comments on the pull request itself
+     * @param  list<int>  $knownIds  comments that are another reply, also when the words are the same
+     *
+     * @throws GitHubNeedsToken
+     * @throws GitHubRequestFailed
+     */
+    public function findOwnComment(User $user, string $repoFullName, int $number, string $body, CarbonInterface $since, ?int $threadCommentId, array $knownIds): ?int
+    {
+        $list = $threadCommentId === null ? 'issues' : 'pulls';
+        $response = $this->send($user, fn (PendingRequest $client): Response => $client->get("https://api.github.com/repos/{$repoFullName}/{$list}/{$number}/comments", ['since' => $since->toIso8601ZuluString(), 'per_page' => 100]));
+
+        if (! $response->successful()) {
+            throw new GitHubRequestFailed('GitHub did not answer (HTTP ' . $response->status() . ').');
+        }
+
+        $own = collect((array) $response->json())->first(fn (mixed $comment): bool => is_array($comment)
+            && strcasecmp((string) data_get($comment, 'user.login'), (string) $user->github_login) === 0
+            && ($threadCommentId === null || (int) ($comment['in_reply_to_id'] ?? 0) === $threadCommentId)
+            && ! in_array((int) ($comment['id'] ?? 0), $knownIds, true)
+            && str_replace("\r\n", "\n", trim((string) ($comment['body'] ?? ''))) === str_replace("\r\n", "\n", trim($body)));
+
+        return is_array($own) ? (int) $own['id'] : null;
     }
 
     /**
@@ -423,6 +475,16 @@ GRAPHQL;
         }
 
         return $response;
+    }
+
+    /**
+     * @return array{ok: bool, status: int, message: string|null, id: int|null}
+     */
+    private function created(Response $response): array
+    {
+        $id = $response->json('id');
+
+        return [...$this->outcome($response), 'id' => $response->successful() && is_numeric($id) ? (int) $id : null];
     }
 
     /**

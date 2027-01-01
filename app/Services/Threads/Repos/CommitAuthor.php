@@ -8,6 +8,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Ssh\ShellGitHubCredentials;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -69,6 +70,7 @@ class CommitAuthor
         }
 
         try {
+            app(SandboxServers::class)->assertReachable($thread->sandboxServer());
             app(IncusSandboxManager::class)->configureGitIdentity($this->sandboxes->containerName($thread), self::for($thread));
         } catch (Throwable $exception) {
             Log::warning('Setting the commit author in the sandbox failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);

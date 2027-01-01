@@ -17,6 +17,7 @@ use App\Services\Threads\Repos\RepositoryCardPublisher;
 use App\Services\Threads\Repos\RepositoryConnection;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadTurns;
+use App\Services\Threads\TurnRequester;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
@@ -442,4 +443,17 @@ it('keeps the steps of the request the continuing turn carries on', function () 
     app(RepositoryConnection::class)->continueThread($this->thread, 'acme/docs');
 
     expect($this->thread->fresh()->steps)->toBe($steps);
+});
+
+it('does not speak for a last requester who can no longer open the thread', function () {
+    Repository::factory()->create(['slug' => 'acme/docs']);
+    $sam = User::factory()->create(['name' => 'Sam Reed']);
+    finishRecapTurn($this->thread, recapAsk($this->thread, $sam, 'Read the docs'), 'I need acme/docs.');
+    ($this->denied)();
+    $this->thread->forceFill(['visibility' => 'private'])->save();
+
+    app(RepositoryConnection::class)->continueThread($this->thread->refresh(), 'acme/docs');
+
+    $turn = TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
+    expect(TurnRequester::of($turn)->user)->toBeNull();
 });

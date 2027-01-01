@@ -37,9 +37,9 @@ final class ThreadQueuedMessagesData
         $messages = PendingSteeringMessage::query()
             ->where('root_task_id', $thread->messagesRootTask()->id)
             ->notContinuedFrom($thread)
-            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')
-                ->where(fn ($match) => $match->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id')
-                    ->orWhereColumn('thread_turn_messages.uuid', 'pending_steering_messages.uuid')))
+            // Two conditions in place of one with an "or": the "or" uses no index and reads every turn message for each row.
+            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')->whereColumn('thread_turn_messages.pending_steering_message_id', 'pending_steering_messages.id'))
+            ->whereNotExists(fn ($delivered) => $delivered->from('thread_turn_messages')->whereColumn('thread_turn_messages.uuid', 'pending_steering_messages.uuid'))
             ->with('attachments')
             ->orderBy('id')
             ->get()

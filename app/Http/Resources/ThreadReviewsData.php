@@ -165,7 +165,19 @@ final class ThreadReviewsData
 
         $address = ThreadReviewAddressData::for($thread, $viewer, $rows);
 
-        $tabs = array_map(fn (array $tab): array => [...$tab, 'status' => $statuses[$tab['url']]], ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing']));
+        $tabs = [];
+
+        foreach (ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing']) as $tab) {
+            $row = array_find($rows, fn (array $row): bool => $row['pullRequest']['url'] === $tab['url']);
+            $held = $row === null ? null : $pullRequestRows->get($tab['url'] . '|' . $row['threadId']);
+            $tab['status'] = $statuses[$tab['url']];
+
+            if ($row !== null && $held !== null) {
+                $tab['feedback'] = ThreadFeedbackData::for($thread, $held, $row, $tab['status'], $viewer);
+            }
+
+            $tabs[] = $tab;
+        }
 
         return ['pullRequests' => $pullRequests, 'events' => $events, 'address' => $address, 'tabs' => $tabs, ...self::mergeAll($thread, $statuses)];
     }

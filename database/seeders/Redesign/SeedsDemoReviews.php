@@ -59,6 +59,11 @@ trait SeedsDemoReviews
             DB::transaction(fn () => $this->reviewsBeforeAndAfter());
         }
 
+        if (! Thread::query()->withoutGlobalScopes()->where('title', FeedbackSituations::TITLES['nobody'])->exists()) {
+            $this->loadDemoPeople();
+            DB::transaction(fn () => $this->whatPeopleSay());
+        }
+
         if (Thread::query()->withoutGlobalScopes()->where('title', self::REVIEWS_MARKER)->exists()) {
             return;
         }
@@ -406,6 +411,21 @@ trait SeedsDemoReviews
         $this->headOfPullRequest($merged, 143, sha1('merged-head'), ['pull_request_state' => 'merged', 'pull_request_closed_at' => now()]);
         $review = $this->postedReview('acme-app', 143, ['commit_sha_reviewed' => sha1('merged-head'), 'verdict' => 'Approve with suggestions', 'summary' => 'One suggestion.', 'risk_assessment' => ['risk' => 'low'], 'pipeline' => ['decision' => ['ran' => false]]]);
         $this->finding($review, 'should_fix', 'app/Billing/PricingTable.php', 12, 'Forget the cached table when a price changes.', ['resolution_status' => 'fixed']);
+    }
+
+    /**
+     * The Feedback tab in every situation, one thread for each.
+     */
+    private function whatPeopleSay(): void
+    {
+        Repository::query()->where('slug', 'acme-app')->update(['pr_review_enabled' => true]);
+
+        foreach (array_keys(FeedbackSituations::TITLES) as $index => $situation) {
+            $number = 160 + $index;
+            $thread = $this->reviewThread('acme-app', FeedbackSituations::TITLES[$situation], $number, 48, 'passing');
+            $this->headOfPullRequest($thread, $number, sha1("feedback-{$situation}"));
+            (new FeedbackSituations(ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_number', $number)->firstOrFail()))->build($situation);
+        }
     }
 
     /**

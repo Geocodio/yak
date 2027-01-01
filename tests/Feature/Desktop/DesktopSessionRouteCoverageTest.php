@@ -234,6 +234,10 @@ function desktopCoverageAllowed(): array
             'threads.review-questions.send',
             'threads.review-items',
             'threads.review-loop',
+            'threads.feedback.reply',
+            'threads.feedback.choose',
+            'threads.feedback.ask-again',
+            'threads.feedback.sync',
             'threads.review-items.take-off',
             'threads.review-items.reply.update',
             'threads.review-items.reply.post',
@@ -341,6 +345,12 @@ function desktopCoverageAllowed(): array
             'repos.toggle-active',
             'repository-access.check',
             'repos.update',
+        ],
+        'What a sandbox server runs, for admins only, and a new sandbox for a thread; issues no credential' => [
+            'servers.drain.destroy',
+            'servers.drain.store',
+            'servers.settings.update',
+            'threads.rebuild-elsewhere',
         ],
         'Automations of the person; a call address is refused in the controller, the rest issues no credential' => [
             'automations.built-in.update',
@@ -453,24 +463,17 @@ function desktopCoverageClassified(): array
     return [...desktopCoverageRefusedByMiddleware(), ...desktopCoverageRefusedByController(), ...array_merge(...array_values(desktopCoverageAllowed()))];
 }
 
-test('every web route that changes state is decided for a Mac session', function () {
-    $undecided = array_values(array_diff(array_keys(desktopCoverageRoutes()), desktopCoverageClassified()));
-
-    expect($undecided)->toBe([], 'Decide, for each of these: can it let someone sign in as the person, or act as them, after the Mac is removed? If so, give the route the `not.desktop` middleware and list it in desktopCoverageRefusedByMiddleware, or refuse it in the controller with EnsureNotDesktopSession::refuse and list it in desktopCoverageRefusedByController. If not, list it in desktopCoverageAllowed with a reason: ' . implode(', ', $undecided));
-});
-
-test('the routes refused for a Mac session carry the middleware', function () {
+it('decides for every web route that changes state whether a session of a device may use it', function (): void {
     $routes = desktopCoverageRoutes();
+    $classified = desktopCoverageClassified();
+    $undecided = array_values(array_diff(array_keys($routes), $classified));
+
+    expect($undecided)->toBe([], 'Decide, for each of these: can it let someone sign in as the person, or act as them, after the Mac is removed? If so, give the route the `not.desktop` middleware and list it in desktopCoverageRefusedByMiddleware, or refuse it in the controller with EnsureNotDesktopSession::refuse and list it in desktopCoverageRefusedByController. If not, list it in desktopCoverageAllowed with a reason: ' . implode(', ', $undecided))
+        // No route is listed twice or listed after it is gone.
+        ->and(array_values(array_diff_assoc($classified, array_unique($classified))))->toBe([])
+        ->and(array_values(array_diff($classified, array_keys($routes))))->toBe([]);
 
     foreach (desktopCoverageRefusedByMiddleware() as $name) {
-        expect($routes)->toHaveKey($name);
-        expect(in_array('not.desktop', $routes[$name]->gatherMiddleware(), true))->toBe(true, "{$name} lost the not.desktop middleware");
+        expect(in_array('not.desktop', $routes[$name]->gatherMiddleware(), true))->toBeTrue("{$name} lost the not.desktop middleware");
     }
-});
-
-test('no route is listed twice or listed after it is gone', function () {
-    $classified = desktopCoverageClassified();
-
-    expect(array_values(array_diff_assoc($classified, array_unique($classified))))->toBe([])
-        ->and(array_values(array_diff($classified, array_keys(desktopCoverageRoutes()))))->toBe([]);
 });

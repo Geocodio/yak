@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TaskMode;
+use App\Jobs\HandlePullRequestSummonJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\TriageReviewJob;
 use App\Jobs\Webhooks\ProcessWebhookJob;
@@ -13,77 +14,46 @@ use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 
-beforeEach(function () {
+beforeEach(function (): void {
     linkGitHubPerson();
-
-    config()->set('yak.channels.github', [
-        'app_id' => '123',
-        'private_key' => 'key',
-        'webhook_secret' => 'secret',
-        'app_bot_login' => 'yak-bot[bot]',
-        'installation_id' => 99,
-    ]);
+    config()->set('yak.channels.github', ['app_id' => '123', 'private_key' => 'key', 'webhook_secret' => 'secret', 'app_bot_login' => 'yak-bot[bot]', 'installation_id' => 99]);
     config()->set('yak.followup.github_review_triage_enabled', true);
-
-    GitHubInstallationToken::create([
-        'installation_id' => 99,
-        'token' => 'test-token',
-        'expires_at' => now()->addHour(),
-    ]);
-
+    GitHubInstallationToken::create(['installation_id' => 99, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
-
     Bus::fake()->except(ProcessWebhookJob::class);
-    Http::fake(['api.github.com/*' => Http::response([], 200)]);
+    Http::fake(['api.github.com/repos/acme/web/collaborators/stranger/permission' => Http::response(['permission' => 'read', 'user' => ['id' => 5]])]);
 });
 
-function signGhReviewPayload(string $payload): string
-{
-    return 'sha256=' . hash_hmac('sha256', $payload, 'secret');
-}
-
-/**
- * @param  array<string, mixed>  $overrides
- */
-function postReview(array $overrides = []): TestResponse
+/** @param array<string, mixed> $overrides */
+function deliverSubmittedReview(array $overrides = []): TestResponse
 {
     $payload = array_replace_recursive([
         'action' => 'submitted',
-        'review' => [
-            'id' => 500,
-            'state' => 'commented',
-            'body' => 'A few thoughts.',
-            'user' => ['login' => 'alice', 'id' => TEST_GITHUB_PERSON_ID],
-        ],
-        'pull_request' => [
-            'number' => 9,
-            'html_url' => 'https://github.com/acme/web/pull/9',
-        ],
+        'review' => ['id' => 500, 'state' => 'commented', 'body' => 'A few thoughts.', 'user' => ['login' => 'alice', 'id' => TEST_GITHUB_PERSON_ID]],
+        'pull_request' => ['number' => 9, 'html_url' => 'https://github.com/acme/web/pull/9'],
         'repository' => ['full_name' => 'acme/web'],
         'installation' => ['id' => 99],
     ], $overrides);
-    $body = json_encode($payload);
 
     return test()->postJson('/webhooks/github', $payload, [
         'X-GitHub-Event' => 'pull_request_review',
-        'X-Hub-Signature-256' => signGhReviewPayload($body),
+        'X-Hub-Signature-256' => 'sha256=' . hash_hmac('sha256', (string) json_encode($payload), 'secret'),
     ]);
 }
 
-function reviewedYakTask(array $overrides = []): YakTask
+/** @param array<string, mixed> $attributes */
+function taskOfReviewedPullRequest(array $attributes = []): YakTask
 {
-    return YakTask::factory()->success()->create(array_merge([
-        'pr_url' => 'https://github.com/acme/web/pull/9',
-        'pr_number' => 9,
-        'repo' => 'acme/web',
-        'branch_name' => 'yak/x',
-    ], $overrides));
+    return YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/web/pull/9', 'pr_number' => 9, 'repo' => 'acme/web', 'branch_name' => 'yak/x', ...$attributes]);
 }
 
-it('dispatches TriageReviewJob for a submitted review on a Yak PR', function () {
-    $task = reviewedYakTask();
+it('triages a review on a pull request of Yak, on the task that writes the code', function (): void {
+    $task = taskOfReviewedPullRequest();
+    taskOfReviewedPullRequest(['mode' => TaskMode::Review, 'created_at' => now()->subMinute()]);
+    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
+    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
 
-    postReview()->assertOk()->assertJsonPath('ok', true);
+    deliverSubmittedReview()->assertOk()->assertJsonPath('ok', true);
 
     Bus::assertDispatched(TriageReviewJob::class, fn (TriageReviewJob $job) => $job->taskId === $task->id
         && $job->reviewId === 500
@@ -91,105 +61,50 @@ it('dispatches TriageReviewJob for a submitted review on a Yak PR', function () 
         && $job->reviewState === 'commented'
         && $job->reviewBody === 'A few thoughts.'
         && $job->reviewerLogin === 'alice');
+    Bus::assertDispatched(SyncPullRequestReviewThreadsJob::class, fn (SyncPullRequestReviewThreadsJob $job) => $job->repoFullName === 'acme/web' && $job->prNumber === 9);
 });
 
-it('ignores review actions other than submitted', function () {
-    reviewedYakTask();
+it('triages an approval that has a body', function (): void {
+    taskOfReviewedPullRequest();
 
-    postReview(['action' => 'dismissed'])->assertOk()->assertWebhookJsonPath('skipped', 'not a submitted review');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('routes a PR that Yak did not open to the summon job', function () {
-    postReview()->assertOk()->assertWebhookJsonPath('summon', true);
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('skips a review that Yak wrote itself', function () {
-    reviewedYakTask();
-
-    postReview(['review' => ['user' => ['login' => 'yak-bot[bot]']]])->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('skips a review from any bot account, regardless of login', function () {
-    reviewedYakTask();
-
-    postReview(['review' => ['user' => ['login' => 'some-other-bot[bot]', 'type' => 'Bot']]])
-        ->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('skips a review from the bot login without its [bot] suffix', function () {
-    reviewedYakTask();
-
-    postReview(['review' => ['user' => ['login' => 'yak-bot', 'id' => TEST_GITHUB_PERSON_ID]]])
-        ->assertOk()->assertWebhookJsonPath('skipped', 'yak authored review');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('skips a closed PR', function () {
-    reviewedYakTask(['pr_closed_at' => now()]);
-
-    postReview()->assertOk()->assertWebhookJsonPath('skipped', 'pr not open');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('skips an approval with no text', function () {
-    reviewedYakTask();
-
-    postReview(['review' => ['state' => 'approved', 'body' => '  ']])->assertOk()->assertWebhookJsonPath('skipped', 'empty approval');
-
-    Bus::assertNotDispatched(TriageReviewJob::class);
-});
-
-it('still triages an approval that has a body', function () {
-    reviewedYakTask();
-
-    postReview(['review' => ['state' => 'approved', 'body' => 'One nit inline.']])->assertOk();
+    deliverSubmittedReview(['review' => ['state' => 'approved', 'body' => 'One nit inline.']])->assertOk();
 
     Bus::assertDispatched(TriageReviewJob::class);
 });
 
-it('routes a Review-mode task PR to the summon job instead of triage', function () {
-    reviewedYakTask(['mode' => TaskMode::Review]);
+it('starts nothing for a review', function (array $overrides, array $task, string $reason): void {
+    taskOfReviewedPullRequest($task);
 
-    postReview()->assertOk()->assertWebhookJsonPath('summon', true);
+    deliverSubmittedReview($overrides)->assertOk()->assertWebhookJsonPath('skipped', $reason);
 
     Bus::assertNotDispatched(TriageReviewJob::class);
-});
+    Bus::assertNotDispatched(HandlePullRequestSummonJob::class);
+})->with([
+    'dismissed' => [['action' => 'dismissed'], [], 'not a submitted review'],
+    'by Yak' => [['review' => ['user' => ['login' => 'yak-bot[bot]']]], [], 'yak authored review'],
+    'by another bot' => [['review' => ['user' => ['login' => 'some-other-bot[bot]', 'type' => 'Bot']]], [], 'yak authored review'],
+    'by the bot login without suffix' => [['review' => ['user' => ['login' => 'yak-bot']]], [], 'yak authored review'],
+    'by somebody without write access' => [['review' => ['user' => ['login' => 'stranger', 'id' => 5]]], [], 'reviewer is not allowed to start yak'],
+    'on a closed pull request' => [[], ['pr_closed_at' => '2026-01-01 00:00:00'], 'pr not open'],
+    'approval without text' => [['review' => ['state' => 'approved', 'body' => '  ']], [], 'empty approval'],
+]);
 
-it('resolves the Fix root when a Fix root and a Review task share the PR url', function () {
-    $fixRoot = reviewedYakTask();
-    reviewedYakTask(['mode' => TaskMode::Review, 'created_at' => now()->subMinute()]);
-
-    postReview()->assertOk()->assertJsonPath('ok', true);
-
-    Bus::assertDispatched(TriageReviewJob::class, fn (TriageReviewJob $job) => $job->taskId === $fixRoot->id);
-});
-
-it('ignores reviews entirely when the flag is off', function () {
+it('ignores reviews when triage is off', function (): void {
     config()->set('yak.followup.github_review_triage_enabled', false);
-    reviewedYakTask();
+    taskOfReviewedPullRequest();
 
-    postReview()->assertOk()->assertWebhookJsonPath('skipped', 'review triage disabled');
+    deliverSubmittedReview()->assertOk()->assertWebhookJsonPath('skipped', 'review triage disabled');
 
     Bus::assertNotDispatched(TriageReviewJob::class);
 });
 
-it('keeps dispatching TriageReviewJob and also queues the review thread sync for a PR a thread holds', function () {
-    $task = reviewedYakTask();
-    Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web']);
-    ThreadRepository::factory()->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => 'https://github.com/acme/web/pull/9']);
+it('summons Yak instead of triage when no task of Yak wrote the pull request', function (?TaskMode $mode): void {
+    if ($mode !== null) {
+        taskOfReviewedPullRequest(['mode' => $mode]);
+    }
 
-    postReview()->assertOk()->assertJsonPath('ok', true);
+    deliverSubmittedReview()->assertOk()->assertWebhookJsonPath('summon', true);
 
-    Bus::assertDispatched(TriageReviewJob::class, fn (TriageReviewJob $job) => $job->taskId === $task->id);
-    Bus::assertDispatched(SyncPullRequestReviewThreadsJob::class, fn (SyncPullRequestReviewThreadsJob $job) => $job->repoFullName === 'acme/web' && $job->prNumber === 9);
-});
+    Bus::assertNotDispatched(TriageReviewJob::class);
+    Bus::assertDispatched(HandlePullRequestSummonJob::class);
+})->with(['no task' => [null], 'only a review task' => [TaskMode::Review]]);

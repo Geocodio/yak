@@ -17,6 +17,7 @@ use App\Models\ThreadRepository;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
 use App\Services\Threads\PullRequests\PullRequestFacts;
+use App\Services\Threads\Reviews\FeedbackNotices;
 use App\Services\Threads\Reviews\ReviewAddressRounds;
 use App\Services\Threads\Reviews\ReviewFixTurn;
 use App\Services\Threads\ThreadReviews;
@@ -79,6 +80,7 @@ class FinishFixTurnJob implements ShouldBeUnique, ShouldQueue
                 ThreadRepository::query()->whereKey($row->id)->where('review_fix_run_id', $run->id)->update(['review_fix_run_id' => null]);
             });
             AdvanceReviewLoopJob::dispatch((string) $row->pull_request_url);
+            rescue(fn () => app(FeedbackNotices::class)->answersReady($run, $row));
         }
     }
 

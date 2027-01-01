@@ -35,4 +35,5 @@ test('refusal reasons', () => {
     assert.match(refusalReason(409, 'no_sandbox', 'copy'), /copy has no sandbox/);
     assert.match(refusalReason(409, 'copy_closed', 'copy'), /pull request is closed/);
     assert.match(refusalReason(409, 'copy_removed', 'copy'), /was removed/);
+    assert.match(refusalReason(503, 'server_unreachable'), /server of this sandbox does not answer/);
 });

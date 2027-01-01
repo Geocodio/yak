@@ -75,11 +75,10 @@ it('omits the suggestion and keeps the prose when it cannot be verified', functi
         ->and($result->omittedReason)->toBe($reason)
         ->and($result->startLine)->toBeNull()
         ->and($result->line)->toBe(2)
-        ->and($result->body)->toStartWith('Fix it.')
-        ->and($result->body)->toEndWith(ReviewSuggestion::OMITTED_NOTE)
-        ->and($result->body)->not->toContain('```');
+        ->and($result->body)->toBe("Fix it.\n\n" . ReviewSuggestion::OMITTED_NOTE);
 })->with([
     'no original fence' => ["Fix it.\n\n```suggestion\nB\n```", "a\nb\n", [1, 2], null, 'no_original_fence'],
+    'empty original' => ["Fix it.\n\n```original\n```\n```suggestion\nB\n```", "a\nb\n", [1, 2], null, 'empty_original'],
     'original not in file' => [suggestionBody('zzz', 'B'), "a\nb\n", [1, 2], null, 'original_not_found'],
     'file unreadable' => [suggestionBody('b', 'B'), null, [1, 2], null, 'file_unreadable'],
     'range leaves the diff' => [suggestionBody("a\nb", "A\nB"), "a\nb\n", [2], null, 'outside_diff'],

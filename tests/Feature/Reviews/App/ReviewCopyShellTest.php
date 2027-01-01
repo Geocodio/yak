@@ -230,7 +230,7 @@ test('no shell opens while the build uses the GitHub token of Yak, and that toke
         'incus list' => function () use (&$after) {
             $after ??= $this->copy->fresh()->isSandboxUp();
 
-            return Process::result('deploy,10.0.0.5 (eth0)');
+            return Process::result("{$this->copy->container_name},10.0.0.5 (eth0)");
         },
     ];
 

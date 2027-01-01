@@ -12,8 +12,10 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
+use App\Services\Sandboxes\LostServers;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -45,10 +47,17 @@ class ThreadDeleter
         $waitingSince = $threads->whereNotNull('queued_for_slot_at')->pluck('queued_for_slot_at', 'id');
         Thread::query()->withoutGlobalScopes()->whereKey($waitingSince->keys())->update(['queued_for_slot_at' => null]);
 
+        // Named before the sandboxes go, because a thread forgets its server with its sandbox.
+        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
+
         try {
             foreach ($threads as $member) {
                 app(ThreadTurns::class)->endForRemoval($member);
-                $this->sandbox->destroy($member, preserveWork: false);
+
+                // A server that never comes back must not keep the thread. A job deletes the container if it does.
+                app(LostServers::class)->isLost($member) && ! $member->sharesParentSandbox()
+                    ? $this->sandbox->abandon($member, isRemoval: true)
+                    : $this->sandbox->destroy($member, preserveWork: false);
 
                 if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
                     throw new ThreadSandboxNotDestroyed;
@@ -65,9 +74,10 @@ class ThreadDeleter
 
         app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
-        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
 
-        DB::transaction(function () use ($ids): void {
+        DB::transaction(function () use ($thread, $ids): void {
+            $this->markHistoryUnknown($thread);
+
             $taskIds = YakTask::query()->whereIn('thread_id', $ids)->pluck('id');
 
             TaskAttachment::query()->whereIn('yak_task_id', $taskIds)->get()->each->delete();
@@ -88,6 +98,27 @@ class ThreadDeleter
         foreach ($channels as $channel) {
             $this->streams->unregister($channel);
             $this->streams->delete($channel);
+        }
+    }
+
+    /**
+     * What is deleted takes its people and its links with it, so every thread it may have shaped no longer knows its
+     * whole history. A thread it only followed is not one: a follow-up only reads it. A thread started by a deleted
+     * one needs no mark: its request still names the missing thread.
+     */
+    private function markHistoryUnknown(Thread $thread): void
+    {
+        $family = app(ThreadRequesters::class)->familyIds($thread);
+        $movedTo = Thread::query()->withoutGlobalScopes()->whereKey($family)->whereNotNull('moved_to_thread_id')->pluck('moved_to_thread_id')->all();
+
+        // Read without a lock first: the links have no index, and an update through them would lock every row it scans.
+        $ids = Thread::query()->withoutGlobalScopes()
+            ->where(fn (Builder $query) => $query->whereKey([...$family, ...$movedTo])->orWhereIn('follows_thread_id', $family)->orWhereIn('moved_to_thread_id', $family))
+            ->pluck('id')->all();
+
+        if ($ids !== []) {
+            Thread::query()->withoutGlobalScopes()->whereKey($ids)->where('has_known_history', true)
+                ->toBase()->update(['has_known_history' => false]);
         }
     }
 }

@@ -1,63 +1,66 @@
 <?php
 
+use App\Http\Resources\SetupData;
 use App\Http\Resources\ThreadRunLogData;
 use App\Models\Automation;
 use App\Models\Connection;
+use App\Models\PrReviewRating;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\User;
+use App\Services\Threads\ThreadEventWindow;
 use App\Services\Threads\ThreadList;
 use Database\Seeders\RedesignDemoSeeder;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia;
+use Tests\Support\InMemoryThreadEventWindow;
 
-function demoStack(): Thread
+/*
+ * Seeding the demo is by far the dearest step here, so each test seeds once and checks everything that one seed shows.
+ * Opening every thread page takes more than one test may use, so eight tests share them.
+ */
+beforeEach(function (): void {
+    Storage::fake('artifacts');
+    // Without this every stored event waits for Redis, which makes the seed several times dearer where there is none.
+    app()->instance(ThreadEventWindow::class, new InMemoryThreadEventWindow);
+    $this->withoutVite();
+});
+
+/** The seeder ends with the real clock, so the test stops time again after it. */
+function seedRedesignDemo(string $at = TEST_NOW): void
 {
-    return Thread::query()->withoutGlobalScopes()->where('name', 'add-team-invites')->firstOrFail();
+    freezeTestClock(new DateTimeImmutable($at));
+    app(RedesignDemoSeeder::class)->run();
+    freezeTestClock(new DateTimeImmutable($at));
 }
 
-test('the demo seeder runs twice and the thread page opens for every team mate', function () {
-    $this->seed(RedesignDemoSeeder::class);
-    $threadCount = Thread::query()->withoutGlobalScopes()->count();
-    $this->seed(RedesignDemoSeeder::class);
+function demoPerson(string $email = 'jane.cooper@example.com'): User
+{
+    return User::query()->where('email', $email)->firstOrFail();
+}
 
-    expect(Thread::query()->withoutGlobalScopes()->where('name', 'add-team-invites')->count())->toBe(1)
-        ->and(Thread::query()->withoutGlobalScopes()->count())->toBe($threadCount);
+function demoThread(string $column, string $value): Thread
+{
+    return Thread::query()->withoutGlobalScopes()->where($column, $value)->firstOrFail();
+}
 
-    foreach (['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com'] as $email) {
-        $this->actingAs(User::query()->where('email', $email)->firstOrFail())
-            ->get(route('threads.show', demoStack()))
-            ->assertOk()
-            ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('thread.title', 'Add team invites'));
-    }
-});
-
-test('everybody of the demo team sees the demo repositories and threads, also days later', function () {
-    askGitHubWhoOpensRepositories();
-    $this->seed(RedesignDemoSeeder::class);
-    $this->travel(3)->days();
-
-    foreach (['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com'] as $email) {
-        $person = User::query()->where('email', $email)->firstOrFail();
-
-        expect($this->actingAs($person)->get('/repos')->inertiaProps('repositories'))->toHaveCount(4);
-        $this->actingAs($person)->get(route('threads.show', demoStack()))->assertOk();
-    }
-});
-
-test('the demo seeder refuses to run in production', function () {
+it('refuses to seed the demo in production', function () {
     $this->app->detectEnvironment(fn (): string => 'production');
 
     expect(fn () => app(RedesignDemoSeeder::class)->run())->toThrow(RuntimeException::class);
 });
 
-test('the main thread shows four parts in four repositories, each with its pull request facts', function () {
-    $this->seed(RedesignDemoSeeder::class);
+it('shows the four parts of the main thread on its page', function () {
+    seedRedesignDemo();
+    $stack = demoThread('name', 'add-team-invites');
 
-    $this->actingAs(User::query()->where('email', 'jane.cooper@example.com')->firstOrFail())
-        ->get(route('threads.show', demoStack()))
+    $this->actingAs(demoPerson())->get(route('threads.show', $stack))
+        ->assertOk()
         ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Threads/Show')
+            ->where('thread.title', 'Add team invites')
             ->where('board', function ($board): bool {
                 $rows = collect($board['rows']);
 
@@ -72,31 +75,37 @@ test('the main thread shows four parts in four repositories, each with its pull 
             ->where('closedInfo', null));
 });
 
-test('the demo thread that closed with its merge stands under Done today', function () {
-    $this->seed(RedesignDemoSeeder::class);
+it('shows every team mate the demo repositories and the main thread, also days later, without a setup bar', function (string $email) {
+    askGitHubWhoOpensRepositories();
+    seedRedesignDemo();
+    $stack = demoThread('name', 'add-team-invites');
+    $this->travel(3)->days();
 
-    $list = ThreadList::for(User::query()->where('email', 'jane.cooper@example.com')->firstOrFail(), withSidebarExtras: true);
+    $person = demoPerson($email);
+    $setup = SetupData::for($person);
 
-    expect(array_column($list['merged'], 'title'))->toContain('Speed up the invoice export');
-});
+    expect($setup)->hasOwnAccount->toBeTrue()->hasDevice->toBeTrue()->needsYakAccount->toBeFalse()->brokenAccount->toBeNull();
+    $this->actingAs($person);
+    expect($this->get('/repos')->inertiaProps('repositories'))->toHaveCount(4);
+    $this->get(route('threads.show', $stack))
+        ->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('thread.title', 'Add team invites'));
+})->with(['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com']);
 
-test('the demo has a connection in every state and automations with a found value', function () {
-    $this->seed(RedesignDemoSeeder::class);
-    $jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();
+it('seeds twice without doubling anything, with files, connections and automations that agree', function () {
+    seedRedesignDemo();
+    $counts = fn (): array => [Thread::query()->withoutGlobalScopes()->count(), Repository::query()->count(), Connection::query()->count(), PrReviewRating::query()->count()];
+    $before = $counts();
+    seedRedesignDemo();
 
-    $this->actingAs($jane)->get(route('connections.index'))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('connections', fn ($connections): bool => collect($connections)->pluck('status')->unique()->sort()->values()->all() === ['broken', 'needs_sign_in', 'off', 'works']));
-
-    expect(Connection::query()->count())->toBeGreaterThanOrEqual(6)
-        ->and(Automation::query()->whereHas('runs', fn ($runs) => $runs->whereNotNull('headline')->whereNotNull('thread_id'))->count())->toBe(3);
-});
-
-test('the demo says the same number of files everywhere, pushes only to a repository and knows where each turn begins', function () {
-    $this->seed(RedesignDemoSeeder::class);
-    $parts = Thread::query()->withoutGlobalScopes()->where('root_thread_id', demoStack()->id)->get();
-
-    expect($parts)->toHaveCount(4)
+    expect($counts())->toBe($before)
+        ->and(Thread::query()->withoutGlobalScopes()->where('name', 'add-team-invites')->count())->toBe(1)
+        ->and(Connection::query()->count())->toBeGreaterThanOrEqual(6)
+        ->and(Automation::query()->whereHas('runs', fn ($runs) => $runs->whereNotNull('headline')->whereNotNull('thread_id'))->count())->toBe(3)
         ->and(TaskRun::query()->where('repo', Repository::WORKSPACE_SLUG)->whereNotNull('commits')->count())->toBe(0);
+
+    $parts = Thread::query()->withoutGlobalScopes()->where('root_thread_id', demoThread('name', 'add-team-invites')->id)->get();
+    expect($parts)->toHaveCount(4);
 
     foreach ($parts as $part) {
         $diff = ThreadDiff::query()->where('thread_id', $part->id)->firstOrFail();
@@ -104,27 +113,27 @@ test('the demo says the same number of files everywhere, pushes only to a reposi
         expect($diff->files()->count())->toBe($diff->files_count)->toBe($part->primaryRepository?->changed_files)
             ->and(ThreadRunLogData::runs($part))->not->toBe([]);
     }
+
+    expect(array_column(ThreadList::for(demoPerson(), withSidebarExtras: true)['merged'], 'title'))->toContain('Speed up the invoice export');
+
+    $this->actingAs(demoPerson())->get(route('connections.index'))
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('connections', fn ($connections): bool => collect($connections)->pluck('status')->unique()->sort()->values()->all() === ['broken', 'needs_sign_in', 'off', 'works']));
+
+    $this->get(route('threads.show', demoThread('name', 'add-team-invites')))->assertOk();
 });
 
-test('no setup bar shows for the demo people', function () {
-    $this->seed(RedesignDemoSeeder::class);
+it('opens the page of every demo thread', function (int $slice) {
+    seedRedesignDemo();
+    $this->actingAs(demoPerson());
 
-    foreach (['jane.cooper@example.com', 'priya.shah@example.com', 'sam.lee@example.com'] as $email) {
-        $this->actingAs(User::query()->where('email', $email)->firstOrFail())
-            ->get(route('threads.show', demoStack()))
-            ->assertInertia(fn (AssertableInertia $page) => $page
-                ->where('setup.hasOwnAccount', true)->where('setup.hasDevice', true)->where('setup.needsYakAccount', false)->where('setup.brokenAccount', null));
+    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(8, $slice) as $thread) {
+        $this->get(route('threads.show', $thread))->assertOk();
     }
-});
+})->with(range(0, 7));
 
-it('shows an idea in every state on the Ideas page, also just after midnight', function (): void {
-    $this->travelTo('2026-03-02 00:10:00');
-    $this->withoutVite();
-    $this->seed(RedesignDemoSeeder::class);
-    // The seeder ends with the real clock.
-    $this->travelTo('2026-03-02 00:10:00');
-    $jane = User::query()->where('email', 'jane.cooper@example.com')->firstOrFail();
-    $page = $this->actingAs($jane)->get(route('ideas'))->assertOk()->viewData('page')['props'];
+it('shows an idea in every state on the Ideas page, also just after midnight', function () {
+    seedRedesignDemo('2026-03-02 00:10:00');
+    $page = $this->actingAs(demoPerson())->get(route('ideas'))->assertOk()->viewData('page')['props'];
     $ideas = collect($page['ideas']['data']);
 
     expect(array_column($page['awake'], 'title'))->toBe(['Offline maps'])

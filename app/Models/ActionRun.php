@@ -7,6 +7,7 @@ use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Jobs\Settings\RunSkillActionJob;
 use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
+use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Jobs\Threads\ThreadActionJob;
 use App\Services\DeployDrain;
 use App\Services\Remote\RemoteAudience;
@@ -61,6 +62,7 @@ class ActionRun extends Model
     public const JOB_TIMEOUT_SECONDS_BY_KIND_PREFIX = [
         PrepareThreadTurnJob::KIND => PrepareThreadTurnJob::TIMEOUT_SECONDS,
         'settings.' => ThreadActionJob::TIMEOUT_SECONDS,
+        RebuildElsewhereJob::KIND => RebuildElsewhereJob::TIMEOUT_SECONDS,
         'thread.' => ThreadActionJob::TIMEOUT_SECONDS,
         'pull-request.' => ThreadActionJob::TIMEOUT_SECONDS,
         'ci.' => ThreadActionJob::TIMEOUT_SECONDS,
@@ -217,6 +219,8 @@ class ActionRun extends Model
         $subject = $this->subject;
 
         match (true) {
+            // The sub-threads that work in the sandbox show its rebuild too.
+            $subject instanceof Thread && $this->kind === RebuildElsewhereJob::KIND => $subject->sandboxUsers()->each(fn (Thread $user) => RemoteAudience::forThread($user)->notify()),
             $subject instanceof Thread => RemoteAudience::forThread($subject)->notify(),
             $subject instanceof Repository => RemoteAudience::forRepository($subject, ['actionRuns'])->notify(),
             $subject instanceof User => RemoteAudience::forUser($subject, ['actionRuns'])->notify(),

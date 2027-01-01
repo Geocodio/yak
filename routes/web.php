@@ -25,6 +25,8 @@ use App\Http\Controllers\Api\Cli\SshLookupController;
 use App\Http\Controllers\Api\Cli\StackMessageController;
 use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
+use App\Http\Controllers\Api\Mac\MacReportController;
+use App\Http\Controllers\Api\Mac\MacRunController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\AskController;
@@ -49,6 +51,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\DrainServerController;
 use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
@@ -111,6 +114,7 @@ use App\Http\Controllers\Reviews\ReviewListController;
 use App\Http\Controllers\Reviews\ReviewTerminalController;
 use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
+use App\Http\Controllers\ServerSettingsController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -137,6 +141,7 @@ use App\Http\Controllers\Threads\PullRequests\AskToFixController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
+use App\Http\Controllers\Threads\RebuildElsewhereController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
@@ -174,6 +179,7 @@ use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
+use App\Http\Controllers\Threads\ThreadFeedbackController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
@@ -406,6 +412,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
     Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
     Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::put('system/servers/{server}/settings', ServerSettingsController::class)->name('servers.settings.update');
+        Route::post('system/servers/{server}/drain', [DrainServerController::class, 'store'])->name('servers.drain.store');
+        Route::delete('system/servers/{server}/drain', [DrainServerController::class, 'destroy'])->name('servers.drain.destroy');
+    });
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
@@ -646,6 +657,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
+    Route::post('threads/{thread}/rebuild-elsewhere', RebuildElsewhereController::class)
+        ->name('threads.rebuild-elsewhere');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');
@@ -760,6 +773,14 @@ Route::middleware(['auth'])->group(function () {
         ->where(['card' => '[0-9]+']);
     Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
         ->name('threads.review-items');
+    Route::post('threads/{thread}/feedback/reply', [ThreadFeedbackController::class, 'reply'])
+        ->name('threads.feedback.reply');
+    Route::post('threads/{thread}/feedback/choose', [ThreadFeedbackController::class, 'choose'])
+        ->name('threads.feedback.choose');
+    Route::post('threads/{thread}/feedback/ask-again', [ThreadFeedbackController::class, 'askAgain'])
+        ->name('threads.feedback.ask-again');
+    Route::post('threads/{thread}/feedback/sync', [ThreadFeedbackController::class, 'sync'])
+        ->name('threads.feedback.sync');
     Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
         ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
@@ -995,6 +1016,15 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 Mcp::web('api/cli/v1/mcp', YakServer::class)
     ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
     ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
+// What a build Mac calls: no session, authenticated by the token of the Mac. It sends no protocol version.
+Route::prefix('api/mac/v1')->middleware('auth.mac')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
+    Route::post('report', MacReportController::class)->name('mac.report');
+    Route::get('runs/{run}/files', [MacRunController::class, 'files'])->whereNumber('run')->name('mac.runs.files');
+    Route::post('runs/{run}/log', [MacRunController::class, 'log'])->whereNumber('run')->name('mac.runs.log');
+    Route::post('runs/{run}/results', [MacRunController::class, 'results'])->whereNumber('run')->name('mac.runs.results');
+    Route::post('runs/{run}/finish', [MacRunController::class, 'finish'])->whereNumber('run')->name('mac.runs.finish');
+});
 
 // The telemetry of this Yak, for a connection in Settings. The caller is a connection and not the yak command, so it
 // sends no protocol version.

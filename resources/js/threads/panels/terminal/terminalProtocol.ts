@@ -72,6 +72,8 @@ export function refusalReason(status: number, error: string | null, kind: ShellP
             return 'The sandbox was destroyed.';
         case 'no_sandbox':
             return kind === 'copy' ? 'This copy has no sandbox. Start it again under App.' : 'This thread has no sandbox yet.';
+        case 'server_unreachable':
+            return 'The server of this sandbox does not answer. Try again in a minute.';
         case 'push_right_held':
             return 'Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute.';
         case 'copy_removed':

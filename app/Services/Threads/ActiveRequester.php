@@ -106,7 +106,7 @@ class ActiveRequester
             ? ThreadAgent::query()->where('follow_up_run_id', $turn->id)->distinct()->pluck('task_run_id')
             : collect();
         $writers = $originIds->isEmpty() ? collect([$workFor]) : $originIds
-            ->map(fn (?int $id): ?User => ($origin = TaskRun::query()->whereKey($id)->first()) === null ? null : self::writerOf($origin, $workFor))
+            ->map(fn (?int $id): ?User => ($origin = TaskRun::query()->withoutGlobalScopes()->whereKey($id)->first()) === null ? null : self::writerOf($origin, $workFor))
             ->unique(fn (?User $writer): ?int => $writer?->id);
         $person = $writers->count() === 1 ? $writers->first() : null;
 
