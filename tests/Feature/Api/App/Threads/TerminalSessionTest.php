@@ -123,3 +123,10 @@ it('waits while Restore runs, naming the slot it waits for', function () {
     $this->thread->refresh()->update(['blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
     ($this->open)()->assertStatus(202)->assertExactJson(['state' => 'waiting', 'limit' => 'global_cap', 'restoring' => true]);
 });
+
+it('says at once that the server of the sandbox does not answer', function () {
+    [$thread, $user] = appTerminalThread(['sandbox_host' => 'runner-1', 'sandbox_state' => ThreadSandboxState::Stopped]);
+
+    openAppTerminal($thread, $user)->assertStatus(503)
+        ->assertExactJson(['error' => 'server_unreachable', 'message' => 'The server of this sandbox does not answer. Try again in a minute.']);
+});

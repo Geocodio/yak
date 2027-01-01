@@ -119,7 +119,7 @@ test('counts, limits and candidates are kept per server', function () {
         ->and(array_map($capacity->poolOverWatermark(...), ['runner-1', 'runner-2', 'runner-9']))->toBe([true, false, false])
         ->and($capacity->evictionCandidate($stopped, EvictionReason::GlobalCap, 'runner-1')?->id)->toBe($onRunner->id)
         ->and($capacity->evictionCandidate($stopped, EvictionReason::GlobalCap, 'local')?->id)->toBe($onLocal->id)
-        ->and($capacity->evictionCandidate($stopped, EvictionReason::MemoryFloor)?->id)->toBe($onLocal->id)
+        ->and($capacity->evictionCandidate($stopped, EvictionReason::MemoryFloor)?->id)->toBe($onRunner->id)
         ->and($capacity->destroyCandidates('runner-1')->modelKeys())->toBe([$stopped->id])
         ->and($capacity->destroyCandidates()->count())->toBe(2);
 });

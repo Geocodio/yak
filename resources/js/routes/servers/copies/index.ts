@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\RetryTemplateCopyController::__invoke
-* @see app/Http/Controllers/RetryTemplateCopyController.php:25
+* @see app/Http/Controllers/RetryTemplateCopyController.php:26
 * @route '/system/servers/{server}/copies/{copy}/retry'
 */
 export const retry = (args: { server: string | number, copy: number | { id: number } } | [server: string | number, copy: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -16,7 +16,7 @@ retry.definition = {
 
 /**
 * @see \App\Http\Controllers\RetryTemplateCopyController::__invoke
-* @see app/Http/Controllers/RetryTemplateCopyController.php:25
+* @see app/Http/Controllers/RetryTemplateCopyController.php:26
 * @route '/system/servers/{server}/copies/{copy}/retry'
 */
 retry.url = (args: { server: string | number, copy: number | { id: number } } | [server: string | number, copy: number | { id: number } ], options?: RouteQueryOptions) => {
@@ -44,7 +44,7 @@ retry.url = (args: { server: string | number, copy: number | { id: number } } | 
 
 /**
 * @see \App\Http\Controllers\RetryTemplateCopyController::__invoke
-* @see app/Http/Controllers/RetryTemplateCopyController.php:25
+* @see app/Http/Controllers/RetryTemplateCopyController.php:26
 * @route '/system/servers/{server}/copies/{copy}/retry'
 */
 retry.post = (args: { server: string | number, copy: number | { id: number } } | [server: string | number, copy: number | { id: number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({

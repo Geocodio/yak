@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Enums\SteeringMode;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\AutomationRun;
 use App\Models\PendingSteeringMessage;
@@ -102,7 +103,13 @@ class QueuedMessages
                 }
 
                 // A steer no turn can take waits as the sender's own request, and nothing is announced.
-                if (! $this->delivery->deliver($thread, $pending)) {
+                try {
+                    $isDelivered = $this->delivery->deliver($thread, $pending);
+                } catch (SandboxServerUnreachable) {
+                    throw new ThreadActionRefused(SandboxServerUnreachable::CODE, SandboxServerUnreachable::SENTENCE, [], 503);
+                }
+
+                if (! $isDelivered) {
                     $pending->forceFill(['mode' => SteeringMode::Queue])->save();
                     $action = null;
                 }

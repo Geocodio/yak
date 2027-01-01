@@ -15,7 +15,9 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Support\SecretRedactor;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Support\Facades\Cache;
 use Throwable;
 
 /**
@@ -25,11 +27,26 @@ use Throwable;
  */
 class WipPreserver
 {
+    /** {@see lastFailure()} for work that strict mode found and no push would save. */
+    public const string WITHOUT_BRANCH = 'There are changed files that are not on a branch.';
+
+    /** {@see lastFailure()} for work in another repository that may be public, so Yak does not push it. */
+    public const string NOT_FOR_PUBLIC = 'There is work for another repository that is public.';
+
+    /** {@see lastFailure()} for the files of the Claude session, which {@see ThreadSandbox} saves. */
+    public const string CONVERSATION_NOT_SAVED = 'The conversation could not be saved.';
+
+    /** {@see lastFailure()} for an error whose own text can hold a command with its values. */
+    private const string UNEXPECTED = 'an unexpected error stopped it';
+
+    /** A minute more than {@see ThreadSandbox} waits before it tries again, so that the wait is over when this ends. */
+    private const int FAILURE_SECONDS = 3660;
+
     private const SUBJECT = 'WIP: Yak sandbox snapshot [skip ci]';
 
-    public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
-
     private const TELEPORT_SUBJECT = 'WIP: teleport to local machine [skip ci]';
+
+    public function __construct(private SandboxManager $sandboxes, private RepositoryWip $repositoryWip) {}
 
     public function preserve(Thread $thread): WipResult
     {
@@ -40,24 +57,28 @@ class WipPreserver
      * Preserves the primary workspace, every Changes extra and the worktrees of moved subagents. Every repository is attempted;
      * the first failure is rethrown afterwards so no push hides another.
      *
+     * @param  bool  $isStrict  Files that no push would save are a failure too: changed files of a checkout without a branch, and everything in a thread without a repository.
      * @return bool True when commits are held back, so this sandbox has the only copy of them.
      */
-    public function preserveAll(Thread $thread): bool
+    public function preserveAll(Thread $thread, bool $isStrict = false): bool
     {
         $failure = null;
+        $failedRows = [];
         $isHeld = false;
 
         try {
-            $isHeld = $this->preserve($thread)->isHeld;
+            $isHeld = $this->run($thread, $this->message($thread), $isStrict)->isHeld;
         } catch (Throwable $exception) {
             $failure = $exception;
+            $failedRows[] = (int) $thread->repositories()->where('role', RepositoryRole::Primary)->value('id');
         }
 
         foreach ($thread->repositories()->where('role', RepositoryRole::Changes)->get() as $row) {
             try {
-                $isHeld = $this->preserveExtra($thread, $row)->isHeld || $isHeld;
+                $isHeld = $this->preserveExtra($thread, $row, $isStrict)->isHeld || $isHeld;
             } catch (Throwable $exception) {
                 $failure ??= $exception;
+                $failedRows[] = $row->id;
             }
         }
 
@@ -65,20 +86,90 @@ class WipPreserver
             $isHeld = app(TeleportWorktrees::class)->save($thread) || $isHeld;
         } catch (Throwable $exception) {
             $failure ??= $exception;
+            // No row knows what was pushed of a worktree.
+            $failedRows[] = 0;
         }
 
         if ($failure !== null) {
+            $this->rememberFailure($thread, $failure instanceof SandboxCommandFailed ? SecretRedactor::redact($failure->getMessage()) : self::UNEXPECTED, $failedRows);
+
             throw $failure;
+        }
+
+        // The page of the thread explains the other two reasons to hold work back.
+        if ($isHeld && ! ThreadPublishGuard::hasHeldWork($thread) && ! $thread->lostPrivateAccess()) {
+            $this->rememberFailure($thread, self::NOT_FOR_PUBLIC, [0]);
+        } else {
+            $this->forgetFailure($thread);
         }
 
         return $isHeld;
     }
 
+    public function rememberUnsavedConversation(Thread $thread): void
+    {
+        $this->rememberFailure($thread, self::CONVERSATION_NOT_SAVED, [0]);
+    }
+
+    public function forgetFailure(Thread $thread): void
+    {
+        Cache::forget(self::failureKey($thread));
+    }
+
+    /** @param  list<int>  $failedRows  the repositories of the thread that failed, 0 for what no row stands for */
+    private function rememberFailure(Thread $thread, string $text, array $failedRows): void
+    {
+        Cache::put(self::failureKey($thread), ['text' => $text, 'pushed' => self::pushedCommits($thread, $failedRows)], self::FAILURE_SECONDS);
+    }
+
+    /** Why the work of the thread could not be saved, when the last try was about an hour ago or less. */
+    public static function lastFailure(Thread $thread): ?string
+    {
+        return self::remembered($thread)['text'] ?? null;
+    }
+
+    /** Whether every repository of the last failure got a new commit on GitHub since, as after a later turn. */
+    public static function isPushedSinceFailure(Thread $thread): bool
+    {
+        $pushed = self::remembered($thread)['pushed'] ?? [];
+        $now = self::pushedCommits($thread, array_keys($pushed));
+
+        return $pushed !== [] && array_all($pushed, fn (?string $commit, int $row): bool => $now[$row] !== $commit);
+    }
+
+    /** @return array{text: string, pushed: array<int, string|null>}|null */
+    private static function remembered(Thread $thread): ?array
+    {
+        return Cache::get(self::failureKey($thread));
+    }
+
+    /**
+     * @param  list<int>  $rows
+     * @return array<int, string|null>
+     */
+    private static function pushedCommits(Thread $thread, array $rows): array
+    {
+        return $thread->repositories()->whereKey($rows)->pluck('last_pushed_sha', 'id')->all() + array_fill_keys($rows, null);
+    }
+
+    private static function failureKey(Thread $thread): string
+    {
+        return "wip-preserver:failure:{$thread->id}";
+    }
+
     /** A checkout without a branch name has work to keep only once it has commits; they get the name of the thread's branch. */
-    private function preserveExtra(Thread $thread, ThreadRepository $row): WipResult
+    private function preserveExtra(Thread $thread, ThreadRepository $row, bool $isStrict): WipResult
     {
         if (blank($row->branch)) {
-            if (! $this->hasLocalCommits($thread, $row->sandbox_path)) {
+            if ($this->repositoryWip->isMissing($thread, $row)) {
+                return new WipResult(false, false, null);
+            }
+
+            if (! $this->repositoryWip->hasLocalCommits($thread, $row, $this->worktreeBranches($thread))) {
+                if ($isStrict && $this->repositoryWip->isDirty($thread, $row)) {
+                    throw new SandboxCommandFailed(self::WITHOUT_BRANCH, 1);
+                }
+
                 return new WipResult(false, false, null);
             }
 
@@ -100,13 +191,17 @@ class WipPreserver
         return $this->run($thread, self::TELEPORT_SUBJECT . "\n\n" . $this->trailer());
     }
 
-    private function run(Thread $thread, string $message): WipResult
+    private function run(Thread $thread, string $message, bool $isStrict = false): WipResult
     {
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
         // A thread without a branch has work to keep only once it has commits.
         if (blank($thread->branch)) {
             if ($thread->isWorkspaceOnly() || ! $this->hasLocalCommits($thread)) {
+                if ($isStrict && ($this->isDirty($thread) || ($thread->isWorkspaceOnly() && $this->hasLocalCommits($thread)))) {
+                    throw new SandboxCommandFailed(self::WITHOUT_BRANCH, 1);
+                }
+
                 return new WipResult(false, false, null);
             }
 
@@ -115,13 +210,13 @@ class WipPreserver
             }
 
             if (app(EnsurePushedBranch::class)->startBranchIfCommitsAhead($thread) === null) {
-                return new WipResult(false, false, null);
+                throw new SandboxCommandFailed('The commits in the sandbox could not be put on a branch.', 1);
             }
         }
 
         $this->assertNotOnDefaultBranch($thread);
 
-        $isDirty = trim($this->git($thread, ['status', '--porcelain'])->output()) !== '';
+        $isDirty = $this->isDirty($thread);
         $isAhead = $this->hasLocalCommits($thread);
 
         if (! $isDirty && ! $isAhead) {
@@ -151,7 +246,13 @@ class WipPreserver
      */
     private function assertNotOnDefaultBranch(Thread $thread): void
     {
-        $current = trim($this->git($thread, ['rev-parse', '--abbrev-ref', 'HEAD'])->output());
+        $head = $this->git($thread, ['rev-parse', '--abbrev-ref', 'HEAD']);
+
+        if ($head->failed() && ! WipPush::isWithoutCommits(fn (array $arguments): ProcessResult => $this->git($thread, $arguments))) {
+            throw $this->failure($thread, 'rev-parse', $head);
+        }
+
+        $current = trim($head->output());
         $defaultBranch = Repository::query()->where('slug', $thread->repo)->value('default_branch') ?: 'main';
 
         if ($current === $defaultBranch && $current !== $thread->branch) {
@@ -159,15 +260,29 @@ class WipPreserver
         }
     }
 
-    /**
-     * Whether the checkout has commits that no branch on GitHub has. The branches that only keep the work of subagent
-     * worktrees do not count: once Claude merged that work, the thread's branch needs it too.
-     */
-    private function hasLocalCommits(Thread $thread, ?string $path = null): bool
+    private function isDirty(Thread $thread): bool
     {
-        $kept = array_map(fn (string $branch): string => "--exclude=origin/{$branch}", array_filter(array_column($thread->moved_worktrees ?? [], 'saved_branch')));
+        return trim($this->mustGit($thread, ['status', '--porcelain'], 'status')->output()) !== '';
+    }
 
-        return (int) trim($this->git($thread, [...($path === null ? [] : ['-C', $path]), 'rev-list', '--count', 'HEAD', '--not', ...$kept, '--remotes=origin'])->output()) > 0;
+    private function hasLocalCommits(Thread $thread): bool
+    {
+        return WipPush::hasLocalCommits(
+            fn (array $arguments): ProcessResult => $this->git($thread, $arguments),
+            fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $operation, $result),
+            $this->worktreeBranches($thread),
+        );
+    }
+
+    /**
+     * The branches that only keep the work of subagent worktrees. Once Claude merged that work, the thread's branch needs
+     * it too.
+     *
+     * @return list<string>
+     */
+    private function worktreeBranches(Thread $thread): array
+    {
+        return array_values(array_filter(array_column($thread->moved_worktrees ?? [], 'saved_branch')));
     }
 
     private function push(Thread $thread): bool

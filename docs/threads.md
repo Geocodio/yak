@@ -30,6 +30,7 @@ The thread opens as soon as you start it. The first start takes longer with extr
 To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
 
 - The pull request belongs to the thread from the start. Yak waits for its CI, fixes what fails and answers its reviews.
+- The description is optional for a **Change** on a pull request. Without one, Yak fixes failed CI and addresses the open feedback. When there is nothing to fix, Yak changes nothing and tells you where the pull request stands.
 - Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
 - A branch without a pull request gets one after the first turn.
 - **Research** reads the branch, changes nothing and does not answer reviews.
@@ -282,7 +283,7 @@ The header shows the title, the status and who can see the thread: **Only you**,
 Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Feedback** with the first check or review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
+- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Feedback** with the first check, the first review or the first comment of a person. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -679,6 +680,10 @@ If a step fails, the status becomes **Rebuild failed**, the card shows the faile
 
 ![The rebuild card with the failed step and Retry from this step](screenshot-thread-rebuild.png)
 
+### The server of a sandbox does not answer
+
+With [sandbox servers](operations.md#sandbox-servers), a sandbox can be on a server that stops answering. The thread then says **The server of this sandbox does not answer** and waits. It continues by itself when the server is back. **Rebuild on another server** starts it elsewhere from the last saved work, and loses what exists only in the old sandbox. For a private thread with unpublished work, only the owner can do that. See [A server that does not answer](operations.md#a-server-that-does-not-answer).
+
 ## Capacity limits
 
 Yak runs a limited number of awake sandboxes. A thread that cannot get a slot waits (**Waiting for a sandbox**) and starts when one frees up. Yak stops a paused sandbox after the idle minutes set in `YAK_THREADS_EVICTION_GRACE_MINUTES` (10 by default) to make room. A waiting thread shows its place in line, and **Run next** moves it to the front and keeps the next free place for it.
@@ -690,6 +695,8 @@ Yak runs a limited number of awake sandboxes. A thread that cannot get a slot wa
 | Awake sandboxes, automation work (kept below the cap for all people) | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` |
 | Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
+
+With [sandbox servers](operations.md#sandbox-servers), each server has its own limit of awake sandboxes, and the limits for one person and for automation work count over all servers together, without the idle sandboxes on a server that does not answer.
 
 You see them in the **Environment** panel (**Awake sandboxes**, **Your share** and **Turns on** the account) and on the waiting card in the conversation. The waiting card shows which sandboxes are running and which are paused, with their idle minutes. Admins can change the account limit per account (see [Claude accounts](claude-accounts.md)).
 

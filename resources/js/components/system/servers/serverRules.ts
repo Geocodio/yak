@@ -1,7 +1,9 @@
 import { clockTime, formatAgo, formatWhen } from '../../../lib/format.ts';
-import type { Server, TemplateCopy } from '@/types/servers';
+import type { Server, ServerDrain, TemplateCopy } from '@/types/servers';
 
 const SHOWN_COPIES = 8;
+
+export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 export function stateBadge(server: Pick<Server, 'state' | 'problemCount'>): { label: string; tone: 'ok' | 'info' | 'warn' | 'fail'; dot: string } {
     switch (server.state) {
@@ -13,18 +15,33 @@ export function stateBadge(server: Pick<Server, 'state' | 'problemCount'>): { la
             return { label: `Active, ${server.problemCount} ${server.problemCount === 1 ? 'problem' : 'problems'}`, tone: 'warn', dot: 'bg-warn' };
         case 'unreachable':
             return { label: 'Not reachable', tone: 'fail', dot: 'bg-fail' };
+        case 'draining':
+            return { label: 'Draining', tone: 'info', dot: 'bg-info' };
+        case 'empty':
+            return { label: 'Empty', tone: 'info', dot: 'bg-info' };
         case 'never':
             return { label: 'No contact yet', tone: 'warn', dot: 'bg-warn' };
     }
 }
 
-/** What runs on a server: the awake sandboxes of the main server, the PR reviews of a runner. */
+/** What runs on a server: the awake sandboxes, and the Yak checks of a runner. */
 export function usageLine(server: Pick<Server, 'name' | 'awake' | 'awakeCap' | 'reviews'>): string {
+    const awake = `${server.awake} of ${server.awakeCap} sandboxes awake`;
+
     if (server.name === 'local') {
-        return `${server.awake} of ${server.awakeCap} sandboxes awake`;
+        return awake;
     }
 
-    return server.reviews === 0 ? 'No Yak checks running' : `${server.reviews} Yak ${server.reviews === 1 ? 'check' : 'checks'} running`;
+    return `${awake}, ${server.reviews === 0 ? 'no Yak checks' : plural(server.reviews, 'Yak check', 'Yak checks')} running`;
+}
+
+/** The heading of one server's slots on the awake sandboxes card. */
+export function awakeGroupLabel(server: { name: string; takesThreads: boolean; reviews: number }): string {
+    return [
+        server.name === 'local' ? 'Main server' : server.name,
+        server.reviews === 0 ? null : plural(server.reviews, 'Yak check', 'Yak checks'),
+        server.takesThreads ? null : 'takes no new threads',
+    ].filter((part) => part !== null).join(' · ');
 }
 
 function noAnswer(server: Pick<Server, 'unreachableSince'>, now?: Date): string {
@@ -43,8 +60,31 @@ export function listLine(server: Server, now?: Date): string {
         case 'never':
             return 'Yak has never heard from it';
         case 'active':
+        case 'draining':
             return usageLine(server);
+        case 'empty':
+            return 'No sandboxes are left. You can restart or remove it.';
     }
+}
+
+/** What a drain of the server does, for the question before it starts. */
+export function drainQuestion(sandboxes: number): string {
+    if (sandboxes === 0) {
+        return 'Running turns and Yak checks finish first. There are no sandboxes to save here now.';
+    }
+
+    const [them, thread] = sandboxes === 1 ? ['it', 'Its thread'] : ['them', 'Each thread'];
+
+    return `Running turns and Yak checks finish first. Yak pushes the work of ${plural(sandboxes, 'sandbox', 'sandboxes')} and deletes ${them}. ${thread} gets a new sandbox on another server when it continues. Files that git ignores are lost.`;
+}
+
+/** What a drain still waits for or works on, a line each. */
+export function drainParts(drain: ServerDrain): string[] {
+    return [
+        drain.working > 0 ? `${plural(drain.working, 'turn', 'turns')} still ${drain.working === 1 ? 'runs' : 'run'}` : null,
+        drain.reviews > 0 ? `${plural(drain.reviews, 'Yak check', 'Yak checks')} still ${drain.reviews === 1 ? 'runs' : 'run'}` : null,
+        drain.idle > 0 ? `Yak saves and deletes ${plural(drain.idle, 'idle sandbox', 'idle sandboxes')}` : null,
+    ].filter((part) => part !== null);
 }
 
 /** The sentence on a server's card. `showProblem` is false where the failed copies on the page are all there is. */

@@ -9,9 +9,13 @@ use App\Jobs\WakeThreadSandboxJob;
 use App\Models\SshKey;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Cache\Events\KeyWritten;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/SshAreaHelpers.php';
@@ -59,7 +63,7 @@ it('resumes a paused sandbox, installs the keys, restarts the thread queue and a
     $key = SshKey::factory()->create();
     $thread = Thread::factory()->paused()->create();
 
-    internalSshWake($thread)->assertOk()->assertExactJson(['state' => 'ready', 'container' => $thread->sandbox_container, 'message' => null]);
+    internalSshWake($thread)->assertOk()->assertExactJson(['state' => 'ready', 'container' => $thread->sandbox_container, 'address' => null, 'message' => null]);
 
     expect(internalSshOperations())->toBe(['resume', 'exec'])
         ->and(sshAreaLastStdin())->toContain($key->public_key)
@@ -164,4 +168,64 @@ it('answers the jump host from the keys on file, only while the person may drive
 
     $this->postJson('/internal/ssh/authorized-keys', ['fingerprint' => 'SHA256:nope'])->assertOk()->assertExactJson(['lines' => []]);
     $this->postJson('/internal/ssh/authorized-keys', [])->assertUnprocessable();
+});
+
+it('records once who could open the connection it lets through', function () {
+    $keyed = SshKey::factory()->create()->user;
+    User::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+
+    internalSshWake($thread)->assertJson(['state' => 'ready']);
+    internalSshWake($thread)->assertJson(['state' => 'ready']);
+
+    expect(DB::table('thread_shell_users')->get(['thread_id', 'user_id'])->map(fn (object $row): array => (array) $row)->all())
+        ->toBe([['thread_id' => $thread->id, 'user_id' => $keyed->id]]);
+});
+
+it('records nobody while no connection is let through', function () {
+    Queue::fake();
+    SshKey::factory()->create();
+
+    internalSshWake(Thread::factory()->stopped()->create())->assertJson(['state' => 'waiting']);
+
+    expect(DB::table('thread_shell_users')->count())->toBe(0);
+});
+
+it('lets no connection through when it cannot record who could open it', function () {
+    SshKey::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    DB::beforeExecuting(function (string $query): void {
+        if (str_contains($query, 'thread_shell_users')) {
+            throw new RuntimeException('The database is gone.');
+        }
+    });
+
+    internalSshWake($thread)->assertServerError()->assertJsonMissingPath('state');
+});
+
+it('lets no connection through when a person is deleted before their record is written', function () {
+    $keyed = SshKey::factory()->create()->user;
+    $thread = Thread::factory()->paused()->create();
+    DB::beforeExecuting(function (string $query) use ($keyed): void {
+        if (str_contains($query, 'into "thread_shell_users"') || str_contains($query, 'into `thread_shell_users`')) {
+            User::query()->whereKey($keyed->id)->delete();
+        }
+    });
+
+    internalSshWake($thread)->assertServerError()->assertJsonMissingPath('state');
+});
+
+it('records the people whose keys this wake wrote, also one who removed the key since', function () {
+    $key = SshKey::factory()->create();
+    $thread = Thread::factory()->paused()->create();
+    Event::listen(function (KeyWritten $event) use ($thread, $key): void {
+        if ($event->key === SandboxShellUser::readyCacheKey($thread)) {
+            $key->delete();
+        }
+    });
+
+    internalSshWake($thread)->assertJson(['state' => 'ready'])->assertJsonMissingPath('shellUserIds');
+
+    expect($key->fresh())->toBeNull()
+        ->and(DB::table('thread_shell_users')->pluck('user_id')->all())->toBe([$key->user_id]);
 });

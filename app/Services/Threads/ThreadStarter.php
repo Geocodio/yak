@@ -212,7 +212,11 @@ class ThreadStarter
 
         $thread = $task->thread()->firstOrFail();
 
-        GenerateThreadTitleJob::startFor($thread->id);
+        // Without a request of the person, the thread takes the title of its pull request in continueOn().
+        if (! PendingExistingWork::isDefaultRequest($pendingExistingWork?->pullRequest, $description)) {
+            GenerateThreadTitleJob::startFor($thread->id);
+        }
+
         app(ThreadEventSource::class)->opened($thread);
 
         if ($existingWork?->pullRequest !== null) {
@@ -281,6 +285,12 @@ class ThreadStarter
 
         if ($existingWork->pullRequest !== null) {
             $this->recordPullRequest($thread, $existingWork);
+        }
+
+        $pullRequestTitle = trim((string) ($existingWork->pullRequest['title'] ?? ''));
+
+        if ($pullRequestTitle !== '' && PendingExistingWork::isDefaultRequest($existingWork->pullRequestNumber(), $task->description)) {
+            app(ThreadTitleWriter::class)->apply($thread->id, Str::limit($pullRequestTitle, ThreadTitleWriter::MAX_LENGTH, ''));
         }
 
         $this->launch($thread, $task);

@@ -52,13 +52,13 @@ class MarkReviewItem extends ReviewTool
         $sha = $request->get('sha');
         $why = $request->get('why');
         $reply = $request->get('reply');
-        $item = $this->items->mark($thread, (string) $request->get('id'), (string) $request->get('status'), is_string($sha) && $sha !== '' ? $sha : null, is_string($why) ? $why : null, $request->get('as_suggested') === true, $request->get('choice'));
+        $item = $this->items->mark($thread, (string) $request->get('id'), (string) $request->get('status'), is_string($sha) && $sha !== '' ? $sha : null, is_string($why) ? $why : null, $request->get('as_suggested') === true, $request->get('choice'), is_string($reply) ? $reply : null);
 
         if (is_string($reply) && trim($reply) !== '') {
             $this->items->queueReply($thread, $item->item_key, $reply);
         }
 
-        $next = $item->isFromTeammate() && $item->status === 'wont_fix' && is_string($reply) && trim($reply) !== '' ? ' The reply waits on the thread page for a person to post it.' : '';
+        $next = $item->isFromTeammate() && $item->status !== 'fixed' && is_string($reply) && trim($reply) !== '' ? ' The reply waits on the thread page for a person to post it.' : '';
 
         return Response::text("Marked {$item->item_key} {$item->status}.{$next}");
     }

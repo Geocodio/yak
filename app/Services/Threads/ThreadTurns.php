@@ -2,6 +2,7 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\QueuePauseReason;
@@ -16,6 +17,7 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\SettingsBaselineUnavailable;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\FinishStoppedRecordingJob;
@@ -24,6 +26,7 @@ use App\Jobs\Threads\ResumeWaitingTurnJob;
 use App\Models\ClaudeAccount;
 use App\Models\PendingSteeringMessage;
 use App\Models\StepHold;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -40,6 +43,7 @@ use App\Services\Connections\ThreadConnections;
 use App\Services\Devices\ShortLockWait;
 use App\Services\Projects\ProjectSandbox;
 use App\Services\Remote\ActionRuns;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\TaskAttachmentStager;
 use App\Services\Teleport\ThreadNotOwnedByYak;
@@ -61,6 +65,7 @@ use App\YakPromptBuilder;
 use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Bus\UniqueLock;
+use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Database\Eloquent\Builder;
@@ -619,12 +624,12 @@ class ThreadTurns
 
     /**
      * The turn started or ended, so the thread waits for nothing more: its rank in the line and the place that was kept
-     * for it go as well. The caller saves the thread.
+     * for it go as well. A place that a start uses right now stays. The caller saves the thread.
      */
     private function leaveLine(Thread $thread): Thread
     {
         return in_array($thread->blocked_reason, [null, ThreadBlockReason::WaitingForAccount, ThreadBlockReason::WaitingForSandbox], true)
-            ? $thread->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null, 'place_taken_at' => null])
+            ? SandboxCapacity::withoutKeptPlace($thread)->forceFill(['blocked_reason' => null, 'blocked_at' => null, 'waiting_priority_at' => null])
             : $thread;
     }
 
@@ -636,27 +641,43 @@ class ThreadTurns
     {
         // Claude reads what follows `/compact` as wishes for the summary, so the news waits for the next message.
         if (preg_match('#^\s*/compact(\s|$)#', (string) $run->prompt) === 1) {
-            return $this->ownPromptWithAttachments($thread, $run);
+            return $this->withAttachments($thread, $run, (string) $run->prompt);
         }
 
         $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
         $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
-        $prompt = $this->ownPromptWithAttachments($thread, $run);
+        $prompt = $this->withAttachments($thread, $run, (string) $run->prompt);
 
         // A slash command works only as the first word.
         return implode("\n\n", app(SlashCommands::class)->startsWithKnownCommand($thread, (string) $run->prompt) ? [$prompt, ...$news] : [...$news, $prompt]);
     }
 
-    private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
+    /**
+     * `$prompt` followed by the files of every message the turn started with, pushed into the sandbox. A waiting request
+     * and Yak's own notes keep their files on their own rows, which come before the prompt's row. A message steered into
+     * the turn comes after it and brings its own files.
+     */
+    public function withAttachments(Thread $thread, TaskRun $run, string $prompt): string
     {
-        $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
-        $prompt = (string) $run->prompt;
+        $promptId = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('id');
+        $attachments = TaskAttachment::query()
+            ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('id', '<=', $promptId ?? 0)->select('id'))
+            ->orderBy('id')
+            ->get()
+            ->all();
+        $stager = new TaskAttachmentStager(ThreadShell::for($thread));
+
+        // The prompt names files that were copied into the sandbox before the turn. A sandbox that was given up since took them along.
+        if (max([0, ...array_values($thread->left_sandbox_servers ?? [])]) >= $run->created_at?->getTimestamp()) {
+            $named = TaskAttachmentStager::attachmentsNamedIn($prompt);
+            $named === [] || $stager->stage((string) $thread->sandbox_container, TaskAttachment::query()->whereKey($named)->whereHas('task', fn (Builder $tasks) => $tasks->withoutGlobalScopes()->where('thread_id', $thread->id))->get()->all());
+        }
 
         if ($attachments === []) {
             return $prompt;
         }
 
-        $staged = (new TaskAttachmentStager(ThreadShell::for($thread)))->stage((string) $thread->sandbox_container, $attachments);
+        $staged = $stager->stage((string) $thread->sandbox_container, $attachments);
 
         return $staged === '' ? $prompt : rtrim($prompt) . "\n\n" . $staged;
     }
@@ -718,6 +739,12 @@ class ThreadTurns
             }
         } catch (Throwable $exception) {
             report($exception);
+
+            // A runner server that is gone fails each command until its last reading is too old. The tries of
+            // that time count as one, so the turn waits for the server instead of ending.
+            if ($thread->sandboxServer() !== SandboxReference::LOCAL && ! Cache::add("{$failureKey}:counted", true, (int) config('yak.sandbox.server_reading_seconds'))) {
+                return;
+            }
 
             Cache::add($failureKey, 0, now()->addDay());
 
@@ -1168,6 +1195,12 @@ class ThreadTurns
         }
     }
 
+    /** Whoever holds it starts the turn, or changes the sandbox that the turn starts in. */
+    public static function advanceLock(TaskRun $run): Lock
+    {
+        return Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
+    }
+
     /**
      * Moves a turn on that has not started. Waking a sandbox can take minutes, so this runs in no transaction: no row
      * stays locked meanwhile, and other workers see the place that the sandbox takes. The lock keeps a second worker
@@ -1175,7 +1208,7 @@ class ThreadTurns
      */
     private function advance(Thread $thread, TaskRun $run, ClaudeAccount $account): bool
     {
-        $lock = Cache::lock("thread-turns:advance:{$run->id}", self::ADVANCE_LOCK_SECONDS);
+        $lock = self::advanceLock($run);
 
         if (! $lock->get()) {
             return false;
@@ -1191,6 +1224,12 @@ class ThreadTurns
                 $this->advanceLocked($thread->refresh(), $run, $account);
                 $this->joinWaitingMessages($run);
             }
+
+            return true;
+        } catch (SandboxServerUnreachable) {
+            // The server went silent after the sandbox was found awake.
+            app(LostServers::class)->block($thread->sandboxParent() ?? $thread);
+            $this->park($thread->refresh(), $run);
 
             return true;
         } catch (Throwable $exception) {
@@ -1220,21 +1259,12 @@ class ThreadTurns
         $this->reportStep(self::STEP_SANDBOX);
         $wake = $this->wake($thread, $run);
 
-        // A failed restore needs a person's Retry, so its block stays for them to see, and the turn waits for that
-        // without its account slot. A research sub-thread works in the sandbox of its parent, which carries the block.
+        // A failed restore needs a person's Retry, and a silent server has to come back or be left. The block stays for
+        // them to see, and the turn waits for that. A research sub-thread works in the sandbox of its parent, which carries the block.
         $parent = $thread->sandboxParent();
 
-        if (($parent ?? $thread)->blocked_reason === ThreadBlockReason::RestoreFailed) {
-            if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
-                $this->concurrency->releaseRun($run);
-            }
-
-            $this->leaveLine($thread)->save();
-
-            // Nothing on the sub-thread itself changed, so its open page would not show the notice.
-            if ($parent !== null) {
-                ThreadPageRevision::bump($thread->id);
-            }
+        if (in_array(($parent ?? $thread)->blocked_reason, Thread::SANDBOX_BLOCKS, true)) {
+            $this->park($thread, $run);
 
             return;
         }
@@ -1259,13 +1289,86 @@ class ThreadTurns
         $this->dispatchTurn($thread, $run);
     }
 
+    /** The turn waits for its sandbox to be unblocked, without its account slot. */
+    private function park(Thread $thread, TaskRun $run): void
+    {
+        if ($this->moveWaiting($run, TurnState::Pending) && $run->account_slot_held_at !== null) {
+            $this->concurrency->releaseRun($run);
+        }
+
+        $this->leaveLine($thread)->save();
+
+        // Nothing on a sub-thread itself changed, so its open page would not show the notice.
+        if ($thread->isResearchChild()) {
+            ThreadPageRevision::bump($thread->id);
+        }
+    }
+
     /**
-     * A later turn of a research sub-thread reads its parent's work as it is now, so its worktree is made again first.
+     * Puts a turn whose sandbox is gone back to its start, so its prompt is sent once more, to a new runner. What Claude
+     * read meanwhile is gone with the old session, so the messages sent into the turn wait for it again. The caller holds
+     * the thread row lock and saves the thread.
+     *
+     * @param  list<object>  $events
+     */
+    public function startOver(Thread $thread, array &$events): void
+    {
+        app(ThreadAgents::class)->failRunning($thread, $events);
+        $run = self::runningTurn($thread);
+
+        if ($run === null) {
+            return;
+        }
+
+        app(ThreadLiveQuestions::class)->abandonForThread($thread);
+
+        // A held step waits for a person, and its answer starts the next turn: nothing may reach Claude before.
+        if (StepHold::gateClosedFor($thread->id)) {
+            app(TurnFinisher::class)->finish($thread, $run, TurnState::Interrupted, $events);
+            $thread->forceFill(['runner_state' => RunnerState::None]);
+
+            return;
+        }
+
+        // A session file that already names the uuid would make Claude skip the prompt.
+        $oldUuid = (string) $run->prompt_uuid;
+        $uuid = (string) Str::uuid();
+        $messages = ThreadTurnMessage::query()->where('task_run_id', $run->id)->get();
+
+        foreach ($messages as $message) {
+            if ($message->uuid === $oldUuid) {
+                $message->forceFill(['uuid' => $uuid, 'state' => TurnMessageState::Sent])->save();
+            } elseif ($message->pending_steering_message_id !== null) {
+                PendingSteeringMessage::query()->whereKey($message->pending_steering_message_id)
+                    ->update(['mode' => SteeringMode::Queue, 'joins_task_run_id' => $run->id, 'delivered_at' => null, 'absorbed_at' => null]);
+                $message->delete();
+            } elseif ($message->intent === RunnerRecovery::INTENT) {
+                $message->forceFill(['state' => TurnMessageState::Cancelled])->save();
+            }
+        }
+
+        StepHold::query()->where('reply_message_uuid', $oldUuid)->update(['reply_message_uuid' => $uuid]);
+        $this->concurrency->releaseRun($run);
+        $run->forceFill([
+            'turn_state' => TurnState::Pending,
+            'prompt_uuid' => $uuid,
+            'tracker_state' => null,
+            'agent_started_at' => null,
+            'started_at' => now(),
+            'restart_count' => 0,
+            // No runner is left to wait for Claude, and a stop would take the new one for missing.
+            'claude_wait' => null,
+        ])->save();
+    }
+
+    /**
+     * A later turn of a research sub-thread reads its parent's work as it is now, so its worktree is made again first. So
+     * does its first one when the sandbox with its worktree is gone.
      */
     private function wake(Thread $thread, TaskRun $run): SandboxWake
     {
         if ($thread->isResearchChild()
-            && TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists()
+            && ($thread->sandbox_container === null || TaskRun::query()->where('thread_id', $thread->id)->where('id', '<', $run->id)->exists())
             && ! app(ResearchChildRunner::class)->refreshWorktree($thread)) {
             return SandboxWake::waitingForSlot();
         }

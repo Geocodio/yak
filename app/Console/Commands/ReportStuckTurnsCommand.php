@@ -36,7 +36,8 @@ class ReportStuckTurnsCommand extends Command
             ->get();
 
         // A turn that is blocked or started drops out, so the time it waited for a known reason never counts.
-        $waitingSince = $waiting->mapWithKeys(fn (TaskRun $run): array => [$run->id => $seenBefore[$run->id] ?? $now])->all();
+        // A turn that a rebuild puts back to its start counts from there.
+        $waitingSince = $waiting->mapWithKeys(fn (TaskRun $run): array => [$run->id => max($seenBefore[$run->id] ?? $now, $run->started_at->getTimestamp())])->all();
         Cache::put(self::WAITING_SINCE_KEY, $waitingSince, now()->addHour());
 
         $waiting

@@ -10,6 +10,8 @@ export function threadStatus(notice: ThreadNotice | null, composerState: ThreadC
                 return { label: 'Rebuilding', tone: 'info' };
             case 'restore_failed':
                 return { label: 'Rebuild failed', tone: 'fail' };
+            case 'server_unreachable':
+                return { label: 'Server does not answer', tone: 'warn' };
             case 'waiting_for_account':
                 return { label: 'Waiting for the account', tone: 'warn' };
             case 'waiting_for_sandbox':

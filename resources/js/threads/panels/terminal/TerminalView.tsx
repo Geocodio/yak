@@ -18,7 +18,12 @@ type Props = {
     subscribe: (callback: (chunk: Uint8Array) => void) => () => void;
     controls: MutableRefObject<TerminalControls | null>;
     label: string;
+    /** Escape and then Tab: the way out for a person who uses only the keyboard, because the shell takes Tab. */
+    onLeave?: () => void;
 };
+
+/** Tab leaves the terminal when it follows Escape this fast. */
+const LEAVE_WITHIN_MS = 1000;
 
 function token(name: string, fallback: string): string {
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
@@ -40,10 +45,10 @@ function buildTheme(): ITheme {
 const codeFont = (): string => token('--font-mono', 'ui-monospace, SFMono-Regular, Menlo, monospace');
 
 /** The xterm.js surface. Lazy-loaded so the xterm bundle stays out of the thread page until the Terminal tab opens. */
-export default function TerminalView({ onInput, onResize, subscribe, controls, label }: Props) {
+export default function TerminalView({ onInput, onResize, subscribe, controls, label, onLeave }: Props) {
     const host = useRef<HTMLDivElement | null>(null);
-    const latest = useRef({ onInput, onResize });
-    latest.current = { onInput, onResize };
+    const latest = useRef({ onInput, onResize, onLeave });
+    latest.current = { onInput, onResize, onLeave };
 
     useEffect(() => {
         const element = host.current;
@@ -63,6 +68,22 @@ export default function TerminalView({ onInput, onResize, subscribe, controls, l
         terminal.loadAddon(fit);
         terminal.open(element);
         terminal.textarea?.setAttribute('aria-label', label);
+
+        let escapedAt = Number.NEGATIVE_INFINITY;
+        terminal.attachCustomKeyEventHandler((event) => {
+            if (event.type !== 'keydown' || latest.current.onLeave === undefined) {
+                return true;
+            }
+            if (event.key === 'Tab' && !event.shiftKey && event.timeStamp - escapedAt < LEAVE_WITHIN_MS) {
+                event.preventDefault();
+                latest.current.onLeave();
+
+                return false;
+            }
+            escapedAt = event.key === 'Escape' ? event.timeStamp : Number.NEGATIVE_INFINITY;
+
+            return true;
+        });
 
         let debounce: ReturnType<typeof setTimeout> | null = null;
         const refit = () => {

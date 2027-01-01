@@ -321,7 +321,7 @@ it('destroys the container, and takes a container that is gone as destroyed', fu
 
 it('reads the eth0 address, with the server and the name as two arguments for a runner', function (string $name, string $command) {
     reachableServer('runner-1');
-    fakeContainer();
+    fakeContainer(['incus list *' => Process::result('yak-thread-5,"172.17.0.1 (docker0)' . "\n" . '10.0.0.42 (eth0)"')]);
 
     expect(containerManager()->resolveContainerIp($name))->toBe('10.0.0.42');
 

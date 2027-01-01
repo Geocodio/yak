@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Thread;
+use App\Services\Reviews\App\ReviewCopyShells;
 use App\Services\Ssh\SandboxSshAddress;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Http\JsonResponse;
@@ -14,9 +15,21 @@ use Illuminate\Http\Request;
 
 class SshActivityController extends Controller
 {
-    public function __invoke(Request $request, ThreadSandbox $sandbox): JsonResponse
+    public function __invoke(Request $request, ThreadSandbox $sandbox, ReviewCopyShells $shells): JsonResponse
     {
         $address = $request->validate(['address' => ['required', 'string', 'max:45']])['address'];
+        $copy = SandboxSshAddress::copyFor($address);
+
+        if ($copy !== null) {
+            if (! $shells->mayStay($copy->person, $copy)) {
+                return response()->json(['state' => 'gone'], 410);
+            }
+
+            $shells->markUsed($copy);
+
+            return response()->json(['state' => 'ok']);
+        }
+
         $thread = SandboxSshAddress::threadFor($address);
 
         if ($thread === null || ! $this->isReachable($thread)) {

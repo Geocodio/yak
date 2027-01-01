@@ -6,11 +6,13 @@ use App\Enums\SteeringMode;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Services\Threads\QueuedMessages;
+use App\Services\Threads\SteeringDelivery;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -130,6 +132,16 @@ it('keeps a switch to steer queued, and announces nothing, when no turn can take
     expect($message->fresh()->mode)->toBe(SteeringMode::Queue)
         ->and(ThreadTurnMessage::query()->count())->toBe(0)
         ->and(queueRewriteActions($thread))->toBe([]);
+});
+
+it('says that the server does not answer when a message with a file is steered, and keeps it queued', function () {
+    ['thread' => $thread, 'priya' => $priya, 'message' => $message] = queueRewriteAdaWaits();
+    $this->mock(SteeringDelivery::class)->shouldReceive('deliver')->andThrow(new SandboxServerUnreachable(SandboxServerUnreachable::SENTENCE));
+
+    $this->actingAs($priya)->patch(route('threads.queued-messages.update', [$thread, $message->id]), ['mode' => 'steer'])
+        ->assertRedirect()->assertSessionHas('error', SandboxServerUnreachable::SENTENCE);
+
+    expect($message->fresh()->mode)->toBe(SteeringMode::Queue)->and(queueRewriteActions($thread))->toBe([]);
 });
 
 it('records who removed another person\'s message, with its first 80 characters, and answers a second removal', function () {

@@ -65,6 +65,7 @@ use InvalidArgumentException;
  * @property array<string, mixed>|null $pr_review_policy
  * @property array<string, mixed>|null $pr_review_deep_overrides
  * @property bool $deployments_enabled
+ * @property bool $mac_builds_enabled
  * @property string|null $public_site_url
  * @property CarbonImmutable|null $config_read_at
  * @property CarbonImmutable|null $approval_checked_at
@@ -260,6 +261,7 @@ class Repository extends Model
             'pr_review_policy' => 'array',
             'pr_review_deep_overrides' => 'array',
             'deployments_enabled' => 'boolean',
+            'mac_builds_enabled' => 'boolean',
             'preview_repair_enabled' => 'boolean',
             'preview_notes_policy_rewrite_enabled' => 'boolean',
             'preview_manifest' => 'array',
@@ -276,6 +278,12 @@ class Repository extends Model
     public function dataset(): HasOne
     {
         return $this->hasOne(Dataset::class);
+    }
+
+    /** True when a sandbox of the repository gets a data copy, which exists on the main server only. */
+    public function hasDatasetVersion(): bool
+    {
+        return $this->dataset()->whereNotNull('current_version_id')->exists();
     }
 
     /** @return HasMany<RepositoryConfigFile, $this> */

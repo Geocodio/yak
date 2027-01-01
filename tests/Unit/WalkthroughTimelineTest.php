@@ -36,6 +36,19 @@ it('parses the timeline json', function (): void {
         ->and($timeline->captionOverflow)->toBe([]);
 });
 
+it('defaults what the json leaves out', function (): void {
+    $timeline = WalkthroughTimeline::fromJson('{"durationSeconds": 3, "blocks": {"a": {"kind": "title"}}}');
+
+    expect($timeline->fps)->toBe(30)
+        ->and($timeline->width)->toBe(0)
+        ->and($timeline->height)->toBe(0)
+        ->and($timeline->durationSeconds)->toBe(3.0)
+        ->and($timeline->durationInFrames)->toBe(0)
+        ->and($timeline->blocks)->toBe([['kind' => 'title']])
+        ->and($timeline->chapters)->toBe([])
+        ->and($timeline->firstShotStartSeconds())->toBeNull();
+});
+
 it('finds the first shot start', function (): void {
     expect(WalkthroughTimeline::fromJson(timelineJson())->firstShotStartSeconds())->toBe(6.0);
 });

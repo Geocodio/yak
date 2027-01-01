@@ -5,6 +5,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\ReRequestReviewJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\TaskLog;
+use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -33,6 +34,15 @@ it('asks GitHub to request the stored reviewers again', function () {
 
     Http::assertSent(fn ($request) => str_ends_with($request->url(), '/repos/acme/web/pulls/9/requested_reviewers')
         && $request['reviewers'] === ['alice', 'bob']);
+});
+
+it('asks nobody on a pull request that a thread holds', function () {
+    $task = followupsReviewedTask(['alice']);
+    ThreadRepository::factory()->changes()->create(['repo' => 'acme/web', 'pull_request_number' => 9, 'pull_request_url' => $task->pr_url]);
+
+    (new ReRequestReviewJob($task))->handle(app(AppService::class));
+
+    Http::assertNothingSent();
 });
 
 it('logs a refusal from GitHub without failing', function () {

@@ -1,4 +1,5 @@
 import type { Page } from 'playwright/test';
+import type { ActionRun } from '@/types/async';
 import type { ExistingWorkThread, OpenPullRequest, OpenWorkList } from '@/types/existing-work';
 import { expect, test, type Yak } from '../support/yak.ts';
 
@@ -48,7 +49,7 @@ test.describe('picking the work', () => {
         await rows(page).filter({ hasText: 'Add saved views' }).click();
         await expect(page.getByTestId('work-chip')).toHaveText('#482 Add saved views to the orders table');
         await expect(page.getByTestId('work-note')).toHaveText('Yak adds commits to feat/saved-views, fixes failed CI and answers reviews on #482. It never force-pushes.');
-        await expect(description(page)).toHaveAttribute('placeholder', 'What should Yak do next?');
+        await expect(description(page)).toHaveAttribute('placeholder', 'What should Yak do next? (optional)');
 
         await description(page).fill('Fix the failed checks');
         await page.getByRole('button', { name: 'Start on #482' }).click();
@@ -56,6 +57,25 @@ test.describe('picking the work', () => {
         const { body } = await yak.waitForSent('POST', '/threads');
         expect(body).toMatchObject({ repo: 'acme/app', pull_request: 482, description: 'Fix the failed checks' });
         expect(body).not.toHaveProperty('branch');
+    });
+
+    test('a change on a pull request starts without text, and nothing else does', async ({ yak, page }) => {
+        await openForm(yak, page);
+        const start = page.getByTestId('start-thread-submit');
+        await expect(start).toBeDisabled();
+        await pick(page, 'spike/search-index');
+        await expect(start).toBeDisabled();
+        await pick(page, 'Add saved views');
+        await expect(start).toBeEnabled();
+        await description(page).fill('ab');
+        await expect(start).toBeDisabled();
+        await description(page).fill('');
+        await page.getByTestId('start-mode-research').click();
+        await expect(start).toBeDisabled();
+        await page.getByTestId('start-mode-fix').click();
+
+        await page.getByRole('button', { name: 'Start on #482' }).click();
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', pull_request: 482, description: '' });
     });
 
     test('a thread starts on a branch without a pull request', async ({ yak, page }) => {
@@ -276,6 +296,20 @@ test.describe('your pull requests under the start screen', () => {
         await expect(page.getByTestId('my-pull-requests-stale')).toContainText('Could not reach GitHub');
         await expect(section(page).getByRole('alert')).toHaveCount(0);
     });
+});
+
+test('a failed start offers a new branch only when the person wrote a request', async ({ yak, page }) => {
+    const failed = (isDefaultRequest: boolean) => (props: { existingWorkRun?: ActionRun | null }): void => {
+        props.existingWorkRun = { id: 1, kind: 'resolve-existing-work', status: 'failed', message: 'Pull request #482 is not open.', result: { pullRequest: 482, branch: null, isDefaultRequest }, startedAt: '2026-12-15T09:00:00Z', finishedAt: '2026-12-15T09:00:01Z' };
+    };
+    const newBranch = page.getByRole('button', { name: 'Start on a new branch instead' });
+
+    await yak.open('thread/working', failed(false));
+    await expect(newBranch).toBeVisible();
+
+    await yak.open('thread/working', failed(true));
+    await expect(page.getByText('Pull request #482 is not open.')).toBeVisible();
+    await expect(newBranch).toHaveCount(0);
 });
 
 test.describe('on a phone', () => {

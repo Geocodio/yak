@@ -6,6 +6,7 @@ use App\Agents\BrokerAgentRunner;
 use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
+use App\Models\BuildMac;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\User;
@@ -240,6 +241,12 @@ class AppServiceProvider extends ServiceProvider
             $device = $request->attributes->get('device');
 
             return Limit::perMinute(1200)->by($device instanceof Device ? 'device:' . $device->id : 'ip:' . $request->ip());
+        });
+
+        RateLimiter::for('mac', function (Request $request): Limit {
+            $mac = $request->attributes->get('mac');
+
+            return Limit::perMinute(1200)->by($mac instanceof BuildMac ? 'mac:' . $mac->id : 'ip:' . $request->ip());
         });
 
         RateLimiter::for('cli-device-code', fn (Request $request): Limit => Limit::perMinute(10)->by('ip:' . $request->ip()));

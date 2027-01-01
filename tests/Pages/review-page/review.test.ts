@@ -404,6 +404,17 @@ test('after an earlier review only the new commits show, with everything one cli
     await expect(page.getByTestId('review-commits')).toContainText('Show the next watering');
 });
 
+test('a link to a line opens it, also when the new commits leave it out', async ({ yak, page }) => {
+    const last = 'tests/Feature/SendWateringRemindersTest.php';
+    serveRanges(yak);
+    await yak.open('review-page/change', (props: Props) => {
+        pullOf(props).lastReview = { sha: middle, state: 'changes_requested', at: '2026-02-27T09:30:00Z', url: 'https://github.com/acme/plants-web/pull/41#pullrequestreview-1' };
+    }, `${address}?${new URLSearchParams({ file: last, line: '5' })}`);
+
+    await expect(page.getByTestId('review-file')).toHaveCount(8);
+    await expect(line(page, last, 5)).toBeInViewport();
+});
+
 test('the new commits say when GitHub left files out', async ({ yak, page }) => {
     serveRanges(yak);
     await yak.open('review-page/change', (props: Props) => {

@@ -116,7 +116,7 @@ class ReviewAddressFlow
      */
     public function teammatesChanged(string $prUrl): void
     {
-        $this->lateArrival($prUrl, 'Teammates left new review comments on #%d.', 'The teammate resolved this thread.');
+        $this->lateArrival($prUrl, 'People left new comments on #%d.', 'It is resolved on GitHub, or a person decides about it first.');
     }
 
     /**
@@ -163,7 +163,7 @@ class ReviewAddressFlow
             }
 
             $lines = [sprintf($news, $number)];
-            $lines[] = $added->isEmpty() ? null : 'New on the plan: ' . $added->map(fn (ReviewAddressItem $item): string => "{$item->item_key} ({$item->summary})")->implode('; ') . '. Settle them in this turn like the others; a question becomes a new step with update_review_questions.';
+            $lines[] = $added->isEmpty() ? null : 'New on the plan: ' . $added->map(fn (ReviewAddressItem $item): string => $item->item_key . ($item->isFromTeammate() ? ' (a comment on GitHub)' : " ({$item->summary})"))->implode('; ') . '. Call review_items to read them. Settle them in this turn like the others; a question becomes a new step with update_review_questions.';
             $lines[] = $withdrawn->isEmpty() ? null : 'Off the plan, do not work on them: ' . $withdrawn->pluck('item_key')->implode(', ') . '.';
             $this->steer($thread, implode(' ', array_filter($lines)));
         });
