@@ -40,6 +40,23 @@ final class ShellWebPage: NSObject, ShellPage {
         return lines.joined(separator: "\n")
     }
 
+    /// The page says that it shows before its scripts have drawn anything. `summit` is set by `Land.tsx`.
+    private static let findsLand = """
+        const end = performance.now() + 1500;
+        while (performance.now() < end) {
+            const land = document.querySelector('[data-testid=start-land][data-summit-x]');
+            if (land) {
+                const edge = land.getBoundingClientRect();
+                const { summitX, summitY, scale } = land.dataset;
+                return { x: edge.left + Number(summitX), y: edge.top + Number(summitY), scale: Number(scale) };
+            }
+            const app = document.getElementById('app');
+            if (app ? app.childElementCount > 0 : document.readyState !== 'loading') { return null; }
+            await new Promise((done) => setTimeout(done, 30));
+        }
+        return null;
+        """
+
     let webView: WKWebView
     private weak var model: ShellModel?
     private var observations: [NSKeyValueObservation] = []
@@ -109,10 +126,18 @@ final class ShellWebPage: NSObject, ShellPage {
                     view.scrollView.backgroundColor = view.themeColor ?? background
                 }
             },
+            webView.observe(\.estimatedProgress) { [weak model] view, _ in
+                MainActor.assumeIsolated { model?.progressChanged(view.estimatedProgress) }
+            },
             webView.observe(\.isLoading) { [weak model] view, _ in
                 MainActor.assumeIsolated { model?.loadingChanged(view.isLoading) }
             },
         ]
+    }
+
+    func landOfPage() async -> LandPlace? {
+        let answer = try? await webView.callAsyncJavaScript(Self.findsLand, in: nil, contentWorld: .defaultClient)
+        return LandPlace(answer: answer ?? nil)
     }
 
     func load(_ request: URLRequest) {

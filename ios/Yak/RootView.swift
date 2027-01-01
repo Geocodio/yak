@@ -4,17 +4,35 @@ import YakKit
 struct RootView: View {
     @Bindable var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    @State private var isLaunched = false
 
     var body: some View {
         Group {
             switch model.route {
-            case .loading: Color.yakBackground.ignoresSafeArea()
+            case .loading: LandPage { EmptyView() }
             case .connect: NavigationStack { ConnectView(model: model) }
             case .yak(let yak):
                 if let shell = model.shell {
                     ShellScreen(app: model, model: shell, instance: yak).id(shell.id)
                 }
             }
+        }
+        .overlay {
+            if let yak = model.notificationOffer { PairedOffer(model: model, yak: yak).transition(.opacity) }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.notificationOffer?.id)
+        .overlay {
+            // The plain color of the launch screen. It fades above every route, so a new route does not cut the fade.
+            Color.yakBackground.ignoresSafeArea()
+                .opacity(isLaunched ? 0 : 1)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .task(id: model.route == .loading) {
+            // The first web view holds up the app for a moment, which would stop the fade halfway.
+            let wait: Duration = model.route == .loading ? .milliseconds(400) : .milliseconds(50)
+            guard (try? await Task.sleep(for: wait)) != nil else { return }
+            withAnimation(.easeOut(duration: 0.25)) { isLaunched = true }
         }
         .fullScreenCover(item: $model.over) { over in
             if case .yak(let yak) = model.route {

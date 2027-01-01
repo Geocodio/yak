@@ -57,6 +57,18 @@ struct ShellModelTests {
         DesktopSessionCode(redeemUrl: address("/desktop/session"), code: "secret", expiresAt: .distantFuture)
     }
 
+    @Test func theRingKnowsTheWholeWait() async {
+        let model = model()
+        model.loadFailed()
+        #expect(model.notice == .doesNotAnswer(seconds: 2) && model.retryWait == 2)
+        await settle { await sleeps.count == 1 }
+        await sleeps.endAll()
+        await settle { model.notice == .doesNotAnswer(seconds: 1) }
+        #expect(model.retryWait == 2)
+        model.loadFailed()
+        #expect(model.notice == .doesNotAnswer(seconds: model.retryWait) && model.retryWait > 2)
+    }
+
     @Test func aLoginPageIsReplacedByACodeForTheWantedPage() async {
         var asked: [String] = []
         let model = model(start: "/threads/7") { path in

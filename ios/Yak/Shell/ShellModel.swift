@@ -8,6 +8,12 @@ import YakKit
 protocol ShellPage: AnyObject {
     func load(_ request: URLRequest)
     func reload()
+    /// Waits until the page shows something, and tells where its mountains stand. Nil on a page without them.
+    func landOfPage() async -> LandPlace?
+}
+
+extension ShellPage {
+    func landOfPage() async -> LandPlace? { nil }
 }
 
 /// Why a Yak gave no sign-in code.
@@ -35,9 +41,13 @@ final class ShellModel: Identifiable {
     var links: ShellLinks
     /// Nil while the page shows.
     private(set) var notice: Notice? = .opening(isSlow: false)
+    /// How long the whole wait for the next try is, in seconds.
+    private(set) var retryWait = 0
     /// The address of the page, for the bar of the screen over the Yak.
     private(set) var address: URL
     private(set) var isLoading = false
+    /// How much of the page has loaded, from 0 to 1.
+    private(set) var progress = 0.0
     /// The page that shows is the server's own page for an update. It opens the Yak by itself when the update is over.
     private(set) var showsUpdatePage = false
     /// The color the page gives itself, for the parts of the screen it leaves free.
@@ -214,6 +224,8 @@ final class ShellModel: Identifiable {
 
     func loadingChanged(_ isLoading: Bool) { self.isLoading = isLoading }
 
+    func progressChanged(_ progress: Double) { self.progress = progress }
+
     func pageShown(_ url: URL?) {
         endSignIn(signedIn: isSigningIn)
         retry.succeeded()
@@ -231,6 +243,7 @@ final class ShellModel: Identifiable {
         }
         guard isOnline else { return wait(with: .offline) }
         let seconds = retry.failed()
+        retryWait = seconds
         wait(with: .doesNotAnswer(seconds: seconds))
         timer = Task { [weak self, sleep] in
             for left in stride(from: seconds - 1, through: 0, by: -1) {
