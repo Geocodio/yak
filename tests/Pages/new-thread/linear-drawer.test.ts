@@ -161,3 +161,18 @@ test('Escape still works after a click on plain text in the tickets', async ({ y
     await page.keyboard.press('Escape');
     await expect(panel(page)).toHaveCount(0);
 });
+
+test('"New thread" in the palette keeps the ticket of the dialog that is open', async ({ yak, page }) => {
+    await open(yak, page);
+    await tab(page).click();
+    await page.getByRole('button', { name: 'Start a thread for ENG-244' }).click();
+    const ticket = page.getByTestId('new-thread-dialog').getByTestId('composer-ticket');
+    await expect(ticket).toContainText('ENG-244');
+
+    await page.keyboard.press('ControlOrMeta+k');
+    await page.getByTestId('app-palette').fill('new thread');
+    await page.getByTestId('palette-action-new-thread').click();
+
+    await expect(page.getByTestId('app-palette')).toHaveCount(0);
+    await expect(ticket).toContainText('ENG-244');
+});

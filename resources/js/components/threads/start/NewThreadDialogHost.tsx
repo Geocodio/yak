@@ -73,9 +73,9 @@ export function NewThreadDialogHost() {
     useEffect(() => {
         const show = (event: Event) => {
             const options = (event as CustomEvent<OpenOptions | null>).detail ?? {};
-            // A second press of the shortcut leaves the form, and what is typed in it, as it is. A form with the text of
+            // A second press of the shortcut leaves the form, its ticket and what is typed in it as they are. A form with the text of
             // an idea stays one, so that text is never kept as a draft.
-            setOpening((current) => (open ? (current.options.idea !== undefined ? current : { ...current, options }) : { count: current.count + 1, options }));
+            setOpening((current) => (open ? (current.options.idea !== undefined ? current : { ...current, options: { ticket: current.options.ticket, ...options } }) : { count: current.count + 1, options }));
             if (!open) {
                 setOpen(true);
                 if (reading.current === null) {
