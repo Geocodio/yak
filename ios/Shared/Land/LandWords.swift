@@ -62,7 +62,9 @@ struct LandPage<Words: View>: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             // The land goes up to the edge under a bar, without the band that iOS puts there for scrolled words.
-            .scrollEdgeEffectHidden(true, for: .all)
+            #if !os(visionOS)
+                .scrollEdgeEffectHidden(true, for: .all)
+            #endif
             .ignoresSafeArea()
         }
     }

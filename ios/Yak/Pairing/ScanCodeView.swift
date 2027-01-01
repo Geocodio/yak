@@ -67,12 +67,12 @@ struct ScanCodeView: View {
             .accessibilityLabel(Text("scan.cameraLabel"))
             VStack(spacing: 10) {
                 Text("scan.hint").padding(.horizontal, 18).padding(.vertical, 12)
-                    .frame(maxWidth: .infinity).glassEffect()
+                    .frame(maxWidth: .infinity).scannerGlass()
                 Button(action: onEnterAddress) {
                     Text("scan.enterAddress").font(.yak(.headline)).padding(.horizontal, 18).padding(.vertical, 12)
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.plain).glassEffect(.regular.interactive())
+                .buttonStyle(.plain).scannerGlass(isInteractive: true)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: 420)
@@ -243,5 +243,15 @@ enum ScanFrame {
         else { return .zero }
         let side = max(right - left, bottom - top) * 1.2
         return CGRect(x: (left + right - side) / 2, y: (top + bottom - side) / 2, width: side, height: side)
+    }
+}
+
+extension View {
+    fileprivate func scannerGlass(isInteractive: Bool = false) -> some View {
+        #if os(visionOS)
+            glassBackgroundEffect()
+        #else
+            glassEffect(isInteractive ? .regular.interactive() : .regular)
+        #endif
     }
 }

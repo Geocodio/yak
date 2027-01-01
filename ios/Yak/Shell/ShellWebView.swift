@@ -391,7 +391,9 @@ extension ShellWebPage: WKScriptMessageHandler {
 /// Without the bar of arrows above the keyboard. It covers the lowest button of a sheet and takes room that a folded phone
 /// does not have. A tap beside the field closes the keyboard.
 private final class BarlessWebView: WKWebView {
-    override var inputAccessoryView: UIView? { nil }
+    #if !os(visionOS)
+        override var inputAccessoryView: UIView? { nil }
+    #endif
 }
 
 /// Sees every touch on the web view and takes none.
