@@ -14,6 +14,12 @@ import Testing
             LandPlace(answer: answer(x: 410, y: 540, scale: 1)) == LandPlace(summit: CGPoint(x: 410, y: 540), scale: 1))
     }
 
+    @Test func thePageTellsWhetherItsYakCanBeSeen() {
+        #expect(LandArrival(answer: answer())?.hasYak == true)
+        #expect(LandArrival(answer: answer().merging(["isCovered": true]) { $1 })?.hasYak == false)
+        #expect(LandArrival(answer: answer(scale: 0.0)) == nil)
+    }
+
     @Test func anAnswerThatCannotBeDrawnCountsAsNoLand() {
         #expect(LandPlace(answer: nil) == nil)
         #expect(LandPlace(answer: "410") == nil)

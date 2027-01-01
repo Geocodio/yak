@@ -48,7 +48,11 @@ final class ShellWebPage: NSObject, ShellPage {
             if (land) {
                 const edge = land.getBoundingClientRect();
                 const { summitX, summitY, scale } = land.dataset;
-                return { x: edge.left + Number(summitX), y: edge.top + Number(summitY), scale: Number(scale) };
+                const [x, y] = [edge.left + Number(summitX), edge.top + Number(summitY)];
+                // Around the summit lies only what holds the whole column, unless a part of the page covers the yak.
+                const column = document.querySelector('[data-testid=start-screen]');
+                const isCovered = !document.elementFromPoint(x, y - 20)?.contains(column);
+                return { x, y, scale: Number(scale), isCovered };
             }
             const app = document.getElementById('app');
             if (app ? app.childElementCount > 0 : document.readyState !== 'loading') { return null; }
@@ -135,11 +139,11 @@ final class ShellWebPage: NSObject, ShellPage {
         ]
     }
 
-    func landOfPage() async -> LandPlace? {
+    func landOfPage() async -> LandArrival? {
         // A page that hangs or is replaced may never answer, and the cover waits for this.
         await firstAnswer(within: .seconds(2)) { [webView] in
             let answer = try? await webView.callAsyncJavaScript(Self.findsLand, in: nil, contentWorld: .defaultClient)
-            return LandPlace(answer: answer ?? nil)
+            return LandArrival(answer: answer ?? nil)
         }
     }
 

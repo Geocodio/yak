@@ -174,3 +174,16 @@ extension LandPlace {
         self.init(summit: CGPoint(x: x, y: y), scale: scale)
     }
 }
+
+/// Where the land of a page stands, so that the land of the app can hand over to it.
+struct LandArrival: Equatable {
+    var place: LandPlace
+    /// Whether the yak of the page can be seen. On a low screen the message box covers it.
+    var hasYak: Bool
+
+    init?(answer: Any?) {
+        guard let place = LandPlace(answer: answer) else { return nil }
+        self.place = place
+        hasYak = (answer as? [String: Any])?["isCovered"] as? Bool != true
+    }
+}

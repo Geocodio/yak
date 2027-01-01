@@ -8,7 +8,7 @@ struct NoticeView: View {
     let retryWait: Int
     let name: String
     /// Where the land of the page below stands, once the notice hands over to it.
-    let arrival: LandPlace?
+    let arrival: LandArrival?
     let isLeaving: Bool
     let onTryAgain: () -> Void
     let onPairAgain: () -> Void

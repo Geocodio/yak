@@ -9,11 +9,11 @@ protocol ShellPage: AnyObject {
     func load(_ request: URLRequest)
     func reload()
     /// Waits until the page shows something, and tells where its mountains stand. Nil on a page without them.
-    func landOfPage() async -> LandPlace?
+    func landOfPage() async -> LandArrival?
 }
 
 extension ShellPage {
-    func landOfPage() async -> LandPlace? { nil }
+    func landOfPage() async -> LandArrival? { nil }
 }
 
 /// Why a Yak gave no sign-in code.

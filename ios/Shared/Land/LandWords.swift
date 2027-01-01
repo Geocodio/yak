@@ -14,7 +14,7 @@ struct LandPage<Words: View>: View {
     var isHazy = false
     var countdown: Double?
     /// Where the land goes when it hands over to a page.
-    var arrival: LandPlace?
+    var arrival: LandArrival?
     /// The land stands high, with words from the leading edge and the actions at the bottom.
     var isHigh = false
     /// The land and the words are on their way out.
@@ -53,14 +53,15 @@ struct LandPage<Words: View>: View {
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .top)
                     .background {
                         LiveLand(
-                            place: arrival ?? place, isPassing: isPassing, isHazy: isHazy, countdown: countdown,
+                            place: arrival?.place ?? place, isPassing: isPassing, isHazy: isHazy, countdown: countdown,
                             hasYak: false, isArriving: arrival != nil
                         )
                         .opacity(isLeaving ? 0 : 1)
                     }
                     .overlay(alignment: .topLeading) {
                         // The yak stays until the yak of the page stands in the same place.
-                        YakOnSummit(place: arrival ?? place).opacity(isLeaving && arrival == nil ? 0 : 1)
+                        YakOnSummit(place: arrival?.place ?? place)
+                            .opacity(isLeaving && arrival?.hasYak != true ? 0 : 1)
                     }
             }
             .scrollBounceBehavior(.basedOnSize)

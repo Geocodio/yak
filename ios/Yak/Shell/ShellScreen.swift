@@ -13,7 +13,7 @@ struct ShellScreen: View {
     @State private var isNarrow = true
     /// The notice that covers the page. It stays until the page below it shows something.
     @State private var cover: ShellModel.Notice?
-    @State private var arrival: LandPlace?
+    @State private var arrival: LandArrival?
     @State private var isLeaving = false
     @State private var pageOrigin = CGPoint.zero
     @State private var coverOrigin = CGPoint.zero
@@ -99,14 +99,14 @@ struct ShellScreen: View {
     /// The land glides to its place on the home page, and fades on every other page.
     private func uncoverPage() async {
         guard model.notice == nil, cover != nil else { return }
-        var place = await model.page?.landOfPage()
+        var landing = await model.page?.landOfPage()
         guard !Task.isCancelled, model.notice == nil else { return }
-        place?.summit.x += pageOrigin.x - coverOrigin.x
-        place?.summit.y += pageOrigin.y - coverOrigin.y
-        let glides = place != nil && !reduceMotion
+        landing?.place.summit.x += pageOrigin.x - coverOrigin.x
+        landing?.place.summit.y += pageOrigin.y - coverOrigin.y
+        let glides = landing != nil && !reduceMotion
         let seconds = glides ? 0.7 : reduceMotion ? 0.15 : 0.3
         withAnimation(glides ? .smooth(duration: seconds) : .easeOut(duration: seconds)) {
-            arrival = glides ? place : nil
+            arrival = glides ? landing : nil
             isLeaving = true
         }
         do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
