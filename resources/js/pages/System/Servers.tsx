@@ -82,7 +82,7 @@ export default function Servers({ telemetryBase, telemetryEnabled, mainService, 
                         </div>
                         {!hasOne && <ServerTabs servers={servers} selected={selected} />}
                         {!server && <ServerList servers={servers} />}
-                        {routing !== null && <ThreadRouting routing={routing} />}
+                        {routing && <ThreadRouting routing={routing} />}
                         {server && (
                             <ServerCard
                                 server={server}

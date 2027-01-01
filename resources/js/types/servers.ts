@@ -14,8 +14,8 @@ export type ServersPageProps = {
     copies: TemplateCopy[] | null;
     /** Null unless an admin looks at a runner. */
     controls: ServerControls | null;
-    /** Null unless an admin looks at all of several servers. */
-    routing: ThreadRouting | null;
+    /** Null unless an admin looks at all of several servers. Absent in a page that the browser kept from before a deploy. */
+    routing?: ThreadRouting | null;
     docs: { baseUrl: string; addServer: string; serverTrouble: string; telemetry: string };
 };
 

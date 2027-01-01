@@ -628,3 +628,12 @@ test('thread routing is empty before the first thread, and absent with one serve
     await expect(page.getByTestId('server-card')).toBeVisible();
     await expect(page.getByTestId('thread-routing')).toHaveCount(0);
 });
+
+test('a page that the browser kept from before the deploy opens without thread routing', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        delete props.routing;
+    });
+
+    await expect(page.getByTestId('server-runner-1')).toBeVisible();
+    await expect(page.getByTestId('thread-routing')).toHaveCount(0);
+});
