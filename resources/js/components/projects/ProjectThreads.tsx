@@ -2,7 +2,7 @@ import { Button, Dialog, cn } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
 import { ChevronRight, CircleCheck, FolderInput, Lock } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { dayOf, splitThreads, threadsToBringIn } from '@/components/projects/projectThreads';
+import { dayOf, splitThreads, threadsToBringIn } from '@/components/projects/threadsOfProject';
 import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
 import { threadLine } from '@/components/shell/threadLine';
 import { stateOf } from '@/components/shell/threadStates';

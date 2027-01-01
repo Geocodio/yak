@@ -64,12 +64,15 @@ final class PushController {
         await registerIfAllowed()
     }
 
-    /// Asks for the permission after the pairing with a Yak that can push, once: iOS asks a person only one time.
-    func paired(_ yak: Instance) async {
+    /// True when the app should offer notifications: the Yak can push, and iOS, which asks a person only one time, has
+    /// not asked yet.
+    func paired(_ yak: Instance) async -> Bool {
         authorization = await permission.authorization()
         switch NotificationOnboarding.afterPairing(availability: yak.push, authorization: authorization) {
-        case .explain: await turnOn()
-        case .register, .skip: await registerIfAllowed()
+        case .explain: return true
+        case .register, .skip:
+            await registerIfAllowed()
+            return false
         }
     }
 

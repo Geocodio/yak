@@ -1,12 +1,13 @@
 import { cn } from '@geocodio/console-ui';
 import { Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { RidgeMark } from '@/components/brand/RidgeMark';
 import { setupSeconds } from '@/components/threads/conversation/threadStart';
-import { Clock, TerrainMark, type TerrainStep } from './TerrainWait';
+import { Clock, type TerrainStep } from './TerrainWait';
 
 /**
  * A panel that waits for the sandbox: one card in the middle of the pane. The title says what the panel waits for and the
- * steps say what happens now, so no line repeats another. The conversation beside it already draws the contour rings, so
+ * steps say what happens now, so no line repeats another. The conversation beside it already draws the land, so
  * the card has only the small mark. `isCompact` puts the card above other content.
  */
 export function SandboxWait({ title, subtitle, steps = [], since = null, isCompact = false, isWide = false, testId, stepsTestId, children }: { title: string; subtitle: string; steps?: TerrainStep[]; since?: number | null; isCompact?: boolean; isWide?: boolean; testId: string; stepsTestId?: string; children?: ReactNode }) {
@@ -15,7 +16,7 @@ export function SandboxWait({ title, subtitle, steps = [], since = null, isCompa
             <div className={cn('m-auto flex w-full min-w-0 flex-col rounded-card border border-hair bg-panel p-5', isWide ? 'max-w-2xl' : 'max-w-md')}>
                 <div className="flex items-start gap-3.5">
                     <span className="flex size-7 shrink-0 items-center justify-center">
-                        <TerrainMark size={28} />
+                        <RidgeMark size={28} />
                     </span>
                     <div className="min-w-0">
                         <h2 className="text-[15px] leading-snug font-semibold text-body">{title}</h2>

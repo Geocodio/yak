@@ -44,7 +44,7 @@ export function PromptButton({ isBusy, isWide = false, disabled, children, ...pr
 export function PromptExamples<Example extends { icon: LucideIcon; text: string }>({ examples, onPick, testId }: { examples: Example[]; onPick: (example: Example) => void; testId?: string }) {
     return (
         <div className="flex w-full flex-col items-center">
-            <p className="start-glow mt-[22px] text-[11px] font-semibold uppercase tracking-[0.06em] text-faint">Or start from an example</p>
+            <p className="start-glow mt-[22px] text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">Or start from an example</p>
             <div className="mt-2.5 flex flex-wrap justify-center gap-2" role="group" aria-label="Example requests" data-testid={testId}>
                 {examples.map((example) => (
                     <button

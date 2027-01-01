@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayOf, splitThreads, startHint, threadsToBringIn } from './projectThreads.ts';
+import { dayOf, splitThreads, startHint, threadsToBringIn } from './threadsOfProject.ts';
 
 const row = (id, viewerState, more = {}) => ({ id, viewerState, needsYouReason: null, status: 'running', startedAt: '2026-01-01T10:00:00Z', starter: { key: 'user:1' }, isPrivate: false, ...more });
 
