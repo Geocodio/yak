@@ -46,7 +46,7 @@ it('sends each operation as an exact argument list with closed input and its tim
         [['incus', 'config', 'device', 'remove', 'box', 'data'], 30],
         [['incus', 'info', 'box'], 30],
         [['incus', 'exec', 'box', '--', 'chown', 'yak:yak', '/data/volume'], 30],
-        [['incus', 'exec', 'box', '--', 'sh', '-c', '[ "$(stat -c %U "$1")" = yak ] || chown yak:yak "$1"', 'sh', '/data/geo'], 30],
+        [['incus', 'exec', 'box', '--', 'sh', '-c', '[ "$(stat -c %U:%a "$1")" = yak:775 ] || { chown yak:yak "$1" && chmod 775 "$1"; }', 'sh', '/data/geo'], 30],
     ]));
 });
 
