@@ -110,6 +110,15 @@ it('tells the right people about an automation', function (): void {
             Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');
         }],
 
+        'sends the name of an automation to Slack as plain text' => [function (): void {
+            config()->set('yak.channels.slack.bot_token', 'xoxb-test');
+            Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+
+            app(AutomationNotice::class)->deliverDigest(User::factory()->create(['slack_user_id' => 'U123', 'direct_messages_enabled' => true]), '- <!channel> & co: 1', 'slack');
+
+            Http::assertSent(fn (Request $request): bool => $request['text'] === '- &lt;!channel&gt; &amp; co: 1');
+        }],
+
         'delivers a digest by email for the email channel and for Slack without a direct message' => [function (): void {
             $person = User::factory()->create(['direct_messages_enabled' => false]);
             $sent = [];
