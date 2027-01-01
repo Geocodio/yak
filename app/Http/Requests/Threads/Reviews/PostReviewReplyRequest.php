@@ -13,6 +13,7 @@ class PostReviewReplyRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'body' => ['sometimes', 'string', 'max:4000'],
             'as_comment' => ['sometimes', 'boolean'],
         ];
     }

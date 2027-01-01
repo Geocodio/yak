@@ -826,6 +826,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/api/412",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -869,6 +889,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/web/188",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -884,7 +924,7 @@
         "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "7b0b2884ec67c6cfdde63839555e74fe",
+    "version": "15864db1aa5620dcab50241b00c532d0",
     "sharedProps": [
         "errors",
         "userActionRuns",

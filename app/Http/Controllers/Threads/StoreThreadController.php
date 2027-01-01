@@ -39,6 +39,7 @@ class StoreThreadController extends Controller
         $starter = $request->user() ?? abort(403);
         $ticket = $validated['linear_issue'] ?? null;
         $ticketText = $ticket === null ? null : $this->ticketText($starter, $ticket, $validated);
+        $description = $ticketText['text'] ?? $validated['description'] ?? PendingExistingWork::defaultRequest((int) $pullRequest);
         $attachments = TaskAttachment::storeFromRequest($request);
 
         $follows = $this->follows($request);
@@ -52,7 +53,7 @@ class StoreThreadController extends Controller
                 $starter,
                 $validated['repo'],
                 $request->isIdea() ? TaskMode::Fix : TaskMode::from($validated['mode']),
-                $ticketText['text'] ?? $validated['description'],
+                $description,
                 isset($validated['claude_account_id']) ? (int) $validated['claude_account_id'] : null,
                 $validated['model'] ?? null,
                 $attachments,
@@ -64,7 +65,7 @@ class StoreThreadController extends Controller
                 isPublishConfirmed: $visibility === ThreadVisibility::Private && ($follows === null || ! ThreadPublishGuard::waitsForOwner($follows)),
                 context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
-                title: $ticketText['title'] ?? null,
+                title: $ticketText['title'] ?? (PendingExistingWork::isDefaultRequest($pullRequest, $description) ? "Pull request #{$pullRequest}" : null),
                 claim: function (YakTask $task) use ($project, $starter, $idea, $validated): void {
                     if ($project !== null) {
                         app(ProjectMoves::class)->startIn($task->thread()->firstOrFail(), $project, $starter);

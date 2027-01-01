@@ -104,7 +104,7 @@
                     "group": "today",
                     "children": [
                         {
-                            "id": "w3wst15j",
+                            "id": "at6wrwrp",
                             "title": "Dolor et officiis.",
                             "repo": "acme/mobile",
                             "workType": null,
@@ -164,7 +164,7 @@
                             "stateLine": "CI passed · your review"
                         },
                         {
-                            "id": "xhvjz9bx",
+                            "id": "0q144h4y",
                             "title": "Cupiditate quae ut sit.",
                             "repo": "acme/website",
                             "workType": null,
@@ -218,20 +218,20 @@
                             "children": [],
                             "name": "Cupiditate quae ut sit.",
                             "stackState": "starting",
-                            "state": "ready",
-                            "stateText": "Ready to merge",
+                            "state": "checks",
+                            "stateText": "Yak is checking",
                             "takenOver": false,
                             "canClose": true,
-                            "viewerState": "review_for_you",
+                            "viewerState": "checks_running",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "CI passed · your review"
+                            "stateLine": "Yak is checking"
                         }
                     ],
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "CI passed · your review",
+                    "stateLine": "1 of 2 sub-threads · review for you",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -313,7 +313,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -424,11 +424,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -436,8 +436,8 @@
                         "title": "Export usage as CSV",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -561,7 +561,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -633,7 +633,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -645,10 +645,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -753,6 +753,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -772,7 +773,7 @@
             "agents": [],
             "subThreads": [
                 {
-                    "id": "w3wst15j",
+                    "id": "at6wrwrp",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -782,7 +783,7 @@
                     "pullRequestUrl": null
                 },
                 {
-                    "id": "xhvjz9bx",
+                    "id": "0q144h4y",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -810,13 +811,13 @@
             "isPlan": false,
             "isWaitingForStart": false,
             "canStart": false,
-            "readyCount": 2,
+            "readyCount": 1,
             "totalCount": 2,
             "anchorSequence": 7,
             "rows": [
                 {
                     "key": "et-consequatur-enim-excepturi",
-                    "threadId": "w3wst15j",
+                    "threadId": "at6wrwrp",
                     "position": null,
                     "name": "Dolor et officiis.",
                     "title": "Dolor et officiis.",
@@ -871,7 +872,7 @@
                 },
                 {
                     "key": "et-consequatur-earum-aut",
-                    "threadId": "xhvjz9bx",
+                    "threadId": "0q144h4y",
                     "position": null,
                     "name": "Cupiditate quae ut sit.",
                     "title": "Cupiditate quae ut sit.",
@@ -882,8 +883,8 @@
                     "brief": "",
                     "files": [],
                     "why": null,
-                    "state": "ready",
-                    "stateText": "Ready to merge",
+                    "state": "checks",
+                    "stateText": "Yak is checking",
                     "steps": [],
                     "pullRequest": {
                         "number": 77,
@@ -934,7 +935,6 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
-        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
@@ -1054,7 +1054,7 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0,
+                            "round": 1,
                             "retries": 0,
                             "asked": 0
                         },
@@ -1335,7 +1335,7 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0,
+                            "round": 1,
                             "retries": 0,
                             "asked": 0
                         },
@@ -1353,6 +1353,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/214",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -1396,6 +1416,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/mobile/41",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 },
                 {
@@ -1439,9 +1479,34 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/website/77",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
+        },
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214",
+            "https://github.com/acme/mobile/pull/41": "/reviews/acme/mobile/41",
+            "https://github.com/acme/website/pull/77": "/reviews/acme/website/77"
         },
         "familyLinearIssues": {
             "canEdit": true,
@@ -1450,15 +1515,10 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null,
-        "reviewPages": {
-            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214",
-            "https://github.com/acme/mobile/pull/41": "/reviews/acme/mobile/41",
-            "https://github.com/acme/website/pull/77": "/reviews/acme/website/77"
-        }
+        "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "3167ba9f7da5225d48be3936c3805614",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1491,7 +1551,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "99910ee9f932"
+                        "showKey": "217e13c56cbc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1505,7 +1565,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "6285f2d54586"
+                        "showKey": "b848a7b2b7b2"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1519,7 +1579,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "64b186a7d83f"
+                        "showKey": "c6f16e64fd75"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1533,7 +1593,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "5e625dd6093a"
+                        "showKey": "d317f0224bda"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1547,7 +1607,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "053da4517133"
+                        "showKey": "15ecc65633ee"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1561,7 +1621,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "053da4517133"
+                        "showKey": "15ecc65633ee"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1575,7 +1635,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d781fee95ebe"
+                        "showKey": "384ee589acf3"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1631,7 +1691,7 @@
             "parent": null,
             "children": [
                 {
-                    "id": "w3wst15j",
+                    "id": "at6wrwrp",
                     "name": "et-consequatur-enim-excepturi",
                     "title": "Dolor et officiis.",
                     "kind": "general",
@@ -1652,7 +1712,7 @@
                     "startFailedAt": null
                 },
                 {
-                    "id": "xhvjz9bx",
+                    "id": "0q144h4y",
                     "name": "et-consequatur-earum-aut",
                     "title": "Cupiditate quae ut sit.",
                     "kind": "general",
@@ -1686,7 +1746,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\FeedbackIntent;
 use App\Models\PrTeammateReviewThread;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -31,6 +32,7 @@ class PrTeammateReviewThreadFactory extends Factory
             'author_login' => $author,
             'review_state' => 'commented',
             'body' => $body,
+            'intent' => FeedbackIntent::Request,
             'file_path' => 'app/Services/Example.php',
             'line_number' => fake()->numberBetween(1, 500),
             'diff_hunk' => "@@ -1,2 +1,3 @@\n ctx\n+added",

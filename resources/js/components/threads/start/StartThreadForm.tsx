@@ -253,7 +253,10 @@ export function StartThreadForm({
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
     const isTooLong = characters > MAX_DESCRIPTION;
-    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? form.data.description.trim().length >= 3 : hasTicketText) && (isIdea || hasUsableRepository);
+    const text = form.data.description.trim();
+    /** A change on a pull request has a default request: fix the failed CI and address the feedback. */
+    const isTextOptional = form.data.mode === 'fix' && work !== null && work.pullRequest !== null;
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? text.length >= 3 || (isTextOptional && text === '') : hasTicketText) && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -543,7 +546,7 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add?' : work !== null ? 'What should Yak do next?' : 'What should Yak do?'}
+                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add?' : work !== null ? `What should Yak do next?${isTextOptional ? ' (optional)' : ''}` : 'What should Yak do?'}
                         value={form.data.description}
                         onValueChange={changeDescription}
                         onKeyDown={onKeyDown}

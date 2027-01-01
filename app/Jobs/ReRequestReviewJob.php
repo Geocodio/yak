@@ -6,6 +6,7 @@ use App\Channels\GitHub\AppService;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\TaskLogger;
+use App\Services\Threads\ThreadReviewFlow;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Log;
@@ -13,7 +14,8 @@ use Illuminate\Support\Facades\Log;
 /**
  * After a follow-up that came from a GitHub review succeeds, ask the
  * reviewers to look again so the PR reappears in their queue with the
- * "changes since your last review" marker.
+ * "changes since your last review" marker. On a pull request that a thread
+ * holds, a person asks with a button in the thread instead.
  */
 class ReRequestReviewJob implements ShouldQueue
 {
@@ -33,7 +35,7 @@ class ReRequestReviewJob implements ShouldQueue
         $installationId = (int) config('yak.channels.github.installation_id');
         $prNumber = (int) ($this->task->pr_number ?? 0);
 
-        if ($logins === [] || $installationId <= 0 || $prNumber <= 0) {
+        if ($logins === [] || $installationId <= 0 || $prNumber <= 0 || ThreadReviewFlow::holds((string) $this->task->pr_url)) {
             return;
         }
 

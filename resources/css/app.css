@@ -465,6 +465,8 @@
 
 .thread-cards:has(.review-bar-fold.is-folded:only-child) {
     padding-block: 0;
+    /* The border of the folded bar is left, and nothing here scrolls. */
+    overflow: hidden;
 }
 
 /* The question cards measure themselves against the height of the thread (`cqh`). */

@@ -104,6 +104,8 @@ export type ThreadListRow = {
     idleDays?: number | null;
     /** One short line that says who and why, such as "CI passed · your review". */
     stateLine?: string | null;
+    /** The person that `stateLine` names. Absent when it names nobody. */
+    statePerson?: { name: string; avatarUrl: string | null };
     /** The person put the thread aside until then. Absent on any other row. */
     snoozedUntil?: string;
 };

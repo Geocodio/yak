@@ -553,10 +553,22 @@ class RunnerRecovery
 
         ThreadTurns::abandonStarted($run);
 
-        if ($promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true)) {
-            $this->commands->turn($thread, $promptUuid, $startsOver ? ConversationCopy::before($run) : (string) $run->getAttribute('prompt'));
+        $resendsPrompt = $promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true);
+        $text = match (true) {
+            $startsOver => ConversationCopy::before($run),
+            $resendsPrompt => (string) $run->getAttribute('prompt'),
+            default => $note ?? self::CONTINUATION_TEXT,
+        };
+
+        // Claude has not seen the files of a request that it reads for the first time in this session.
+        if ($isServerReachable && ($startsOver || $resendsPrompt)) {
+            $text = app(ThreadTurns::class)->withAttachments($thread, $run, $text);
+        }
+
+        if ($resendsPrompt) {
+            $this->commands->turn($thread, $promptUuid, $text);
         } else {
-            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $startsOver ? ConversationCopy::before($run) : ($note ?? self::CONTINUATION_TEXT)));
+            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $text));
         }
 
         $this->backOff($thread, $run, $countsTowardCap);
