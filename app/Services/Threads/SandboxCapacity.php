@@ -13,10 +13,12 @@ use App\Enums\ThreadStatus;
 use App\Jobs\Threads\HandOutSandboxPlacesJob;
 use App\Models\SandboxServer;
 use App\Models\Thread;
+use App\Models\ThreadPlacement;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Cache\Lock;
 use Illuminate\Database\Eloquent\Builder;
@@ -40,6 +42,10 @@ class SandboxCapacity
 
     /** On another server the time limits of the commands that make a sandbox add up to more than that. */
     private const RUNNER_PLACE_MINUTES = 10;
+
+    public const string NO_FREE_PLACE = 'No free place';
+
+    public const string TOO_LITTLE_MEMORY = 'Too little memory';
 
     public function __construct(private SandboxManager $sandboxes) {}
 
@@ -159,16 +165,45 @@ class SandboxCapacity
             return false;
         }
 
-        $server = $this->serverWithRoom($thread);
+        $placement = app(SandboxPlacement::class)->readingOnce();
+        $passed = [];
+        $server = $this->serverWithRoom($thread, placement: $placement, passed: $passed);
 
         if ($server instanceof EvictionReason) {
             return $server;
         }
 
+        $this->recordPlacement($thread, $server, $placement, $passed);
+
         // The name of a sandbox that is gone would say on a runner that a container of the thread is there.
         $name = $server === SandboxReference::LOCAL || $thread->isBoundToServer() ? [] : ['sandbox_container' => null];
 
         return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$name, ...$with])->save();
+    }
+
+    /**
+     * Only where there was a choice: not for a thread that has its sandbox or its place there already. A failure stops no start.
+     *
+     * @param  array<string, string>  $passed
+     */
+    private function recordPlacement(Thread $thread, string $server, SandboxPlacement $placement, array $passed): void
+    {
+        rescue(function () use ($thread, $server, $placement, $passed): void {
+            if (count(app(SandboxServers::class)->names()) === 1 || $thread->isBoundToServer() || $this->placeServer($thread) === $server) {
+                return;
+            }
+
+            // A first sandbox that is asked for again never ran, so its earlier routes led nowhere.
+            if ($thread->sandbox_state === ThreadSandboxState::None) {
+                ThreadPlacement::query()->where('thread_id', $thread->id)->delete();
+            }
+
+            ThreadPlacement::query()->create([
+                'thread_id' => $thread->id,
+                'server' => $server,
+                ...$placement->explain($thread, $server, $passed),
+            ]);
+        });
     }
 
     /** The start is over: a sandbox that runs counts by itself, and one that failed needs no place. */
@@ -192,7 +227,25 @@ class SandboxCapacity
      */
     public static function withoutPlace(Thread $thread): Thread
     {
+        if ($thread->place_taken_at !== null && ! $thread->isBoundToServer()) {
+            self::forgetPlacement($thread, $thread->place_taken_at);
+        }
+
         return $thread->forceFill(['place_taken_at' => null, ...($thread->isBoundToServer() ? [] : ['sandbox_host' => null])]);
+    }
+
+    /**
+     * A place that led to no sandbox sent nothing to its server. The route can be older than the place, because a start takes
+     * again the place that the line gave.
+     */
+    private static function forgetPlacement(Thread $thread, CarbonInterface $takenAt): void
+    {
+        rescue(fn () => ThreadPlacement::query()
+            ->where('thread_id', $thread->id)
+            ->where('created_at', '>=', $takenAt->copy()->subMinutes(self::RUNNER_PLACE_MINUTES))
+            ->latest('id')
+            ->first()
+            ?->delete());
     }
 
     /** The server on which the thread took a place for a sandbox that is not awake yet. Null when it holds none. */
@@ -250,32 +303,42 @@ class SandboxCapacity
         return $this->serverWithRoom($thread, $thread->sandboxServer()) instanceof EvictionReason;
     }
 
+    /** The share that keeps the thread waiting, whatever room the servers have. The same for threads of one owner and kind. */
+    public function shareInTheWay(Thread $thread, int $ownPlaces = 0): ?EvictionReason
+    {
+        return match (true) {
+            $this->isOverShare($thread->effectiveOwnerUserId(), $ownPlaces) => EvictionReason::PersonShare,
+            $thread->isOfAutomation() && $this->automationAwakeCount() - $ownPlaces >= $this->automationAwakeCap() => EvictionReason::AutomationShare,
+            default => null,
+        };
+    }
+
     /**
      * The first server that may take the thread's sandbox now, or the reason why none does.
      *
      * @param  string|null  $ownServer  where a used place is the thread's own, by default the place that it took already
+     * @param  array<string, string>  $passed  receives the servers that came first, with the reason why they had no room
      */
-    private function serverWithRoom(Thread $thread, ?string $ownServer = null): EvictionReason|string
+    private function serverWithRoom(Thread $thread, ?string $ownServer = null, ?SandboxPlacement $placement = null, array &$passed = []): EvictionReason|string
     {
         $ownServer ??= $this->placeServer($thread);
-        $own = $ownServer === null ? 0 : 1;
+        $share = $this->shareInTheWay($thread, $ownServer === null ? 0 : 1);
 
-        if ($this->isOverShare($thread->effectiveOwnerUserId(), $own)) {
-            return EvictionReason::PersonShare;
-        }
-
-        if ($thread->isOfAutomation() && $this->automationAwakeCount() - $own >= $this->automationAwakeCap()) {
-            return EvictionReason::AutomationShare;
+        if ($share !== null) {
+            return $share;
         }
 
         $kept = $this->serversOfPrioritised($thread);
         $isAnyFull = false;
 
-        foreach (app(SandboxPlacement::class)->serversFor($thread) as $server) {
+        foreach (($placement ?? app(SandboxPlacement::class))->serversFor($thread) as $server) {
             if (! $this->hasFreePlace($server, $kept, $ownServer)) {
                 $isAnyFull = true;
+                $passed[$server] = $this->freePlaces($server, $ownServer) === 0 ? self::NO_FREE_PLACE : SandboxPlacement::KEPT_PLACE;
             } elseif (! $this->ramBelowFloor($server)) {
                 return $server;
+            } else {
+                $passed[$server] = self::TOO_LITTLE_MEMORY;
             }
         }
 

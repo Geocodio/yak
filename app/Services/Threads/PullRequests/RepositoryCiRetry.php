@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\HeldEventKind;
 use App\Enums\NotificationType;
+use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
@@ -17,7 +18,9 @@ use App\Models\YakTask;
 use App\Services\CiFailure\KnownCiFixes;
 use App\Services\DefaultBranchCi;
 use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
@@ -82,6 +85,8 @@ class RepositoryCiRetry
 
             if ($row->pull_request_url === null) {
                 OpenRepositoryPullRequestJob::dispatch($row->id);
+            } else {
+                $this->settleCiFailure($row);
             }
 
             return;
@@ -136,6 +141,40 @@ class RepositoryCiRetry
         }
 
         $this->giveUp($row, $headTask, 'after the retry limit');
+    }
+
+    /**
+     * Passing CI on the open pull request of the primary repository answers a task that failed on CI. Failed can only move
+     * to Retrying, so this takes both steps. The lock keeps a Retry that a person presses at the same moment.
+     */
+    public function settleCiFailure(ThreadRepository $row): void
+    {
+        if (! $row->isPrimary() || $row->ci_status !== 'passing') {
+            return;
+        }
+
+        $settled = DB::transaction(function () use ($row): ?YakTask {
+            $task = YakTask::query()->where('thread_id', $row->thread_id)->latest('id')->lockForUpdate()->first();
+
+            if ($task?->status !== TaskStatus::Failed || ! TaskStop::isCiStop($task->stop_summary, $task->error_log)) {
+                return null;
+            }
+
+            $task->update(['status' => TaskStatus::Retrying]);
+            $task->update([
+                'status' => TaskStatus::Success,
+                'completed_at' => now(),
+                'error_log' => null,
+                'pr_url' => $task->pr_url ?? $row->pull_request_url,
+                'pr_number' => $task->pr_number ?? $row->pull_request_number,
+            ]);
+
+            return $task;
+        });
+
+        if ($settled !== null) {
+            TaskLogger::info($settled, 'CI passes now -- the earlier CI failure is settled');
+        }
     }
 
     private function onlyOptionalChecksFailed(ThreadRepository $row): bool

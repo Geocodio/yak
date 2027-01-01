@@ -7,7 +7,7 @@ import { sectionUrl } from '@/components/system/SystemShell';
  */
 export function reloadServers(setIsStale?: (isStale: boolean) => void): void {
     router.reload({
-        only: ['servers', 'awakeSlots', 'copies', 'controls'],
+        only: ['servers', 'awakeSlots', 'copies', 'controls', 'routing'],
         onSuccess: () => setIsStale?.(false),
         onHttpException: (response) => {
             if (response.status === 404) {
