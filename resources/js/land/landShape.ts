@@ -85,3 +85,8 @@ export function startPlace(width: number, height: number): LandPlace {
 export function waitPlace(width: number, height: number): LandPlace {
     return { summitX: Math.round(width / 2) - 5, summitY: height - 53, scale: Math.max(0, Math.min(0.55, width / 720, (height - 53) / 300)) };
 }
+
+/** The summit behind Ask Yak: in the middle, just above the strip of the page (`--ask-strip` in ask.css). */
+export function askPlace(width: number, height: number): LandPlace {
+    return { summitX: Math.round(width / 2), summitY: height - 100, scale: 0.46 };
+}
