@@ -79,7 +79,7 @@ listeners.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Internal\SshWakeController::__invoke
-* @see app/Http/Controllers/Internal/SshWakeController.php:15
+* @see app/Http/Controllers/Internal/SshWakeController.php:14
 * @route '/internal/ssh/wake'
 */
 export const wake = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -94,7 +94,7 @@ wake.definition = {
 
 /**
 * @see \App\Http\Controllers\Internal\SshWakeController::__invoke
-* @see app/Http/Controllers/Internal/SshWakeController.php:15
+* @see app/Http/Controllers/Internal/SshWakeController.php:14
 * @route '/internal/ssh/wake'
 */
 wake.url = (options?: RouteQueryOptions) => {
@@ -103,7 +103,7 @@ wake.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Internal\SshWakeController::__invoke
-* @see app/Http/Controllers/Internal/SshWakeController.php:15
+* @see app/Http/Controllers/Internal/SshWakeController.php:14
 * @route '/internal/ssh/wake'
 */
 wake.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
