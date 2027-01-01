@@ -541,7 +541,12 @@ test('a copy with data of its own runs the build commands again, because the bra
         ->and(array_column(ReviewCopyOutput::progress($teammate)['steps'], 'label'))->toBe(['Copy the built app', 'Start Docker', 'Get this branch', 'Build this branch', 'Wait for the app to answer', 'Set up the case']);
 });
 
-test('the case picker waits for the build and then uses it', function (): void {
+test('the case picker waits for the build and then uses it', function (bool $hasDataset, int $refreshes): void {
+    if ($hasDataset) {
+        $dataset = Dataset::factory()->create(['repository_id' => $this->repository->id]);
+        $dataset->update(['current_version_id' => DatasetVersion::factory()->create(['dataset_id' => $dataset->id])->id]);
+    }
+
     $agent = new FakeAgentRunner;
     app()->instance(AgentRunner::class, $agent);
     $agent->queueResult(new AgentRunResult(sessionId: 's', resultSummary: 'Done.', costUsd: 1.0, numTurns: 3, durationMs: 10, isError: false, rawOutput: ''));
@@ -558,6 +563,6 @@ test('the case picker waits for the build and then uses it', function (): void {
     app()->call([new PickReviewCasesJob($task), 'handle']);
 
     expect(implode("\n", $this->ran))->toContain("incus copy {$build->container_name} task-{$task->id}")
-        ->and(timesRan($this, 'make build'))->toBe(1)
+        ->and(timesRan($this, 'make build'))->toBe($refreshes)
         ->and($task->refresh()->status)->not->toBe(TaskStatus::Pending);
-});
+})->with(['no dataset' => [false, 1], 'the build lost its data' => [true, 2]]);

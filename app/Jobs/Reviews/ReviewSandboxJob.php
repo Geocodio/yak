@@ -228,7 +228,8 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
 
         $refresh = $sandbox->fileExists($this->container, IncusSandboxManager::workspacePath() . '/.yak/preview.sh') ? './.yak/preview.sh ' . escapeshellarg($commit) : $manifest->checkoutRefresh;
 
-        if ($error === null && ! $isBuilt && $refresh !== '') {
+        // A saved build holds no dataset, so what the commands put there is not in the clone.
+        if ($error === null && (! $isBuilt || $repository->hasDatasetVersion()) && $refresh !== '') {
             $error = $this->tryCommand('cd ' . IncusSandboxManager::workspacePath() . " && {$refresh}", $manifest->checkoutRefreshTimeoutSeconds, 'The app could not be updated to this commit');
         }
 
