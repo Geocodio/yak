@@ -316,13 +316,13 @@
             ]
         },
         "video": {
-            "url": "/walkthroughs/mkd8551x/video",
+            "url": "/walkthroughs/bbe67819/video",
             "posterUrl": null,
             "durationSeconds": 22,
             "chapters": [],
             "screenshots": [
                 {
-                    "url": "/artifacts/mkd8551x/plant.png?expires=1773050400&signature=cfc7d239ea753974a9bd068f10eaccbc30e755355d7eb48b86a416091839869e",
+                    "url": "/artifacts/bbe67819/plant.png?expires=1773050400&signature=84906a58195b453b012205774560ce339934b9d8f6d0aacc4f3cb33b0438ae64",
                     "caption": "The page with the switch"
                 }
             ]
@@ -342,7 +342,7 @@
         "actionRuns": []
     },
     "url": "/reviews/acme/plants-web/41",
-    "version": "41a5225d900896b3fd1d82b7538d63b8",
+    "version": "3caad5f88f6a2b3e9e11aa496dc3e43b",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -495,19 +495,23 @@
                     "steps": [
                         {
                             "key": "copy",
-                            "label": "Copy the sandbox"
+                            "label": "Copy the sandbox",
+                            "seconds": null
                         },
                         {
                             "key": "branch",
-                            "label": "Get this branch"
+                            "label": "Get this branch",
+                            "seconds": null
                         },
                         {
                             "key": "probe",
-                            "label": "Wait for the app to answer"
+                            "label": "Wait for the app to answer",
+                            "seconds": null
                         },
                         {
                             "key": "data",
-                            "label": "Set up the case"
+                            "label": "Set up the case",
+                            "seconds": null
                         }
                     ],
                     "step": "copy",
@@ -588,19 +592,23 @@
                     "steps": [
                         {
                             "key": "copy",
-                            "label": "Copy the sandbox"
+                            "label": "Copy the sandbox",
+                            "seconds": null
                         },
                         {
                             "key": "branch",
-                            "label": "Get this branch"
+                            "label": "Get this branch",
+                            "seconds": null
                         },
                         {
                             "key": "probe",
-                            "label": "Wait for the app to answer"
+                            "label": "Wait for the app to answer",
+                            "seconds": null
                         },
                         {
                             "key": "data",
-                            "label": "Set up the case"
+                            "label": "Set up the case",
+                            "seconds": null
                         }
                     ],
                     "step": "copy",

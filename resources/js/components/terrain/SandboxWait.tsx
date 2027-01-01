@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
 import { Check, X } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { setupSeconds } from '@/components/threads/conversation/threadStart';
 import { Clock, TerrainMark, type TerrainStep } from './TerrainWait';
 
 /**
@@ -31,7 +32,7 @@ export function SandboxWait({ title, subtitle, steps = [], since = null, isCompa
     );
 }
 
-/** The steps of a wait, or of one that ended in a failure. The step that is busy shows its time. */
+/** The steps of a wait, or of one that ended in a failure. The step that is busy shows its time, and a finished one what it took when that is known. */
 export function StepList({ steps, since = null, testId }: { steps: TerrainStep[]; since?: number | null; testId?: string }) {
     if (steps.length === 0) {
         return null;
@@ -54,6 +55,7 @@ export function StepList({ steps, since = null, testId }: { steps: TerrainStep[]
                         {step.label}
                         {step.state === 'failed' && <span className="sr-only">, failed</span>}
                     </span>
+                    {step.state === 'done' && typeof step.seconds === 'number' && <span className="tnum shrink-0 text-[12.5px] text-faint">{setupSeconds(step.seconds * 1000)}</span>}
                     {step.state === 'current' && since !== null && (
                         <span aria-hidden="true">
                             <Clock since={since} className="text-[12.5px]" />

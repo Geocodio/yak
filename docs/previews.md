@@ -138,11 +138,22 @@ Running copies need the hostname of your previews (`YAK_DEPLOYMENTS_HOSTNAME_SUF
 
 - **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
 - **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.
+- **Built once.** Yak builds each commit once and saves the result. Every copy of that commit starts from it: yours, a teammate's, and a copy that starts over for clean data. See [Saved builds](#saved-builds).
 - **Before and after.** "Before" is a second copy with the code of the base branch and the same data. It starts at the first click.
 - **New commits change nothing by themselves.** The page offers "Update my copy".
 - **Life.** A copy starts when the review opens, sleeps after 15 minutes without use, and is removed after 24 hours without use or when the pull request closes. When every place is taken, a copy that nobody used for 3 minutes goes to sleep. When all are in use, the new one waits and starts by itself.
 
 Yak runs only pull requests from the repository itself, by people who can write to it. It never runs the code of a fork.
+
+### Saved builds
+
+A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` ran and the app answered. A copy is a clone of it, so only `cold_start` and the health probe run again. A recipe without a `checkout_refresh` builds nothing, so its copies start from the sandbox template.
+
+- **Pull requests.** Yak builds a pull request when it opens or becomes ready for review, and again 5 minutes after the last push. Drafts wait until somebody opens the review. This happens for a repository that had a review in Yak in the last 7 days. Without a saved build, the first copy waits for one, and everybody who opens the review meanwhile joins the same build and sees its output.
+- **The default branch.** Every night Yak builds the default branch of the same repositories. The build of a pull request starts from the newest nightly build that the branch contains, so Docker images and packages are recent. A branch that is older than all of them starts from the sandbox template, because the database of a newer build would be ahead of its code.
+- **Cases and videos.** They use the saved build too, when their sandbox is on the main server. On another sandbox server they build for themselves.
+- **Datasets.** A saved build keeps no [dataset](datasets.md). Each copy gets a new one, as after a wake, so `cold_start` must do what the app needs to run on a fresh dataset.
+- **Life.** A newer commit replaces a build, 7 nightly builds stay, and a build goes after 14 days, with its pull request, after a new setup, or when the sandbox disk is more than 85% full. A change to `cold_start` or `checkout_refresh` makes a new build.
 
 ### Cases
 

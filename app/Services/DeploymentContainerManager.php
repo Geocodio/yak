@@ -59,14 +59,15 @@ class DeploymentContainerManager
         private SandboxServers $servers,
     ) {}
 
-    public function createFromTemplate(BranchDeployment $deployment): void
+    /** @param  string|null  $source  a stopped sandbox that was made from the same template, in place of the template */
+    public function createFromTemplate(BranchDeployment $deployment, ?string $source = null): void
     {
         $deployment->loadMissing('repository');
         $this->refuseTemplateBuiltWithPrivateAccess($deployment);
         $this->refuseMissingTemplate($deployment);
-        $ref = new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version);
+        $source ??= (new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version))->name();
 
-        $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$ref->name()} {$deployment->container_name}");
+        $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$source} {$deployment->container_name}");
 
         if ($result->exitCode() !== 0) {
             throw new RuntimeException("Failed to clone template snapshot: {$result->errorOutput()}");
@@ -148,9 +149,10 @@ class DeploymentContainerManager
      * the probe checks the stack for that commit and not the template's. The
      * two can serve on different ports when the branch changes its compose file.
      *
-     * With a `$deadline` (a Unix time), no command and no probe runs past it.
+     * With a `$deadline` (a Unix time), no command and no probe runs past it. A container that `$isBuilt` holds the built
+     * app of the commit already, so it needs no refresh.
      */
-    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null): string
+    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null, bool $isBuilt = false): string
     {
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
@@ -205,7 +207,9 @@ class DeploymentContainerManager
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
         }
 
-        if ($commitSha !== null) {
+        if ($commitSha !== null && $isBuilt) {
+            $deployment->update(['current_commit_sha' => $commitSha, 'dirty' => false]);
+        } elseif ($commitSha !== null) {
             $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);
         }
 
@@ -419,6 +423,16 @@ class DeploymentContainerManager
         if ($forced->exitCode() !== 0) {
             throw new RuntimeException("Failed to stop container: {$forced->errorOutput()}");
         }
+    }
+
+    /**
+     * Stops the container so that others can be cloned from it. It gives up its data copy: each clone gets one of its own,
+     * and could not start with the disk of another.
+     */
+    public function stopForCloning(BranchDeployment $deployment): void
+    {
+        $this->stop($deployment);
+        $this->datasetClones->destroyFor($deployment);
     }
 
     public function destroy(BranchDeployment $deployment): void

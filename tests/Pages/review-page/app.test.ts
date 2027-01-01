@@ -434,7 +434,7 @@ for (const [width, height] of [[1360, 860], [900, 800], [390, 844]]) {
     }
 }
 
-const startSteps = [['copy', 'Copy the sandbox'], ['docker', 'Start Docker'], ['branch', 'Get this branch'], ['build', 'Build this branch'], ['probe', 'Wait for the app to answer'], ['data', 'Set up the case']].map(([key, label]) => ({ key, label }));
+const startSteps = [['copy', 'Copy the sandbox'], ['docker', 'Start Docker'], ['branch', 'Get this branch'], ['build', 'Build this branch'], ['probe', 'Wait for the app to answer'], ['data', 'Set up the case']].map(([key, label]) => ({ key, label, seconds: key === 'docker' ? 12.4 : null }));
 
 /** A copy in its build. Each request for output gets the lines after its cursor. */
 async function openStart(yak: Yak, page: Page, copy: Props = {}, lines: string[] = ['$ make build', '#5 [2/9] RUN apk add']): Promise<{ state: Props; lines: string[]; cursors: string[] }> {
@@ -460,6 +460,7 @@ test('a start shows its steps and its output from the first second, and asks onl
 
     await expect(page.getByTestId('review-copy-starting')).toContainText('Your copy is starting');
     await expect(page.getByTestId('review-copy-starting').locator('[aria-current="step"]')).toContainText('Build this branch');
+    await expect(page.getByTestId('review-copy-starting').getByRole('listitem').filter({ hasText: 'Start Docker' })).toContainText('12.4 s');
     await expect(output).toContainText('#5 [2/9] RUN apk add');
 
     start.lines.push('#6 [3/9] RUN composer install');

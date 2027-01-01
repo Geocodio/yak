@@ -6,6 +6,8 @@ use App\Contracts\AgentRunner;
 use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\PreviewManifest;
+use App\DataTransferObjects\SandboxReference;
+use App\Enums\DeploymentStatus;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -23,6 +25,7 @@ use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
 use App\Services\IncusSandboxManager;
 use App\Services\PreviewManifestResolver;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewPullRequest;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\TaskLogger;
@@ -146,6 +149,12 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($server === SandboxReference::LOCAL && $this->waitsForBuild($repository)) {
+            $this->returnToQueue(30);
+
+            return;
+        }
+
         $this->server = $server;
         $this->startedAt = now()->getTimestamp();
         $mustWait = false;
@@ -190,11 +199,14 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
     protected function openSandbox(Repository $repository, string $commit): array
     {
         $sandbox = app(IncusSandboxManager::class);
-        $this->container = $sandbox->create($this->task, $repository, $repository->isPublicOnGitHub(), $this->server);
+        $number = (int) $this->context()['pr_number'];
+        $manifestData = $this->recipe($repository, $commit);
+        // Saved builds are on the main server only.
+        $build = $this->server === SandboxReference::LOCAL && ReviewBuilds::saves($manifestData) ? app(ReviewBuilds::class)->find($repository, $number, $commit, $manifestData) : null;
+        $isBuilt = $build?->status === DeploymentStatus::Hibernated;
+        $this->container = $sandbox->create($this->task, $repository, $repository->isPublicOnGitHub(), $this->server, $isBuilt ? $build->container_name : null);
         $sandbox->injectGitCredentials($this->container, $repository, needsWrite: false);
 
-        $number = (int) $this->context()['pr_number'];
-        $manifestData = app(PreviewManifestResolver::class)->manifestFor(new ReviewCopy(['repository_id' => $repository->id, 'pr_number' => $number]), $commit);
         $manifest = $manifestData === [] ? null : PreviewManifest::fromArray($manifestData);
         $error = null;
 
@@ -216,7 +228,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
 
         $refresh = $sandbox->fileExists($this->container, IncusSandboxManager::workspacePath() . '/.yak/preview.sh') ? './.yak/preview.sh ' . escapeshellarg($commit) : $manifest->checkoutRefresh;
 
-        if ($error === null && $refresh !== '') {
+        if ($error === null && ! $isBuilt && $refresh !== '') {
             $error = $this->tryCommand('cd ' . IncusSandboxManager::workspacePath() . " && {$refresh}", $manifest->checkoutRefreshTimeoutSeconds, 'The app could not be updated to this commit');
         }
 
@@ -225,6 +237,22 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         $error ??= $this->tryCommand($probe, $manifest->healthProbeTimeoutSeconds * 4 + 30, "The app did not answer at {$manifest->healthProbePath}");
 
         return ['url' => $error === null ? $url : null, 'error' => $error];
+    }
+
+    /** The commit is built once: for the copies of the reviewers and for this work. */
+    private function waitsForBuild(Repository $repository): bool
+    {
+        $commit = (string) ($this->context()['head_sha'] ?? '');
+
+        return $commit !== '' && rescue(fn (): bool => app(ReviewBuilds::class)->isWorthWaiting($repository, (int) $this->context()['pr_number'], $commit, $this->recipe($repository, $commit)), false);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function recipe(Repository $repository, string $commit): array
+    {
+        return app(PreviewManifestResolver::class)->manifestFor(new ReviewCopy(['repository_id' => $repository->id, 'pr_number' => (int) $this->context()['pr_number']]), $commit);
     }
 
     protected function runAgent(AgentRunner $agent, RunRecorder $recorder, string $prompt): AgentRunResult

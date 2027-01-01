@@ -38,7 +38,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:37
 * @route '/settings/dataset-logins/{login}'
 */
-export const update = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+export const update = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -53,7 +53,7 @@ update.definition = {
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:37
 * @route '/settings/dataset-logins/{login}'
 */
-update.url = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+update.url = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { login: args }
     }
@@ -86,7 +86,7 @@ update.url = (args: { login: number | { id: number } } | [login: number | { id: 
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:37
 * @route '/settings/dataset-logins/{login}'
 */
-update.patch = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
+update.patch = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'patch'> => ({
     url: update.url(args, options),
     method: 'patch',
 })
@@ -96,7 +96,7 @@ update.patch = (args: { login: number | { id: number } } | [login: number | { id
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:44
 * @route '/settings/dataset-logins/{login}'
 */
-export const destroy = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const destroy = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -111,7 +111,7 @@ destroy.definition = {
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:44
 * @route '/settings/dataset-logins/{login}'
 */
-destroy.url = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions) => {
+destroy.url = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { login: args }
     }
@@ -144,7 +144,7 @@ destroy.url = (args: { login: number | { id: number } } | [login: number | { id:
 * @see app/Http/Controllers/Settings/DatasetLoginController.php:44
 * @route '/settings/dataset-logins/{login}'
 */
-destroy.delete = (args: { login: number | { id: number } } | [login: number | { id: number } ] | number | { id: number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+destroy.delete = (args: { login: string | number | { id: string | number } } | [login: string | number | { id: string | number } ] | string | number | { id: string | number }, options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })

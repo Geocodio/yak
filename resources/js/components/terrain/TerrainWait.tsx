@@ -6,7 +6,7 @@ import { setupSeconds } from '@/components/threads/conversation/threadStart';
 import { TerrainField, useTerrainFieldHost } from './TerrainField';
 import { stepRings, TERRAIN_CENTER, terrainRings } from './terrainRings';
 
-export type TerrainStep = { key: string; label: string; state: 'done' | 'current' | 'upcoming' | 'failed' };
+export type TerrainStep = { key: string; label: string; state: 'done' | 'current' | 'upcoming' | 'failed'; seconds?: number | null };
 
 const TERRAIN = terrainRings();
 
