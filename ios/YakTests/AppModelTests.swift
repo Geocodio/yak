@@ -91,6 +91,25 @@ struct AppModelTests {
         #expect(!holdsNote(of: rig.other))
         #expect(model.shell?.notice == .signedOut)
         #expect(model.yaks.count == 2)
+        #expect(model.signedOut == [rig.home.id, rig.other.id])
+    }
+
+    @Test func theOfferOfNotificationsEndsWithEitherAnswer() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        #expect(model.notificationOffer == nil)
+        await model.offerNotifications(for: rig.home)
+        #expect(model.notificationOffer?.id == rig.home.id)
+        model.declineNotificationOffer()
+        #expect(model.notificationOffer == nil)
+        #expect(rig.permission.requests == 0)
+        await model.offerNotifications(for: rig.home)
+        await model.acceptNotificationOffer()
+        #expect(model.notificationOffer == nil)
+        #expect(rig.permission.requests == 1)
+        // iOS asks a person only one time, so there is nothing left to offer.
+        await model.offerNotifications(for: rig.other)
+        #expect(model.notificationOffer == nil)
     }
 
     @Test func aPaneWindowStaysOnItsThreadAndSendsTheRestToTheMainWindow() async throws {

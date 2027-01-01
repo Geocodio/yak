@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 import VisionKit
 import YakKit
@@ -5,63 +6,158 @@ import YakKit
 /// Scans the QR code on the dashboard. Anything that is not a valid pairing link is ignored and
 /// scanning goes on. Without a usable camera it explains why and offers the address route.
 struct ScanCodeView: View {
+    /// A found code is being paired. The camera stays, and looks for the next code when the pairing ended.
+    let isPaused: Bool
     let onLink: (PairingLink) -> Void
     let onEnterAddress: () -> Void
 
     @State private var isScannerAvailable =
         DataScannerViewController.isSupported && DataScannerViewController.isAvailable
+    @State private var isCameraDenied = false
+    /// The place of the found code in the picture.
+    @State private var code: CGRect?
+    @State private var hasLight = AVCaptureDevice.default(for: .video)?.hasTorch ?? false
+    @State private var isLightOn = false
+    @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        VStack(spacing: 0) {
-            if isScannerAvailable {
-                CodeScanner(onLink: onLink, onFailure: { isScannerAvailable = false })
-                    .ignoresSafeArea(edges: .top)
-                    .accessibilityLabel(Text("scan.cameraLabel"))
-                Text("scan.hint")
-                    .font(.yak(.subheadline))
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 16)
-            } else {
-                unavailable
-            }
-            if isScannerAvailable { enterAddressButton }
+        Group {
+            if isScannerAvailable { scanner } else { unavailable }
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isScannerAvailable, hasLight {
+                ToolbarItem(placement: .primaryAction) {
+                    Toggle(
+                        "scan.light", systemImage: isLightOn ? "flashlight.on.fill" : "flashlight.off.fill",
+                        isOn: $isLightOn)
+                }
+            }
+        }
+        .onChange(of: isLightOn) { _, isOn in setLight(isOn) }
+        .onChange(of: isPaused) { _, isPaused in if !isPaused { code = nil } }
+        .onDisappear { if isLightOn { setLight(false) } }
+        .task {
+            if DataScannerViewController.isSupported, AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined
+            {
+                _ = await AVCaptureDevice.requestAccess(for: .video)
+                isScannerAvailable = DataScannerViewController.isAvailable
+            }
+            isCameraDenied = AVCaptureDevice.authorizationStatus(for: .video) == .denied
+        }
+        .sensoryFeedback(.impact(weight: .light), trigger: code) { _, code in code != nil }
     }
 
-    private var enterAddressButton: some View {
-        Button("scan.enterAddress", action: onEnterAddress)
-            .buttonStyle(SecondaryButtonStyle())
+    private var scanner: some View {
+        ZStack(alignment: .bottom) {
+            CodeScanner(
+                isPaused: isPaused,
+                onLink: { link, place in
+                    code = place
+                    // The frame closes on the code before the question comes.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 450))
+                        onLink(link)
+                    }
+                }, onFailure: { isScannerAvailable = false }
+            )
+            .overlay { frame }
+            .ignoresSafeArea()
+            .accessibilityLabel(Text("scan.cameraLabel"))
+            VStack(spacing: 10) {
+                Text("scan.hint").padding(.horizontal, 18).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity).glassEffect()
+                Button(action: onEnterAddress) {
+                    Text("scan.enterAddress").font(.yak(.headline)).padding(.horizontal, 18).padding(.vertical, 12)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.plain).glassEffect(.regular.interactive())
+            }
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 420)
             .padding(24)
+            .opacity(code == nil ? 1 : 0)
+            .animation(.easeOut(duration: 0.2), value: code == nil)
+        }
+    }
+
+    /// Four corners in the middle of the picture, which close around the code.
+    private var frame: some View {
+        GeometryReader { picture in
+            let side = min(250, min(picture.size.width, picture.size.height) * 0.6)
+            let middle = CGRect(
+                x: (picture.size.width - side) / 2, y: (picture.size.height - side) / 2 - 20, width: side, height: side)
+            let place = code ?? middle
+            ScanCorners()
+                .stroke(
+                    code == nil ? Color.white : Color(.sRGB, red: 0.953, green: 0.78, blue: 0.4),
+                    style: StrokeStyle(lineWidth: code == nil ? 3.5 : 5, lineCap: .round)
+                )
+                .frame(width: place.width, height: place.height)
+                .position(x: place.midX, y: place.midY)
+                .animation(reduceMotion ? nil : .bouncy(duration: 0.35), value: code)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     private var unavailable: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                VStack(spacing: 16) {
-                    Image(systemName: "camera.fill")
-                        .font(.system(size: 40, weight: .light))
-                        .foregroundStyle(Color.yakMuted)
-                        .accessibilityHidden(true)
-                    Text("scan.unavailable.title").font(.yak(.title2, .bold))
-                    Text("scan.unavailable.body").font(.yak(.body)).foregroundStyle(Color.yakMuted)
+        LandPage {
+            VStack(spacing: 22) {
+                LandMessage(title: "scan.unavailable.title", detail: "scan.unavailable.body")
+                VStack(spacing: 10) {
+                    if isCameraDenied {
+                        Button("settings.notify.openSettings") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        Button("scan.enterAddress", action: onEnterAddress).buttonStyle(LandButtonStyle())
+                    } else {
+                        Button("scan.enterAddress", action: onEnterAddress).buttonStyle(PrimaryButtonStyle())
+                    }
                 }
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24)
-                .padding(.top, 80)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .combine)
-                enterAddressButton.frame(maxWidth: 560)
             }
         }
-        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    private func setLight(_ isOn: Bool) {
+        guard let camera = AVCaptureDevice.default(for: .video), camera.hasTorch else { return }
+        do {
+            try camera.lockForConfiguration()
+            camera.torchMode = isOn ? .on : .off
+            camera.unlockForConfiguration()
+        } catch { isLightOn = false }
+    }
+}
+
+/// The four rounded corners of a square.
+private struct ScanCorners: Shape {
+    func path(in rect: CGRect) -> Path {
+        let arm = min(rect.width, rect.height) * 0.2
+        let radius = arm / 2
+        var path = Path()
+        for turn in 0..<4 {
+            var corner = Path()
+            corner.move(to: CGPoint(x: 0, y: arm))
+            corner.addLine(to: CGPoint(x: 0, y: radius))
+            corner.addQuadCurve(to: CGPoint(x: radius, y: 0), control: .zero)
+            corner.addLine(to: CGPoint(x: arm, y: 0))
+            let isRight = turn == 1 || turn == 2
+            let isLow = turn >= 2
+            path.addPath(
+                corner,
+                transform: CGAffineTransform(
+                    a: isRight ? -1 : 1, b: 0, c: 0, d: isLow ? -1 : 1, tx: isRight ? rect.maxX : rect.minX,
+                    ty: isLow ? rect.maxY : rect.minY))
+        }
+        return path
     }
 }
 
 private struct CodeScanner: UIViewControllerRepresentable {
-    let onLink: (PairingLink) -> Void
+    let isPaused: Bool
+    let onLink: (PairingLink, CGRect) -> Void
     let onFailure: () -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onLink: onLink, onFailure: onFailure) }
@@ -69,12 +165,18 @@ private struct CodeScanner: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> DataScannerViewController {
         let scanner = DataScannerViewController(
             recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
-            recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
+            recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: false)
         scanner.delegate = context.coordinator
         return scanner
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        // A code that is still in the picture counts as new again after a pairing that was given up.
+        if context.coordinator.isPaused, !isPaused {
+            context.coordinator.startAgain()
+            scanner.stopScanning()
+        }
+        context.coordinator.isPaused = isPaused
         guard !scanner.isScanning else { return }
         do { try scanner.startScanning() } catch { onFailure() }
     }
@@ -84,14 +186,17 @@ private struct CodeScanner: UIViewControllerRepresentable {
     }
 
     @MainActor final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let onLink: (PairingLink) -> Void
+        let onLink: (PairingLink, CGRect) -> Void
         let onFailure: () -> Void
+        var isPaused = false
         private var hasReported = false
 
-        init(onLink: @escaping (PairingLink) -> Void, onFailure: @escaping () -> Void) {
+        init(onLink: @escaping (PairingLink, CGRect) -> Void, onFailure: @escaping () -> Void) {
             self.onLink = onLink
             self.onFailure = onFailure
         }
+
+        func startAgain() { hasReported = false }
 
         func dataScanner(
             _ scanner: DataScannerViewController,
@@ -119,9 +224,24 @@ private struct CodeScanner: UIViewControllerRepresentable {
                     let link = PairingLink(url: url)
                 else { continue }
                 hasReported = true
-                onLink(link)
+                let corners = [
+                    barcode.bounds.topLeft, barcode.bounds.topRight, barcode.bounds.bottomLeft,
+                    barcode.bounds.bottomRight,
+                ]
+                onLink(link, ScanFrame.around(corners))
                 return
             }
         }
+    }
+}
+
+enum ScanFrame {
+    /// The square around a code, with a little air.
+    static func around(_ corners: [CGPoint]) -> CGRect {
+        guard let left = corners.map(\.x).min(), let right = corners.map(\.x).max(),
+            let top = corners.map(\.y).min(), let bottom = corners.map(\.y).max()
+        else { return .zero }
+        let side = max(right - left, bottom - top) * 1.2
+        return CGRect(x: (left + right - side) / 2, y: (top + bottom - side) / 2, width: side, height: side)
     }
 }

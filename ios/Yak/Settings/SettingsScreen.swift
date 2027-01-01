@@ -18,7 +18,8 @@ struct SettingsScreen: View {
             List {
                 Section("settings.yaks") {
                     ForEach(app.yaks) { row($0) }
-                    Button("settings.addYak") { showsAdd = true }.accessibilityIdentifier("settings.addYak")
+                    Button("settings.addYak", systemImage: "plus") { showsAdd = true }.accessibilityIdentifier(
+                        "settings.addYak")
                 }
                 if let active, let notifications {
                     NotificationSettings(push: app.push, yak: active, model: notifications)
@@ -64,38 +65,60 @@ struct SettingsScreen: View {
     private func row(_ yak: Instance) -> some View {
         let isActive = yak.id == active?.id
         let isRemoving = app.removing.contains(yak.id)
-        return Button {
-            guard !isActive else { return }
-            Task {
-                await app.show(yak)
-                app.showsSettings = false
-            }
-        } label: {
-            HStack(spacing: 12) {
-                InstanceTintTile(instance: yak)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(yak.name).foregroundStyle(Color.primary)
-                    Text(isRemoving ? String(localized: "settings.removing") : yak.url.host() ?? "")
+        let isSignedOut = app.signedOut.contains(yak.id)
+        return HStack(spacing: 8) {
+            Button {
+                guard !isActive else { return }
+                Task {
+                    await app.show(yak)
+                    app.showsSettings = false
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    InstanceTintTile(instance: yak)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(yak.name).foregroundStyle(Color.primary)
+                        Group {
+                            if isRemoving {
+                                Text("settings.removing")
+                            } else if isSignedOut {
+                                Text("settings.signedOut")
+                            } else {
+                                Text(verbatim: yak.url.host() ?? "")
+                            }
+                        }
                         .font(.yak(.footnote, .medium)).foregroundStyle(Color.yakMuted)
+                    }
+                    Spacer(minLength: 8)
+                    if isRemoving {
+                        ProgressView().accessibilityHidden(true)
+                    } else if isActive || !isSignedOut {
+                        Image(systemName: isActive ? "checkmark" : "chevron.right")
+                            .font(.yak(isActive ? .body : .footnote, .semibold))
+                            .foregroundStyle(isActive ? Color.yakAction : Color.yakMuted)
+                            .accessibilityHidden(true)
+                    }
                 }
-                Spacer(minLength: 8)
-                if isRemoving {
-                    ProgressView().accessibilityHidden(true)
-                } else {
-                    Image(systemName: isActive ? "checkmark" : "chevron.right")
-                        .font(.yak(isActive ? .body : .footnote, .semibold))
-                        .foregroundStyle(isActive ? Color.yakAction : Color.yakMuted)
-                        .accessibilityHidden(true)
-                }
+                .contentShape(.rect)
             }
-            .opacity(isRemoving ? 0.5 : 1)
-            .contentShape(.rect)
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(isActive ? .isSelected : [])
+            .accessibilityIdentifier("settings.yak.\(yak.url.host() ?? "")")
+            if isSignedOut, !isRemoving {
+                Button("notice.pairAgain") {
+                    app.addressToConnect = yak.url
+                    showsAdd = true
+                }
+                .font(.yak(.subheadline, .semibold))
+                .foregroundStyle(Color.yakAction)
+                .frame(minHeight: 44)
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("settings.pairAgain.\(yak.url.host() ?? "")")
+            }
         }
-        .buttonStyle(.plain)
+        .opacity(isRemoving ? 0.5 : 1)
         .disabled(isRemoving)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(isActive ? .isSelected : [])
-        .accessibilityIdentifier("settings.yak.\(yak.url.host() ?? "")")
         .swipeActions(edge: .trailing) {
             Button("settings.remove", role: .destructive) { confirmingRemoval = yak }
         }
