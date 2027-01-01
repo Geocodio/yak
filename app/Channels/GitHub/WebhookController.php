@@ -410,25 +410,27 @@ class WebhookController extends Controller
     }
 
     /**
-     * A review, review comment or review thread event on a pull request a thread holds queues a fetch of the
-     * pull request's review threads. The fetch calls GitHub, so only the queued job makes it. Yak's own events
-     * are left out, and the other handlers run as before.
+     * A review, a review comment, a review thread or a comment on a pull request a thread holds queues a fetch of what
+     * people said there. The fetch calls GitHub, so only the queued job makes it. Yak's own events
+     * and pull requests of context repos are left out, and the other handlers run as before.
      */
     private function queueReviewThreadSync(Request $request, string $event): void
     {
-        if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
+        $isComment = $event === 'issue_comment' && isset(((array) $request->input('issue', []))['pull_request']);
+
+        if (! $isComment && ! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
             return;
         }
 
         $repoFullName = (string) $request->input('repository.full_name');
-        $number = (int) $request->input('pull_request.number');
+        $number = (int) $request->input($isComment ? 'issue.number' : 'pull_request.number');
 
         try {
             $sender = strtolower((string) $request->input('sender.login', ''));
             $botLogin = strtolower(app(AppService::class)->knownAppBotLogin());
             $isYak = $sender !== '' && ($sender === $botLogin || $sender . '[bot]' === $botLogin);
 
-            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->isNotEmpty()) {
+            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->contains(fn (ThreadRepository $row): bool => $row->isChangesRepo())) {
                 SyncPullRequestReviewThreadsJob::dispatch($repoFullName, $number);
             }
         } catch (\Throwable $exception) {

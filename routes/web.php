@@ -111,6 +111,7 @@ use App\Http\Controllers\Reviews\ReviewDraftController;
 use App\Http\Controllers\Reviews\ReviewImageController;
 use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewTerminalController;
 use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
 use App\Http\Controllers\ServerSettingsController;
@@ -178,6 +179,7 @@ use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
+use App\Http\Controllers\Threads\ThreadFeedbackController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
@@ -433,22 +435,24 @@ Route::middleware(['auth'])->group(function () {
     require __DIR__ . '/automations.php';
 
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
-    Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
-    Route::patch('skills/{name}', [SkillController::class, 'update'])
-        ->name('skills.update')
-        ->where('name', '.+');
-    Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
-        ->name('skills.upgrade')
-        ->where('name', '.+');
-    Route::delete('skills/{name}', [SkillController::class, 'destroy'])
-        ->name('skills.destroy')
-        ->where('name', '.+');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
+        Route::patch('skills/{name}', [SkillController::class, 'update'])
+            ->name('skills.update')
+            ->where('name', '.+');
+        Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
+            ->name('skills.upgrade')
+            ->where('name', '.+');
+        Route::delete('skills/{name}', [SkillController::class, 'destroy'])
+            ->name('skills.destroy')
+            ->where('name', '.+');
 
-    Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
-    Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
-    Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
-        ->name('marketplaces.destroy')
-        ->where('name', '.+');
+        Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
+        Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
+        Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
+            ->name('marketplaces.destroy')
+            ->where('name', '.+');
+    });
 
     Route::get('mcp', [McpServerController::class, 'index'])->name('mcp');
 
@@ -460,7 +464,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/connections/{connection}/check', [ConnectionController::class, 'check'])->name('connections.check');
     Route::get('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'start'])->name('connections.sign-in');
     Route::delete('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'destroy'])->name('connections.sign-out');
-    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->where('name', '.+')->name('mcp.destroy');
+    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->middleware('can:manageYak')->where('name', '.+')->name('mcp.destroy');
 
     Route::get('prompts', [PromptController::class, 'index'])->name('prompts');
     Route::get('prompts/{slug}', [PromptController::class, 'show'])->name('prompts.show');
@@ -506,6 +510,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
         Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
         Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::post('app/terminal-sessions', ReviewTerminalController::class)->name('app.terminal-sessions.store');
         Route::get('app/output', [ReviewAppController::class, 'output'])->name('app.output');
         Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
         Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
@@ -770,6 +775,14 @@ Route::middleware(['auth'])->group(function () {
         ->where(['card' => '[0-9]+']);
     Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
         ->name('threads.review-items');
+    Route::post('threads/{thread}/feedback/reply', [ThreadFeedbackController::class, 'reply'])
+        ->name('threads.feedback.reply');
+    Route::post('threads/{thread}/feedback/choose', [ThreadFeedbackController::class, 'choose'])
+        ->name('threads.feedback.choose');
+    Route::post('threads/{thread}/feedback/ask-again', [ThreadFeedbackController::class, 'askAgain'])
+        ->name('threads.feedback.ask-again');
+    Route::post('threads/{thread}/feedback/sync', [ThreadFeedbackController::class, 'sync'])
+        ->name('threads.feedback.sync');
     Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
         ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])

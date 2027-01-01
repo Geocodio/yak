@@ -11,7 +11,7 @@ export function ReviewVideoPanel({ app }: { app: ReviewApp }) {
 
     if (video === undefined) {
         return app.load === 'failed'
-            ? <PreviewCard testId="review-video-unknown" icon={<AlertTriangle size={16} />} title="Yak could not look for a video" subtitle={app.error ?? undefined}><div><Button variant="secondary" onClick={app.openCopy}>Try again</Button></div></PreviewCard>
+            ? <PreviewCard testId="review-video-unknown" icon={<AlertTriangle size={16} />} title="Yak could not look for a video" subtitle={app.error ?? undefined}><div><Button variant="secondary" onClick={() => app.openCopy()}>Try again</Button></div></PreviewCard>
             : <SandboxWait testId="review-video-loading" title="Looking for a video" subtitle="You can read the issue and the code now." />;
     }
 

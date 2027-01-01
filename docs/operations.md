@@ -76,7 +76,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Sleep and removal of running copies. Deletes of old template copies on runner servers. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
-| `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
+| `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), reading what people said on a pull request, skill installs, Claude account checks. |
 | `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 | `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |

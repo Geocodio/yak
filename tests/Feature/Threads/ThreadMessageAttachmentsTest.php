@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadShell;
 use App\Support\AttachmentNumbering;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -72,6 +73,28 @@ it('stages the images of a turn into the sandbox and shows each message with its
         ->and($messages[0]['attachments'])->toHaveCount(1)
         ->and($messages[0]['attachments'][0]['reference'])->toBe('Image #1')
         ->and($messages[1]['attachments'])->toHaveCount(0);
+});
+
+it('hands over the files of a message that waited in the queue when it starts its own turn', function () {
+    $prompts = [];
+    $this->fakes['commands']->shouldReceive('turn')->twice()->withArgs(function ($thread, string $uuid, string $prompt) use (&$prompts) {
+        $prompts[] = $prompt;
+
+        return true;
+    });
+
+    $this->actingAs($this->user)->post(route('threads.messages.store', $this->thread), ['message' => 'Start here'])->assertSessionHas('success');
+    sendWithImage($this)->assertSessionHas('success');
+    $queued = PendingSteeringMessage::query()->sole();
+    $file = $queued->attachments->sole();
+
+    TaskRun::query()->sole()->forceFill(['turn_state' => TurnState::Completed])->save();
+    $this->thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    app(QueuedMessageRunner::class)->startNext($this->thread, requestId: $queued->id);
+
+    expect($prompts[1])->toContain('[Image #1] what is this?')
+        ->toContain("- [Image #1] `/home/yak/attachments/{$file->id}/shot.png`")
+        ->and($this->pushed)->toBe(["/home/yak/attachments/{$file->id}/shot.png"]);
 });
 
 it('carries the numbering on past #999', function () {

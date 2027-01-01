@@ -19,7 +19,7 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |
 | MariaDB | Docker container `yak-mariadb` | All durable state |
 | Incus | Host | Sandboxes, template snapshots, ZFS volumes, the sandbox network ACL |
-| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal |
+| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal, for threads and for the running copies of a review |
 
 The wire protocol between app and broker is in `broker/PROTOCOL.md`. Operator tasks for each component are in [Operations](operations.md).
 
@@ -71,7 +71,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |
 | `yak-scripts` | 1 | 900 s | script steps of automations |
-| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |
+| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, reading what people said on a pull request, skill installs, Claude account checks |
 | `yak-ask` | 6 | 900 s | private conversations: handing over questions, their sandboxes and connection calls |
 | `yak-poll` | 1 | 600 s | polling |
 

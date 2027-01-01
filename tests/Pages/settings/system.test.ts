@@ -115,6 +115,19 @@ test.describe('the skills', () => {
         await expect(page.getByLabel('Notifications').getByText('Installed demo-plugin')).toBeVisible();
     });
 
+    test('shows a member the plugins without the controls to change them', async ({ yak, page }) => {
+        const installed = { key: 'review@acme-plugins', name: 'review', marketplace: 'acme-plugins', version: '1.0.0', enabled: true, installedAgo: '2 days ago', lastUpdatedAgo: null };
+        await yak.open('settings/skills', (props) => {
+            props.auth.user.isAdmin = false;
+            props.catalog.data.installed = [installed];
+        });
+
+        await expect(page.getByTestId('installed-review@acme-plugins')).toContainText('Enabled');
+        await expect(page.getByTestId('available-demo-plugin@acme-plugins')).toBeVisible();
+        await expect(page.getByText('Only an admin can install, update or remove plugins and marketplaces.')).toBeVisible();
+        await expect(page.getByTestId(/^(install|update|uninstall|toggle|remove-marketplace|add-marketplace)-|^(refresh-marketplaces|open-install-from-url)$/)).toHaveCount(0);
+    });
+
     test('asks the server for a category and for the next page', async ({ yak, page }) => {
         await yak.open('settings/skills');
         yak.answer('GET', '/skills', (sent) => {

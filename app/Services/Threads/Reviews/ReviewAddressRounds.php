@@ -5,7 +5,6 @@ namespace App\Services\Threads\Reviews;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
 use App\Jobs\Threads\FinishAddressRoundJob;
-use App\Jobs\Threads\RerequestTeammatesJob;
 use App\Models\ActionRun;
 use App\Models\ReviewAddressItem;
 use App\Models\ReviewAddressRound;
@@ -19,8 +18,7 @@ use App\Services\Threads\ThreadReviews;
 
 /**
  * The end of an address turn for one pull request: the replies on Yak's own review threads post, the next review round
- * starts, and the teammates who asked for changes are asked again once a round has no must-fix left (or at once when
- * that round stopped on the usage limit). The next review always follows a push.
+ * starts. Yak asks nobody to look again: a person presses that button. The next review always follows a push.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  */
@@ -60,34 +58,22 @@ class ReviewAddressRounds
     }
 
     /**
-     * A review task of a pull request ended. When an address round waits on it, the teammates are asked again once the
-     * round left no must-fix, or at once with a note when the review stopped on the usage limit.
+     * A review task of a pull request ended, so the address round that waits on it is over.
      */
     public function reviewEnded(YakTask $review): void
     {
-        if ((string) $review->pr_url === '') {
+        $isOver = $review->status === TaskStatus::Success || ($review->status === TaskStatus::Failed && $review->failure_kind === ReviewFailureKind::UsageLimit);
+
+        if ((string) $review->pr_url === '' || ! $isOver) {
             return;
         }
 
-        $round = ReviewAddressRound::query()->where('pr_url', $review->pr_url)->where('state', 'requested')->whereNull('rerequested_at')->latest('id')->first();
+        $round = ReviewAddressRound::query()->where('pr_url', $review->pr_url)->where('state', 'requested')->latest('id')->first();
 
         if ($round === null || $round->created_at === null || ($review->created_at !== null && $review->created_at->lessThan($round->created_at))) {
             return;
         }
 
-        $isLimit = $review->status === TaskStatus::Failed && $review->failure_kind === ReviewFailureKind::UsageLimit;
-
-        if ($review->status !== TaskStatus::Success && ! $isLimit) {
-            return;
-        }
-
-        $thread = Thread::query()->withoutGlobalScopes()->find($round->thread_id);
-        $row = $thread === null ? null : app(ThreadReviews::class)->rowFor($thread, $round->pr_number, $round->repo);
-
-        if ($isLimit || ($row !== null && $row['counts']['mustFix'] === 0)) {
-            RerequestTeammatesJob::dispatch($round->id, $isLimit);
-        } else {
-            $round->update(['state' => 'done']);
-        }
+        $round->update(['state' => 'done']);
     }
 }

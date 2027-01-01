@@ -8,7 +8,7 @@ import { useReviewCodeActions, type ReviewPullRequestRef } from '@/threads/panel
 import type { AddressPlan, AddressRound, ReviewEvent } from '@/types/reviews';
 
 /** One quiet line of review history, with "Open" taking the person to the Feedback tab on what it is about. */
-function HistoryRow({ icon, title, sub, testId, pullRequest, select, extra }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; testId: string; pullRequest: ReviewPullRequestRef | null; select?: string | null; extra?: ReactNode; iconClass?: string }) {
+export function HistoryRow({ icon, title, sub, testId, pullRequest, select, extra }: { icon: ReactNode; title: ReactNode; sub?: ReactNode; testId: string; pullRequest: ReviewPullRequestRef | null; select?: string | null; extra?: ReactNode; iconClass?: string }) {
     const actions = useReviewCodeActions();
 
     return (

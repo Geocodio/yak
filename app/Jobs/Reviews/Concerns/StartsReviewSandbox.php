@@ -69,12 +69,6 @@ trait StartsReviewSandbox
         return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 
-    /** A sandbox that failed is in no place, so it may use no memory either. */
-    private function stopFailed(ReviewCopy $copy): void
-    {
-        Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
-    }
-
     /** One copy can never take the memory of the others, also when its app starts a worker per processor. */
     private function limit(ReviewCopy $copy): void
     {

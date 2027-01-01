@@ -6,7 +6,7 @@ A test is worth keeping when it fails because the behavior changed, and for no o
 
 `tests/Unit/TestRulesTest.php` checks the first five rules in everything that is not listed as old. A new folder or file follows them from the start.
 
-`tests/Harness/old/` has one text file for each area that is not rewritten yet. It lists the folders and loose files of that area, one path on each line. Never add a path.
+`tests/Harness/old/` has one text file for each area that is not rewritten yet. It lists the folders and loose files of that area, one path on each line. Never add a path. `operations.txt` stays: it holds the Ansible tests, which are not part of the rewrite.
 
 1. **Time stands still.** Each test starts at `TEST_NOW`. Move the clock with `$this->travel()`, or with `freezeTestClock(now()->addHour())` in a unit test. Never read the real clock.
 2. **Nothing sleeps.** `Sleep` is faked and moves the test clock.

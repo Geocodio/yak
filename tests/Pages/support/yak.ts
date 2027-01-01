@@ -171,6 +171,11 @@ export class Yak {
             return route.fulfill({ body: '', contentType: 'text/css' });
         }
 
+        // Pictures of people without a Yak account come from GitHub.
+        if (url.origin === 'https://github.com' && url.pathname.endsWith('.png')) {
+            return route.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>', contentType: 'image/svg+xml' });
+        }
+
         if (url.origin !== origin) {
             return route.abort();
         }

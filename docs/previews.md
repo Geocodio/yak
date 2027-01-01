@@ -154,6 +154,20 @@ A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` 
 - **Cases and videos.** They use the saved build too, when their sandbox is on the main server. On another sandbox server they build for themselves.
 - **Datasets.** A saved build keeps no [dataset](datasets.md). Each copy gets a new one, as after a wake, so `cold_start` must do what the app needs to run on a fresh dataset.
 - **Life.** A newer commit replaces a build, 7 nightly builds stay, and a build goes after 14 days, with its pull request, after a new setup, or when the sandbox disk is more than 85% full. A change to `cold_start` or `checkout_refresh` makes a new build.
+- **Failures.** A build that fails keeps its stopped sandbox, and each copy that waited for it gets a clone, so its terminal still opens.
+
+### A terminal in your copy
+
+The **Terminal** tab opens shells in your own copy, in the project folder. Up to 4 shells can be open at once.
+
+- **Only you.** Nobody else can open a shell in your copy, not even an admin. A shell ends within a minute when you lose the repository on GitHub, when the copy is removed or when the pull request closes.
+- **What you can do.** You are a user of your own in the sandbox and may use Docker, so `docker compose exec` works. The memory and processor limits of the copy stay the same.
+- **What is not there.** Your GitHub token and your Claude account never go in. Yak also takes out what it needed to build the copy: its GitHub token, the MCP settings, the login of your Docker registry and the variables of `agent_extra_env`. A private image that is not in the sandbox yet can therefore not be pulled after a shell opened. When `agent_extra_env` is set, the first shell restarts the copy once, because a running app keeps its variables.
+- **When it opens.** After the checkout and the install, before the app is ready, and also when the app did not start.
+- **Nothing is saved to the pull request.** What you change stays in your copy until you pick a case, update the copy or start it again. The page says so there.
+- **Sleep.** An open shell keeps the copy awake. After 30 minutes without typing the shell closes, also when a command still runs. The page says so 5 minutes before, and **Keep it open** starts the 30 minutes again. After a sleep, a new shell opens.
+
+`yak ssh` does not reach a running copy.
 
 ### Cases
 

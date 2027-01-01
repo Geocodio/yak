@@ -23,7 +23,7 @@ use Throwable;
 /**
  * The end of an address turn for one pull request, after Yak pushed: posts the replies on Yak's own review threads
  * ("Fixed in <sha>" or the won't-fix reason) and records them on the comment rows, stores each won't-fix with the hash
- * of its lines and resolves its thread, then starts the next review round, or asks the teammates again when the round is skipped.
+ * of its lines and resolves its thread, then starts the next review round.
  */
 class FinishAddressRoundJob extends ThreadActionJob
 {
@@ -54,8 +54,9 @@ class FinishAddressRoundJob extends ThreadActionJob
             ->where('pr_url', $round->pr_url)
             ->where(fn ($query) => $query
                 ->where(fn ($finding) => $finding->where('kind', ReviewAddressItem::KIND_FINDING)->whereIn('status', ['fixed', 'wont_fix']))
-                // A teammate hears a fix by itself; a "won't fix" waits for a person.
-                ->orWhere(fn ($teammate) => $teammate->where('kind', '!=', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')))
+                // A teammate hears a fix by itself; a "won't fix" waits for a person. The words of a person go out under
+                // their own name or not at all.
+                ->orWhere(fn ($teammate) => $teammate->where('kind', '!=', ReviewAddressItem::KIND_FINDING)->where('status', 'fixed')->whereNull('reply_decided_by_user_id')))
             ->where(fn ($query) => $query->whereNull('reply_status')->orWhereIn('reply_status', ['ready', 'failed']))
             ->get();
 
@@ -87,21 +88,17 @@ class FinishAddressRoundJob extends ThreadActionJob
                 }
             }
 
-            // The head needs no review of its own, so none would end the round: the teammates are asked now.
+            // The head needs no review of its own, so none would end the round.
             if ($isOpen && app(ReviewCoverage::class)->coversHead($repository, $pullRequest)) {
-                $round->update(['state' => 'skipped']);
+                $round->update(['state' => 'done']);
                 $isOpen = false;
             }
 
-            // Yak may not review this head (a draft, reviews off): nothing would end the round, so ask the teammates now. In
+            // Yak may not review this head (a draft, reviews off): nothing would end the round. In
             // any other case a review is queued already, or the loop starts one.
             if ($isOpen && app(ReviewLoop::class)->startReview($repository, $pullRequest) === null && PrReviewSkip::query()->where('pr_url', $round->pr_url)->where('head_sha', $pullRequest['head']['sha'])->exists()) {
-                $round->update(['state' => 'skipped']);
+                $round->update(['state' => 'done']);
             }
-        }
-
-        if ($round->state === 'skipped') {
-            RerequestTeammatesJob::dispatchSync($round->id, false);
         }
 
         ThreadPageRevision::bump($round->thread_id);
@@ -184,7 +181,7 @@ class FinishAddressRoundJob extends ThreadActionJob
             }
         } catch (Throwable $exception) {
             report($exception);
-            $item->update(['reply_status' => 'failed', 'reply_error' => Str::limit($exception->getMessage(), 250)]);
+            $item->update(['reply_status' => 'failed', 'reply_body' => $body, 'reply_error' => Str::limit($exception->getMessage(), 250)]);
 
             return;
         }

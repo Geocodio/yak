@@ -64,6 +64,7 @@ function desktopCoverageAllowed(): array
             'threads.linear-issues.answer',
         ],
         'A single-use terminal token, valid for a minute' => [
+            'reviews.app.terminal-sessions.store',
             'threads.terminal-sessions.store',
         ],
         'Allowed by decision: a public link to one preview, with an end date, visible and revocable; it signs nobody in' => [
@@ -233,6 +234,10 @@ function desktopCoverageAllowed(): array
             'threads.review-questions.send',
             'threads.review-items',
             'threads.review-loop',
+            'threads.feedback.reply',
+            'threads.feedback.choose',
+            'threads.feedback.ask-again',
+            'threads.feedback.sync',
             'threads.review-items.take-off',
             'threads.review-items.reply.update',
             'threads.review-items.reply.post',

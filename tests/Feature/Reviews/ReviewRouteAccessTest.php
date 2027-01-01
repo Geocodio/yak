@@ -37,6 +37,7 @@ test('a review of a repository that the person cannot open answers like a missin
     ['POST', 'app.open'],
     ['POST', 'app.restart'],
     ['GET', 'app.frame'],
+    ['POST', 'app.terminal-sessions.store', [], ['side' => 'head']],
     ['POST', 'app.choose', [], ['set' => 1, 'key' => 'one', 'side' => 'head']],
     ['POST', 'app.cases.store', [], ['request' => 'An empty cart']],
     ['DELETE', 'app.cases.destroy', ['set' => 1]],

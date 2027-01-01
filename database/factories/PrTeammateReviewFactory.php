@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\FeedbackIntent;
 use App\Models\PrTeammateReview;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
@@ -25,6 +26,7 @@ class PrTeammateReviewFactory extends Factory
             'author_login' => fake()->userName(),
             'state' => 'commented',
             'body' => fake()->sentence(),
+            'intent' => FeedbackIntent::Request,
             'commit_sha' => fake()->sha1(),
             'submitted_at' => now(),
         ];

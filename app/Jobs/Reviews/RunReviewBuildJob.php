@@ -108,8 +108,7 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             [$code, $note] = $this->explain($build, $exception, $deadline);
             $build->putState(['code' => $code, 'note' => $note]);
             $copies->fail($build, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))));
-            // The row stays for its output. The sweep tries the removal again with the row.
-            rescue(fn () => $containers->destroy($build));
+            $this->keepFailed($build, $containers);
         }
 
         $builds->finished($build);
@@ -126,8 +125,19 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         $reason = sprintf('Yak stopped waiting after %s. “%s” was still busy.', self::minutes(now()->getTimestamp() - (int) ($build->review_state['started_at'] ?? now()->getTimestamp())), $this->busyStep($build));
         $build->putState(['code' => 'too_slow', 'note' => $reason]);
         app(ReviewCopies::class)->fail($build, $reason);
-        $this->stopFailed($build);
+        $this->keepFailed($build, app(DeploymentContainerManager::class));
         app(ReviewBuilds::class)->finished($build);
+    }
+
+    /** Stopped, so it uses no memory. The copies that waited are cloned from it, for a terminal in which a person looks for the cause. */
+    private function keepFailed(ReviewBuild $build, DeploymentContainerManager $containers): void
+    {
+        try {
+            $containers->stopForCloning($build);
+        } catch (Throwable) {
+            // It never came to be, or it does not stop. The sweep tries the removal again with the row.
+            rescue(fn () => $containers->destroy($build));
+        }
     }
 
     private function find(): ?ReviewBuild

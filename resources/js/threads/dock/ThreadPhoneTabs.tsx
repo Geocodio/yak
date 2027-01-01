@@ -2,8 +2,7 @@ import { cn } from '@geocodio/console-ui';
 import { useEffect, useRef, useState } from 'react';
 import { useAgents } from '@/threads/panels/agents/AgentsContext';
 import { agentsTabCount } from '@/threads/panels/agents/agentsState';
-import { useThreadReviews } from '@/threads/panels/review/reviewFocus';
-import { needsCount, viewsOf } from '@/threads/panels/review/reviewTab';
+import { FeedbackTabBadge } from '@/threads/panels/review/feedback/FeedbackTabBadge';
 import { phoneTabs, type PhoneTabId } from './dockState';
 
 type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boolean; changesCount: number; hasNewPage?: boolean; isIdea?: boolean; onSelect: (id: PhoneTabId) => void };
@@ -12,7 +11,6 @@ type Props = { registeredDockIds: string[]; active: PhoneTabId; isWorking: boole
 export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesCount, hasNewPage = false, isIdea = false, onSelect }: Props) {
     const agents = useAgents();
     const agentsCount = agents === null ? 0 : agentsTabCount(agents.rows);
-    const decisions = needsCount(viewsOf(useThreadReviews()));
 
     const rowRef = useRef<HTMLDivElement>(null);
     const [hidden, setHidden] = useState({ left: false, right: false });
@@ -59,7 +57,7 @@ export function ThreadPhoneTabs({ registeredDockIds, active, isWorking, changesC
                         {tab.id === 'chat' && isWorking && <span className="size-1.5 animate-pulse rounded-pill bg-info motion-reduce:animate-none" data-testid="thread-phone-tab-chat-dot" aria-label="Yak is working" />}
                         {tab.id === 'preview' && hasNewPage && <span className="size-1.5 rounded-pill bg-accent" role="img" aria-label="New page" data-testid="thread-phone-tab-preview-dot" />}
                         {tab.id === 'agents' && agentsCount > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-panel-2 px-1 text-[10.5px] font-medium tabular-nums text-muted" data-testid="thread-phone-tab-agents-count">{agentsCount}</span>}
-                        {tab.id === 'review' && decisions > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-accent-soft px-1 text-[10.5px] font-medium tabular-nums text-accent-text" data-testid="thread-phone-tab-review-count">{decisions}</span>}
+                        {tab.id === 'review' && <span className="text-[11.5px] font-medium empty:hidden" data-testid="thread-phone-tab-review-count"><FeedbackTabBadge /></span>}
                         {tab.id === 'files' && changesCount > 0 && <span className="inline-grid h-4 min-w-4 place-items-center rounded-pill bg-panel-2 px-1 text-[10.5px] font-medium tabular-nums text-muted">{changesCount}</span>}
                     </button>
                 ))}

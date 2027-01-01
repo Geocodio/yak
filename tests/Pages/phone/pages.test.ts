@@ -54,7 +54,7 @@ test.describe('the dashboard on a phone', () => {
     });
 
     test('the skills page keeps its buttons and the search visible', async ({ yak, page }) => {
-        await yak.open('phone/skills');
+        await yak.open('phone/skills', (props) => { props.auth.user.isAdmin = true; });
         await expect(page.getByTestId('open-install-from-url')).toBeVisible();
         await expect(page.getByTestId('skills-search')).toBeVisible();
         await expect(page.getByTestId('refresh-marketplaces')).toBeVisible();
@@ -75,7 +75,7 @@ test.describe('the dashboard on a desktop', () => {
     });
 
     test('the skills header shows its secondary action as a button', async ({ yak, page }) => {
-        await yak.open('phone/skills');
+        await yak.open('phone/skills', (props) => { props.auth.user.isAdmin = true; });
         await expect(page.getByTestId('refresh-marketplaces')).toBeVisible();
         await expect(page.getByTestId('open-install-from-url')).toBeVisible();
         await expect(page.getByTestId('page-header-overflow-menu')).toBeHidden();

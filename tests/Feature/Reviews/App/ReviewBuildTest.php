@@ -27,6 +27,7 @@ use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewStartLimit;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\FakeAgentRunner;
 
@@ -134,6 +135,24 @@ test('a finished step that runs no command in the sandbox has its time too', fun
         ->and(array_column(ReviewCopyOutput::progress($copy)['steps'], 'seconds', 'key'))->toMatchArray(['copy' => 40.0, 'save' => 20.0, 'open' => 40.0, 'data' => null]);
 });
 
+test('no shell opens in a copy of a built app before the sandbox started, and the variables of the operator count as present again', function (): void {
+    $copy = runReviewCopyJob(reviewCopyFor($this), 'start');
+    $copy->putState(['variables_out' => true]);
+    app(ReviewCopies::class)->restart($copy);
+    $during = null;
+    $this->commandAnswers['docker compose up -d'] = function () use (&$during, $copy) {
+        $during = $copy->fresh()->isSandboxUp();
+
+        return Process::result('');
+    };
+
+    runReviewCopyJob($copy, 'restart');
+
+    expect($during)->toBeFalse()
+        ->and($copy->isSandboxUp())->toBeTrue()
+        ->and($copy->review_state['variables_out'] ?? null)->toBeNull();
+});
+
 test('a build that fails tells every copy that waited why, and a new try builds again', function (): void {
     $this->commandFailures += ['make build' => 'no space left'];
     $copy = runReviewCopyJob(reviewCopyFor($this), 'start');
@@ -143,7 +162,14 @@ test('a build that fails tells every copy that waited why, and a new try builds 
         ->and($copy->failure_reason)->toContain('no space left')
         ->and(ReviewCopyOutput::progress($copy)['step'])->toBe('build')
         ->and(array_column(ReviewCopyOutput::read($copy)['lines'], 'text'))->toContain('no space left')
-        ->and(implode("\n", $this->ran))->toContain("incus delete --force {$failed->container_name}");
+        ->and(implode("\n", $this->ran))->toContain("incus stop {$failed->container_name}")
+        ->toContain("incus copy {$failed->container_name} {$copy->container_name}")
+        ->not->toContain("incus start {$copy->container_name}");
+
+    // The person looks for the cause in a terminal.
+    runReviewCopyJob($copy, 'shell');
+    expect($copy->runsForShell())->toBeTrue()
+        ->and(implode("\n", $this->ran))->toContain("incus start {$copy->container_name}");
 
     unset($this->commandFailures['make build']);
     app(ReviewCopies::class)->restart($copy);
