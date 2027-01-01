@@ -57,6 +57,16 @@ test('a slow change of page shows the bar after a moment, and ends it when the p
     await expect(bar(page)).toHaveCount(0);
 });
 
+test('a fast change of page never shows the bar', async ({ yak, page }) => {
+    await openChangelog(yak);
+    await automations(page).click();
+    await finish(page, '/automations', () => {});
+    await expect(page).toHaveURL(/\/automations$/);
+
+    await page.clock.runFor(1_000);
+    await expect(bar(page)).toHaveCount(0);
+});
+
 test('the bar ends with the page, also when a page loaded ahead arrived before the bar started', async ({ yak, page }) => {
     const answerReviews = hold(yak, '/reviews');
     await openChangelog(yak);
