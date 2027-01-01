@@ -920,6 +920,17 @@ test('a route says when a less full server had no room', function (): void {
     expect(routeOf($thread))->toBe(['local', PlacementReason::NextBest, ['local' => 'Chosen', 'runner-1' => 'Too little memory']]);
 });
 
+test('a route says when an equally full server that goes first had no room', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
+    app(SandboxManager::class)->cpuRatio = 1.0;
+    threadRunner('runner-1');
+    runningOn('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+
+    expect(routeOf($thread))->toBe(['local', PlacementReason::NextBest, ['local' => 'Chosen', 'runner-1' => 'No free place']]);
+});
+
 test('a route names the warm sandbox and the parent', function (): void {
     threadRunner('runner-1', load: 3.0);
     threadRunner('runner-2');

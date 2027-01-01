@@ -130,21 +130,21 @@ class SandboxPlacement
         // Read once: the numbers of the main server are live.
         $measures = $this->measures();
         $isAnyOpen = false;
-        $isAnyLessFull = false;
+        $isAnyAhead = false;
         $compared = [];
 
         foreach ($measures as $server => $measure) {
             $closed = $server === $chosen ? null : $this->whyClosedTo($thread, $server);
-            $isLessFull = $closed === null && $measure['full'] < $measures[$chosen]['full'];
+            $isAhead = $closed === null && $this->rank($server, $measure['full']) < $this->rank($chosen, $measures[$chosen]['full']);
             $isAnyOpen = $isAnyOpen || ($closed === null && $server !== $chosen);
-            $isAnyLessFull = $isAnyLessFull || $isLessFull;
+            $isAnyAhead = $isAnyAhead || $isAhead;
 
             $compared[] = $this->compared($server, $measure, match (true) {
                 $server === $chosen => 'Chosen',
                 $closed !== null => $closed,
-                $isLessFull && $isWarm => 'Less full, not warm',
-                $isLessFull => $this->whyNoRoom($server) ?? self::KEPT_PLACE,
+                $isAhead && ! $isWarm => $this->whyNoRoom($server) ?? self::KEPT_PLACE,
                 $measure['full'] === $measures[$chosen]['full'] => 'As full',
+                $isAhead => 'Less full, not warm',
                 default => 'Fuller',
             });
         }
@@ -153,7 +153,7 @@ class SandboxPlacement
             'reason' => match (true) {
                 $isWarm => PlacementReason::WarmSandbox,
                 ! $isAnyOpen => PlacementReason::OnlyOption,
-                $isAnyLessFull => PlacementReason::NextBest,
+                $isAnyAhead => PlacementReason::NextBest,
                 default => PlacementReason::LeastFull,
             },
             'compared' => $compared,
@@ -341,10 +341,19 @@ class SandboxPlacement
         }
 
         $servers = array_keys($fullness);
-        // The main server also runs the app, so it comes last among equals.
-        usort($servers, fn (string $a, string $b): int => [$fullness[$a], $a === SandboxReference::LOCAL, $a] <=> [$fullness[$b], $b === SandboxReference::LOCAL, $b]);
+        usort($servers, fn (string $a, string $b): int => $this->rank($a, $fullness[$a]) <=> $this->rank($b, $fullness[$b]));
 
         return $servers;
+    }
+
+    /**
+     * The lowest goes first. The main server also runs the app, so it comes last among equals.
+     *
+     * @return array{?float, bool, string}
+     */
+    private function rank(string $server, ?float $fullness): array
+    {
+        return [$fullness, $server === SandboxReference::LOCAL, $server];
     }
 
     /**

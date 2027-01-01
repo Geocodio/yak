@@ -8,7 +8,7 @@ enum PlacementReason: string
     case Parent = 'parent';
     case WarmSandbox = 'warm_sandbox';
     case LeastFull = 'least_full';
-    /** A less full server had no place or too little memory. */
+    /** A server that goes first had no place or too little memory. */
     case NextBest = 'next_best';
     case OnlyOption = 'only_option';
 
