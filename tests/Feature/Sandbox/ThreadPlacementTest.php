@@ -38,6 +38,8 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\WaitingPlace;
 use App\Services\Threads\WarmSandboxes;
+use Illuminate\Console\Scheduling\Event;
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -1092,6 +1094,14 @@ test('more waiting threads and routes add few queries to the page', function ():
     expect($queries() - $one)->toBeLessThan(4);
 });
 
+test('the list shows five waiting threads and counts the rest', function (): void {
+    threadRunner('runner-1');
+    Thread::factory()->count(7)->create(['repo' => 'app', 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->has('routing.threads', 5)->where('routing.moreWaiting', 2));
+});
+
 test('a route in a repository that the admin cannot open has no title, repository or link', function (): void {
     askGitHubWhoOpensRepositories();
     threadRunner('runner-1');
@@ -1117,7 +1127,9 @@ test('a private thread that read a sensitive connection shows its title only to 
 test('routes are kept for 14 days', function (): void {
     ThreadPlacement::factory()->create(['created_at' => now()->subDays(15)]);
     $kept = ThreadPlacement::factory()->create(['created_at' => now()->subDays(13)]);
+    $daily = collect(app(Schedule::class)->events())->sole(fn (Event $event): bool => str_contains((string) $event->command, 'model:prune'));
     $this->artisan('model:prune', ['--model' => [ThreadPlacement::class]])->assertSuccessful();
 
-    expect(ThreadPlacement::query()->pluck('id')->all())->toBe([$kept->id]);
+    expect(ThreadPlacement::query()->pluck('id')->all())->toBe([$kept->id])
+        ->and($daily->command)->toContain('ThreadPlacement');
 });

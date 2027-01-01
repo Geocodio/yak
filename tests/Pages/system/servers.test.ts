@@ -637,3 +637,13 @@ test('a page that the browser kept from before the deploy opens without thread r
     await expect(page.getByTestId('server-runner-1')).toBeVisible();
     await expect(page.getByTestId('thread-routing')).toHaveCount(0);
 });
+
+test('thread routing takes in a new thread while the page is open', async ({ yak, page }) => {
+    await yak.open('system/servers-routing');
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Translate the checkout');
+
+    yak.props.routing.threads.unshift({ ...yak.props.routing.threads[1], key: 'placed-999', title: 'Just came in' });
+    await page.clock.runFor(11_000);
+
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Just came in');
+});
