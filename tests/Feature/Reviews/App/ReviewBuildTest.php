@@ -496,6 +496,30 @@ test('saved builds go before the watermark at which the sandboxes of threads go'
     expect($build->fresh()->status)->toBe(DeploymentStatus::Destroying);
 });
 
+test('on an almost full disk the oldest build goes first, and the next one only when the disk is still full', function (int $percentUsed, array $afterOne, array $afterRemoval): void {
+    config(['yak.threads.pool_watermark_percent' => 80]);
+    $builds = array_map(function (int $number): ReviewBuild {
+        $this->travel(1)->minutes();
+
+        return tap(requestReviewBuild($this, number: $number), fn (ReviewBuild $build) => app(ReviewCopies::class)->move($build, DeploymentStatus::Hibernated));
+    }, [10, 11, 12]);
+    $ready = fn (): array => array_values(array_filter(array_map(fn (ReviewBuild $build): ?int => $build->fresh()?->status === DeploymentStatus::Hibernated ? $build->pr_number : null, $builds)));
+    $this->travel(61)->minutes();
+    Cache::put('yak:sandbox-pool:main', ['usedBytes' => $percentUsed, 'totalBytes' => 100], now()->addDay());
+
+    $this->builds->sweep();
+    $this->builds->sweep();
+    expect($ready())->toBe($afterOne);
+
+    runReviewBuild($builds[0], 'remove');
+    $this->builds->sweep();
+    expect($ready())->toBe($afterRemoval);
+})->with([
+    'room' => [75, [10, 11, 12], [11, 12]],
+    'almost full' => [77, [11, 12], [12]],
+    'above the watermark' => [81, [], []],
+]);
+
 test('a lost build fails, and a copy whose wake-up was lost goes on', function (): void {
     $copy = reviewCopyFor($this);
     app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);

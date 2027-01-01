@@ -226,8 +226,6 @@ class ReviewBuilds
     /** Runs every minute. */
     public function sweep(): void
     {
-        $isFull = $this->isPoolFull();
-
         foreach (ReviewBuild::query()->withoutGlobalScopes()->where('review_side', ReviewBuild::SIDE)->with(['repository' => fn ($query) => $query->withoutGlobalScopes()])->get() as $build) {
             $changedAt = $build->updated_at ?? now();
             $isIdle = in_array($build->status, [DeploymentStatus::Hibernated, DeploymentStatus::Failed], true);
@@ -243,14 +241,31 @@ class ReviewBuilds
             } elseif ($isIdle && (
                 $build->template_version < (int) $build->repository->current_template_version
                 || $changedAt->lt(now()->subDays(self::OLD_DAYS))
-                // A copy that waited for the build clones it now.
-                || ($isFull && $changedAt->lt(now()->subHour()))
             )) {
                 $this->giveUp($build);
             }
         }
 
+        $this->makeRoom();
         $this->startPending();
+    }
+
+    /**
+     * On a full disk the oldest build goes, and the next one only when the disk is still full without it. Above the
+     * watermark the sandboxes of threads go too, so every build goes at once.
+     */
+    private function makeRoom(): void
+    {
+        $builds = ReviewBuild::query()->withoutGlobalScopes()->where('review_side', ReviewBuild::SIDE);
+        $isUrgent = $this->isPoolFull(percentBelowWatermark: 0);
+
+        if (! $isUrgent && (! $this->isPoolFull() || $builds->clone()->where('status', DeploymentStatus::Destroying->value)->exists())) {
+            return;
+        }
+
+        // A copy that waited for a newer one clones it now.
+        $builds->whereIn('status', [DeploymentStatus::Hibernated->value, DeploymentStatus::Failed->value])->where('updated_at', '<', now()->subHour())
+            ->oldest('updated_at')->oldest('id')->limit($isUrgent ? null : 1)->get()->each($this->giveUp(...));
     }
 
     public function removeForPullRequest(Repository $repository, int $number): void
@@ -337,11 +352,11 @@ class ReviewBuilds
         return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::ReviewCases)->where('repo', $repository->slug)->where('created_at', '>', now()->subDays(self::IN_USE_DAYS))->exists();
     }
 
-    private function isPoolFull(): bool
+    private function isPoolFull(int $percentBelowWatermark = self::PERCENT_BELOW_WATERMARK): bool
     {
         $usage = $this->pool->cached();
 
-        return $usage !== null && $usage['usedBytes'] * 100 > $usage['totalBytes'] * ((int) config('yak.threads.pool_watermark_percent') - self::PERCENT_BELOW_WATERMARK);
+        return $usage !== null && $usage['usedBytes'] * 100 > $usage['totalBytes'] * ((int) config('yak.threads.pool_watermark_percent') - $percentBelowWatermark);
     }
 
     /**
