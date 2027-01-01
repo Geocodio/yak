@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Contracts\SandboxShell;
 use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
 use App\Enums\ThreadSandboxState;
@@ -18,6 +19,7 @@ use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -33,14 +35,17 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnFinisher;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
@@ -94,6 +99,24 @@ it('re-sends an unstarted prompt with its uuid', function () {
 
     expect(ThreadTurnMessage::query()->count())->toBe(1);
 });
+
+it('re-sends the files of a prompt that Claude has not read in this session', function (bool $startsOver, TurnMessageState $promptState) {
+    Storage::fake('artifacts')->put('attachments/a/shot.png', 'png');
+    $shell = Mockery::mock(SandboxShell::class);
+    $shell->shouldReceive('run')->andReturn(Mockery::mock(ProcessResult::class, ['failed' => false]));
+    $shell->shouldReceive('pushFile')->once();
+    app()->bind(ThreadShell::class, fn () => $shell);
+    [$thread, $run, $commands] = threadTurnsLostRunner(promptState: $promptState);
+    $thread->forceFill(['fresh_session_pending' => $startsOver])->save();
+    $file = TaskAttachment::factory()->create(['yak_task_id' => $run->yak_task_id, 'thread_turn_message_id' => ThreadTurnMessage::query()->sole()->id, 'disk_path' => 'attachments/a/shot.png', 'original_name' => 'shot.png']);
+    $commands->shouldReceive('kill', 'startRunner');
+    $commands->shouldReceive('turn')->once()->withArgs(fn (Thread $given, string $uuid, string $text): bool => str_contains($text, 'Do the thing') && str_contains($text, "/home/yak/attachments/{$file->id}/shot.png"));
+
+    app(RunnerRecovery::class)->recover($thread);
+})->with([
+    'an unread prompt' => [false, TurnMessageState::Sent],
+    'a new session in the middle of the turn' => [true, TurnMessageState::Started],
+]);
 
 it('re-sends unstarted steers with original uuids and skips started ones', function () {
     [$thread, $run, $commands] = threadTurnsLostRunner();

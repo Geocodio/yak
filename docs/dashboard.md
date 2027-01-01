@@ -1,6 +1,6 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits, Dataset logins and Check rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits, Dataset logins and Check rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)), and every change on Skills and Connections.
 
 The icon rail on the left has Threads, Reviews, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
@@ -282,8 +282,8 @@ A look is yours alone. It is saved on your account, so it is the same on all you
 ### Agent
 
 - **Prompts**: the prompt templates Yak builds sessions from. Pick one, edit it, preview it against sample data, view saved versions and reset it to the shipped default. See [Prompting](prompting.md).
-- **Skills**: Claude Code plugins installed for Yak sessions. Filter by All, Installed, Bundled or Available, search, install from a URL or path, update or uninstall, and add or refresh plugin marketplaces.
-- **Connections**: tools and data Yak reads in threads, with who may use each, whose account it uses, what it may do, sensitive data and the last uses. See [Connections](connections.md). Below the list, **Servers outside connections** shows the tool servers available to Yak sessions, with their source and status. A server you added with the command line tool can be removed here. Servers that come from a plugin or the deploy config cannot.
+- **Skills**: Claude Code plugins installed for Yak sessions. Filter by All, Installed, Bundled or Available, search, install from a URL or path, update or uninstall, and add or refresh plugin marketplaces. Only an admin can change something here.
+- **Connections**: tools and data Yak reads in threads, with who may use each, whose account it uses, what it may do, sensitive data and the last uses. See [Connections](connections.md). Below the list, **Servers outside connections** shows the tool servers available to Yak sessions, with their source and status. An admin can remove a server here that was added with the command line tool. Servers that come from a plugin or the deploy config cannot.
 - **Video walkthroughs**: how the walkthrough attached to each PR looks: fonts, logo, progress bar and, when `ELEVENLABS_API_KEY` is set, voiceover. Changes apply to the next render. See [Video walkthroughs](video-walkthroughs.md).
 
 ### Workspace

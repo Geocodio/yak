@@ -51,7 +51,8 @@ const FILTER_OPTIONS: { value: SkillsFilterValue; label: string }[] = [
     { value: 'available', label: 'Available' },
 ];
 
-export default function Index({ catalog, filters }: Props) {
+export default function Index({ catalog, filters, auth }: Props) {
+    const canManage = auth.user?.isAdmin ?? false;
     const [search, setSearch] = useState(filters.search);
     const [searching, setSearching] = useState(false);
     const [showInstallFromUrl, setShowInstallFromUrl] = useState(false);
@@ -157,16 +158,17 @@ export default function Index({ catalog, filters }: Props) {
             <SettingsLayout
                 slug="skills"
                 action={
-                    <>
+                    canManage ? <>
                         <Button variant="tertiary" icon={<RotateCw size={13} />} disabled={refreshing} onClick={refreshMarketplaces} data-testid="refresh-marketplaces">
                             {refreshing ? 'Refreshing…' : 'Refresh marketplaces'}
                         </Button>
                         <Button variant="primary" icon={<Plus size={13} />} onClick={() => setShowInstallFromUrl(true)} data-testid="open-install-from-url">
                             Install from URL
                         </Button>
-                    </>
+                    </> : undefined
                 }
             >
+                {!canManage && <p className="mb-4 text-[12.5px] text-muted">Only an admin can install, update or remove plugins and marketplaces.</p>}
                 <div className="mb-6 flex flex-wrap items-center gap-2">
                     <div className="relative">
                         <TextInput
@@ -238,6 +240,7 @@ export default function Index({ catalog, filters }: Props) {
                                         key={skill.key}
                                         variant="installed"
                                         skill={skill}
+                                        canManage={canManage}
                                         onToggle={(enabled) => toggle(skill, enabled)}
                                         onUpdate={() => updatePlugin(skill)}
                                         onUninstall={() => setPendingUninstall(skill)}
@@ -269,6 +272,7 @@ export default function Index({ catalog, filters }: Props) {
                                     key={skill.key}
                                     variant="available"
                                     skill={skill}
+                                    canManage={canManage}
                                     onInstall={() => install(skill)}
                                     installing={isRunning('install', skill.key)}
                                 />
@@ -323,6 +327,7 @@ export default function Index({ catalog, filters }: Props) {
                                                 <SkillCard
                                                     variant="available"
                                                     skill={skill}
+                                                    canManage={canManage}
                                                     onInstall={() => install(skill)}
                                                     installing={isRunning('install', skill.key)}
                                                 />
@@ -361,7 +366,7 @@ export default function Index({ catalog, filters }: Props) {
 
                 {showMarketplaces && (
                     <Section title="Marketplaces">
-                        <MarketplaceList marketplaces={marketplaceRows} />
+                        <MarketplaceList marketplaces={marketplaceRows} canManage={canManage} />
                     </Section>
                 )}
                             </>
