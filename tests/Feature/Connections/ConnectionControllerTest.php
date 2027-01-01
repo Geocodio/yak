@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ConnectionAccess;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Models\Connection;
@@ -159,6 +160,8 @@ it('lets a person save their own token for a personal-account connection and not
     $this->patch(route('connections.update', $connection), ['token' => 'my-own-token-1'])->assertRedirect();
     $this->patch(route('connections.update', $connection), ['token' => 'x1x1x1x1', 'is_sensitive' => true])->assertForbidden();
     $this->patch(route('connections.update', Connection::factory()->create()), ['token' => 'x1x1x1x1'])->assertForbidden();
+    $notForThem = Connection::factory()->personal()->create(['access' => ConnectionAccess::Chosen]);
+    $this->patch(route('connections.update', $notForThem), ['token' => 'x1x1x1x1'])->assertForbidden();
 
     expect(ConnectionCredential::query()->sole())->user_id->toBe($this->member->id)->secret->toBe(['token' => 'my-own-token-1'])
         ->and($connection->fresh()->is_sensitive)->toBeFalse();

@@ -3,49 +3,25 @@
 use App\Enums\DeploymentStatus;
 use ArtisanBuild\FatEnums\StateMachine\InvalidStateTransition;
 
-it('defines the expected cases', function () {
+it('has seven statuses', function () {
     expect(DeploymentStatus::cases())->toHaveCount(7);
 });
 
-it('allows pending to starting', function () {
-    expect(DeploymentStatus::Pending->canTransitionTo(DeploymentStatus::Starting))->toBeTrue();
-});
+it('allows exactly these transitions out of each status', function (DeploymentStatus $from, array $targets) {
+    $allowed = array_values(array_filter(DeploymentStatus::cases(), fn (DeploymentStatus $to): bool => $from->canTransitionTo($to)));
 
-it('allows starting to running or failed', function () {
-    expect(DeploymentStatus::Starting->canTransitionTo(DeploymentStatus::Running))->toBeTrue();
-    expect(DeploymentStatus::Starting->canTransitionTo(DeploymentStatus::Failed))->toBeTrue();
-});
+    expect(array_column($allowed, 'value'))->toEqualCanonicalizing($targets);
+})->with([
+    'pending' => [DeploymentStatus::Pending, ['starting']],
+    'starting' => [DeploymentStatus::Starting, ['running', 'hibernated', 'failed']],
+    'running' => [DeploymentStatus::Running, ['hibernated', 'destroying', 'failed']],
+    'hibernated' => [DeploymentStatus::Hibernated, ['starting', 'destroying']],
+    'destroying' => [DeploymentStatus::Destroying, ['destroyed']],
+    'destroyed, the end' => [DeploymentStatus::Destroyed, []],
+    'failed, to recover' => [DeploymentStatus::Failed, ['starting', 'destroying']],
+]);
 
-it('allows running to hibernated, destroying, or failed', function () {
-    expect(DeploymentStatus::Running->canTransitionTo(DeploymentStatus::Hibernated))->toBeTrue();
-    expect(DeploymentStatus::Running->canTransitionTo(DeploymentStatus::Destroying))->toBeTrue();
-    expect(DeploymentStatus::Running->canTransitionTo(DeploymentStatus::Failed))->toBeTrue();
-});
-
-it('allows hibernated to starting or destroying', function () {
-    expect(DeploymentStatus::Hibernated->canTransitionTo(DeploymentStatus::Starting))->toBeTrue();
-    expect(DeploymentStatus::Hibernated->canTransitionTo(DeploymentStatus::Destroying))->toBeTrue();
-});
-
-it('allows destroying to destroyed', function () {
-    expect(DeploymentStatus::Destroying->canTransitionTo(DeploymentStatus::Destroyed))->toBeTrue();
-});
-
-it('allows failed to recover via starting or destroying', function () {
-    expect(DeploymentStatus::Failed->canTransitionTo(DeploymentStatus::Starting))->toBeTrue();
-    expect(DeploymentStatus::Failed->canTransitionTo(DeploymentStatus::Destroying))->toBeTrue();
-});
-
-it('treats destroyed as terminal', function () {
-    expect(DeploymentStatus::Destroyed->canTransitionTo(DeploymentStatus::Pending))->toBeFalse();
-    expect(DeploymentStatus::Destroyed->canTransitionTo(DeploymentStatus::Starting))->toBeFalse();
-});
-
-it('throws on invalid transition', function () {
-    DeploymentStatus::Pending->transitionTo(DeploymentStatus::Running);
-})->throws(InvalidStateTransition::class);
-
-it('performs a valid transition', function () {
-    expect(DeploymentStatus::Pending->transitionTo(DeploymentStatus::Starting))
-        ->toBe(DeploymentStatus::Starting);
+it('returns the target of a valid transition and throws for any other', function () {
+    expect(DeploymentStatus::Pending->transitionTo(DeploymentStatus::Starting))->toBe(DeploymentStatus::Starting)
+        ->and(fn () => DeploymentStatus::Pending->transitionTo(DeploymentStatus::Running))->toThrow(InvalidStateTransition::class);
 });

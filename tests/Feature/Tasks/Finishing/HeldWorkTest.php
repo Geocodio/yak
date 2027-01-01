@@ -165,6 +165,17 @@ it('asks the owner once and then gives every finished sub-thread its pull reques
     Queue::assertPushed(CreatePullRequestJob::class, 2);
 });
 
+it('names every sub-thread whose work waits', function () {
+    foreach (['Docs', 'Api', 'Web'] as $title) {
+        Thread::factory()->child($this->root)->create(['title' => $title, 'name' => strtolower($title), 'sandbox_state' => ThreadSandboxState::Stopped, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    }
+
+    $notice = ThreadNoticeData::for($this->root->fresh(), $this->owner);
+
+    expect($notice)->toMatchArray(['title' => 'Publish 3 branches to GitHub?'])
+        ->and($notice['body'])->toContain('Docs, Api and Web');
+});
+
 it('sends the branch of a sub-thread without its own pull request to the main thread after the owner agreed', function () {
     ['child' => $child, 'run' => $run] = tasksG7SubThreadWithWork($this, 'docs', thread: ['opens_pull_request' => false]);
     event(new TurnCompleted($run));

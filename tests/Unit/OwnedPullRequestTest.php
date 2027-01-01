@@ -13,6 +13,10 @@ it('does not accept an author with the bot login whose type is User or missing',
     'missing type' => [['login' => 'yak-bot[bot]']],
 ]);
 
+it('does not accept a bot without a login, even when none is configured', function () {
+    expect(OwnedPullRequest::isAuthoredBy(['user' => ['type' => 'Bot']], ''))->toBeFalse();
+});
+
 it('does not accept another bot', function () {
     expect(OwnedPullRequest::isAuthoredBy(['user' => ['login' => 'other[bot]', 'type' => 'Bot']], 'yak-bot[bot]'))->toBeFalse();
 });
