@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import { toast } from '@geocodio/console-ui';
 import { runNow, toggle, update } from '@/routes/automations';
-import { turnOn } from '@/routes/automations/proposal';
+import { dismiss, turnOn } from '@/routes/automations/proposal';
 import { update as updateBuiltInRoute } from '@/routes/automations/built-in';
 import { updateSentryPolicy } from '@/actions/App/Http/Controllers/Automations/BuiltInAutomationController';
 import type { SentryPolicyValues } from '@/types/automations';
@@ -47,6 +47,18 @@ export function turnOnFromCard(card: { id: string; hasProposal: boolean }, extra
     } else {
         router.post(toggle.url(card.id), { on: true, ...data }, turnOnVisit(callbacks));
     }
+}
+
+/** Deletes a draft that a thread proposed. The card leaves the page with the answer. */
+export function dismissProposal(id: string, { onDone, onFailed }: Pick<TurnOnCallbacks, 'onDone' | 'onFailed'>): void {
+    router.delete(dismiss.url(id), {
+        preserveScroll: true,
+        preserveState: true,
+        onError: (errors) => onFailed(firstError(errors)),
+        onHttpException: () => onFailed('Yak could not dismiss it. Try again.'),
+        onNetworkError: () => onFailed('You are offline. Try again when the connection is back.'),
+        onFinish: onDone,
+    });
 }
 
 export function tryNow(id: string, revision: string, done?: Done): void {
