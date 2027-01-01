@@ -60,3 +60,16 @@ test('a pane without a size gets no drawing', () => {
         assert.deepEqual(fills, [], `${width}x${height}`);
     }
 });
+
+test('a finished step raises the far ridges, and the near ones stay', () => {
+    const tops = (raise) => {
+        const { context, fills } = paper();
+        drawLand(context, { ...frame, raise });
+
+        return fills.filter(({ how }) => how === 'source-over').map(({ top }) => top);
+    };
+    const [flat, raised] = [tops([0, 0, 0, 0]), tops([0, 1, 0, 0])];
+
+    assert.ok(raised[0] < flat[0] - 40, `${raised[0]} ${flat[0]}`);
+    assert.deepEqual(raised.slice(2), flat.slice(2));
+});

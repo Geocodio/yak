@@ -14,6 +14,7 @@ it('draws the same land as the app', function () {
 
 it('gives each step the mountain it has in the app', function () {
     expect(LandRidges::peak(0))->toContain('L-330 -142.7L')
-        ->and(LandRidges::peak(2))->toContain('L130 ')
-        ->and(LandRidges::peak(0))->not->toBe(LandRidges::peak(1));
+        ->and(LandRidges::peak(1))->toContain('L-110 -141.9L')
+        ->and(LandRidges::peak(2))->toContain('L130 -85.5L')
+        ->and(LandRidges::peak(3))->toContain('L345 -181.3L');
 });

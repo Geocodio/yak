@@ -224,4 +224,12 @@ private func summary(_ list: ThreadList) -> [String] {
     @Test func aTimeoutIsOffline() async throws {
         #expect(try await resolve("", .failure(.timedOut)) == .offline)
     }
+
+    @Test func theWidgetNamesAStarredThreadThatNeedsThePerson() throws {
+        let starred = try list(
+            needsYou: [threadItem("aaaaaaaa", reason: "unseen")],
+            starred: [threadItem("bbbbbbbb", reason: "question"), threadItem("cccccccc", reason: nil)])
+        let snapshot = WidgetSnapshot.make(from: starred, instanceName: "Example Yak", now: .now)
+        #expect(snapshot.needsYou.map(\.id) == ["bbbbbbbb", "aaaaaaaa"])
+    }
 }

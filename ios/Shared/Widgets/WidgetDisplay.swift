@@ -41,6 +41,9 @@ struct WidgetDisplay: Equatable, Sendable {
         isStale = content.isStale
     }
 
+    /// The count can be higher than the rows: an app of an older version cannot name every kind of item.
+    var isQuiet: Bool { rows.isEmpty && count == 0 }
+
     var headerColorIsSuccess: Bool { kind == .running }
 
     /// The line under a row's title. A running row without a step says "Working"; a needs-you row without a label

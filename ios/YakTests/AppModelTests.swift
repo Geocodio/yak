@@ -112,6 +112,27 @@ struct AppModelTests {
         #expect(model.notificationOffer == nil)
     }
 
+    @Test func aFinishedPairingOffersNotifications() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        await rig.transport.on(
+            "GET instance", status: 200,
+            body: #"{"yak":true,"name":"New Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true}}"#)
+        await rig.transport.on(
+            "POST device/pair", status: 200,
+            body: """
+                {"device":{"id":1,"kind":"phone","name":"Test phone"},"token":"paired",
+                 "user":{"email":"person@example.test","id":1,"name":"Test Person"}}
+                """)
+        await rig.transport.on(
+            "GET me", status: 200, body: PushRig.me.replacingOccurrences(of: "yak.example.com", with: "new.example.com")
+        )
+        await model.open(try #require(URL(string: "yak://pair?url=https://new.example.com&code=ABCD1234")))
+        #expect(model.notificationOffer == nil)
+        await model.confirmLinkPairing()
+        try await wait { model.notificationOffer?.url.host() == "new.example.com" }
+    }
+
     @Test func aYakThatDidNotSayWhetherItCanPushIsAskedBeforeTheOffer() async throws {
         let rig = try await PushRig(.notDetermined)
         let model = try await start(rig)

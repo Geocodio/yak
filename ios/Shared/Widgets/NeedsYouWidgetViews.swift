@@ -73,14 +73,14 @@ struct WidgetGround: View {
                 let place = place(in: tile.size)
                 StillLand(time: .at(now)) { _ in place }
                     .overlay {
-                        if !display.rows.isEmpty {
+                        if !display.isQuiet {
                             // The words start above the front of the land, where the sky can be light.
                             let front = LandPalette.of(.at(now)).front
                             LinearGradient(
                                 colors: [front.color(0.8), front.color(0)], startPoint: .leading, endPoint: .trailing)
                         }
                     }
-                    .overlay(alignment: .topLeading) { if display.rows.isEmpty { YakOnSummit(place: place) } }
+                    .overlay(alignment: .topLeading) { if display.isQuiet { YakOnSummit(place: place) } }
             }
         } else {
             WidgetChrome.background
@@ -88,7 +88,7 @@ struct WidgetGround: View {
     }
 
     private func place(in size: CGSize) -> LandPlace {
-        display.rows.isEmpty
+        display.isQuiet
             ? LandPlace(summit: CGPoint(x: size.width / 2, y: size.height * 0.6), scale: 0.5)
             : LandPlace(summit: CGPoint(x: size.width, y: size.height * 0.34), scale: 0.36)
     }
@@ -108,7 +108,7 @@ struct WidgetSmallView: View {
     var body: some View {
         if display.state != .content {
             WidgetStateView(state: display.state, family: .small)
-        } else if display.rows.isEmpty, display.kind == .needsYou {
+        } else if display.isQuiet, display.kind == .needsYou {
             Text(display.emptySentence).font(.footnote.weight(.semibold)).widgetLines(2)
                 .multilineTextAlignment(.center)
                 .foregroundStyle(isOnLand ? AnyShapeStyle(Color.onLand) : AnyShapeStyle(.primary))
@@ -133,7 +133,7 @@ struct WidgetSmallView: View {
                                 : display.isStale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary)
                         )
                         .widgetLines(2)
-                } else {
+                } else if display.isQuiet {
                     Text(display.emptySentence).font(.footnote).foregroundStyle(.secondary).widgetLines(2)
                 }
             }
@@ -171,7 +171,7 @@ struct WidgetMediumView: View {
                     Spacer(minLength: 8)
                     Text(verbatim: display.countLabel).font(.footnote).foregroundStyle(.secondary)
                 }
-                if display.rows.isEmpty {
+                if display.isQuiet {
                     Text(display.emptySentence).font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {

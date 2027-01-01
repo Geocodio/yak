@@ -40,11 +40,9 @@ struct ScanCodeView: View {
         }
         .onChange(of: isLightOn) { _, isOn in setLight(isOn) }
         .onChange(of: isPaused) { _, isPaused in
-            guard !isPaused else { return }
-            code = nil
-            // iOS turns the light off when the camera starts again, and when the app leaves the screen.
-            isLightOn = false
+            if !isPaused { code = nil }
         }
+        // iOS turns the light off when the app leaves the screen.
         .onChange(of: scenePhase) { _, phase in if phase == .background { isLightOn = false } }
         .onDisappear {
             handover?.cancel()
@@ -184,11 +182,7 @@ private struct CodeScanner: UIViewControllerRepresentable {
     }
 
     func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
-        // A code that is still in the picture counts as new again after a pairing that was given up.
-        if context.coordinator.isPaused, !isPaused {
-            context.coordinator.startAgain()
-            scanner.stopScanning()
-        }
+        if context.coordinator.isPaused, !isPaused { context.coordinator.gate.open() }
         context.coordinator.isPaused = isPaused
         guard !scanner.isScanning else { return }
         do { try scanner.startScanning() } catch { onFailure() }
@@ -202,14 +196,12 @@ private struct CodeScanner: UIViewControllerRepresentable {
         let onLink: (PairingLink, CGRect) -> Void
         let onFailure: () -> Void
         var isPaused = false
-        private var hasReported = false
+        var gate = ScanGate()
 
         init(onLink: @escaping (PairingLink, CGRect) -> Void, onFailure: @escaping () -> Void) {
             self.onLink = onLink
             self.onFailure = onFailure
         }
-
-        func startAgain() { hasReported = false }
 
         func dataScanner(
             _ scanner: DataScannerViewController,
@@ -230,13 +222,19 @@ private struct CodeScanner: UIViewControllerRepresentable {
             report(items)
         }
 
+        func dataScanner(
+            _ scanner: DataScannerViewController, didRemove items: [RecognizedItem], allItems: [RecognizedItem]
+        ) {
+            for case .barcode(let barcode) in items {
+                if let payload = barcode.payloadStringValue { gate.left(payload, at: .now) }
+            }
+        }
+
         private func report(_ items: [RecognizedItem]) {
-            guard !hasReported else { return }
             for case .barcode(let barcode) in items {
                 guard let payload = barcode.payloadStringValue, let url = URL(string: payload),
-                    let link = PairingLink(url: url)
+                    let link = PairingLink(url: url), gate.accepts(payload, at: .now)
                 else { continue }
-                hasReported = true
                 let corners = [
                     barcode.bounds.topLeft, barcode.bounds.topRight, barcode.bounds.bottomLeft,
                     barcode.bounds.bottomRight,
@@ -245,6 +243,34 @@ private struct CodeScanner: UIViewControllerRepresentable {
                 return
             }
         }
+    }
+}
+
+/// Lets one code through at a time. A code whose card the person closed counts again only after it was out of the
+/// picture, so the card does not come straight back.
+struct ScanGate {
+    /// The camera loses a code for a moment when the hand shakes.
+    private static let awaySeconds: TimeInterval = 1
+
+    private var isOpen = true
+    private var last: String?
+    private var leftAt: Date?
+
+    mutating func open() { isOpen = true }
+
+    mutating func left(_ code: String, at now: Date) { if code == last { leftAt = now } }
+
+    mutating func accepts(_ code: String, at now: Date) -> Bool {
+        let wasAway = leftAt.map { now.timeIntervalSince($0) >= Self.awaySeconds } ?? false
+        if code == last, !isOpen || !wasAway {
+            leftAt = nil
+            return false
+        }
+        guard isOpen else { return false }
+        isOpen = false
+        last = code
+        leftAt = nil
+        return true
     }
 }
 

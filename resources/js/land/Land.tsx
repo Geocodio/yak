@@ -71,6 +71,9 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
         }
         context.setTransform(density, 0, 0, density, 0, 0);
         drawLand(context, { ...size, place: spot, palette: blendPalettes(scene.from, scene.to, scene.share), pan: scene.pan, raise: raise === undefined ? null : scene.raise.map(({ at }) => at), tint: tintRef.current });
+        if (raise !== undefined) {
+            rootRef.current?.setAttribute('data-raised', String(scene.raise.filter(({ at }) => at > 0.99).length));
+        }
     };
 
     /** Moves everything on by `seconds` and tells whether anything still moves. */
@@ -165,7 +168,6 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
             data-testid={testId}
             data-state={isLeaving ? 'leaving' : 'waiting'}
             data-time={time}
-            data-raised={raise?.filter((share) => share === 1).length}
             data-summit-x={spot?.summitX}
             data-summit-y={spot?.summitY}
             data-scale={spot?.scale}

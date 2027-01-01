@@ -10,9 +10,9 @@ const at = (clock: string) => (saved: SavedPage): void => {
     saved.savedAt = `${saved.savedAt.slice(0, 10)}T${clock}:00Z`;
 };
 
-/** Whether the nearest background behind the words covers the land. */
+/** Whether the nearest background behind the words covers the land. A box around the land itself lies behind it. */
 const isOnSolid = (element: Element): boolean => {
-    for (let box: Element | null = element; box !== null; box = box.parentElement) {
+    for (let box: Element | null = element; box !== null && box.querySelector('[data-testid="start-land"]') === null; box = box.parentElement) {
         const color = getComputedStyle(box).backgroundColor;
         if (!/^rgba\(.*, 0\)$/.test(color)) {
             return !/^rgba|\//.test(color);
@@ -31,6 +31,18 @@ test.describe('home', () => {
         await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByTestId('start-thread-form')).toBeVisible();
         await expect(page.getByTestId('welcome-checklist')).toHaveCount(0);
+    });
+
+    test('tells the iPhone app where the yak stands', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        const land = page.getByTestId('start-land');
+        const [around, figure] = [(await land.boundingBox())!, (await land.locator('.land-yak').boundingBox())!];
+        const told = async (name: string) => Number.parseFloat((await land.getAttribute(name)) ?? '');
+        const scale = await told('data-scale');
+        expect(scale).toBeGreaterThan(0);
+        expect(Math.abs(around.x + (await told('data-summit-x')) - (figure.x + figure.width / 2))).toBeLessThan(1);
+        expect(Math.abs(around.y + (await told('data-summit-y')) + 3 * scale - (figure.y + figure.height))).toBeLessThan(1);
     });
 
     test('keeps the checklist and a locked start while setup is incomplete', async ({ yak, page }) => {
