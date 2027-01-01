@@ -113,7 +113,7 @@ export function IconRail({ active, railPage = null, isThreadListShown, onSelect,
             <RailButton section="threads" tip={isThreadListShown ? 'Hide threads' : 'Go to threads'} shortcut={isThreadListShown ? 'toggleSidebar' : 'goThreads'} active={active === 'threads' && !isHome} badge={badge} onSelect={onSelect} />
             <RailLink href={reviews.url()} label="Reviews" tip="Go to reviews" shortcut="goReviews" icon={GitPullRequest} active={railPage === 'reviews'} badge={props.reviewCount} testId="rail-reviews" />
             <RailLink href={ideas.url()} label="Ideas" tip="Go to ideas" shortcut="goIdeas" icon={Lightbulb} active={railPage === 'ideas'} dotLabel={props.hasAwakeIdea === true ? 'One is back today' : undefined} testId="rail-ideas" />
-            <RailLink href={automationsIndex.url()} label="Automations" tip="Go to automations" shortcut="goAutomations" icon={Zap} active={railPage === 'automations'} testId="rail-automations" />
+            <RailLink href={automationsIndex.url()} label="Automations" tip="Go to automations" shortcut="goAutomations" icon={Zap} active={railPage === 'automations'} badge={props.automationCount} testId="rail-automations" />
             <RailLink href={openObservations.url()} label="Observations" tip="Go to observations" shortcut="goObservations" icon={Eye} active={railPage === 'observations'} badge={unclaimedErrorCount} testId="rail-observations" />
             <div className="mt-auto flex flex-col items-center gap-2">
                 <ShortcutTip label="See what's new" shortcut="goChangelog">

@@ -66,7 +66,7 @@ A time that a clock change skips runs just after it. A time that a clock change 
 
 **Only when** narrows the events by label, changed files, author or CI job. A filter is there only when every event you picked has that value. One matching value is enough.
 
-**Runs** sets how often: **Each time**, **Hourly** or **Daily**. It starts at the team default, which is daily unless an admin changed it. One run takes at most 50 events, and the rest wait for the next one. Up to 500 events wait for one automation, for at most 7 days. Your daily digest says how many were dropped. Turning the automation off, or changing what starts it, drops the events that wait.
+**Runs** sets how often: **Each time**, **Hourly** or **Daily**. It starts at the team default, which is daily unless an admin changed it. One run takes at most 50 events, and the rest wait for the next one. Up to 500 events wait for one automation, for at most 7 days. The daily digest says how many were dropped. Turning the automation off, or changing what starts it, drops the events that wait.
 
 An automation never wakes itself. When automations wake each other, the chain stops after three links, or as soon as one would run a second time.
 
@@ -191,7 +191,9 @@ Each row shows the last 24 runs as a strip, oldest on the left:
 
 The same problem again adds to the thread that is already open. When the automation acts for somebody else since, or that thread is open to other people than the automation is for now, a new thread starts.
 
-Once a day, at 08:00 at first, you get a digest when there is something to say: what needs you, what happened, how many runs were quiet and which events were dropped. Pick the time, and whether it also goes to Slack or email, under Settings > **Automation limits**.
+The number on the lightning bolt in the sidebar is how many things need you, in the automations that you set up or that tell you. On a phone it is under **More**. What waits in a teammate's automation shows on the page, but not in the number.
+
+If you want a daily digest too, turn it on under Settings > **Automation limits** and pick Slack or email, and a time. It counts what needs you and what happened, and lists failed runs, quiet runs and dropped events for each automation. A day with nothing to say sends nothing.
 
 In a thread you can ask Yak which automations there are, what one did, or to run one now.
 

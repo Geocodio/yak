@@ -12,18 +12,11 @@ use App\Models\User;
 use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationEvents;
 use App\Services\Automations\AutomationLedger;
+use Illuminate\Support\Facades\URL;
 
 require_once __DIR__ . '/../BuiltIns/cases.php';
 
-/**
- * @return array{needsYou: string, happened: list<string>}
- */
-function ledgerAreaTexts(array $content): array
-{
-    return ['needsYou' => implode('|', array_column($content['needsYou'], 'text')), 'happened' => array_column($content['happened'], 'text')];
-}
-
-it('builds the digest of a person and signs its links', function (): void {
+it('builds the digest of a person', function (): void {
     builtInsAreaCases($this, [
         'builds the sections for one person' => [function (): void {
             $run = ['automation_id' => $this->automation->id];
@@ -49,39 +42,32 @@ it('builds the digest of a person and signs its links', function (): void {
             Automation::factory()->create(['name' => 'Still a draft', 'created_by_user_id' => $this->person->id, 'paused_reason' => 'Draft reason.']);
 
             $content = app(AutomationDigest::class)->build($this->person, now()->subDay());
-            $texts = ledgerAreaTexts($content);
 
-            expect($content['quiet'])->toBe(['Weekly look' => 3])
-                ->and($content['dropped'])->toBe(['Weekly look' => 1])
-                ->and($texts['needsYou'])->toBe('Waiting for your answer.|Draft waiting: Fix the flaky test|Suggests a change to runs per day: It hit the limit.|Paused. Two runs failed.|A run failed. The build broke.')
-                ->and($texts['happened'])->toEqualCanonicalizing(['Invites rose by a fifth', 'Started a thread', 'Added a label (2 times)'])
-                // Each line names its automation and links to it.
-                ->and(array_column($content['needsYou'], 'url'))->toHaveCount(5)
-                ->and(array_column($content['happened'], 'url'))->toHaveCount(3)
-                ->and(array_column($content['happened'], 'automation'))->toBe(['Weekly look', 'Weekly look', 'Weekly look']);
+            expect($content)->toBe([
+                'needsYou' => 4,
+                // One result, and one for each kind of effect however often it came.
+                'happened' => 3,
+                'failed' => ['Weekly look' => 1],
+                'quiet' => ['Weekly look' => 3],
+                'dropped' => ['Weekly look' => 1],
+            ])->and(app(AutomationDigest::class)->needsYouCount($this->person))->toBe(4);
         }],
 
-        'leaves out what the person may not read or is not told about, and hides a thread they cannot open' => [function (): void {
+        'leaves out what the person may not read or is not told about, and never what a run wrote' => [function (): void {
             $someone = User::factory()->create();
             $private = Automation::factory()->active()->create(['created_by_user_id' => $someone->id, 'is_private' => true, 'name' => 'Private one', 'tell_user_ids' => [$this->person->id]]);
             AutomationRun::factory()->result()->create(['automation_id' => $private->id]);
             $notTold = Automation::factory()->active()->create(['created_by_user_id' => $someone->id, 'tell_user_ids' => [$someone->id], 'name' => 'Not told']);
             AutomationRun::factory()->result()->create(['automation_id' => $notTold->id]);
             AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id, 'repository' => 'acme/closed']);
-            $hidden = Thread::factory()->private($someone)->create(['created_by_user_id' => $someone->id]);
-            $run = AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'thread_id' => $hidden->id]);
-            AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id, 'thread_id' => $hidden->id, 'headline' => 'Seen but not linked']);
-            AutomationDraft::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $run->id, 'title' => 'Rotate the leaked key']);
-            AutomationSuggestion::factory()->create(['automation_id' => $this->automation->id, 'automation_run_id' => $run->id, 'setting' => 'runs_per_day', 'why' => 'The logs held a secret.']);
-
+            AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id, 'headline' => 'The logs held a secret.']);
+            Automation::factory()->create(['created_by_user_id' => $someone->id, 'tell_user_ids' => [$someone->id], 'is_draft' => false, 'paused_reason' => 'Two runs failed.']);
             $digest = app(AutomationDigest::class);
             $content = $digest->build($this->person, now()->subDay());
-            $text = $digest->markdown($content);
 
-            expect($text)->not->toContain('Private one')->not->toContain('Not told')->not->toContain('Seen but not linked')->not->toContain($hidden->public_id)
-                ->not->toContain('Rotate the leaked key')->not->toContain('The logs held a secret.')
-                ->toContain('A draft from a private thread')->toContain('from a private thread you cannot open')
-                ->and(ledgerAreaTexts($content)['happened'])->toBe(['It found something, in a thread you cannot open.']);
+            expect($content)->toBe(['needsYou' => 0, 'happened' => 1, 'failed' => [], 'quiet' => [], 'dropped' => []])
+                ->and($digest->text($content))->not->toContain('secret')
+                ->and($digest->needsYouCount($this->person))->toBe(0);
         }],
 
         'is empty when nothing happened' => [function (): void {
@@ -96,17 +82,12 @@ it('builds the digest of a person and signs its links', function (): void {
 
             expect(DigestPreference::query()->where('user_id', $this->person->id)->sole())->is_enabled->toBeFalse()->send_at->toBe('09:00')->channel->toBe('email')->timezone->toBeNull();
 
-            $this->put(route('settings.digest.update'), ['is_enabled' => true, 'send_at' => '25:00', 'channel' => 'pigeon', 'timezone' => 'Mars/Base'])->assertSessionHasErrors(['send_at', 'channel', 'timezone']);
+            $this->put(route('settings.digest.update'), ['is_enabled' => true, 'send_at' => '25:00', 'channel' => 'yak', 'timezone' => 'Mars/Base'])->assertSessionHasErrors(['send_at', 'channel', 'timezone']);
         }],
 
-        'signs the links for a week and counts attention only for a logged-in person who lands' => [function (): void {
+        'opens a link that an earlier digest sent, and counts attention only for a logged-in person who lands' => [function (): void {
             $thread = Thread::factory()->create();
-            AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id, 'thread_id' => $thread->id]);
-            $digest = app(AutomationDigest::class);
-            preg_match('/\]\(([^)]+)\)/', $digest->markdown($digest->build($this->person, now()->subDay())), $found);
-            $url = $found[1];
-
-            expect($url)->toContain('signature=')->toContain('expires=' . now()->addDays(7)->getTimestamp());
+            $url = URL::temporarySignedRoute('automations.digest.open', now()->addDays(7), ['automation' => $this->automation->id, 'thread' => $thread->public_id]);
 
             $this->get($url)->assertRedirect(route('login'));
             expect($this->automation->refresh()->last_attended_at)->toBeNull();
@@ -116,11 +97,11 @@ it('builds the digest of a person and signs its links', function (): void {
         }],
 
         'refuses a tampered or expired link and a person who may not open the target, and counts none of them' => [function (): void {
-            $digest = app(AutomationDigest::class);
-            $valid = $digest->openUrl($this->automation, null);
+            $link = fn (array $target): string => URL::temporarySignedRoute('automations.digest.open', now()->addDays(7), $target);
+            $valid = $link(['automation' => $this->automation->id]);
             $private = Thread::factory()->private($this->person)->create(['created_by_user_id' => $this->person->id]);
 
-            $this->actingAs(User::factory()->create())->get($digest->openUrl($this->automation, $private))->assertNotFound();
+            $this->actingAs(User::factory()->create())->get($link(['automation' => $this->automation->id, 'thread' => $private->public_id]))->assertNotFound();
             $this->actingAs($this->person)->get($valid . '0')->assertForbidden();
             $this->get(str_replace('automation=' . $this->automation->id, 'automation=999', $valid))->assertForbidden();
             $this->travel(8)->days();

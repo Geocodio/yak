@@ -110,15 +110,14 @@ it('tells the right people about an automation', function (): void {
             Http::assertSent(fn (Request $request): bool => $request['channel'] === 'U123' && $request['text'] === 'Weekly look has a question: Which repository first?');
         }],
 
-        'delivers a digest by email only for the email channel and for Slack without a direct message' => [function (): void {
+        'delivers a digest by email for the email channel and for Slack without a direct message' => [function (): void {
             $person = User::factory()->create(['direct_messages_enabled' => false]);
             $sent = [];
             ledgerAreaCaptureMail($sent);
             $notice = app(AutomationNotice::class);
 
-            $notice->deliverDigest($person, 'Yak only', null, 'yak');
-            $notice->deliverDigest($person, 'By email', null, 'email');
-            $notice->deliverDigest($person, 'Slack falls back to email', null, 'slack');
+            $notice->deliverDigest($person, 'By email', 'email');
+            $notice->deliverDigest($person, 'Slack falls back to email', 'slack');
 
             expect(array_column($sent[$person->email], 0))->toBe(['By email', 'Slack falls back to email']);
         }],
@@ -126,7 +125,7 @@ it('tells the right people about an automation', function (): void {
         'does not fail when a message cannot be sent' => [function (): void {
             Mail::shouldReceive('raw')->once()->andThrow(new RuntimeException('down'));
 
-            app(AutomationNotice::class)->deliverDigest(User::factory()->create(['direct_messages_enabled' => false]), 'By email', null, 'email');
+            app(AutomationNotice::class)->deliverDigest(User::factory()->create(['direct_messages_enabled' => false]), 'By email', 'email');
         }],
     ]);
 });

@@ -12,6 +12,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
+ * shortcut: no digest sends these links any more, delete it with its route once the last ones sent, good for a week, have expired.
+ *
  * Opens a signed link of the digest. The signature middleware refuses a tampered or expired link and the auth
  * middleware sends a visitor who is not logged in to login first, so a chat unfurl or a mail scanner that fetches the
  * link never gets this far. Only a logged-in person who may open the target counts as having looked at the automation.

@@ -163,6 +163,22 @@ it('puts what waits for the person in the needs-you group, in order and in words
     })->call($this);
 });
 
+it('tells every page how many things need the person, without those of a teammate', function (): void {
+    $settings = fn (array $headers = []) => $this->actingAs($this->person)->get(route('settings.automations.show'), $headers);
+
+    boardAreaAutomation('Of a teammate', ['created_by_user_id' => User::factory()->create()->id, 'is_active' => false, 'paused_reason' => 'Off.']);
+    $settings()->assertInertia(fn (Assert $page) => $page->missing('automationCount'));
+
+    $paused = boardAreaAutomation('Mine', ['is_active' => false, 'paused_reason' => 'Two runs in a row failed.']);
+    $settings()->assertInertia(fn (Assert $page) => $page->where('automationCount', 1)
+        ->reloadOnly('automationCount', function (Assert $reload) use ($paused): void {
+            $reload->where('automationCount', 1);
+            $paused->update(['is_active' => true, 'paused_reason' => null]);
+        })
+        // A reload that asks gets the zero, so the number goes away.
+        ->reloadOnly('automationCount', fn (Assert $reload) => $reload->where('automationCount', 0)));
+});
+
 it('shows nothing of private automations and private threads of somebody else', function (): void {
     (function (): void {
         $theirs = boardAreaAutomation('Theirs', ['is_private' => true]);

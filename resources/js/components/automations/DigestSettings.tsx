@@ -6,7 +6,7 @@ import { update } from '@/routes/settings/digest';
 import { DIGEST_CHANNELS, isClockTime } from './limits';
 import { homeZone } from './schedule';
 
-export type DigestValues = { isEnabled: boolean; sendAt: string; channel: 'yak' | 'slack' | 'email'; timezone: string | null };
+export type DigestValues = { isEnabled: boolean; sendAt: string; channel: 'slack' | 'email'; timezone: string | null };
 
 /** When and where one person gets the daily digest of their automations. Everybody sees it; it is theirs alone. */
 export function DigestSettings({ digest }: { digest: DigestValues }) {
@@ -17,7 +17,7 @@ export function DigestSettings({ digest }: { digest: DigestValues }) {
     return (
         <section aria-labelledby="digest-heading" className="flex flex-col gap-2" data-testid="digest-settings">
             <h3 id="digest-heading" className="text-[14px] font-semibold">Your daily digest</h3>
-            <p className="text-[12.5px] text-muted">One message a day: what needs you, what your automations did, and the quiet runs counted so silence is visible too.</p>
+            <p className="text-[12.5px] text-muted">One message a day by Slack or email, with a count of what needs you, what happened and which runs were quiet. In Yak, the number on Automations shows what needs you.</p>
             <form
                 onSubmit={(event) => {
                     event.preventDefault();

@@ -109,18 +109,11 @@ class AutomationNotice
     }
 
     /**
-     * The daily digest: a push to its thread, then, by the person's choice, Slack with email as the fallback, or email.
-     * The summary carries counts only, so it is safe to send also when the thread is private.
+     * The daily digest: by the person's choice Slack, with email as the fallback, or email.
      */
-    public function deliverDigest(User $person, string $summary, ?Thread $thread, string $channel): void
+    public function deliverDigest(User $person, string $text, string $channel): void
     {
-        if ($thread !== null && $this->guard->mayNotify($person, $thread)) {
-            $this->push->send(PushEvent::NeedsYou, $thread, [$person], $summary);
-        }
-
-        if ($channel !== 'yak') {
-            $this->sendByChat($person, $summary, $summary, $channel === 'email');
-        }
+        $this->sendByChat($person, $text, $text, $channel === 'email');
     }
 
     /**

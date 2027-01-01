@@ -22,7 +22,7 @@ function scrollPageToTop(): boolean {
     return scrolled.length > 0;
 }
 
-function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null, badgeLabel = 'need you', badgeTestId = 'mobile-tab-tasks-badge' }: { icon: LucideIcon; label: string; isActive: boolean; badge?: number | null; badgeLabel?: string; badgeTestId?: string }) {
+function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null, badgeLabel = 'need you', badgeTestId = 'mobile-tab-tasks-badge', dotLabel }: { icon: LucideIcon; label: string; isActive: boolean; badge?: number | null; badgeLabel?: string; badgeTestId?: string; dotLabel?: string }) {
     return (
         <>
             <span className="relative">
@@ -32,6 +32,9 @@ function SlotContent({ icon: Icon, label, isActive: isCurrent, badge = null, bad
                         {badge > 99 ? '99+' : badge}
                         <span className="sr-only"> {badgeLabel}</span>
                     </span>
+                )}
+                {dotLabel !== undefined && (
+                    <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-brand ring-2 ring-panel" data-testid="mobile-more-dot"><span className="sr-only">{dotLabel}</span></span>
                 )}
             </span>
             <span>{label}</span>
@@ -80,7 +83,7 @@ export function MobileTabBar() {
                     <SlotContent icon={ScanSearch} label="Reviews" isActive={isReviews} badge={props.reviewCount} badgeLabel="to review" badgeTestId="mobile-tab-reviews-badge" />
                 </Link>
                 <button type="button" onClick={openMobileNav} aria-haspopup="dialog" className={tone(isMore)} data-testid="mobile-nav-trigger">
-                    <SlotContent icon={MenuIcon} label="More" isActive={isMore} />
+                    <SlotContent icon={MenuIcon} label="More" isActive={isMore} dotLabel={(props.automationCount ?? 0) > 0 ? 'Automations need you' : undefined} />
                 </button>
             </div>
         </nav>
