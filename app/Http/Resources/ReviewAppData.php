@@ -24,7 +24,7 @@ use App\Support\SecretRedactor;
  * @phpstan-type Answer array{output: string, exitCode: int|null}
  * @phpstan-type CaseRow array{setId: int, key: string, name: string, kind: 'command'|'email'|'page'|'request'|'test', reason: string, source: array{place: string, quote: string}|null, isOwn: bool, setup: string, command: string|null, page: string|null, runs: int, standIns: list<string>, before: Answer|null, after: Answer|null}
  * @phpstan-type Shown array{setId: int, key: string, status: 'failed'|'ready'|'setting', run: string, error: string|null, page: string, steps: list<array<string, mixed>>, expect: list<string>, ran: list<array{command: string, output: string, ok: bool}>, answer: Answer|null}
- * @phpstan-type Copy array{state: 'asleep'|'failed'|'running'|'starting'|'waiting', steps: list<array{key: string, label: string}>, step: string, stepSince: int|null, note: string|null, limitNote: string|null, startedAt: int|null, code: string|null, reason: string|null, host: string, sha: string|null, hasNewCommits: bool, shown: Shown|null}
+ * @phpstan-type Copy array{state: 'asleep'|'failed'|'running'|'starting'|'waiting', steps: list<array{key: string, label: string}>, step: string, stepSince: int|null, note: string|null, limitNote: string|null, startedAt: int|null, code: string|null, reason: string|null, host: string, sha: string|null, hasNewCommits: bool, startsOver: bool, hadShell: bool, shown: Shown|null}
  * @phpstan-type Video array{state: 'failed'|'none'|'ready'|'recording', step: 'film'|'queue'|'render'|'start'|null, startedAt: int|null, error: string|null, url: string|null, posterUrl: string|null}
  * @phpstan-type Props array{canRun: bool, copies: array{head: Copy|null, base: Copy|null}, picking: array{state: 'failed'|'none'|'picking'|'ready', error: string|null, notes: list<string>}, cases: list<CaseRow>, ownRequests: list<array{setId: int, request: string, state: 'failed'|'picking', error: string|null}>, video: Video}
  */
@@ -92,6 +92,9 @@ class ReviewAppData
             'host' => $copy->hostname,
             'sha' => $copy->current_commit_sha,
             'hasNewCommits' => $copy->review_side === 'head' && $latest !== null && $copy->current_commit_sha !== null && $latest !== $copy->current_commit_sha,
+            // The next case that the person picks replaces the sandbox, and with it every open shell.
+            'startsOver' => app(ReviewCopyCases::class)->needsCleanData($copy),
+            'hadShell' => isset($state['had_shell']),
             'shown' => $shown === null ? null : [
                 'setId' => $shown['set'],
                 'key' => $shown['key'],

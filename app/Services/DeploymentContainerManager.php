@@ -18,6 +18,7 @@ use App\Services\Datasets\DatasetClones;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\TerminalText;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -149,12 +150,52 @@ class DeploymentContainerManager
      * two can serve on different ports when the branch changes its compose file.
      *
      * With a `$deadline` (a Unix time), no command and no probe runs past it.
+     *
+     * @param  (Closure(): void)|null  $onCheckedOut  runs after the last command that uses the GitHub token in the sandbox
      */
-    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null): string
+    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null, ?Closure $onCheckedOut = null): string
     {
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
 
+        $isSettled = $this->startContainer($deployment);
+
+        if ($manifest->coldStart !== '') {
+            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
+        }
+
+        if ($commitSha !== null) {
+            $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);
+        }
+
+        if ($onCheckedOut !== null) {
+            $onCheckedOut();
+        }
+
+        $ip = $this->resolveContainerIp($deployment->container_name);
+
+        DeploymentLog::record($deployment, 'info', 'health_probe', "GET {$manifest->healthProbePath}");
+
+        $this->waitForHealthProbe(
+            $ip,
+            $manifest->defaultPort(),
+            $manifest->healthProbePath,
+            $deadline === null ? $manifest->healthProbeTimeoutSeconds : max(0, min($manifest->healthProbeTimeoutSeconds, $deadline - now()->getTimestamp())),
+        );
+
+        if (! $isSettled) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        }
+
+        return $ip;
+    }
+
+    /**
+     * Starts the container and not the app in it: without the private access and the data that it may not hold any more, and
+     * with the current data. It answers whether the data is ready for use.
+     */
+    public function startContainer(BranchDeployment $deployment): bool
+    {
         $this->removePrivateAccessOfPublicRepo($deployment);
 
         // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
@@ -199,32 +240,7 @@ class DeploymentContainerManager
         }
 
         // Right after the start; a container that is not ready for commands yet is tried again after the probe.
-        $isSettled = $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-
-        if ($manifest->coldStart !== '') {
-            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
-        }
-
-        if ($commitSha !== null) {
-            $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);
-        }
-
-        $ip = $this->resolveContainerIp($deployment->container_name);
-
-        DeploymentLog::record($deployment, 'info', 'health_probe', "GET {$manifest->healthProbePath}");
-
-        $this->waitForHealthProbe(
-            $ip,
-            $manifest->defaultPort(),
-            $manifest->healthProbePath,
-            $deadline === null ? $manifest->healthProbeTimeoutSeconds : max(0, min($manifest->healthProbeTimeoutSeconds, $deadline - now()->getTimestamp())),
-        );
-
-        if (! $isSettled) {
-            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-        }
-
-        return $ip;
+        return $this->datasetClones->settleStarted($deployment, $deployment->container_name);
     }
 
     private function holds(Lock $lock): bool

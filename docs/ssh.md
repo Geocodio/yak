@@ -101,6 +101,8 @@ Yak pauses idle sandboxes. Connecting wakes the sandbox, and the shell counts to
 | Idle terminal shell | Closed after 30 minutes with no traffic |
 | Reachable sandboxes per key | 200 |
 
+The same limits hold for a terminal in [your running copy of a pull request](previews.md#a-terminal-in-your-copy), counted for each copy.
+
 A terminal shell uses a short-lived key. The page asks for a one-time token that works for 60 seconds, and the key lasts 15 minutes unless a shell is open.
 
 ## The Terminal panel

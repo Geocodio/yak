@@ -16,6 +16,7 @@ return [
         'reviews.app.open',
         'reviews.app.restart',
         'reviews.app.frame',
+        'reviews.app.terminal-sessions.store',
         'reviews.app.choose',
         'reviews.app.cases.store',
         'reviews.app.cases.destroy',
