@@ -108,6 +108,7 @@
     mode: "0644"
 
 # The version is named, since apt ignores a pin that matches no package and takes the newest.
+# A newer build of the series is installed too. That restarts the daemon, which can cut a running incus exec.
 - name: Install Incus
   ansible.builtin.apt:
     name: "incus=1:{{ incus_version_pin }}*"
