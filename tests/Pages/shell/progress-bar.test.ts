@@ -56,3 +56,18 @@ test('the bar ends with the page, also when a page loaded ahead arrived before t
     await page.clock.runFor(1_000);
     await expect(bar(page)).toHaveCount(0);
 });
+
+test('a tap on a tab whose page already loads ahead shows the bar until that page is there', async ({ yak, page }) => {
+    const answer = hold(yak, '/reviews');
+    await openChangelog(yak);
+    await page.getByTestId('mobile-tab-reviews').click();
+
+    await page.clock.runFor(200);
+    await expect(bar(page)).toBeVisible();
+    expect(yak.sentTo('GET', '/reviews')).toHaveLength(1);
+
+    await finish(page, '/reviews', answer);
+    await expect(page).toHaveURL(/\/reviews$/);
+    await page.clock.runFor(1_000);
+    await expect(bar(page)).toHaveCount(0);
+});
