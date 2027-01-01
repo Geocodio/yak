@@ -55,6 +55,7 @@ import ThreadSharedFileController from './ThreadSharedFileController'
 import ThreadDiffController from './ThreadDiffController'
 import ThreadReviewCodeController from './ThreadReviewCodeController'
 import ThreadReviewAddressController from './ThreadReviewAddressController'
+import ThreadFeedbackController from './ThreadFeedbackController'
 import ThreadRunLogController from './ThreadRunLogController'
 import LocalTurnsController from './LocalTurnsController'
 import ThreadEnvironmentController from './ThreadEnvironmentController'
@@ -135,6 +136,7 @@ const Threads = {
     ThreadDiffController: Object.assign(ThreadDiffController, ThreadDiffController),
     ThreadReviewCodeController: Object.assign(ThreadReviewCodeController, ThreadReviewCodeController),
     ThreadReviewAddressController: Object.assign(ThreadReviewAddressController, ThreadReviewAddressController),
+    ThreadFeedbackController: Object.assign(ThreadFeedbackController, ThreadFeedbackController),
     ThreadRunLogController: Object.assign(ThreadRunLogController, ThreadRunLogController),
     LocalTurnsController: Object.assign(LocalTurnsController, LocalTurnsController),
     ThreadEnvironmentController: Object.assign(ThreadEnvironmentController, ThreadEnvironmentController),

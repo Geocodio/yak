@@ -18,7 +18,7 @@ function restLatestSkillRun(): ActionRun
 beforeEach(function () {
     config()->set('yak.plugins_dir', sys_get_temp_dir() . '/yak-no-plugins');
     config()->set('yak.skills_dir', sys_get_temp_dir() . '/yak-no-skills');
-    $this->user = User::factory()->create();
+    $this->user = User::factory()->admin()->create();
 });
 
 it('runs the claude command for each change and says what happened', function (string $method, string $route, array $parameters, array $data, string $command, string $message, string $output = 'ok') {
@@ -138,3 +138,22 @@ it('lets nobody who is signed out see or change skills', function () {
 
     Queue::assertNothingPushed();
 });
+
+it('lets a member look at the skills and change nothing', function (string $method, string $route, array $parameters = []) {
+    Queue::fake();
+    $this->actingAs(User::factory()->create());
+
+    $this->{$method}(route($route, $parameters), ['name' => 'code-review', 'enabled' => true, 'source' => 'github:acme/plugins'])->assertForbidden();
+
+    expect(ActionRun::query()->count())->toBe(0);
+    Queue::assertNothingPushed();
+    $this->get(route('skills'))->assertOk();
+})->with([
+    'install' => ['post', 'skills.install'],
+    'enable or disable' => ['patch', 'skills.update', ['a@b']],
+    'update' => ['post', 'skills.upgrade', ['a@b']],
+    'uninstall' => ['delete', 'skills.destroy', ['a@b']],
+    'add a marketplace' => ['post', 'marketplaces.store'],
+    'refresh the marketplaces' => ['post', 'marketplaces.refresh'],
+    'remove a marketplace' => ['delete', 'marketplaces.destroy', ['acme']],
+]);
