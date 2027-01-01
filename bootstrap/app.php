@@ -2,9 +2,11 @@
 
 use App\Channels\Drone\PollCommand;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TeleportError;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
+use App\Http\Middleware\AuthenticateBuildMac;
 use App\Http\Middleware\AuthenticateDevice;
 use App\Http\Middleware\ClientProtocol;
 use App\Http\Middleware\DesktopSession;
@@ -62,7 +64,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // A saved file keeps its trailing newline and edge whitespace byte for byte.
         // A note keeps the lines it pins exactly as they are in the file, blank lines and indentation included. An API request is sent as typed: edge spaces, line breaks and an empty value are part of it.
         $keepsLinesAsTyped = fn (Request $request): bool => $request->isMethod('POST') && $request->is('threads/*/notes', 'threads/*/api-requests');
-        $middleware->trimStrings(except: [fn (Request $request): bool => $request->isMethod('PUT') && $request->is('threads/*/files/content', 'api/app/v1/threads/*/files/content'), $keepsLinesAsTyped]);
+        // The quote of a review question is matched against the lines of the file, so its indentation stays.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->isMethod('PUT') && $request->is('threads/*/files/content', 'api/app/v1/threads/*/files/content'), fn (Request $request): bool => $request->isMethod('POST') && $request->is('reviews/*/questions'), $keepsLinesAsTyped]);
         $middleware->convertEmptyStringsToNull(except: [$keepsLinesAsTyped]);
         $middleware->trustProxies(at: ['127.0.0.1', '172.16.0.0/12']);
         $middleware->alias([
@@ -71,6 +74,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'ssh-internal-token' => VerifySshInternalToken::class,
             'client.protocol' => ClientProtocol::class,
             'auth.device' => AuthenticateDevice::class,
+            'auth.mac' => AuthenticateBuildMac::class,
             'device.kind' => EnsureDeviceKind::class,
             'not.desktop' => EnsureNotDesktopSession::class,
             'task.drive' => EnsureTaskDriveRights::class,
@@ -81,7 +85,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // The preview cookie is minted as a raw Set-Cookie header on the preview host, so it is never Laravel-encrypted.
         $middleware->encryptCookies(except: [PreviewAccess::COOKIE_NAME]);
         // The embed hand-off has no session yet; the single-use code in its body, the user agent and Sec-Fetch-Site guard it.
-        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'internal/*', 'app/embed/session', 'desktop/session']);
+        $middleware->validateCsrfTokens(except: ['api/cli/*', 'api/app/*', 'api/mac/*', 'internal/*', 'app/embed/session', 'desktop/session']);
         $middleware->web(append: [
             AppEmbedSession::class,
             DesktopSession::class,
@@ -127,7 +131,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // A tab still open on a thread that was just deleted lands on the home page with the delete's outcome, not on a 404 it would reload into.
         $exceptions->render(fn (NotFoundHttpException $e, Request $request) => ThreadActionRunsData::redirectAfterDelete($request));
 
-        // The CLI and app APIs answer every error as {"error", "message", "details"?}.
+        // The CLI, app and build Mac APIs answer every error as {"error", "message", "details"?}.
         $exceptions->render(function (ValidationException $e, Request $request) {
             if (ClientApi::for($request) === null) {
                 return null;
@@ -149,6 +153,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 'message' => 'The request is not valid.',
                 'details' => ['errors' => ['path' => [$e->getMessage()]]],
             ], 422);
+        });
+        // The client APIs answer it like every failed sandbox command, below.
+        $exceptions->render(function (SandboxServerUnreachable $e, Request $request) {
+            if (ClientApi::for($request) !== null || ! $request->expectsJson()) {
+                return null;
+            }
+
+            return response()->json(['error' => SandboxServerUnreachable::CODE, 'message' => SandboxServerUnreachable::SENTENCE], 503);
         });
         $exceptions->render(function (SandboxCommandFailed $e, Request $request) {
             if (ClientApi::for($request) === null) {
@@ -176,7 +188,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $exceptions->render(function (ThreadActionRefused $e, Request $request) {
             if (ClientApi::for($request) === null) {
-                if (! $request->routeIs('threads.*')) {
+                if (! $request->routeIs('threads.*', 'projects.*')) {
                     return null;
                 }
 

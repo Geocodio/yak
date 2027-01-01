@@ -13,7 +13,8 @@ final class E2eBrokerWire
 {
     public const int MAX_CHANNELS = 200;
 
-    public const int MAX_COMMAND_BYTES = 65_536;
+    /** The real broker has no limit. A start carries the system prompt and every tool, which is over 64 KiB. */
+    public const int MAX_COMMAND_BYTES = 262_144;
 
     private const string CHANNEL_SET = 'broker:channels';
 

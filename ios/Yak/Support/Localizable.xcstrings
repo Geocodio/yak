@@ -31,22 +31,12 @@
         }
       }
     },
-    "address.footnote" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "You sign in with Google on your instance and approve this device. The app talks only to your instance."
-          }
-        }
-      }
-    },
     "address.found" : {
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yak found. It works with this app version."
+            "value" : "Works with this app"
           }
         }
       }
@@ -76,7 +66,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Connect to your Yak"
+            "value" : "Enter the address"
           }
         }
       }
@@ -86,7 +76,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Waiting for you to approve this device"
+            "value" : "Approve this device"
           }
         }
       }
@@ -96,7 +86,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Finish signing in with Google, then approve this device on your instance."
+            "value" : "Finish signing in, then approve it on your Yak"
           }
         }
       }
@@ -171,16 +161,6 @@
         }
       }
     },
-    "connect.body" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yak runs on your company's own server. Pair this device with it to work on your threads from anywhere."
-          }
-        }
-      }
-    },
     "connect.enterAddress" : {
       "localizations" : {
         "en" : {
@@ -217,7 +197,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "No typing and no sign-in on this device"
+            "value" : "No typing and no sign-in"
           }
         }
       }
@@ -358,6 +338,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@ does not answer"
+          }
+        }
+      }
+    },
+    "notice.getUpdate" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get the update"
           }
         }
       }
@@ -618,6 +608,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Scan again"
+          }
+        }
+      }
+    },
+    "paired.detail" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Turn on notifications to know when a thread needs you"
+          }
+        }
+      }
+    },
+    "paired.later" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not now"
+          }
+        }
+      }
+    },
+    "paired.title %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Paired with %@"
           }
         }
       }
@@ -927,7 +947,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Enter an address instead"
+            "value" : "Enter an address"
           }
         }
       }
@@ -937,7 +957,17 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Point the camera at the code on your Yak dashboard."
+            "value" : "Point the camera at the code"
+          }
+        }
+      }
+    },
+    "scan.light" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Light"
           }
         }
       }
@@ -947,7 +977,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Yak cannot use the camera here. Allow camera access in Settings, or enter the address of your Yak instead."
+            "value" : "Allow the camera in iOS Settings, or enter the address of your Yak"
           }
         }
       }
@@ -957,7 +987,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "The camera is not available"
+            "value" : "The camera is off"
           }
         }
       }
@@ -1132,6 +1162,16 @@
         }
       }
     },
+    "settings.signedOut" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Signed out"
+          }
+        }
+      }
+    },
     "settings.remove" : {
       "localizations" : {
         "en" : {
@@ -1177,7 +1217,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "A PR opens or its checks change"
+            "value" : "A PR opens or its CI changes"
           }
         }
       }

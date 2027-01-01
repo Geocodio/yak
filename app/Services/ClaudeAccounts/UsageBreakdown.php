@@ -4,6 +4,7 @@ namespace App\Services\ClaudeAccounts;
 
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Support\TaskPageUrl;
 use Carbon\CarbonImmutable;
@@ -12,12 +13,13 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Where the usage of a Claude account goes: its runs in four groups of work,
+ * Where the usage of a Claude account goes: its runs in five groups of work,
  * priced at API rates, and for one group the parts, models and the threads or
- * pull requests that used the most.
+ * pull requests that used the most. A question to Ask Yak is private: the group has its
+ * total for the whole account, and lists only the viewer's own days.
  *
  * @phpstan-type Totals array{runs: int, costUsd: float}
- * @phpstan-type Period array{accountId: int, days: int, groups: array{deep: Totals, fast: Totals, thread: Totals, setup: Totals}}
+ * @phpstan-type Period array{accountId: int, days: int, groups: array{deep: Totals, fast: Totals, thread: Totals, setup: Totals, ask: Totals}}
  * @phpstan-type Share array{name: string, costUsd: float}
  * @phpstan-type Item array{title: string, detail: string, url: ?string, costUsd: float, lastAt: string}
  * @phpstan-type Detail array{accountId: int, group: string, days: int, byPart: ?list<Share>, byModel: list<Share>, items: list<Item>, itemCount: int}
@@ -26,14 +28,14 @@ final class UsageBreakdown
 {
     public const PERIODS = [7, 14, 35];
 
-    public const GROUPS = ['deep', 'fast', 'thread', 'setup'];
+    public const GROUPS = ['deep', 'fast', 'thread', 'setup', 'ask'];
 
     public const MAX_ITEMS = 200;
 
     /** What a run of the account costs: review runs record `cost_usd`, thread turns `recorded_cost_usd`. */
     public const COST = 'cost_usd + recorded_cost_usd';
 
-    private const GROUP_CASE = "case when kind = 'review_deep' then 'deep' when kind = 'review' then 'fast' when kind = 'setup' then 'setup' else 'thread' end";
+    private const GROUP_CASE = "case when kind = 'review_deep' then 'deep' when kind = 'review' then 'fast' when kind = 'setup' then 'setup' when kind = 'ask' then 'ask' else 'thread' end";
 
     /**
      * Token weights relative to plain input, the same ratios on every Claude
@@ -76,7 +78,7 @@ final class UsageBreakdown
                     $groups[$row->work] = ['runs' => (int) $row->{"runs_{$days}"}, 'costUsd' => round((float) $row->{"cost_{$days}"}, 2)];
                 }
 
-                /** @var array{deep: Totals, fast: Totals, thread: Totals, setup: Totals} $groups */
+                /** @var array{deep: Totals, fast: Totals, thread: Totals, setup: Totals, ask: Totals} $groups */
                 $periods[] = ['accountId' => $accountId, 'days' => $days, 'groups' => $groups];
             }
         }
@@ -87,7 +89,7 @@ final class UsageBreakdown
     /**
      * @return Detail
      */
-    public function detail(int $accountId, string $group, int $days, int $limit, CarbonImmutable $now): array
+    public function detail(int $accountId, string $group, int $days, int $limit, CarbonImmutable $now, User $viewer): array
     {
         $runs = fn (): Builder => TaskRun::query()
             ->where('claude_account_id', $accountId)
@@ -95,6 +97,13 @@ final class UsageBreakdown
             ->whereRaw(self::GROUP_CASE . ' = ?', [$group]);
 
         $usage = $runs()->get(['id', 'cost_usd', 'recorded_cost_usd', 'model_usage', 'part_usage']);
+
+        if ($group === 'ask') {
+            $ownDays = $this->ownDays($runs(), $viewer);
+
+            return ['accountId' => $accountId, 'group' => $group, 'days' => $days, 'byPart' => null, 'byModel' => $this->byModel($usage), 'items' => array_slice($ownDays, 0, $limit), 'itemCount' => count($ownDays)];
+        }
+
         $isThread = $group === 'thread';
 
         $itemKeys = $isThread
@@ -119,6 +128,28 @@ final class UsageBreakdown
             'items' => $this->items($top),
             'itemCount' => $itemCount,
         ];
+    }
+
+    /**
+     * The viewer's own questions, a row per day, most usage first. Nobody else's are named or counted per person.
+     *
+     * @param  Builder<TaskRun>  $runs
+     * @return list<Item>
+     */
+    private function ownDays(Builder $runs, User $viewer): array
+    {
+        /** @var list<object{day: string, runs: int|string, cost: float|string, last_at: string}> $rows */
+        $rows = $runs->where('driver_user_id', $viewer->id)->toBase()
+            ->selectRaw('date(started_at) as day, count(*) as runs, sum(' . self::COST . ') as cost, max(started_at) as last_at')
+            ->groupByRaw('date(started_at)')->orderByDesc('cost')->get()->all();
+
+        return array_map(fn (object $row): array => [
+            'title' => 'Your questions of ' . CarbonImmutable::parse($row->day)->format('F j'),
+            'detail' => (int) $row->runs === 1 ? '1 question' : "{$row->runs} questions",
+            'url' => null,
+            'costUsd' => round((float) $row->cost, 2),
+            'lastAt' => CarbonImmutable::parse($row->last_at)->toIso8601String(),
+        ], $rows);
     }
 
     /**

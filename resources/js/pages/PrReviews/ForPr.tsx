@@ -6,6 +6,7 @@ import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActi
 import type { PaletteAction } from '@/commandPalette/types';
 import { useEmbed } from '@/embed/useEmbed';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SETTINGS_COLUMN, settingsCrumbs } from '@/layouts/SettingsLayout';
 import { Prose } from '@/components/Prose';
 import { FindingsBlock } from '@/components/shared/FindingsBlock';
 import { ReviewPipeline } from '@/components/prReviews/ReviewPipeline';
@@ -22,6 +23,7 @@ import { PendingAction } from '@/components/async/PendingAction';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import type { ActionRun } from '@/types/async';
 import type { PullRequestThreadHold } from '@/types/reviews';
+import { Fold } from '@/components/Fold';
 import type { PrReviewForPrSummary, PrReviewPullRequest, PrReviewRun, PrReviewRunStatus } from '@/types/prReviews';
 
 type Props = PageProps<{
@@ -38,8 +40,8 @@ type Props = PageProps<{
 
 const STATUS: Record<PrReviewRunStatus, { label: string; tone: 'ok' | 'fail' | 'info' | 'neutral' }> = {
     queued: { label: 'Queued', tone: 'neutral' },
-    reviewing: { label: 'Reviewing', tone: 'info' },
-    reviewed: { label: 'Reviewed', tone: 'ok' },
+    reviewing: { label: 'Checking', tone: 'info' },
+    reviewed: { label: 'Checked', tone: 'ok' },
     failed: { label: 'Failed', tone: 'fail' },
     cancelled: { label: 'Cancelled', tone: 'neutral' },
 };
@@ -75,7 +77,7 @@ function RunCard({ run, pr, modelLabels, isNewest, isShown, onToggle, onOpenLog 
     const isEmbed = useEmbed() !== null;
     const [showDetails, setShowDetails] = useState(false);
     const status = STATUS[run.status];
-    const title = run.scope === 'incremental' ? 'Incremental review' : 'Full review';
+    const title = run.scope === 'incremental' ? 'Incremental check' : 'Full check';
     const findingCount = run.counts.mustFix + run.counts.shouldFix + run.counts.consider;
     const isFailed = run.status === 'failed';
     const isExpanded = isNewest || isFailed || isShown;
@@ -104,40 +106,42 @@ function RunCard({ run, pr, modelLabels, isNewest, isShown, onToggle, onOpenLog 
                     </Button>
                 )}
             </div>
-            {isExpanded && (
-                <div className="mt-3 space-y-3">
-                    {run.isLive && (
-                        <p className="text-[13px] text-muted" data-testid="run-live">
-                            {run.latestActivity ?? (run.status === 'queued' ? 'Waiting for a free sandbox.' : 'Starting the review.')}
-                        </p>
-                    )}
-                    {run.error !== null && (
-                        <div data-testid="run-error">
-                            <p className="text-[13px] font-medium text-body">Review could not finish.</p>
-                            <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-muted">{showDetails && run.errorDetails !== null ? run.errorDetails : run.error}</p>
-                            {run.errorIsTruncated && (
-                                <button type="button" onClick={() => setShowDetails((value) => !value)} className="mt-1 text-[12px] text-accent-text hover:underline" data-testid="run-error-toggle">
-                                    {showDetails ? 'Hide details' : 'Show details'}
-                                </button>
-                            )}
-                        </div>
-                    )}
-                    {run.findings === null && run.verdict !== null && <Prose html={run.verdict} className="text-[13px]" />}
-                    {run.findings !== null && <FindingsBlock findings={run.findings} variant="table" />}
-                    {!isEmbed && run.canRerun && (isFailed || run.status === 'cancelled') && (
-                        <div>
-                            <Button
-                                variant="secondary"
-                                pending={form.processing}
-                                onClick={() => form.post(rerunRun.url({ repoSlug: pr.repoSlug, prNumber: pr.number, task: run.id }), { preserveScroll: true })}
-                                data-testid="run-rerun"
-                            >
-                                Re-run this review
-                            </Button>
-                        </div>
-                    )}
-                </div>
-            )}
+            <Fold isOpen={isExpanded}>
+                {isExpanded && (
+                    <div className="mt-3 space-y-3">
+                        {run.isLive && (
+                            <p className="text-[13px] text-muted" data-testid="run-live">
+                                {run.latestActivity ?? (run.status === 'queued' ? 'Waiting for a free sandbox.' : 'Starting the check.')}
+                            </p>
+                        )}
+                        {run.error !== null && (
+                            <div data-testid="run-error">
+                                <p className="text-[13px] font-medium text-body">Yak could not finish its check.</p>
+                                <p className="mt-1 whitespace-pre-wrap break-words text-[13px] text-muted">{showDetails && run.errorDetails !== null ? run.errorDetails : run.error}</p>
+                                {run.errorIsTruncated && (
+                                    <button type="button" onClick={() => setShowDetails((value) => !value)} className="mt-1 text-[12px] text-accent-text hover:underline" data-testid="run-error-toggle">
+                                        {showDetails ? 'Hide details' : 'Show details'}
+                                    </button>
+                                )}
+                            </div>
+                        )}
+                        {run.findings === null && run.verdict !== null && <Prose html={run.verdict} className="text-[13px]" />}
+                        {run.findings !== null && <FindingsBlock findings={run.findings} variant="table" />}
+                        {!isEmbed && run.canRerun && (isFailed || run.status === 'cancelled') && (
+                            <div>
+                                <Button
+                                    variant="secondary"
+                                    pending={form.processing}
+                                    onClick={() => form.post(rerunRun.url({ repoSlug: pr.repoSlug, prNumber: pr.number, task: run.id }), { preserveScroll: true })}
+                                    data-testid="run-rerun"
+                                >
+                                    Re-run this check
+                                </Button>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }
@@ -179,7 +183,7 @@ function SidePanel({ panel }: { panel: PrReviewPullRequest }) {
                     </Row>
                 )}
             </PanelGroup>
-            <PanelGroup title="Reviews">
+            <PanelGroup title="Yak checks">
                 <Row label="Runs">
                     {panel.runCount}
                     {panel.failedCount > 0 ? ` (${panel.failedCount} failed)` : ''}
@@ -227,7 +231,7 @@ function ThreadHoldCallout({ hold }: { hold: PullRequestThreadHold }) {
             )}
             {!hold.isHeld && hold.startUrl !== null && (
                 <Link href={hold.startUrl} className={linkButtonClass} data-testid="thread-hold-start">
-                    Work through this review in a thread
+                    Work through this check in a thread
                 </Link>
             )}
         </div>
@@ -285,11 +289,11 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
     const actions = useMemo<PaletteAction[]>(
         () => [
             { id: 'review-open-pull-request', label: 'Open the pull request on GitHub', keywords: ['pr', 'github', 'pull request'], hint: 'new window', href: pr.url, run: () => window.open(pr.url, '_blank', 'noopener') },
-            { id: 'review-rerun', label: 'Re-run this review', keywords: ['review', 'again', 'retry'], run: () => rerunReviewRef.current() },
+            { id: 'review-rerun', label: 'Re-run this check', keywords: ['check', 'review', 'again', 'retry'], run: () => rerunReviewRef.current() },
         ],
         [pr.url],
     );
-    useCommandPaletteActions('This review', actions);
+    useCommandPaletteActions('This check', actions);
 
     return (
         <>
@@ -308,11 +312,11 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 </div>
             ) : (
                 <PageHeader
-                    crumbs={['PR reviews', `${pr.repoSlug} #${pr.number}`]}
+                    crumbs={settingsCrumbs('pr-reviews', `${pr.repoSlug} #${pr.number}`)}
                     actions={
                         <div className="flex items-center gap-2">
                             <Button variant="primary" pending={isRerunPending} onClick={rerunReview} data-testid="rerun-review">
-                                {hasRuns ? 'Re-run review' : 'Review this pull request'}
+                                {hasRuns ? 'Re-run check' : 'Check this pull request'}
                             </Button>
                             {pullRequest.preview !== null && (
                                 <a href={pullRequest.preview.url} target="_blank" rel="noopener" className={linkButtonClass} data-testid="review-preview">
@@ -331,17 +335,17 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
             {!isEmbed && threadHold !== null && <ThreadHoldCallout hold={threadHold} />}
             {actionRun?.status === 'pending' && (
                 <div className="border-b border-hair px-4 py-3 sm:px-5">
-                    <PendingAction run={actionRun} status="Fetching the pull request from GitHub and queueing the review" />
+                    <PendingAction run={actionRun} status="Fetching the pull request from GitHub and queueing the check" />
                 </div>
             )}
             {actionRun?.status === 'failed' && (
                 <div className="border-b border-hair px-4 py-3 sm:px-5">
-                    <JobFailure title="Could not re-run the review" message={actionRun.message} onRetry={isEmbed ? undefined : rerunReview} isRetrying={form.processing} />
+                    <JobFailure title="Could not re-run the check" message={actionRun.message} onRetry={isEmbed ? undefined : rerunReview} isRetrying={form.processing} />
                 </div>
             )}
 
-            <div className="border-b border-hair px-4 py-3 sm:px-5">
-                <h1 className="truncate text-[15px] font-medium text-body">{pr.title}</h1>
+            <div className={cn(SETTINGS_COLUMN, 'pb-3 pt-6')}>
+                <h1 className="truncate text-[18px] font-semibold text-body">{pr.title}</h1>
                 <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-[12px] text-muted" data-testid="review-subline">
                     {pullRequest.author !== null && <span>opened by {pullRequest.author}</span>}
                     {pullRequest.branch !== null && <span className="font-mono">{pullRequest.branch}</span>}
@@ -349,7 +353,7 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
             </div>
 
             {description !== null && (
-                <details className="group border-b border-hair px-4 py-2 sm:px-5" data-testid="pr-description">
+                <details className={cn(SETTINGS_COLUMN, 'group py-2')} data-testid="pr-description">
                     <summary className="flex cursor-pointer list-none items-center gap-1.5 text-[13px] font-medium text-body [&::-webkit-details-marker]:hidden" data-testid="pr-description-toggle">
                         <ChevronRight size={14} aria-hidden className="transition-transform group-open:rotate-90" />
                         Pull request description
@@ -358,7 +362,8 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                 </details>
             )}
 
-            <div className="min-h-0 flex-1 overflow-auto px-4 py-4 sm:px-5">
+            <div className="min-h-0 flex-1 overflow-auto">
+                <div className={cn(SETTINGS_COLUMN, 'py-4')}>
                 {runs[0]?.pipeline != null && (
                     <div className="mb-4">
                         <ReviewPipeline key={runs[0].id} pipeline={runs[0].pipeline} modelLabels={modelLabels} />
@@ -385,15 +390,15 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                                             return next;
                                         })
                                     }
-                                    onOpenLog={() => setLogTarget({ kind: 'url', id: run.logUrl, entryId: null, headline: `${run.scope === 'incremental' ? 'Incremental' : 'Full'} review at ${formatWhen(run.startedAt)}` })}
+                                    onOpenLog={() => setLogTarget({ kind: 'url', id: run.logUrl, entryId: null, headline: `${run.scope === 'incremental' ? 'Incremental' : 'Full'} check at ${formatWhen(run.startedAt)}` })}
                                 />
                             ))
                         ) : (
                             <div className="rounded-card border border-hair bg-panel px-5 py-12 text-center text-[13px] text-muted shadow-card" data-testid="review-empty">
-                                <p>Yak has not reviewed this pull request.</p>
+                                <p>Yak has not checked this pull request.</p>
                                 {!isEmbed && (
                                     <Button variant="primary" className="mt-4" pending={isRerunPending} onClick={rerunReview} data-testid="review-empty-button">
-                                        Review this pull request
+                                        Check this pull request
                                     </Button>
                                 )}
                             </div>
@@ -401,8 +406,9 @@ export default function ForPr({ pr, runs, pullRequest, description, modelLabels,
                     </div>
                     <SidePanel panel={pullRequest} />
                 </div>
+                </div>
             </div>
-            <RunLogOverlay target={logTarget} runs={[...runs].reverse().map((run) => ({ target: { kind: 'url', id: run.logUrl, entryId: null, headline: `${run.scope === 'incremental' ? 'Incremental' : 'Full'} review at ${formatWhen(run.startedAt)}` }, meta: runLogMeta(run, modelLabels) }))} onSelectRun={setLogTarget} isLive={runs.some((run) => run.isLive && run.logUrl === logTarget?.id)} onClose={() => setLogTarget(null)} />
+            <RunLogOverlay target={logTarget} runs={[...runs].reverse().map((run) => ({ target: { kind: 'url', id: run.logUrl, entryId: null, headline: `${run.scope === 'incremental' ? 'Incremental' : 'Full'} check at ${formatWhen(run.startedAt)}` }, meta: runLogMeta(run, modelLabels) }))} onSelectRun={setLogTarget} isLive={runs.some((run) => run.isLive && run.logUrl === logTarget?.id)} onClose={() => setLogTarget(null)} />
         </>
     );
 }

@@ -15,6 +15,7 @@ test('accepts each message type', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.scroll', x: 0, y: 300 }), { type: 'yak.notes.scroll', x: 0, y: 300, maxY: null, pageHeight: null });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'n' }), { type: 'yak.notes.key', key: 'n' });
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.key', key: 'Escape' }), { type: 'yak.notes.key', key: 'Escape' });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.turn', key: 'ArrowRight' }), { type: 'yak.notes.turn', key: 'ArrowRight' });
 });
 
 test('drops an unknown type, a string, a huge selector, a NaN rect and 501 items', () => {
@@ -29,6 +30,7 @@ test('drops an unknown type, a string, a huge selector, a NaN rect and 501 items
     assert.equal(readFrameMessage({ type: 'yak.notes.hover', rect: { ...rect, width: Infinity } }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.scroll', x: 'a', y: 1 }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.key', key: 'x' }), null);
+    assert.equal(readFrameMessage({ type: 'yak.notes.turn', key: 'Enter' }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: Array.from({ length: 501 }, (_, index) => ({ key: `k${index}`, rect })) }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: [{ key: 'k', rect: { ...rect, y: Number.NaN } }] }), null);
     assert.equal(readFrameMessage({ type: 'yak.notes.rects', items: 'x' }), null);
@@ -101,4 +103,16 @@ test('acceptsFrameMessage needs the frame window and, when given, the preview or
 test('reads whether a person types in the page, and nothing else in its place', () => {
     assert.deepEqual(readFrameMessage({ type: 'yak.notes.typing', on: true }), { type: 'yak.notes.typing', on: true });
     assert.equal(readFrameMessage({ type: 'yak.notes.typing', on: 'yes' }), null);
+});
+
+test('reads an empty page with its first error cut short, and the retry page of the proxy', () => {
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.empty', on: true, error: 'x'.repeat(400) }), { type: 'yak.notes.empty', on: true, error: 'x'.repeat(300) });
+    assert.deepEqual(readFrameMessage({ type: 'yak.notes.empty', on: false, error: 5 }), { type: 'yak.notes.empty', on: false, error: null });
+    assert.equal(readFrameMessage({ type: 'yak.notes.empty', on: true, error: 'a\n\nb\u200b\u202ec\u0007' })?.error, 'a b c');
+    for (const invisible of ['\u{fe0f}', '\u{e0100}', '\u{34f}', '\u{3164}']) {
+        assert.equal(readFrameMessage({ type: 'yak.notes.empty', on: true, error: `a${invisible}b` })?.error, 'a b');
+    }
+    assert.equal(readFrameMessage({ type: 'yak.notes.empty' }), null);
+    assert.deepEqual(readFrameMessage({ type: 'yak.preview.unreachable', on: true, extra: 1 }), { type: 'yak.preview.unreachable', on: true });
+    assert.equal(readFrameMessage({ type: 'yak.preview.unreachable' }), null);
 });

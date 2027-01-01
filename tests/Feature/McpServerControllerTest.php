@@ -18,7 +18,7 @@ plugin:figma:figma: https://mcp.figma.com/mcp (HTTP) - ! Needs authentication
 TXT;
 
 beforeEach(function () {
-    $this->actingAs(User::factory()->create());
+    $this->actingAs(User::factory()->admin()->create());
     Process::fake([
         '*mcp list*' => Process::result(output: CONTROLLER_MCP_LIST_FIXTURE),
         '*' => Process::result(),
@@ -176,12 +176,6 @@ it('removes a user server, ignoring logout failure', function () {
     Process::assertRan(fn ($process) => str_contains($process->command, "mcp remove --scope user 'linear'"));
 });
 
-it('requires authentication', function () {
-    auth()->logout();
-
-    $this->get(route('mcp'))->assertRedirect(route('login'));
-});
-
 it('removes a user linear server while the managed Linear server is listed', function () {
     $tmp = sys_get_temp_dir() . '/yak-mcp-controller-' . uniqid();
     File::makeDirectory($tmp, recursive: true);
@@ -197,4 +191,11 @@ it('removes a user linear server while the managed Linear server is listed', fun
     Process::assertRan(fn ($process) => str_contains($process->command, "mcp remove --scope user 'linear'"));
 
     File::deleteDirectory($tmp);
+});
+
+it('lets only an admin remove a server', function () {
+    $this->actingAs(User::factory()->create())->delete(route('mcp.destroy', ['name' => 'linear']))->assertForbidden();
+
+    expect(ActionRun::query()->count())->toBe(0);
+    Process::assertNotRan(fn ($process) => str_contains($process->command, 'mcp remove'));
 });

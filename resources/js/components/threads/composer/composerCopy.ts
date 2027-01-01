@@ -8,20 +8,21 @@ const DEFAULT = { placeholder: 'Message Yak', hint: DEFAULT_HINT, isDefaultHint:
 
 const savedFor = (when: string) => ({
     isDefaultHint: false,
-    placeholder: `Message Yak. It reads this ${when}.`,
+    placeholder: 'Message Yak',
     hint: `Enter to send. Yak reads it ${when}.`,
 });
 
-/** The composer placeholder and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
+/** The composer placeholder, which must fit on one line of a phone, and the hint line beside the attach button for the thread's current state. `isDefaultHint` is true while the hint is the plain send hint, which a channel hint may replace. */
 export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer['state'], teleportState: TeleportData['state'], isOwnerless = false, isIdea = false): { placeholder: string; hint: string; isDefaultHint: boolean } {
     if (teleportState === 'waiting') {
         return { ...DEFAULT, hint: TELEPORT_WAITING_HINT, isDefaultHint: false };
     }
     switch (notice?.kind) {
         case 'restoring':
+        case 'server_unreachable':
             return savedFor('once the sandbox is back');
         case 'usage_limit':
-            return { ...DEFAULT, placeholder: 'Message Yak. It reads this after the limit resets.' };
+            return savedFor('after the limit resets');
         case 'waiting_for_account':
             return savedFor('when its turn starts');
         case 'waiting_for_repository':
@@ -37,7 +38,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
         return { placeholder: 'Write a note for Yak…', hint: `Send a note and Yak tries again with it.${isOwnerless ? ' Your first message makes you the owner.' : ''}`, isDefaultHint: false };
     }
     if (state === 'working') {
-        return { ...DEFAULT, placeholder: 'Add a message. Yak reads it as soon as it can.' };
+        return { ...DEFAULT, placeholder: 'Add a message' };
     }
     return isIdea ? { ...DEFAULT, placeholder: 'Say anything about this idea' } : DEFAULT;
 }

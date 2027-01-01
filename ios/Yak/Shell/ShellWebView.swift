@@ -40,6 +40,27 @@ final class ShellWebPage: NSObject, ShellPage {
         return lines.joined(separator: "\n")
     }
 
+    /// The page says that it shows before its scripts have drawn anything. `summit` is set by `Land.tsx`.
+    private static let findsLand = """
+        const end = performance.now() + 1500;
+        while (performance.now() < end) {
+            const land = document.querySelector('[data-testid=start-land][data-summit-x]');
+            if (land) {
+                const edge = land.getBoundingClientRect();
+                const { summitX, summitY, scale } = land.dataset;
+                const [x, y] = [edge.left + Number(summitX), edge.top + Number(summitY)];
+                // Around the summit lies only what holds the whole column, unless a part of the page covers the yak.
+                const column = document.querySelector('[data-testid=start-screen]');
+                const isCovered = !document.elementFromPoint(x, y - 20)?.contains(column);
+                return { x, y, scale: Number(scale), isCovered };
+            }
+            const app = document.getElementById('app');
+            if (app ? app.childElementCount > 0 : document.readyState !== 'loading') { return null; }
+            await new Promise((done) => setTimeout(done, 30));
+        }
+        return null;
+        """
+
     let webView: WKWebView
     private weak var model: ShellModel?
     private var observations: [NSKeyValueObservation] = []
@@ -65,7 +86,10 @@ final class ShellWebPage: NSObject, ShellPage {
         configuration.ignoresViewportScaleLimits = true
         // The web app opens some windows after it asked the server. A preview runs the code of a branch and may not.
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = model.kind == .yak
-        webView = WKWebView(frame: .zero, configuration: configuration)
+        webView =
+            model.kind == .yak
+            ? BarlessWebView(frame: .zero, configuration: configuration)
+            : WKWebView(frame: .zero, configuration: configuration)
         super.init()
         if model.kind == .yak {
             configuration.userContentController.add(WeakMessageHandler(self), name: Self.handlerName)
@@ -99,12 +123,28 @@ final class ShellWebPage: NSObject, ShellPage {
                 MainActor.assumeIsolated { model?.addressChanged(view.url) }
             },
             webView.observe(\.themeColor) { [weak model] view, _ in
-                MainActor.assumeIsolated { model?.colorChanged(view.themeColor?.cgColor) }
+                MainActor.assumeIsolated {
+                    model?.colorChanged(view.themeColor?.cgColor)
+                    // It shows below the page above the keyboard. A light page can be on a dark phone.
+                    view.backgroundColor = view.themeColor ?? background
+                    view.scrollView.backgroundColor = view.themeColor ?? background
+                }
+            },
+            webView.observe(\.estimatedProgress) { [weak model] view, _ in
+                MainActor.assumeIsolated { model?.progressChanged(view.estimatedProgress) }
             },
             webView.observe(\.isLoading) { [weak model] view, _ in
                 MainActor.assumeIsolated { model?.loadingChanged(view.isLoading) }
             },
         ]
+    }
+
+    func landOfPage() async -> LandArrival? {
+        // A page that hangs or is replaced may never answer, and the cover waits for this.
+        await firstAnswer(within: .seconds(2)) { [webView] in
+            let answer = try? await webView.callAsyncJavaScript(Self.findsLand, in: nil, contentWorld: .defaultClient)
+            return LandArrival(answer: answer ?? nil)
+        }
     }
 
     func load(_ request: URLRequest) {
@@ -196,7 +236,9 @@ extension ShellWebPage: WKNavigationDelegate {
     {
         let http = response.response as? HTTPURLResponse
         if response.isForMainFrame, let http, let url = http.url, let model,
-            !model.mayShow(status: http.statusCode, of: url)
+            !model.mayShow(
+                status: http.statusCode, of: url,
+                isUpdating: http.value(forHTTPHeaderField: "X-Yak-Updating") != nil)
         {
             return .cancel
         }
@@ -342,6 +384,25 @@ extension ShellWebPage: WKDownloadDelegate {
     }
 }
 
+/// What `work` answers, or nil when that takes longer than `limit`. It does not wait for work that ignores a cancel.
+@MainActor
+func firstAnswer<Answer: Sendable>(within limit: Duration, of work: @escaping @MainActor () async -> Answer?) async
+    -> Answer?
+{
+    await withCheckedContinuation { continuation in
+        var waiting: CheckedContinuation<Answer?, Never>? = continuation
+        func finish(_ answer: Answer?) {
+            waiting?.resume(returning: answer)
+            waiting = nil
+        }
+        Task { finish(await work()) }
+        Task {
+            try? await Task.sleep(for: limit)
+            finish(nil)
+        }
+    }
+}
+
 // MARK: Messages of the web app
 
 extension ShellWebPage: WKScriptMessageHandler {
@@ -351,6 +412,14 @@ extension ShellWebPage: WKScriptMessageHandler {
         else { return }
         model.onMessage(message)
     }
+}
+
+/// Without the bar of arrows above the keyboard. It covers the lowest button of a sheet and takes room that a folded phone
+/// does not have. A tap beside the field closes the keyboard.
+private final class BarlessWebView: WKWebView {
+    #if !os(visionOS)
+        override var inputAccessoryView: UIView? { nil }
+    #endif
 }
 
 /// Sees every touch on the web view and takes none.

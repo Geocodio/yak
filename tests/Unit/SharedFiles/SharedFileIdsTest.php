@@ -10,6 +10,25 @@ function dealBoard(): string
     return (string) file_get_contents(__DIR__ . '/../../Fixtures/shared-files/deal-board.html');
 }
 
+/** The deal board with ids, from the pass in this process. `add` runs the same pass in a child, which one test checks. */
+function dealBoardWithIds(?string $html = null): string
+{
+    return SharedFileIds::addInThisProcess($html ?? dealBoard());
+}
+
+/** Processor time of this process and its children. A busy machine does not stretch it, as it stretches time on a clock. */
+function sharedFileProcessorSeconds(): float
+{
+    $seconds = 0.0;
+
+    // 0 is this process, 1 its finished children: `add` does its work in one.
+    foreach ([getrusage(0), getrusage(1)] as $usage) {
+        $seconds += $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] + ($usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec']) / 1e6;
+    }
+
+    return $seconds;
+}
+
 function parseBoard(string $html): HTMLDocument
 {
     return HTMLDocument::createFromString($html, LIBXML_NOERROR);
@@ -27,7 +46,7 @@ function cardNamed(HTMLDocument $document, string $heading): Element
 }
 
 it('gives every element in body an id and leaves html, head, body, script and style without one', function () {
-    $document = parseBoard(SharedFileIds::add(dealBoard()));
+    $document = parseBoard(dealBoardWithIds());
 
     foreach (['html', 'head', 'body', 'script', 'style', 'title', 'meta'] as $selector) {
         foreach ($document->querySelectorAll($selector) as $element) {
@@ -49,7 +68,7 @@ it('gives every element in body an id and leaves html, head, body, script and st
 
 it('keeps an id Claude wrote and never gives two elements the same id', function () {
     $html = str_replace('<h1>Deal board</h1>', '<h1 data-yak-id="page-title">Deal board</h1>', dealBoard());
-    $document = parseBoard(SharedFileIds::add($html));
+    $document = parseBoard(dealBoardWithIds($html));
 
     expect($document->querySelector('h1')->getAttribute('data-yak-id'))->toBe('page-title');
 
@@ -64,7 +83,7 @@ it('keeps an id Claude wrote and never gives two elements the same id', function
 it('avoids an id that Claude already wrote on another element', function () {
     $taken = SharedFileIds::idFor(parseBoard(dealBoard())->querySelector('.tag'));
     $html = str_replace('<h1>Deal board</h1>', "<h1 data-yak-id=\"{$taken}\">Deal board</h1>", dealBoard());
-    $document = parseBoard(SharedFileIds::add($html));
+    $document = parseBoard(dealBoardWithIds($html));
 
     $ids = [];
     foreach ($document->querySelectorAll('[data-yak-id]') as $element) {
@@ -76,7 +95,7 @@ it('avoids an id that Claude already wrote on another element', function () {
 });
 
 it('numbers repeated keys in document order', function () {
-    $document = parseBoard(SharedFileIds::add(dealBoard()));
+    $document = parseBoard(dealBoardWithIds());
     $tags = $document->querySelectorAll('.tag');
 
     $first = $tags->item(0)->getAttribute('data-yak-id');
@@ -86,14 +105,14 @@ it('numbers repeated keys in document order', function () {
 });
 
 it('gives an unchanged element the same id after a rewrite that inserts a sibling and drops every id', function () {
-    $first = parseBoard(SharedFileIds::add(dealBoard()));
+    $first = parseBoard(dealBoardWithIds());
     $before = cardNamed($first, 'Meridian Clinics');
     $beforeIds = [$before->getAttribute('data-yak-id')];
     foreach ($before->querySelectorAll('*') as $child) {
         $beforeIds[] = $child->getAttribute('data-yak-id');
     }
 
-    $rewritten = preg_replace('/ data-yak-id="[^"]*"/', '', SharedFileIds::add(dealBoard()));
+    $rewritten = preg_replace('/ data-yak-id="[^"]*"/', '', dealBoardWithIds());
     $rewritten = str_replace(
         '<article class="card"><h3>Meridian Clinics</h3>',
         '<article class="card"><h3>Brightside Dental</h3><p>New lead</p></article><article class="card"><h3>Meridian Clinics</h3>',
@@ -101,7 +120,7 @@ it('gives an unchanged element the same id after a rewrite that inserts a siblin
     );
     expect($rewritten)->not->toContain('data-yak-id');
 
-    $second = parseBoard(SharedFileIds::add($rewritten));
+    $second = parseBoard(dealBoardWithIds($rewritten));
     $after = cardNamed($second, 'Meridian Clinics');
     $afterIds = [$after->getAttribute('data-yak-id')];
     foreach ($after->querySelectorAll('*') as $child) {
@@ -113,8 +132,8 @@ it('gives an unchanged element the same id after a rewrite that inserts a siblin
 });
 
 it('changes the id of an element whose own text changed', function () {
-    $first = parseBoard(SharedFileIds::add(dealBoard()));
-    $second = parseBoard(SharedFileIds::add(str_replace('Pilot with two sites', 'Pilot with five sites', dealBoard())));
+    $first = parseBoard(dealBoardWithIds());
+    $second = parseBoard(dealBoardWithIds(str_replace('Pilot with two sites', 'Pilot with five sites', dealBoard())));
 
     $id = fn (HTMLDocument $document): string => cardNamed($document, 'Meridian Clinics')->querySelector('p')->getAttribute('data-yak-id');
 
@@ -135,7 +154,53 @@ it('leaves the text of script and style out of an element\'s text', function () 
 it('cuts an element\'s text at 80 characters', function () {
     $document = parseBoard('<html><body><p>' . str_repeat('word ', 40) . '</p></body></html>');
 
-    expect(mb_strlen(SharedFileIds::textOf($document->querySelector('p'))))->toBeLessThanOrEqual(80);
+    expect(SharedFileIds::textOf($document->querySelector('p')))->toBe(str_repeat('word ', 16));
+});
+
+it('gives the same ids in a child process as in this one', function () {
+    expect(SharedFileIds::add(dealBoard()))->toBe(dealBoardWithIds());
+});
+
+it('derives an id from the tag, the attributes and the text, not from their order, style or handlers', function () {
+    $id = fn (string $body): string => SharedFileIds::idFor(parseBoard("<html><body>{$body}</body></html>")->body->firstElementChild);
+    $plain = $id('<p class="a" title="t">Hi</p>');
+
+    expect($id('<p title="t" style="color: red" onclick="go()" data-yak-id="x" class="a">Hi</p>'))->toBe($plain)
+        ->and($id('<p class="b" title="t">Hi</p>'))->not->toBe($plain)
+        ->and($id('<div class="a" title="t">Hi</div>'))->not->toBe($plain);
+});
+
+it('writes the place of an element as nth-of-type steps from body', function () {
+    $document = parseBoard('<html><body><div></div><p></p><div><span></span><b></b><span>x</span></div></body></html>');
+
+    expect(SharedFileIds::pathOf($document->querySelector('span:last-child')))->toBe('body > div:nth-of-type(2) > span:nth-of-type(2)')
+        ->and(SharedFileIds::pathOf($document->body))->toBe('body');
+});
+
+it('finds an id only as the whole value of a data-yak-id attribute', function (string $html, bool $expected) {
+    expect(SharedFileIds::hasId($html, 'y1'))->toBe($expected);
+})->with([
+    'double quotes' => ['<p data-yak-id="y1">', true],
+    'single quotes' => ["<p data-yak-id='y1'>", true],
+    'no quotes' => ['<p data-yak-id=y1>', true],
+    'a longer id' => ['<p data-yak-id="y12">', false],
+    'another attribute' => ['<p id="y1">', false],
+]);
+
+it('parses a tree at the element cap and refuses one past it', function () {
+    // html, head and body are three of the elements.
+    $file = fn (int $count): string => '<html><body>' . str_repeat('<i></i>', $count) . '</body></html>';
+
+    expect(SharedFileIds::parse($file(SharedFileIds::MAX_ELEMENTS - 3)))->not->toBeNull()
+        ->and(SharedFileIds::parse($file(SharedFileIds::MAX_ELEMENTS - 2)))->toBeNull();
+});
+
+it('parses a tree at the depth cap and refuses one past it', function () {
+    // html and body are the two levels above the first div.
+    $file = fn (int $count): string => '<html><body>' . str_repeat('<div>', $count) . str_repeat('</div>', $count) . '</body></html>';
+
+    expect(SharedFileIds::parse($file(SharedFileIds::MAX_DEPTH - 1)))->not->toBeNull()
+        ->and(SharedFileIds::parse($file(SharedFileIds::MAX_DEPTH)))->toBeNull();
 });
 
 it('returns a file over the size cap unchanged', function () {
@@ -154,10 +219,11 @@ it('raises the memory limit of this process for the work on a parsed file, and p
     $before = ini_get('memory_limit');
 
     try {
-        ini_set('memory_limit', '128M');
+        // PHP refuses a limit below what the process already uses, which grows with the tests that ran before.
+        ini_set('memory_limit', '500M');
         $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
         expect($during)->toBe(SharedFileIds::PARSE_MEMORY_LIMIT)
-            ->and(ini_get('memory_limit'))->toBe('128M');
+            ->and(ini_get('memory_limit'))->toBe('500M');
 
         ini_set('memory_limit', '-1');
         $during = SharedFileIds::withParseMemory(fn (): string => (string) ini_get('memory_limit'));
@@ -192,10 +258,10 @@ it('gives ids to a deeply nested file under the caps within a fixed time', funct
     $depth = SharedFileIds::MAX_DEPTH - 10;
     $html = '<html><body>' . str_repeat('<div>', $depth) . 'Deep' . str_repeat('</div>', $depth) . '</body></html>';
 
-    $started = microtime(true);
-    $result = SharedFileIds::add($html);
+    $started = sharedFileProcessorSeconds();
+    $result = SharedFileIds::addInThisProcess($html);
 
-    expect(microtime(true) - $started)->toBeLessThan(2.0)
+    expect(sharedFileProcessorSeconds() - $started)->toBeLessThan(2.0)
         ->and(substr_count($result, 'data-yak-id='))->toBe($depth);
 });
 
@@ -203,18 +269,18 @@ it('gives ids to a wide file under the caps within a fixed time', function () {
     $rows = min(intdiv(SharedFileIds::MAX_ELEMENTS, 3), intdiv(SharedFileIds::MAX_TAGS, 6)) - 10;
     $html = '<html><body><table>' . str_repeat('<tr><td>Northwind</td><td>Freight</td></tr>', $rows) . '</table></body></html>';
 
-    $started = microtime(true);
-    $result = SharedFileIds::add($html);
+    $started = sharedFileProcessorSeconds();
+    $result = SharedFileIds::addInThisProcess($html);
 
-    expect(microtime(true) - $started)->toBeLessThan(2.0)
+    expect(sharedFileProcessorSeconds() - $started)->toBeLessThan(2.0)
         ->and(substr_count($result, 'data-yak-id='))->toBe($rows * 3 + 2);
 });
 
 it('returns a file over a cap unchanged and quickly', function (string $html) {
-    $started = microtime(true);
+    $started = sharedFileProcessorSeconds();
 
     expect(SharedFileIds::add($html))->toBe($html)
-        ->and(microtime(true) - $started)->toBeLessThan(2.0);
+        ->and(sharedFileProcessorSeconds() - $started)->toBeLessThan(2.0);
 })->with([
     'deeper than the nesting cap' => [fn (): string => '<html><body>' . str_repeat('<div>', SharedFileIds::MAX_DEPTH + 1) . 'x</body></html>'],
     'more elements than the element cap' => [fn (): string => '<html><body>' . str_repeat('<i>x</i>', SharedFileIds::MAX_ELEMENTS + 1) . '</body></html>'],
@@ -244,10 +310,9 @@ it('stays within the default memory limit on a large table under the byte cap', 
         ->and($process->getOutput())->toBe('unchanged');
 });
 
-it('returns a copy that a booted app at the default memory limit can parse again', function (string $build) {
+it('returns a copy that a process as full as a booted app can parse again at the default memory limit', function (string $build) {
     $script = 'require "vendor/autoload.php";'
-        . '$app = require "bootstrap/app.php";'
-        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$heldByABootedApp = str_repeat("x", 44 * 1024 * 1024);'
         . '$html = ' . $build . ';'
         . '$copy = App\\Services\\SharedFiles\\SharedFileIds::add($html);'
         . 'App\\Services\\SharedFiles\\SharedFileIds::withParseMemory(fn () => App\\Services\\SharedFiles\\SharedFileIds::parse($copy));'
@@ -293,12 +358,11 @@ it('puts the memory limit back without throwing when usage is still above the ea
     }
 });
 
-it('writes a copy with ids to the target without the app holding the file, at the default memory limit', function (string $build, bool $addsIds) {
+it('writes a copy with ids to the target without a process as full as a booted app holding the file', function (string $build, bool $addsIds) {
     $directory = sys_get_temp_dir() . '/yak-ids-' . bin2hex(random_bytes(4));
     mkdir($directory);
     $script = 'require "vendor/autoload.php";'
-        . '$app = require "bootstrap/app.php";'
-        . '$app->make(Illuminate\\Contracts\\Console\\Kernel::class)->bootstrap();'
+        . '$heldByABootedApp = str_repeat("x", 44 * 1024 * 1024);'
         . '$html = ' . $build . ';'
         . 'file_put_contents(' . var_export($directory . '/in.html', true) . ', $html); unset($html);'
         . '$added = App\\Services\\SharedFiles\\SharedFileIds::addToFile(' . var_export($directory . '/in.html', true) . ', ' . var_export($directory . '/out.html', true) . ');'

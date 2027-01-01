@@ -13,7 +13,7 @@ test.describe('the runs of a pull request', () => {
         expect(order).toEqual(['review-run-rvwd0004', 'review-run-rvwc0003', 'review-run-rvwb0002', 'review-run-rvwa0001']);
         await expect(page.getByTestId('review-side-panel')).toContainText('4 (1 failed)');
         await expect(page.getByTestId('review-run-rvwc0003')).toContainText('GitHub returned 404 for the pull request diff.');
-        await expect(page.getByTestId('review-run-rvwc0003')).toContainText('Re-run this review');
+        await expect(page.getByTestId('review-run-rvwc0003')).toContainText('Re-run this check');
         await expect(page.getByText('The move is consistent.')).toHaveCount(0);
     });
 
@@ -85,7 +85,7 @@ test.describe('the runs of a pull request', () => {
     test('offers to review a pull request that has no run', async ({ yak, page }) => {
         await yak.open('pr-reviews/for-pr-empty');
 
-        await expect(page.getByTestId('review-empty')).toContainText('Yak has not reviewed this pull request.');
+        await expect(page.getByTestId('review-empty')).toContainText('Yak has not checked this pull request.');
         await page.getByTestId('review-empty-button').click();
 
         await yak.waitForSent('POST', '/pr-reviews/for/acme/widgets/483/rerun');
@@ -133,7 +133,7 @@ test.describe('the review graph', () => {
         await expect(page.getByTestId('pipeline-node-specialist-compatibility')).toHaveAttribute('data-state', 'skipped');
 
         await page.getByTestId('pipeline-node-decision').click();
-        await expect(page.getByTestId('pipeline-detail')).toContainText('A deep review runs because');
+        await expect(page.getByTestId('pipeline-detail')).toContainText('A deep check runs because');
         await expect(page.getByTestId('pipeline-detail')).toContainText('the change is large (612 lines)');
 
         await page.getByTestId('pipeline-show-all').click();
@@ -152,8 +152,8 @@ test.describe('the review graph', () => {
         const detail = page.getByTestId('pipeline-detail');
         await expect(detail).toContainText('the change is small (38 lines of code, the limit is 400)');
         await expect(detail).toContainText('it touches no risk area');
-        await expect(detail).toContainText('the first review found nothing that blocks the merge');
-        await expect(detail).toContainText('the first review did not ask for a closer look');
+        await expect(detail).toContainText('the first check found nothing that blocks the merge');
+        await expect(detail).toContainText('the first check did not ask for a closer look');
     });
 
     test('keeps the selected node when the page reloads its data while specialists run', async ({ yak, page }) => {
@@ -190,7 +190,7 @@ test.describe('the review graph', () => {
 
         const pipeline = page.getByTestId('review-pipeline');
         await expect(pipeline).toContainText('Queued.');
-        await expect(pipeline).not.toContainText('The first review is running.');
+        await expect(pipeline).not.toContainText('The first check is running.');
         await expect(page.getByTestId('pipeline-node-first')).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('pipeline-node-first')).toContainText('Waiting');
     });

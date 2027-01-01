@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{{ $title }}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
     <style>
         :root { color-scheme: light dark;
             --bg: #fbfaf8; --panel: #fff; --ink: #1d1f24; --soft: #4a4f5a; --faint: #858a94; --hair: #e7e4df; --tint: #f4f1ec;
@@ -13,10 +16,10 @@
             --accent: #e09a7b; --accent-soft: rgba(224, 154, 123, .35); --code-bg: #1c1e24; } }
         * { box-sizing: border-box; }
         html { scroll-behavior: smooth; }
-        body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+        body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.7 "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
         .doc { max-width: 44rem; margin: 0 auto; padding: 56px 32px 120px; overflow-wrap: break-word; }
         .doc > :first-child { margin-top: 0; }
-        h1, h2, h3, h4, h5, h6 { font-family: "Iowan Old Style", Charter, "Source Serif Pro", "Source Serif 4", ui-serif, Georgia, serif; font-weight: 600; color: var(--ink); letter-spacing: -.01em; scroll-margin-top: 24px; }
+        h1, h2, h3, h4, h5, h6 { font-weight: 600; color: var(--ink); letter-spacing: -.01em; scroll-margin-top: 24px; }
         h1 { font-size: 2.35rem; line-height: 1.15; margin: 2.4rem 0 .7rem; letter-spacing: -.02em; }
         .doc > h1:first-child + p { font-size: 1.15rem; color: var(--soft); margin-bottom: 2.2rem; }
         h2 { font-size: 1.55rem; line-height: 1.25; margin: 3rem 0 .9rem; padding-top: 1.6rem; border-top: 1px solid var(--hair); }
@@ -29,7 +32,7 @@
         a { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-soft); text-underline-offset: 3px; }
         a:hover { text-decoration-color: currentColor; }
         hr { border: 0; height: 1px; background: var(--hair); margin: 2.6rem 0; }
-        code { font: .86em/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); border: 1px solid var(--hair); border-radius: 5px; padding: .08em .35em; }
+        code { font: .86em/1.5 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--code-bg); border: 1px solid var(--hair); border-radius: 5px; padding: .08em .35em; }
         ul, ol { padding-left: 1.4rem; margin: 0 0 1.2rem; }
         li { margin: .35rem 0; padding-left: .2rem; }
         li > ul, li > ol { margin: .35rem 0 0; }
@@ -45,7 +48,7 @@
         td { padding: 10px 14px; border-bottom: 1px solid var(--hair); vertical-align: top; min-width: 8rem; }
         tr:last-child td { border-bottom: 0; }
         tbody tr:hover td { background: var(--tint); }
-        pre { margin: 1.4rem 0; padding: 16px 18px; background: var(--code-bg); border: 1px solid var(--hair); border-radius: 10px; overflow-x: auto; font: .84rem/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        pre { margin: 1.4rem 0; padding: 16px 18px; background: var(--code-bg); border: 1px solid var(--hair); border-radius: 10px; overflow-x: auto; font: .84rem/1.65 "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
         pre code { background: none; border: 0; padding: 0; font-size: inherit; }
         pre.is-diagram { background: var(--panel); padding: 24px; text-align: center; white-space: normal; }
         pre.is-diagram > code { display: none; }
@@ -114,7 +117,7 @@
                     return;
                 }
                 var dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-                window.mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral', fontFamily: 'Inter, ui-sans-serif, system-ui, sans-serif' });
+                window.mermaid.initialize({ startOnLoad: false, suppressErrorRendering: true, securityLevel: 'strict', theme: dark ? 'dark' : 'neutral', fontFamily: 'IBM Plex Sans, ui-sans-serif, system-ui, sans-serif' });
                 document.querySelectorAll('pre > code.language-mermaid').forEach(function (code, index) {
                     var pre = code.parentElement;
                     window.mermaid.render('yak-diagram-' + index, code.textContent || '').then(function (result) {

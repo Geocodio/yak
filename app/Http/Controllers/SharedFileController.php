@@ -18,11 +18,18 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * One shared file by its unguessable id. People who can read the thread may always open it; when the file is shared
- * with the team any signed-in user may. Everyone else gets the 404 a missing file gets, and nothing here names the
- * thread, so a teammate without thread access sees the file alone.
+ * with the team any signed-in user may. Everyone else gets a 404, which ThreadUnavailablePage turns into a page that
+ * offers to ask the thread's owner for access. Nothing here names the thread, so a teammate without thread access sees
+ * the file alone.
  */
 class SharedFileController extends Controller
 {
+    /**
+     * Ends every CSS animation at once, on its last frame, so a page that fades in is not left blank. A row of small
+     * pictures that kept moving would take the browser's whole main thread. At the end of the page, where a browser still reads it.
+     */
+    private const string STILL = '<style>*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;animation-iteration-count:1!important;transition:none!important}</style>';
+
     public function show(Request $request, string $publicId): Response|BinaryFileResponse
     {
         $file = $this->openable($request, $publicId);
@@ -42,7 +49,8 @@ class SharedFileController extends Controller
      * report's scripts run in an opaque origin (`allow-scripts` without `allow-same-origin`), so they
      * cannot read Yak's cookies or storage or call Yak as the person, whether framed or opened directly. Sharing
      * with the team shares the file as it is now: a version other than the current one is served only to people
-     * who can read the thread, and everyone else gets the missing-file 404.
+     * who can read the thread, and everyone else gets the missing-file 404. With `still` nothing in a report moves, for
+     * its small picture.
      */
     public function raw(Request $request, string $publicId): Response|BinaryFileResponse|StreamedResponse
     {
@@ -66,6 +74,10 @@ class SharedFileController extends Controller
 
         if (MarkdownDocument::isMarkdown((string) $file->filename)) {
             return $this->markdown($request, $file, $path);
+        }
+
+        if ($file->sharedKind() === 'report' && $request->boolean('still')) {
+            return ServedFile::streamed((string) Storage::disk('artifacts')->get($path) . self::STILL, $file->filename, $inline);
         }
 
         if (! ($file->sharedKind() === 'report' && $request->boolean('notes'))) {

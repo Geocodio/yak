@@ -91,8 +91,7 @@ function docsStartPage(): mixed
 
 function docsAllowGitHub(): void
 {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
@@ -228,7 +227,7 @@ it('04 thread changes', function () {
 it('05 thread share', function () {
     $thread = docsThread(['visibility' => 'private']);
     docsConversation($thread);
-    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="share-button"]')
+    $page = clickWhenReady(docsPage(route('threads.show', $thread)), '[data-testid="visibility-badge"]')
         ->click('[data-testid="share-mode-people"]')
         ->click('[data-testid="share-person-' . $this->grace->id . '"]');
     docsShot($page, 'screenshot-thread-share', '[data-testid="share-dialog"]', 1);
@@ -381,7 +380,7 @@ it('13 terminal panel', function () {
 JS);
     $parts = parse_url($page->url());
     config()->set('yak.ssh.terminal_allowed_origins', [$parts['scheme'] . '://' . $parts['host'] . (isset($parts['port']) ? ':' . $parts['port'] : '')]);
-    $page->click('[data-testid="thread-dock-toggle-terminal"]')->wait(2);
+    clickWhenReady($page, '[data-testid="thread-dock-toggle-terminal"]')->wait(2);
     $terminalText = json_encode("ada@fix-flaky-checkout-test:/workspace\$ git status --short\r\n M tests/checkout.spec.ts\r\n M tests/helpers/wait-for-order.ts\r\nada@fix-flaky-checkout-test:/workspace\$ npx playwright test tests/checkout.spec.ts\r\nRunning 1 test using 1 worker\r\n  1 passed (3.2s)\r\nada@fix-flaky-checkout-test:/workspace\$ ");
     $page->script("window.__ws.sockets[0].onmessage({ data: new TextEncoder().encode({$terminalText}).buffer })");
     docsShot($page, 'screenshot-terminal-panel');

@@ -145,29 +145,21 @@ it('never pulls a name that leaves the shared folder', function () {
     expect($this->sandboxes->calls)->toBe([]);
 });
 
-it('runs one collection per task at a time so a second collector cannot move files out from under the first', function () {
+it('collects for one task at a time, so a second collector cannot move files out from under the first', function () {
     $ran = false;
     $heldElsewhere = Cache::lock("artifacts:collect:{$this->task->id}", 60);
     $heldElsewhere->get();
 
     expect(fn () => SandboxArtifactCollector::exclusive($this->task, function () use (&$ran): void {
         $ran = true;
-    }, waitSeconds: 0))->toThrow(LockTimeoutException::class);
-    expect($ran)->toBeFalse();
+    }, waitSeconds: 0))->toThrow(LockTimeoutException::class)
+        ->and(fn () => app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.png'], waitSeconds: 0))->toThrow(LockTimeoutException::class)
+        ->and($ran)->toBeFalse()
+        ->and($this->sandboxes->calls)->toBe([]);
 
     $heldElsewhere->release();
 
     expect(SandboxArtifactCollector::exclusive($this->task, fn (): string => 'done', waitSeconds: 0))->toBe('done');
-});
-
-it('waits for the per-task collection lock before pulling shared files mid-turn', function () {
-    $heldElsewhere = Cache::lock("artifacts:collect:{$this->task->id}", 60);
-    $heldElsewhere->get();
-
-    expect(fn () => app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.png'], waitSeconds: 0))->toThrow(LockTimeoutException::class)
-        ->and($this->sandboxes->calls)->toBe([]);
-
-    $heldElsewhere->release();
 });
 
 /** Queues the size and one chunk the sandbox answers when a single shared file is pulled mid-turn. */
@@ -177,29 +169,21 @@ function queuePulledFile(FakeSandboxManager $sandboxes, string $content): void
     $sandboxes->queueExecResult(Process::result(base64_encode($content)));
 }
 
-it('stores the running turn on a file version saved while Claude asks a question', function () {
-    $run = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
-    queuePulledFile($this->sandboxes, 'one');
-    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv']);
-    queuePulledFile($this->sandboxes, 'two, longer');
-    app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv'], $run);
-
-    expect($this->task->artifacts()->shared()->sole()->versions()->sole()->task_run_id)->toBe($run->id);
-});
-
-it('keeps that run when the turn-end collection sees the same file unchanged', function () {
+it('remembers the turn that asked a question on a file version, also after the turn-end collection', function () {
     $questionRun = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
     $endRun = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'yak_task_id' => $this->task->id, 'turn_state' => TurnState::Running]);
     queuePulledFile($this->sandboxes, 'one');
     app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv']);
     queuePulledFile($this->sandboxes, 'two, longer');
     app(ThreadArtifacts::class)->collectShared($this->thread, ['flow.csv'], $questionRun);
+    $file = $this->task->artifacts()->shared()->sole();
+
+    expect($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
 
     queueRecording($this->sandboxes, ['shared/flow.csv' => 'two, longer']);
     app(ThreadArtifacts::class)->collect($this->thread, $endRun);
 
-    $file = $this->task->artifacts()->shared()->sole();
-    expect($file->versions()->count())->toBe(1)->and($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
+    expect($file->versions()->sole()->task_run_id)->toBe($questionRun->id);
 });
 
 /** A recording turn in the given state, with the files of a shoot that was under way in the sandbox. */
@@ -231,6 +215,14 @@ function earlierVideo(): Artifact
     return Artifact::create(['yak_task_id' => $task->id, 'type' => 'video_cut', 'role' => 'cut', 'filename' => 'walkthrough.mp4', 'disk_path' => "{$task->id}/walkthrough.mp4", 'size_bytes' => 3]);
 }
 
+function earlierScreenshot(): Artifact
+{
+    $task = test()->task;
+    Storage::disk('artifacts')->put("{$task->id}/screenshots/done.png", 'done');
+
+    return Artifact::create(['yak_task_id' => $task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'done.png', 'disk_path' => "{$task->id}/screenshots/done.png", 'size_bytes' => 4]);
+}
+
 it('keeps the screenshots and drops the video when the filming was skipped or the recording was stopped', function (TurnState $state, bool $isSkipped) {
     $this->thread->update(['walkthrough_filming_skipped_at' => $isSkipped ? now() : null]);
 
@@ -253,14 +245,22 @@ it('moves the earlier video to its own version when a new walkthrough has only s
         ->and(ThreadWalkthroughData::earlier($this->thread)[0]['video'])->not->toBeNull();
 });
 
-it('leaves an earlier video alone when a later recording is stopped halfway', function () {
-    $cut = earlierVideo();
+it('leaves an earlier walkthrough alone when a later recording is stopped halfway, and removes the footage before the copy', function (Closure $earlier, array $roles) {
+    $kept = $earlier();
 
     app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
 
-    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe(['cut', 'shared'])
-        ->and($cut->fresh())->not->toBeNull();
-});
+    $commands = collect($this->sandboxes->calls)->pluck('arguments.command.2');
+
+    expect($this->task->artifacts()->pluck('role')->sort()->values()->all())->toBe($roles)
+        ->and($kept->fresh())->not->toBeNull()
+        // A person waits for this copy, so the footage goes first.
+        ->and($commands[0])->toBe("cd '/workspace/.yak-artifacts' && rm -rf -- script.json shots stills vo" . ' screenshots')
+        ->and($commands->search(fn (?string $command): bool => str_contains((string) $command, 'tar -cf')))->toBeGreaterThan(0);
+})->with([
+    'a video' => [fn () => earlierVideo(), ['cut', 'shared']],
+    'screenshots' => [fn () => earlierScreenshot(), ['screenshot', 'shared']],
+]);
 
 it('collects nothing of a recording that starts again later', function () {
     $this->thread->update(['walkthrough_requested_at' => now()]);
@@ -286,6 +286,7 @@ it('never follows a link of the sandbox to other files on the host', function (s
     }
 
     $archive = Process::run(['tar', '-cf', '-', '-C', $source, '.yak-artifacts'])->output();
+    File::deleteDirectory($source);
     $run = recordingWithFootage(TurnState::Interrupted, $archive);
 
     app(ThreadArtifacts::class)->collect($this->thread, $run);
@@ -302,6 +303,7 @@ it('keeps nothing that the archive holds beside the artifacts folder', function 
     File::put("{$source}/.yak-artifacts/screenshots/form.png", 'png');
     symlink($disk->path('999/shots'), "{$source}/screenshots");
     $archive = Process::run(['tar', '-cf', '-', '-C', $source, 'screenshots', '.yak-artifacts'])->output();
+    File::deleteDirectory($source);
     queueRecording($this->sandboxes, [], $archive);
 
     app(ThreadArtifacts::class)->collect($this->thread);
@@ -310,24 +312,6 @@ it('keeps nothing that the archive holds beside the artifacts folder', function 
         ->and(is_link($disk->path("{$this->task->id}/screenshots")))->toBeFalse()
         ->and($this->task->artifacts()->role('screenshot')->count())->toBe(1)
         ->and(glob($disk->path("{$this->task->id}/.pull-*")))->toBe([]);
-});
-
-it('leaves an earlier walkthrough of screenshots alone when a later recording is stopped halfway', function () {
-    Storage::disk('artifacts')->put("{$this->task->id}/screenshots/done.png", 'done');
-    $earlier = Artifact::create(['yak_task_id' => $this->task->id, 'type' => 'screenshot', 'role' => 'screenshot', 'filename' => 'done.png', 'disk_path' => "{$this->task->id}/screenshots/done.png", 'size_bytes' => 4]);
-
-    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
-
-    expect($this->task->artifacts()->role('screenshot')->sole()->is($earlier))->toBeTrue();
-});
-
-it('removes the footage in the sandbox before the copy that a person waits for', function () {
-    app(ThreadArtifacts::class)->collect($this->thread, recordingWithFootage(TurnState::Interrupted));
-
-    $commands = collect($this->sandboxes->calls)->pluck('arguments.command.2');
-
-    expect($commands[0])->toBe("cd '/workspace/.yak-artifacts' && rm -rf -- script.json shots stills vo")
-        ->and($commands->search(fn (?string $command): bool => str_contains((string) $command, 'tar -cf')))->toBeGreaterThan(0);
 });
 
 it('sets the earlier footage aside only while it has no video, whatever its render did so far', function (string $render, bool $isKept) {

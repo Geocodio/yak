@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Http\Resources\Redesign\ThreadBoardData;
+use App\Http\Resources\ThreadIdeaBuildsData;
 use App\Jobs\StartChildThreadJob;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
@@ -25,6 +26,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\YakToolRouter;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -98,11 +100,14 @@ it('tells the agent to build only when a person asks', function (): void {
 it('gives the sub-thread a copy of each named file with its first message, and says what is missing', function (): void {
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     fakeSettingsBaselineGitHub();
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['tree' => [], 'truncated' => false])]);
     config(['yak.attachments.max_file_kb' => 1]);
     ($this->share)('Mockup_v2.html', '<h1>Mockup</h1>');
     ($this->share)('private-notes.md', 'Not named, so it stays.');
     ($this->share)('images.zip', str_repeat('x', 2048));
-    ($this->build)(['files' => ['Mockup_v2.html', 'images.zip', 'gone.png']]);
+    Artifact::factory()->create(['yak_task_id' => $this->task->id, 'filename' => 'screen.png', 'disk_path' => 'screen.png']);
+    Storage::disk('artifacts')->put('screen.png', 'png');
+    ($this->build)(['files' => ['Mockup_v2.html', 'images.zip', 'gone.png', 'screen.png']]);
     $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
 
     $noted = TaskAttachment::factory()->create(['yak_task_id' => $child->tasks()->sole()->id, 'thread_note_id' => 1]);
@@ -115,14 +120,15 @@ it('gives the sub-thread a copy of each named file with its first message, and s
     expect($copy->original_name)->toBe('Mockup_v2.html')
         ->and($copy->yak_task_id)->toBe($child->tasks()->sole()->id)
         ->and($copy->thread_turn_message_id)->toBe($message->id)
-        ->and(BriefFiles::withNames($child))->toStartWith("Files: Mockup_v2.html, images.zip, gone.png\n\n")
+        ->and(BriefFiles::withNames($child))->toStartWith("Files: Mockup_v2.html, images.zip, gone.png, screen.png\n\n")
         ->and(Storage::disk('artifacts')->get($copy->disk_path))->toBe('<h1>Mockup</h1>')
-        ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder).')->not->toContain('private-notes');
+        ->and((string) $message->taskRun?->prompt)->toContain('These files could not come along: images.zip (over 1 KB), gone.png (not in the shared folder), screen.png (not in the shared folder).')->not->toContain('private-notes');
 });
 
 it('names the files in the record of the main thread, also with a long brief', function (): void {
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     fakeSettingsBaselineGitHub();
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['tree' => [], 'truncated' => false])]);
     ($this->build)(['brief' => str_repeat('A long brief. ', 60), 'files' => ['mockup.html']]);
     (new StartChildThreadJob(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole()->id))->handle(app(ChildSpawner::class));
 
@@ -133,6 +139,7 @@ it('names the files in the record of the main thread, also with a long brief', f
 it('copies a file that is still in the running sandbox of the parent only', function (): void {
     app()->instance(SessionFileSync::class, new FakeSessionFileSync);
     fakeSettingsBaselineGitHub();
+    Http::fake(['api.github.com/repos/*/git/trees/*' => Http::response(['tree' => [], 'truncated' => false])]);
     ($this->build)(['files' => ['mockup.html']]);
     $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
     $this->idea->update(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-test']);
@@ -145,6 +152,32 @@ it('copies a file that is still in the running sandbox of the parent only', func
 
     expect($copied['missing'])->toBe([])
         ->and(Storage::disk('artifacts')->get(TaskAttachment::query()->withoutGlobalScopes()->findOrFail($copied['attachmentIds'][0])->disk_path))->toBe('<h1>Mockup</h1>');
+});
+
+it('keeps the version of the text that a build got, also when it was saved after the build was asked for', function (): void {
+    ($this->build)(['files' => ['mockup.html', 'build.md']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+    $this->travel(1)->minutes();
+    $file = ($this->share)('build.md', 'The text');
+    $text = fn (): string => ThreadIdeaBuildsData::for($this->idea, $this->jane)[0]['text'];
+
+    app(BriefFiles::class)->copyTo($child, $this->idea, $child->tasks()->sole());
+    expect($child->refresh()->only('idea_request', 'idea_request_version'))->toBe(['idea_request' => 'build.md', 'idea_request_version' => 1])
+        ->and($text())->not->toContain('changed');
+
+    $file->versions()->create(['version' => 2, 'size_bytes' => 9, 'content_hash' => 'a', 'created_at' => now()]);
+    expect($text())->toContain(', the text changed since');
+});
+
+it('counts a build that names two texts as one of the first, whichever is newer', function (): void {
+    ($this->share)('build-api.md', 'The API');
+    ($this->share)('build-site.md', 'The site');
+    ($this->build)(['files' => ['build-api.md', 'build-site.md']]);
+    $child = Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $this->idea->id)->sole();
+
+    app(BriefFiles::class)->copyTo($child, $this->idea, $child->tasks()->sole());
+
+    expect($child->refresh()->idea_request)->toBe('build-api.md');
 });
 
 it('takes single file names only', function (mixed $files): void {

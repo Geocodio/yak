@@ -192,9 +192,7 @@ final class ChangelogEntryParser
         }
 
         try {
-            Route::getRoutes()->match(Request::create($path, 'GET'));
-
-            return true;
+            return ! Route::getRoutes()->match(Request::create($path, 'GET'))->isFallback;
         } catch (HttpException) {
             return false;
         }

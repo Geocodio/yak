@@ -122,7 +122,7 @@
                             "lastActivityAt": null,
                             "group": "today",
                             "children": [],
-                            "name": "Omnis ratione omnis",
+                            "name": "Occaecati nihil quam quaerat",
                             "stackState": "starting",
                             "state": "ready",
                             "stateText": "Ready to merge",
@@ -131,7 +131,7 @@
                             "viewerState": "review_for_you",
                             "isDusty": false,
                             "idleDays": 0,
-                            "stateLine": "Checks passed · your review"
+                            "stateLine": "CI passed · your review"
                         },
                         {
                             "id": "thread03",
@@ -185,7 +185,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -227,6 +227,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -253,7 +257,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -323,9 +327,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -334,7 +339,7 @@
         },
         "thread": {
             "id": "thread02",
-            "name": "omnis-ratione-omnis",
+            "name": "occaecati-nihil-quam-quaerat",
             "title": "Mention team invites on the pricing page",
             "repo": "acme/widgets",
             "kind": "research",
@@ -363,11 +368,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_started",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/widgets",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -375,8 +380,8 @@
                         "title": "Mention team invites on the pricing page",
                         "kind": "research",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_started",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -460,7 +465,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -532,7 +537,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -544,17 +549,17 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
         },
         "stackParent": {
             "id": "thread01",
-            "name": "earum-debitis-non",
+            "name": "quibusdam-itaque-ut-quia",
             "title": "Add team invites"
         },
         "question": null,
@@ -611,6 +616,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -653,6 +659,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": false,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -726,7 +739,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -785,7 +800,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -801,6 +818,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread02",
+                        "reviewPageUrl": "/reviews/acme/widgets/77",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -812,10 +849,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread02?panel=1",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "d5221ac6f6f1889db0bd047a6d5bad55",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -829,6 +867,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -847,7 +886,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "36f35a40d7dc"
+                        "showKey": "cabc0d1fcdfe"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -868,6 +907,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -900,13 +941,13 @@
             "isRoot": false,
             "parent": {
                 "id": "thread01",
-                "name": "earum-debitis-non",
+                "name": "quibusdam-itaque-ut-quia",
                 "title": "Add team invites"
             },
             "children": [
                 {
                     "id": "thread02",
-                    "name": "omnis-ratione-omnis",
+                    "name": "occaecati-nihil-quam-quaerat",
                     "title": "Mention team invites on the pricing page",
                     "kind": "research",
                     "model": "sonnet",
@@ -927,7 +968,7 @@
                 },
                 {
                     "id": "thread03",
-                    "name": "cupiditate-hic-sit",
+                    "name": "ad-eius-tempore-error",
                     "title": "Second part",
                     "kind": "implement",
                     "model": "sonnet",
@@ -960,7 +1001,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

@@ -6,6 +6,7 @@ use App\Enums\RepositoryRole;
 use App\Enums\StackThreadMessageKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Enums\TurnState;
 use App\Http\Resources\Redesign\PullRequestLinkData;
 use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
@@ -42,7 +43,7 @@ final class SubThreadState
     private const string NO_ANSWER = 'No answer from CI';
 
     /** The work ended, but Yak stopped on its review and left findings to a person. */
-    public const string FINDINGS_OPEN = 'Review findings open';
+    public const string FINDINGS_OPEN = 'Yak found problems';
 
     /** Its first turn never began, because its sandbox could not be built. */
     public const string COULD_NOT_START = 'Could not start';
@@ -67,6 +68,7 @@ final class SubThreadState
         ThreadRepository::loadChecksSettings($children->flatMap(fn (Thread $child) => $child->repositories));
         $stackStates = StackListing::states($children);
         $failedStarts = self::failedStarts($children, $stackStates);
+        $claudeWaits = self::claudeWaits($children, $stackStates);
         $reviewWork ??= ReviewWork::for($children->filter(fn (Thread $child): bool => ! in_array($stackStates[$child->id], ['closed', 'working'], true))->flatMap(fn (Thread $child) => $child->repositories));
         $states = [];
 
@@ -76,7 +78,7 @@ final class SubThreadState
             /** @var Collection<int, PullRequestLink> $pullRequests */
             $pullRequests = $rows->map(fn (ThreadRepository $row): array => PullRequestLinkData::fromRow($row));
             $takenOver = self::takenOver($child, $viewer);
-            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver, isset($failedStarts[$child->id]), array_values(array_intersect_key($reviewWork, $rows->keyBy('id')->all())));
+            [$state, $text] = self::decide($child, $stackStates[$child->id], $wait, $pullRequests, $takenOver, isset($failedStarts[$child->id]), isset($claudeWaits[$child->id]), array_values(array_intersect_key($reviewWork, $rows->keyBy('id')->all())));
             $states[$child->id] = ['state' => $state, 'text' => $text, 'stackState' => $stackStates[$child->id], 'question' => $wait['question'] ?? null, 'pullRequest' => $pullRequests->first(), 'takenOver' => $takenOver];
         }
 
@@ -111,12 +113,32 @@ final class SubThreadState
     }
 
     /**
+     * The working sub-threads whose turn stands still because Claude's API does not answer.
+     *
+     * @param  Collection<int, Thread>  $children
+     * @param  array<int, string>  $stackStates  what `StackListing::states` answered for them
+     * @return array<int, int> by thread id
+     */
+    private static function claudeWaits(Collection $children, array $stackStates): array
+    {
+        $working = $children->filter(fn (Thread $child): bool => $stackStates[$child->id] === 'working');
+
+        if ($working->isEmpty()) {
+            return [];
+        }
+
+        return TaskRun::query()->whereIn('thread_id', $working->pluck('id'))->where('turn_state', TurnState::Running)->whereNotNull('claude_wait')->get(['id', 'thread_id', 'claude_wait'])
+            ->filter(fn (TaskRun $run): bool => ($run->claude_wait['retryAt'] ?? null) !== null)
+            ->pluck('id', 'thread_id')->all();
+    }
+
+    /**
      * @param  ?Wait  $wait
      * @param  Collection<int, PullRequestLink>  $pullRequests
      * @param  list<ReviewWorkState>  $reviewWork
      * @return array{0: BoardRowState, 1: string}
      */
-    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart, array $reviewWork): array
+    private static function decide(Thread $child, string $stackState, ?array $wait, Collection $pullRequests, ?string $takenOver, bool $couldNotStart, bool $waitsForClaude, array $reviewWork): array
     {
         $headTask = $child->tasks->sortByDesc('id')->first();
         $head = $headTask?->status;
@@ -132,9 +154,11 @@ final class SubThreadState
             $child->rootThread()->stack_stopped_at !== null && in_array($stackState, ['closed', 'waiting', 'queued', 'starting'], true) => ['stopped', 'Stopped'],
             $stackState === 'closed' => ['closed', 'Closed'],
             $wait !== null && $wait['isForViewer'] => ['needs_you', $wait['text']],
-            $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
+            $isQueued => ['waiting', 'Waits for a free place'],
+            $stackState === 'queued' => ['waiting', $child->current_step ?: 'Waits for a free place'],
             // The turn stands still until somebody answers the question that it holds open.
             $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
+            $isWorking && $waitsForClaude => ['working', 'Waits for Claude'],
             $isWorking => ['working', $child->current_step ?: 'Working'],
             $couldNotStart => ['failed', self::COULD_NOT_START],
             // A try that failed marks the thread, and the next one follows by itself.
@@ -143,25 +167,26 @@ final class SubThreadState
             $stackState === 'failed' => ['failed', match (true) {
                 $hasNoAnswer => self::NO_ANSWER,
                 // The turn ended well and only the checks stay red: the page of the sub-thread does not say Failed either.
-                $live->contains('ciStatus', 'failing') && ! ThreadRequestStatus::hasFailed($child) => 'Checks failed',
+                $live->contains('ciStatus', 'failing') && ! ThreadRequestStatus::hasFailed($child) => 'CI failed',
                 default => 'Failed',
             }],
             $child->blocked_reason === ThreadBlockReason::WaitingForRepository => ['waiting', 'Waits for the repository setup'],
+            $child->blocked_reason === ThreadBlockReason::ServerUnreachable => ['waiting', 'Waits for its server'],
             $child->blocked_reason !== null => ['failed', $child->blocked_reason === ThreadBlockReason::RepositorySetupFailed ? 'Repository setup failed' : 'Blocked'],
             $wait !== null => ['waiting', $wait['text']],
-            $live->contains('ciStatus', 'failing') => ['failed', 'Checks failed'],
+            $live->contains('ciStatus', 'failing') => ['failed', 'CI failed'],
             $hasNoAnswer => ['failed', self::NO_ANSWER],
-            $live->contains('ciStatus', 'pending') => ['checks', 'Checks are running'],
+            $live->contains('ciStatus', 'pending') => ['checks', 'CI is running'],
             // No turn runs, so this is no `working`, which offers to stop one.
-            in_array('fixing', $reviewWork, true) => ['checks', 'Fixing review feedback'],
-            in_array('reviewing', $reviewWork, true) => ['checks', 'Yak reviewing'],
+            in_array('fixing', $reviewWork, true) => ['checks', 'Fixing feedback'],
+            in_array('reviewing', $reviewWork, true) => ['checks', 'Yak is checking'],
             $reviewWork !== [] => ['waiting', self::FINDINGS_OPEN],
             $live->isNotEmpty() => ['ready', 'Ready to merge'],
             $hasEnded => ['closed', 'Pull request closed'],
             $isHeld => ['waiting', 'Waits for the owner to publish'],
             $child->unpushed_commits_error !== null => ['waiting', 'Not on GitHub yet'],
             // The work is pushed, and its pull request opens only after the checks or the co-owner.
-            $head === TaskStatus::AwaitingCi => ['checks', 'Checks are running'],
+            $head === TaskStatus::AwaitingCi => ['checks', 'CI is running'],
             $head === TaskStatus::AwaitingCoOwner => ['waiting', 'Waits for a co-owner'],
             $stackState === 'done' && $head === TaskStatus::Running && $child->opens_pull_request => ['working', 'Opens the pull request'],
             $stackState === 'done' => ['done', 'Done'],

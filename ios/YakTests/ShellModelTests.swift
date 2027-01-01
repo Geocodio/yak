@@ -57,6 +57,18 @@ struct ShellModelTests {
         DesktopSessionCode(redeemUrl: address("/desktop/session"), code: "secret", expiresAt: .distantFuture)
     }
 
+    @Test func theRingKnowsTheWholeWait() async {
+        let model = model()
+        model.loadFailed()
+        #expect(model.notice == .doesNotAnswer(seconds: 2) && model.retryWait == 2)
+        await settle { await sleeps.count == 1 }
+        await sleeps.endAll()
+        await settle { model.notice == .doesNotAnswer(seconds: 1) }
+        #expect(model.retryWait == 2)
+        model.loadFailed()
+        #expect(model.notice == .doesNotAnswer(seconds: model.retryWait) && model.retryWait > 2)
+    }
+
     @Test func aLoginPageIsReplacedByACodeForTheWantedPage() async {
         var asked: [String] = []
         let model = model(start: "/threads/7") { path in
@@ -210,6 +222,23 @@ struct ShellModelTests {
         #expect(!model.mayShow(status: 502, of: address("/")))
         #expect(model.notice == .doesNotAnswer(seconds: 2))
         #expect(model.mayShow(status: 404, of: address("/threads/x")))
+    }
+
+    @Test func theServersPageForAnUpdateShows() {
+        let model = model()
+        #expect(model.mayShow(status: 503, of: address("/threads/1"), isUpdating: true))
+        model.pageShown(address("/threads/1"))
+        #expect(model.notice == nil)
+        #expect(model.showsUpdatePage)
+        #expect(model.mayShow(status: 200, of: address("/threads/1")))
+        #expect(!model.showsUpdatePage)
+    }
+
+    @Test func anUpdateDuringTheSignInIsTriedAgain() {
+        let model = model()
+        #expect(!model.mayShow(status: 503, of: address("/desktop/session"), isUpdating: true))
+        #expect(model.notice == .doesNotAnswer(seconds: 2))
+        #expect(!model.showsUpdatePage)
     }
 
     @Test func theConnectionComingBackLoadsThePage() {

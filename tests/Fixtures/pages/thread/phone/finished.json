@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -118,6 +118,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -144,7 +148,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -214,9 +218,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -254,11 +259,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_started",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -266,8 +271,8 @@
                         "title": "Fix flaky test Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest on commit a1b2c3d4e5f60718293a4b5c6d7e8f90",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_started",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -393,7 +398,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -465,7 +470,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -477,10 +482,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -565,12 +570,13 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "7rvh236k": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
+            "msgydts8": "message-8289b3a6-3f3f-37f5-9f26-933f0cfceb48"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -625,6 +631,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -698,7 +711,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -757,7 +772,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 0
+                            "round": 0,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -773,6 +790,26 @@
                         },
                         "hasOpenQuestion": false,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": true,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/42",
+                        "headline": {
+                            "kind": "closed",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [],
+                        "items": [],
+                        "events": []
                     }
                 }
             ]
@@ -784,10 +821,13 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/42": "/reviews/acme/app/42"
+        }
     },
     "url": "/threads/thread01",
-    "version": "6c31e95d00e5ceaac22bd6a2c76eb2fa",
+    "version": "15864db1aa5620dcab50241b00c532d0",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -801,6 +841,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -1112,7 +1153,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "85e928a3e278"
+                        "showKey": "d3d241064e63"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1126,7 +1167,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "963e1484c16c"
+                        "showKey": "097409afd0a7"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1147,6 +1188,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1192,7 +1235,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

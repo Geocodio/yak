@@ -4,7 +4,7 @@ import { FirstPicture } from '@/components/ideas/screen/FirstPicture';
 import { ReportSpot } from '@/threads/presence/ReportSpot';
 import { useMultiplayer } from '@/threads/presence/threadPresence';
 import { isAppNote, isSharedFileNote } from '@/types/thread-notes';
-import { outputTargets, pickerTargets, targetFor } from '@/threads/output/outputTargets';
+import { isOpenable, outputTargets, pickerTargets, targetFor } from '@/threads/output/outputTargets';
 import { usePage } from '@inertiajs/react';
 import { FileText } from 'lucide-react';
 import { isWithoutRepository } from '@/threads/workspaceRepository';
@@ -13,7 +13,7 @@ import type { SharedProps } from '@/types/shared';
 import { FollowChip } from './FollowChip';
 import { AppSwitcher } from './AppSwitcher';
 import { AppNotesUnavailable } from './AppNotesUnavailable';
-import { AppPreviewView } from './AppPreviewView';
+import { AppPreviewView, type FramedPage } from './AppPreviewView';
 import { PreviewFrame } from './PreviewFrame';
 import { TextPageView } from './TextPageView';
 import { TextViewSwitch } from './TextViewSwitch';
@@ -22,11 +22,13 @@ import { PreviewToolbar } from './PreviewToolbar';
 import { SafariFallback } from './SafariFallback';
 import { SharedFileView } from './SharedFileView';
 import { VariantsView } from './VariantsView';
-import { showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
+import { isOfferedDesign, showsVariantsFor, variantFiles } from '@/threads/decisions/decisionWords';
 import { TargetSwitcher } from './TargetSwitcher';
 import { addressFor, isDesktopSafari, previewViewFor, rememberedPreviewView, rememberPreviewView, textPageLanguage, type DeviceWidth, type PreviewView } from './previewState';
 import { RequestsView } from './requests/RequestsView';
 import { ViewSwitch } from './ViewSwitch';
+import { PreviewTrouble } from './PreviewTrouble';
+import { usePreviewTrouble } from './usePreviewTrouble';
 import { usePreviewStatus } from './usePreviewStatus';
 import type { ThreadPreviewApp, ThreadPreviewState } from '@/types/threads';
 
@@ -79,11 +81,11 @@ function resolveApp(apps: ThreadPreviewApp[], remembered: string | null): Thread
     return reachable.find((candidate) => candidate.name === remembered) ?? reachable.find((candidate) => candidate.isDefault) ?? reachable[0] ?? apps.find((candidate) => candidate.isDefault) ?? apps[0];
 }
 
-export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak, isIdea = false }: PanelProps) {
+export function PreviewPanel({ decisions, composerState, thread, canDrive, onShowConversation, sharedFiles, notes, previewRequest, follow = null, onPersonNavigate, appNotes = null, apiRequestsVersion = 0, onAskYak, isIdea = false, onShownVariantsChange, onCompareVariants, comparedDecisionId = null }: PanelProps) {
     const preview = thread.preview;
     const hasRepository = !isWithoutRepository(thread);
     const docsUrl = usePage<SharedProps>().props.docs.baseUrl;
-    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository), [thread.id, preview.targets, sharedFiles, hasRepository]);
+    const targets = useMemo(() => outputTargets(thread.id, preview.targets, sharedFiles ?? [], hasRepository, isIdea), [thread.id, preview.targets, sharedFiles, hasRepository, isIdea]);
     const [chosenId, setSelectedId] = useState<string | null>(() => previewRequest?.target ?? rememberedTarget(thread.id));
     // Two pages that wait for a pick come first, until the person looks at something else.
     const openChoice = decisions?.find((decision) => decision.kind === 'choice' && decision.state === 'variants');
@@ -209,8 +211,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
         setPath(pathsByApp.current[`${target.threadId}:${name}`] ?? next.path);
     };
     const initial = useMemo(() => ({ state: target.state as ThreadPreviewState, url: target.url }), [target.state, target.url]);
-    // Without a repository there is no app to run: the panel is for the pages that Yak shares.
-    const isEmpty = selected.kind === 'app' && (!hasRepository || (isIdea && preview.targets.every(({ state }) => state === 'no_manifest')));
+    // Without a repository there is no app to run: the panel is for the pages that Yak shares. An idea can have an app of its own.
+    const isEmpty = selected.kind === 'app' && (isIdea ? !isOpenable(target.state) : !hasRepository);
     // The API view only reads: it never wakes the sandbox or keeps it awake. A send does that on the server.
     // An app without an API has no API view: the browser shows instead, and the choice returns with an app that has one.
     const isRequestsShown = view === 'requests' && app?.hasApi === true && (selected.kind === 'app' || selected.kind === 'thread') && !isEmpty;
@@ -244,7 +246,12 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
     const frameKey = `${address?.split('#')[0]}|${reloadKey}`;
     const isFrameLoading = isReady && address !== null && !useFallback && textLanguage === null && loadedFrame !== frameKey;
     const markFrameLoaded = () => setLoadedFrame(frameKey);
+    const [framedPage, setFramedPage] = useState<FramedPage>({ isReady: false, startCount: 0, state: null, location: null });
     const isNotesOnApp = appNotes !== null && notes !== undefined && selected.kind === 'app' && textLanguage === null;
+    const isFrameShown = isReady && address !== null && !useFallback && selected.kind !== 'file' && !isEmpty && !isRequestsShown;
+    const { trouble, dismiss } = usePreviewTrouble({ isShown: isFrameShown, frameKey, isLoading: isFrameLoading, isPageReady: isNotesOnApp && framedPage.isReady, startCount: framedPage.startCount, page: isNotesOnApp ? framedPage.state : null });
+    // On an idea, an own app that cannot open only stands in for the empty picture.
+    const rowTargets = targets.filter((entry) => entry.kind !== 'app' || isOpenable(entry.state ?? ''));
     const toolbarFor = (switches: { noteToggle?: ReactNode; pointerToggle?: ReactNode }) => (
         <PreviewToolbar
             picker={picker}
@@ -266,7 +273,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             {...switches}
         />
     );
-    const livePill = isLiveShown ? (
+    const troubleCard = trouble === null || address === null ? null : <PreviewTrouble trouble={trouble} threadId={target.threadId} canDrive={canDrive} address={address} path={framedPage.location ?? path} onReload={() => setReloadKey((key) => key + 1)} onDismiss={dismiss} />;
+    const livePill = isLiveShown && trouble === null ? (
         <span
             className="pointer-events-none absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-pill border border-hair bg-panel px-3 py-1 text-[12px] text-body shadow-sm"
             role="status"
@@ -279,22 +287,26 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
 
     return (
         <div className="flex min-h-0 flex-1 flex-col" data-testid="preview-panel" data-state={status.state}>
-            {selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
+            {variantsDecision !== undefined && variantsDecision.id === comparedDecisionId ? null : selected.kind === 'file' && selected.file !== null && notes !== undefined && variantsDecision !== undefined ? (
                 <VariantsView
                     key={variantsDecision.id}
                     thread={thread}
                     decision={variantsDecision}
-                    selectedFileId={selectedFile?.id ?? null}
+                    openVariant={selectedFile !== null && variantFiles(variantsDecision, sharedFiles ?? []).b?.id === selectedFile.id ? 'b' : 'a'}
+                    openToken={previewRequest?.id ?? 0}
+                    onCompare={onCompareVariants === undefined ? undefined : () => onCompareVariants(variantsDecision)}
+                    onShownChange={onShownVariantsChange}
                     files={variantFiles(variantsDecision, sharedFiles ?? [])}
                     notes={notes}
                     isLayerOn={isLayerOn}
                     isWorking={composerState === 'working'}
-                    picker={picker}
+                    lead={picker}
                 />
             ) : selected.kind === 'file' && selected.file !== null && notes !== undefined ? (
                 <SharedFileView
                     key={selected.file.id}
                     file={selected.file}
+                    isDesign={isOfferedDesign(decisions ?? [], selected.file.name)}
                     notes={notes}
                     isLayerOn={isLayerOn}
                     picker={picker}
@@ -347,6 +359,8 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                     focusToken={previewRequest?.id ?? 0}
                     renderToolbar={toolbarFor}
                     overlay={livePill}
+                    trouble={troubleCard}
+                    onPageChange={setFramedPage}
                     onFrameLoaded={markFrameLoaded}
                 />
             ) : (
@@ -363,6 +377,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
                                 ) : (
                                     <TextPageView src={address} language={textLanguage} device={device} reloadKey={reloadKey} title={`Preview of ${target.title}`} isRaw={isTextRaw} />
                                 )}
+                                {troubleCard}
                                 {livePill}
                             </div>
                         )
@@ -386,7 +401,7 @@ export function PreviewPanel({ decisions, composerState, thread, canDrive, onSho
             )}
                 </>
             )}
-            {isIdea && (sharedFiles ?? []).length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={targets} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
+            {isIdea && (sharedFiles ?? []).length + rowTargets.length > 0 && <EverythingSoFar files={sharedFiles ?? []} targets={rowTargets.map((entry) => (entry.id === selected.id && entry.state !== null ? { ...entry, state: status.state } : entry))} selectedId={isEmpty ? null : selected.id} onSelect={selectTarget} onAskYak={onAskYak} />}
         </div>
     );
 }

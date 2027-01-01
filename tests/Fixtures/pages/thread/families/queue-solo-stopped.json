@@ -7,7 +7,7 @@
             "user": {
                 "id": 3,
                 "name": "Priya Nair",
-                "email": "wilfrid40@example.org",
+                "email": "shaylee52@example.org",
                 "initials": "PN",
                 "isAdmin": false
             }
@@ -17,7 +17,7 @@
             "error": null,
             "link": null,
             "connectedAccount": null,
-            "id": "791394f9-354f-49da-9711-badc8ec32351"
+            "id": "9710b4b5-eeec-4125-bba4-7a771ae536e7"
         },
         "embed": null,
         "threadList": {
@@ -64,7 +64,7 @@
                     "viewerState": "your_turn",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": null,
+                    "stateLine": "Stopped",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -106,6 +106,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -132,7 +136,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -202,9 +206,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -213,7 +218,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "aut-ipsam-molestiae",
+            "name": "sint-aut-iure-voluptates",
             "title": "Add the export to the reports page",
             "repo": "acme/widgets",
             "kind": "general",
@@ -307,7 +312,7 @@
             "environmentNote": null,
             "environmentSwitches": [],
             "environmentSwitch": null,
-            "accountName": "quis numquam",
+            "accountName": "Genesis's account",
             "continuedFromThreadId": null,
             "continuedFromTitle": null,
             "canTeleport": true
@@ -336,8 +341,8 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "4d821373-191a-4782-9333-14a8b5d219c3",
-                "text": "Explicabo explicabo aut libero.",
+                "uuid": "43bfb0eb-1a65-4a07-97aa-c65c74dfe4d1",
+                "text": "Alias laudantium et consequatur enim excepturi quo dolor.",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
                 "via": {
@@ -366,7 +371,7 @@
                 "mode": null,
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": 4,
-                "bodyHtml": "<p>Explicabo explicabo aut libero.</p>\n",
+                "bodyHtml": "<p>Alias laudantium et consequatur enim excepturi quo dolor.</p>\n",
                 "attachments": [],
                 "attachmentIds": []
             },
@@ -375,7 +380,7 @@
                 "answeredQuestions": null,
                 "noteSet": null,
                 "decision": null,
-                "uuid": "3a9da583-1425-470a-899e-61f5cbf2dd68",
+                "uuid": "4b977c22-35b1-4ca6-a013-5e340ad0ea46",
                 "text": "Then the docs",
                 "authorName": "Priya Nair",
                 "authorInitials": "PN",
@@ -396,7 +401,7 @@
                 "state": "pending",
                 "canEditText": true,
                 "intent": null,
-                "sendKey": "d8681dd6-f43c-4d00-8c80-481019c282eb",
+                "sendKey": "b1aefd88-dbd7-4fdb-93ac-0d38fd5f828d",
                 "mode": "queue",
                 "sentAt": "2026-03-02T09:30:00+00:00",
                 "readAfterSequence": null,
@@ -419,7 +424,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -480,7 +485,7 @@
                     "older": []
                 }
             ],
-            "accountName": "quis numquam",
+            "accountName": "Genesis's account",
             "nextAttachmentNumber": 1,
             "context": null,
             "autoCompact": null,
@@ -491,7 +496,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -503,10 +508,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -616,7 +621,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "j7hed1n9": "message-4d821373-191a-4782-9333-14a8b5d219c3"
+            "3v4r6dxq": "message-43bfb0eb-1a65-4a07-97aa-c65c74dfe4d1"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [
@@ -677,9 +682,17 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -694,10 +707,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -711,6 +725,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -729,7 +744,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "7d01fb6996db"
+                        "showKey": "bdfac6083aa6"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -743,7 +758,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "97529621cc44"
+                        "showKey": "6429388d3f06"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -760,7 +775,7 @@
                     "sequence": 4,
                     "type": "message.state",
                     "data": {
-                        "uuid": "4d821373-191a-4782-9333-14a8b5d219c3",
+                        "uuid": "43bfb0eb-1a65-4a07-97aa-c65c74dfe4d1",
                         "state": "cancelled"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
@@ -778,12 +793,16 @@
             "pullRequest": null,
             "deployment": null,
             "account": {
-                "name": "quis numquam",
+                "name": "Genesis's account",
                 "kind": "setup_token",
                 "isYours": false,
                 "ownerName": null,
-                "isShared": false
+                "isShared": false,
+                "icon": "briefcase",
+                "color": "violet"
             },
+            "accountOptions": [],
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": null,
@@ -812,7 +831,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -873,7 +892,7 @@
                     "older": []
                 }
             ],
-            "parentAccountName": "quis numquam",
+            "parentAccountName": "Genesis's account",
             "usage": {
                 "turnCount": 1,
                 "costUsd": 0,

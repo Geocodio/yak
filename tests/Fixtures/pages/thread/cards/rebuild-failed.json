@@ -33,7 +33,7 @@
                     "isQueued": false,
                     "needsYouReason": "blocked",
                     "needsYouLabel": "Blocked",
-                    "needsYouDetail": null,
+                    "needsYouDetail": "Rebuilding the sandbox stopped",
                     "isFailed": false,
                     "isPausedForUpdate": false,
                     "failureCount": 1,
@@ -106,6 +106,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -120,7 +124,7 @@
             "latestDeviceName": null,
             "needsYakAccount": false,
             "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -132,7 +136,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -202,9 +206,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -237,8 +242,8 @@
             "sharedWorkStartedAt": null,
             "preview": {
                 "state": "waking_sandbox",
-                "url": "https://t-udufmcjhoj.yak.example.com/",
-                "host": "t-udufmcjhoj.yak.example.com",
+                "url": "https://t-4pxq07gi1x.yak.example.com/",
+                "host": "t-4pxq07gi1x.yak.example.com",
                 "repoLabel": "acme/site",
                 "canRestore": false,
                 "safariFallback": true,
@@ -247,13 +252,13 @@
                         "threadId": "thread01",
                         "title": "Add rate limit headers",
                         "kind": "general",
-                        "url": "https://t-udufmcjhoj.yak.example.com/",
+                        "url": "https://t-4pxq07gi1x.yak.example.com/",
                         "state": "waking_sandbox",
                         "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
-                                "url": "https://t-udufmcjhoj.yak.example.com/",
+                                "url": "https://t-4pxq07gi1x.yak.example.com/",
                                 "path": "/",
                                 "isDefault": true,
                                 "hasApi": false
@@ -268,7 +273,7 @@
                 "apps": [
                     {
                         "name": "default",
-                        "url": "https://t-udufmcjhoj.yak.example.com/",
+                        "url": "https://t-4pxq07gi1x.yak.example.com/",
                         "path": "/",
                         "isDefault": true,
                         "hasApi": false
@@ -329,7 +334,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -401,7 +406,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -492,10 +497,10 @@
         },
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -594,9 +599,17 @@
         "openQuestions": [],
         "waitingForPlace": null,
         "sendRun": null,
+        "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [],
@@ -611,10 +624,11 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": []
     },
     "url": "/threads/thread01",
-    "version": "54ddffe2080a2296f9b338eae6150fe9",
+    "version": "a1635e2ef4e15b4e84634d152ab67b76",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -628,6 +642,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -648,6 +663,8 @@
             "pullRequest": null,
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -679,7 +696,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",

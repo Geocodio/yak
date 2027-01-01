@@ -1,4 +1,5 @@
 import type { Yak } from '../support/yak.ts';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test } from '../support/yak.ts';
 import { boxOf } from './helpers.ts';
 
@@ -72,7 +73,7 @@ test.describe('the thread page on a desktop', () => {
         await yak.open('thread/phone/changes');
         await expect(page.getByTestId('overview-fold')).toBeVisible();
         expect(await page.getByTestId('overview-fold').evaluate((element: HTMLDetailsElement) => element.open)).toBe(false);
-        await expect(page.getByText('Sandbox, account and run details')).toBeVisible();
+        await expect(page.getByText('Sandbox and run details')).toBeVisible();
     });
 
     test('a thread on the computer has no Open PR button and says so in the sandbox line', async ({ yak, page }) => {
@@ -94,7 +95,7 @@ test.describe('the thread page on a desktop', () => {
         await expect(page.getByTestId('thread-menu-close')).toBeVisible();
         await expect(page.getByTestId('thread-menu-delete')).toBeVisible();
         await expect(page.getByTestId('thread-menu-add-sub-thread')).toHaveCount(0);
-        await expect(page.getByTestId('thread-menu-teleport')).toHaveCount(0);
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveText('Teleport to your computer');
         await expect(page.getByTestId('thread-menu-share')).toHaveCount(0);
         await page.keyboard.press('Escape');
 
@@ -148,6 +149,11 @@ test.describe('the thread page on a desktop', () => {
         await expect(page.getByTestId('files-tab-acme/widgets')).toBeVisible();
         await page.getByTestId('files-tab-acme/site').click();
         await expect(page.getByTestId('files-tab-acme/site')).toHaveAttribute('aria-selected', 'true');
+
+        // The arrow keys take the focus along, also when the panel loads the other repository.
+        await page.getByTestId('files-tab-acme/site').press('ArrowRight');
+        await expect(page.getByTestId('files-tab-acme/widgets')).toHaveAttribute('aria-selected', 'true');
+        await expect(page.getByTestId('files-tab-acme/widgets')).toBeFocused();
     });
 
     test('Files opens in Everything mode when the thread has no changes, and Changed says so', async ({ yak, page }) => {
@@ -160,7 +166,7 @@ test.describe('the thread page on a desktop', () => {
         await page.clock.install({ time: saved.savedAt });
         await page.goto(saved.url);
 
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await expect(page.getByTestId('files-view')).toHaveAttribute('data-mode', 'everything');
         await expect(page.getByTestId('files-panel')).toBeVisible();
         await page.getByTestId('files-mode-changed').click();

@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -139,9 +143,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -181,11 +186,19 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
                 "acme/app": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "workspace": {
                     "accountId": 1,
                     "brokenDefaultAccountId": null,
                     "model": "sonnet",
@@ -267,7 +280,8 @@
             "data": null,
             "updatedAt": null,
             "error": null
-        }
+        },
+        "linearTickets": null
     },
     "url": "/",
     "version": "6a9f09b9871aa1794065a5d485de46bb",
@@ -284,6 +298,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

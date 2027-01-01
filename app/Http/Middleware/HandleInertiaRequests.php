@@ -9,14 +9,17 @@ use App\Http\Resources\LookData;
 use App\Http\Resources\NewThreadData;
 use App\Http\Resources\OperationsPanelData;
 use App\Http\Resources\RepositoryAccessData;
+use App\Http\Resources\ReviewListData;
 use App\Http\Resources\SetupData;
 use App\Http\Resources\UserActionRunsData;
 use App\Http\Resources\VersionData;
+use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\DeployDrain;
+use App\Services\Linear\LinearTickets;
 use App\Services\Threads\NeedsYouCount;
 use App\Services\Threads\ThreadIdeas;
 use App\Services\Threads\ThreadList;
@@ -30,6 +33,12 @@ use Inertia\Middleware;
 
 class HandleInertiaRequests extends Middleware
 {
+    /** The pages in the list of Settings, whose rows show live counts, and the pages that the phone's drawer lists above them. */
+    private const PAGES_WITH_COUNTS = [
+        'settings/*', 'prompts', 'prompts/*', 'skills', 'channels', 'repos', 'repos/*', 'pr-reviews', 'pr-reviews/*', 'deployments', 'deployments/*',
+        'analytics', 'costs', 'usage', 'health', 'system', 'system/*', 'threads/log', 'reviews', 'ideas', 'automations', 'automations/*', 'observations', 'observations/open',
+    ];
+
     /**
      * The root template that's loaded on the first page visit.
      *
@@ -130,9 +139,12 @@ class HandleInertiaRequests extends Middleware
                     'success' => $success,
                     'error' => $error,
                     'link' => $request->session()->get('flashLink'),
+                    // The address that takes the change back, posted when the person presses Undo in the message.
+                    ...($request->session()->has('flashUndo') ? ['undo' => $request->session()->get('flashUndo')] : []),
                     'connectedAccount' => $request->session()->get('connectedAccount'),
                     ...($request->session()->has('claudeAccountRunKind') ? ['claudeAccountRunKind' => $request->session()->get('claudeAccountRunKind')] : []),
                     ...($request->session()->has('startedRunId') ? ['startedRunId' => $request->session()->get('startedRunId')] : []),
+                    ...($request->session()->has('callUrl') ? ['callUrl' => $request->session()->get('callUrl')] : []),
                     'id' => ($success !== null || $error !== null) ? (string) Str::uuid() : null,
                 ];
             },
@@ -146,18 +158,23 @@ class HandleInertiaRequests extends Middleware
                 ? ['look' => LookData::from($user->currentLook())]
                 : []),
             'threadList' => $isEmbed ? null : Inertia::once(fn (): ?array => $user instanceof User ? [...($threadList() ?? []), 'views' => ThreadListView::listFor($user)] : null)->fresh($isSidebarSent),
-            // Loaded by a partial reload when the new-thread dialog opens.
-            'newThread' => Inertia::optional(fn (): array => NewThreadData::for($user)),
+            // Loaded by a partial reload when access or an account arrives; the dialog itself reads `threads.new.form`.
+            'newThread' => Inertia::optional(fn (): array => [...NewThreadData::for($user), 'hasLinear' => LinearOauthConnection::active() !== null]),
             'nav' => $isEmbed ? null : Inertia::once(fn (): array => [
                 'activeTaskCount' => $user === null ? 0 : YakTask::query()->whereIn('status', TaskStatus::activeValues())->count(),
                 'needsYouCount' => $user instanceof User ? NeedsYouCount::for($user, $threadList()['needsYouCount'] ?? null) : 0,
+                // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
+                ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
-            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is('repos', 'repos/*', 'deployments', 'deployments/*', 'pr-reviews', 'pr-reviews/*', 'observations', 'observations/*', 'automations', 'automations/*', 'ideas')
+            ...(! $isEmbed && $user instanceof User ? self::reviewCount($request, $user) : []),
+            'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
             'setup' => fn () => ! $isEmbed && $user instanceof User ? SetupData::for($user) : null,
             'repositoryAccess' => fn (): ?array => ! $isEmbed && $user instanceof User ? RepositoryAccessData::for($user) : null,
             'version' => fn (): ?array => ! $isEmbed && $user instanceof User ? VersionData::current() : null,
+            // Present, and true, only for a signed-in person outside an embed: the yak, its questions in the palette and the conversation behind the page.
+            ...(! $isEmbed && $user instanceof User ? ['hasAsk' => true] : []),
             // Present, and true, only while the newest changelog entry is one this person has not seen.
             ...(! $isEmbed && $user instanceof User && ! $request->hasHeader('X-Inertia-Partial-Data') && self::hasUnreadChangelog($user)
                 ? ['changelogUnread' => true, ...self::changelogPopout($user)]
@@ -176,6 +193,29 @@ class HandleInertiaRequests extends Middleware
                 'maxFileBytes' => (int) config('yak.attachments.max_file_kb') * 1024,
             ],
         ];
+    }
+
+    /**
+     * How many pull requests wait for the person's review, on the Reviews item. A page load leaves the key out while
+     * nothing waits; a reload that asks for it always gets it, so the number can go away.
+     *
+     * @return array{reviewCount?: int}
+     */
+    private static function reviewCount(Request $request, User $user): array
+    {
+        $partial = $request->header('X-Inertia-Partial-Data');
+        $isAsked = $partial !== null && in_array('reviewCount', explode(',', $partial), true);
+        // An image or a file passes through here too: only a visit or a document that a browser asks for shows the number.
+        $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson()
+            && ($request->hasHeader('X-Inertia') || str_contains((string) $request->header('Accept'), 'text/html'));
+
+        if (! $isAsked && ! $isPageLoad) {
+            return [];
+        }
+
+        $count = ReviewListData::countFor($user);
+
+        return $count > 0 || $isAsked ? ['reviewCount' => $count] : [];
     }
 
     /**

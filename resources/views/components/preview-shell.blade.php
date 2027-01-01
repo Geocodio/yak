@@ -22,7 +22,7 @@
     <link rel="icon" href="{{ config('app.url') }}/favicon.ico" sizes="32x32">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500&family=JetBrains+Mono&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono&display=swap" rel="stylesheet">
     <style>
         :root {
             --yak-slate:       #3d4f5f;
@@ -38,7 +38,7 @@
         * { box-sizing: border-box; }
         html, body { margin: 0; padding: 0; min-height: 100vh; }
         body {
-            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             color: var(--yak-slate);
             background: var(--yak-cream);
             display: flex;
@@ -62,13 +62,11 @@
             display: flex; justify-content: space-between; align-items: center;
         }
         .mark {
-            font-family: 'Instrument Serif', Georgia, serif;
-            font-size: 28px; letter-spacing: -0.04em; line-height: 1;
+            font-size: 20px; font-weight: 600; letter-spacing: -0.02em; line-height: 1;
             color: var(--yak-slate);
         }
-        .mark .a { font-style: italic; color: var(--yak-orange); }
         .topbar .label {
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-family: 'IBM Plex Mono', ui-monospace, monospace;
             font-size: 12.5px;
             color: color-mix(in srgb, var(--yak-slate) 60%, transparent);
         }
@@ -91,7 +89,6 @@
             display: block;
             width: 100%;
             height: auto;
-            filter: drop-shadow(0 18px 24px rgba(92, 74, 58, 0.15));
             z-index: 1;
             animation: breathe 2.8s ease-in-out infinite;
         }
@@ -100,16 +97,15 @@
         }
         .mascot.failed {
             animation: none;
-            filter: saturate(0.55) drop-shadow(0 18px 24px rgba(92, 74, 58, 0.15));
         }
         @keyframes breathe {
             0%, 100% { transform: translateY(0)    scale(1);     }
             50%      { transform: translateY(-4px) scale(1.012); }
         }
         h1 {
-            font-family: 'Instrument Serif', Georgia, serif;
-            font-weight: 400;
-            font-size: 40px;
+            font-weight: 600;
+            font-size: 28px;
+            line-height: 1.25;
             letter-spacing: -0.02em;
             color: var(--yak-slate);
             margin: 0 0 14px;
@@ -121,7 +117,7 @@
             margin: 0 0 12px;
         }
         .host {
-            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
             font-size: 13px;
             background: var(--yak-cream-dark);
             padding: 2px 8px;
@@ -135,7 +131,7 @@
             background: #fff;
             border: 1px solid color-mix(in srgb, var(--yak-tan) 45%, transparent);
             box-shadow: 0 1px 0 rgba(61, 79, 95, 0.04);
-            font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+            font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
             font-size: 13px;
             color: var(--yak-slate);
             margin: 4px 0 26px;
@@ -144,7 +140,7 @@
         }
         .hostchip .repo {
             flex-shrink: 0;
-            font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
             font-weight: 500;
         }
         .hostchip .sep {
@@ -181,7 +177,7 @@
             color: color-mix(in srgb, var(--yak-slate) 60%, transparent);
         }
         .meter .legend b {
-            font-family: 'JetBrains Mono', ui-monospace, monospace;
+            font-family: 'IBM Plex Mono', ui-monospace, monospace;
             font-weight: 400; color: var(--yak-slate);
         }
         @media (prefers-reduced-motion: reduce) {
@@ -195,7 +191,7 @@
             background: rgba(184, 84, 80, 0.06);
             color: var(--yak-danger);
             border-radius: 14px;
-            font-family: 'JetBrains Mono', monospace;
+            font-family: 'IBM Plex Mono', monospace;
             font-size: 12.5px;
             text-align: left;
             white-space: pre-wrap;
@@ -230,7 +226,7 @@
 </head>
 <body>
 <div class="topbar">
-    <span class="mark">Y<span class="a">a</span>k</span>
+    <span class="mark">Yak</span>
     <span class="label">preview</span>
 </div>
 <div class="center">

@@ -11,12 +11,14 @@ import { EventToggles } from '@/components/settings/notifications/EventToggles';
 import { InstallCard } from '@/components/settings/notifications/InstallCard';
 import { IosSteps } from '@/components/settings/notifications/IosSteps';
 import { phoneApp } from '@/lib/phoneApp';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { usePlatform } from '@/pwa/usePlatform';
 import { usePushDevice } from '@/pwa/usePushDevice';
 import { notifications } from '@/routes/settings';
 import type { NotificationSettings } from '@/types/notifications';
 import type { PageProps } from '@/types/shared';
+import { Fold } from '@/components/Fold';
 
 type Props = PageProps<NotificationSettings>;
 
@@ -152,7 +154,7 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
                         <h3 className="text-[14px] font-semibold">Install Yak as an app</h3>
                         <Intro>It opens in its own window with its own icon. iPhone and iPad need this for notifications.</Intro>
                     </div>
-                    {showIosSteps || (platform.isIos && !platform.isStandalone) ? <IosSteps isSupported={isIosSupported} /> : null}
+                    <Fold isOpen={showIosSteps || (platform.isIos && !platform.isStandalone)}><IosSteps isSupported={isIosSupported} /></Fold>
                     {platform.isIos && <a href="#ios-steps-heading" className="text-[12.5px] text-accent-text hover:underline" data-testid="ios-why-link">Why iOS needs this</a>}
                     <InstallCard isStandalone={platform.isStandalone} isIos={platform.isIos} onShowIosSteps={() => setShowIosSteps(true)} />
                 </section>}
@@ -161,4 +163,4 @@ export default function Notifications({ events, devices, vapidPublicKey, isIosSu
     );
 }
 
-Notifications.layout = (page: ReactNode) => <SettingsLayout slug="notifications">{page}</SettingsLayout>;
+Notifications.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="notifications">{page}</SettingsLayout></AppLayout>;

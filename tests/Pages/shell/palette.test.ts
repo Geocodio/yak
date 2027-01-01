@@ -50,9 +50,7 @@ test.describe('the palette on any page', () => {
 
         await palette(page).fill('next');
         await expect(action(page, 'next-needs-you')).toContainText('Nothing needs you');
-        await page.keyboard.press('Enter');
-
-        await expect(palette(page)).toBeVisible();
+        await expect(action(page, 'next-needs-you')).toHaveAttribute('aria-disabled', 'true');
     });
 
     test('Escape closes the palette and the query is gone when it opens again', async ({ yak, page }) => {
@@ -68,19 +66,20 @@ test.describe('the palette on any page', () => {
     });
 
     for (const { name, picks, first } of [
-        { name: 'without a pick, PR reviews come first', picks: [], first: 'go-pr-reviews' },
-        { name: 'an action that was picked before ranks first among equal matches', picks: [['go-prompts', 1]], first: 'go-prompts' },
+        { name: 'without a pick, Reviews comes first', picks: [], first: 'go-reviews' },
+        { name: 'an action that was picked before ranks first among equal matches', picks: [['go-repositories', 1]], first: 'go-repositories' },
     ]) {
         test(name, async ({ yak, page }) => {
             await page.addInitScript((stored) => localStorage.setItem('yak:palette:picks', JSON.stringify(stored)), picks);
             await yak.open('shell/palette');
             await openPalette(page);
 
-            await palette(page).fill('p');
+            await palette(page).fill('re');
 
-            await expect(action(page, 'go-prompts')).toBeVisible();
+            await expect(action(page, 'go-repositories')).toBeVisible();
             const rows = await page.getByTestId(/^palette-action-go-/).evaluateAll((elements) => elements.map((element) => element.getAttribute('data-testid')));
-            const goTo = [first === 'go-prompts' ? 'palette-action-go-prompts' : 'palette-action-go-pr-reviews', first === 'go-prompts' ? 'palette-action-go-pr-reviews' : 'palette-action-go-prompts'];
+            const goTo = [`palette-action-${first}`, `palette-action-${first === 'go-reviews' ? 'go-repositories' : 'go-reviews'}`];
+            expect(rows).toEqual([...new Set(rows)]);
             expect(rows.indexOf(goTo[0])).toBeLessThan(rows.indexOf(goTo[1]));
         });
     }
@@ -108,7 +107,78 @@ test.describe('search results', () => {
         await expect(action(page, 'thread:invoice1')).toContainText('Rework invoice export');
 
         await palette(page).fill('legacy');
-        await expect(action(page, 'thread:legacy01')).toContainText('acme/app · closed');
+        await expect(action(page, 'thread:legacy01')).toContainText('Closed');
+        await expect(action(page, 'thread:legacy01')).toContainText('acme/app');
+    });
+
+    test('a thread that waits for the person says why, with its pull request', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        const answer = structuredClone(yak.answers['/palette/search?query=importer']);
+        Object.assign(answer.threads[0].listRow, { viewerState: 'needs_you', needsYouReason: 'question', needsYouLabel: 'Asked you a question', needsYouDetail: 'Which files may go?', stateLine: 'Asked you a question' });
+        yak.answer('GET', '/palette/search', () => ({ json: answer }));
+        await openPalette(page);
+
+        await palette(page).fill('importer');
+
+        const row = action(page, 'thread:importer');
+        await expect(row.getByRole('img', { name: 'Needs you' })).toBeVisible();
+        await expect(row).toContainText('Which files may go?');
+        await expect(row).toContainText('#12');
+    });
+
+    test('the search says that it runs, and that it failed, instead of No matches', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        let fail: () => void = () => {};
+        const held = new Promise<void>((resolve) => (fail = resolve));
+        yak.answer('GET', '/palette/search', async () => {
+            await held;
+
+            return { status: 422, json: {} };
+        });
+        await openPalette(page);
+
+        await palette(page).fill('zebra');
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveText('Searching');
+        // It stands last: a row that moves under a still pointer gets selected, and Enter would run it.
+        await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toHaveAttribute('data-disabled', 'true');
+        fail();
+
+        await expect(page.getByRole('dialog').getByRole('alert')).toContainText('The search did not answer.');
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+    });
+
+    test('a text too long for the search is not looked up', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        await openPalette(page);
+
+        await palette(page).fill('why '.repeat(30));
+        await page.clock.fastForward(1000);
+
+        await expect(page.getByRole('dialog').getByRole('status')).toHaveCount(0);
+        expect(yak.sentTo('GET', '/palette/search')).toHaveLength(0);
+    });
+
+    test('docs stand last with the text that matched, and open in a new window', async ({ yak, page }) => {
+        await yak.open('shell/palette');
+        answerPaletteSearch(yak);
+        const opened = await recordWindowOpenCalls(page);
+        await openPalette(page);
+
+        await palette(page).fill('usage limit');
+
+        const row = page.getByTestId(/^palette-action-doc:/).first();
+        await expect(row).toContainText('Troubleshooting › Usage limit');
+        await expect(row.locator('mark')).toHaveText(['Usage', 'limit']);
+        await expect(page.getByRole('dialog')).toContainText('Docs');
+        await expect(page.getByTestId(/^palette-(?!ask-footer)/).last()).toContainText('Claude accounts › Usage limits');
+        // A link, so that Cmd-click works as everywhere.
+        const url = 'https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit';
+        await expect(row).toHaveAttribute('href', url);
+
+        await row.click();
+
+        expect(await opened()).toEqual([[url, '_blank', 'noopener']]);
+        await expect(palette(page)).toHaveCount(0);
     });
 
     test('Tab on a result lists its actions with the input focused, and Backspace returns to the results', async ({ yak, page }) => {
@@ -156,6 +226,23 @@ test.describe('search results', () => {
         await expect(palette(page)).toBeVisible();
         await expect(palette(page)).toBeFocused();
     });
+
+    for (const [person, isAdmin] of [['an admin', true], ['a member', false]] as const) {
+        test(`the settings pages for admins are ${isAdmin ? 'there' : 'left out'} for ${person}`, async ({ yak, page }) => {
+            await yak.open('shell/repositories', (props) => {
+                (props.auth as { user: { isAdmin: boolean } }).user.isAdmin = isAdmin;
+            });
+            await openPalette(page);
+
+            for (const [query, slug] of [['people', 'people'], ['capacity', 'limits'], ['review rules', 'pr-review']]) {
+                await palette(page).fill('claude accounts');
+                await expect(action(page, 'settings-claude-accounts')).toBeVisible();
+                await palette(page).fill(query);
+                await expect(action(page, 'settings-claude-accounts')).toHaveCount(0);
+                await expect(action(page, `settings-${slug}`)).toHaveCount(isAdmin ? 1 : 0);
+            }
+        });
+    }
 
     test('a repository result offers a new thread in it', async ({ yak, page }) => {
         await yak.open('shell/palette', (props) => {
@@ -205,7 +292,6 @@ test.describe('search results', () => {
         await page.clock.fastForward(1000);
 
         await expect(action(page, 'github-pull-request:acme/app#695')).toContainText('acme/app #695 · no thread');
-        await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
 
         await expect(page.getByTestId('new-thread-dialog')).toBeVisible();

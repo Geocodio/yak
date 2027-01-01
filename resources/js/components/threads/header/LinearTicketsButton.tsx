@@ -3,7 +3,8 @@ import { Popover } from '@base-ui/react/popover';
 import { Button, Sheet, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { ChevronDown, Ellipsis, ExternalLink, Loader2, Plus, Search, SquareCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type RefObject } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
 import { JobFailure } from '@/components/async/JobFailure';
 import { PendingAction } from '@/components/async/PendingAction';
 import { useThreadRuns } from '@/components/threads/actions/threadActionRuns';
@@ -11,10 +12,16 @@ import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { stateDotClass, ticketCountLabel } from '@/lib/linearIssues';
 import { create, destroy, search, store } from '@/routes/threads/linear-issues';
+import type { ActionRun } from '@/types/async';
 import type { LinearIssueLink, LinearIssueLinks, LinearIssueSearchResult } from '@/types/threads';
 
 const SEARCH_DEBOUNCE_MS = 250;
-const LINK_KIND = 'linear-issue.link';
+const LINK_KIND = 'linear-issue.link:';
+
+/** The links that run or failed, each with what the person asked for, such as ENG-123 or an address. */
+export function useLinkRuns(): { reference: string; run: ActionRun }[] {
+    return Object.entries(useThreadRuns()).flatMap(([kind, run]) => (kind.startsWith(LINK_KIND) && (run.status === 'pending' || run.status === 'failed') ? [{ reference: kind.slice(LINK_KIND.length), run }] : []));
+}
 
 function StateDot({ stateType }: { stateType: string | null }) {
     return <span aria-hidden className={cn('inline-block size-2 shrink-0 rounded-pill', stateDotClass(stateType))} />;
@@ -144,8 +151,7 @@ function TicketRow({ threadId, issue, canEdit }: { threadId: string; issue: Line
 /** The linked tickets, the search for another and the button that creates one, for the header's popover and the phone's sheet. */
 function LinearTicketsDetails({ data, threadId, onDone }: { data: LinearIssueLinks; threadId: string; onDone: () => void }) {
     const [isLinkingAnother, setIsLinkingAnother] = useState(false);
-    const runs = useThreadRuns();
-    const linkRuns = Object.entries(runs).filter(([kind, run]) => kind.startsWith(`${LINK_KIND}:`) && (run.status === 'pending' || run.status === 'failed'));
+    const linkRuns = useLinkRuns();
     const { issues, canEdit, canCreate } = data;
     const isSearching = canEdit && (issues.length === 0 || isLinkingAnother);
 
@@ -163,10 +169,10 @@ function LinearTicketsDetails({ data, threadId, onDone }: { data: LinearIssueLin
                     ))}
                 </ul>
             )}
-            {linkRuns.map(([kind, run]) => (
-                <div key={kind} className={run.status === 'failed' ? 'px-1.5 pb-1.5' : 'px-3.5 pb-2.5'}>
-                    {run.status === 'pending' && <PendingAction run={run} status={`Linking ${kind.slice(LINK_KIND.length + 1)}`} />}
-                    {run.status === 'failed' && <JobFailure title={`Could not link ${kind.slice(LINK_KIND.length + 1)}`} message={run.message} />}
+            {linkRuns.map(({ reference, run }) => (
+                <div key={reference} className={run.status === 'failed' ? 'px-1.5 pb-1.5' : 'px-3.5 pb-2.5'}>
+                    {run.status === 'pending' && <PendingAction run={run} status={`Linking ${reference}`} />}
+                    {run.status === 'failed' && <JobFailure title={`Could not link ${reference}`} message={run.message} />}
                 </div>
             ))}
             {isSearching && <SearchPanel threadId={threadId} linkedIdentifiers={issues.map((issue) => issue.identifier)} onPicked={() => setIsLinkingAnother(false)} />}
@@ -202,14 +208,41 @@ export function LinearTicketsSheet({ open, onOpenChange, data, threadId }: { ope
     );
 }
 
+type PopupProps = { data: LinearIssueLinks; threadId: string; /** What the list stands under; the button that opens it without it. */ anchor?: RefObject<HTMLElement | null>; onDone: () => void };
+
+function LinearTicketsPopup({ anchor, ...details }: PopupProps) {
+    return (
+        <Popover.Portal>
+            <Popover.Positioner side="bottom" align="end" anchor={anchor} sideOffset={6} className="z-50 outline-none">
+                <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="linear-tickets-popup">
+                    <Popover.Title className="m-0 px-3.5 pb-2 pt-3 text-[13px] font-semibold">Linear tickets</Popover.Title>
+                    <SmoothHeight>
+                        <LinearTicketsDetails {...details} />
+                    </SmoothHeight>
+                </Popover.Popup>
+            </Popover.Positioner>
+        </Popover.Portal>
+    );
+}
+
+/** The search for the first ticket under the thread's menu, which closes as it opens this. */
+export function LinearTicketsPopover({ open, onOpenChange, ...popup }: Omit<PopupProps, 'onDone'> & { open: boolean; onOpenChange: (open: boolean) => void }) {
+    return (
+        <Popover.Root open={open} onOpenChange={onOpenChange}>
+            <LinearTicketsPopup {...popup} onDone={() => onOpenChange(false)} />
+        </Popover.Root>
+    );
+}
+
 /**
  * The header button of the Linear tickets linked to a thread and its sub-threads: the count, one dot for each, and a
- * list that links to Linear. Without tickets the list is a search, and a ticket can be created from the chat.
+ * list that links to Linear. Before the first ticket is linked it says how that goes.
  */
 export function LinearTicketsButton({ data, threadId, className, testId = 'thread-header-linear-tickets' }: { data: LinearIssueLinks; threadId: string; className?: string; testId?: string }) {
     const [isOpen, setIsOpen] = useState(false);
+    const [link] = useLinkRuns();
     const { issues } = data;
-    const label = ticketCountLabel(issues.length);
+    const label = issues.length > 0 || link === undefined ? ticketCountLabel(issues.length) : `${link.run.status === 'pending' ? 'Linking' : 'Could not link'} ${link.reference}`;
     const [number, noun] = issues.length === 0 ? [null, label] : label.split(/ (?=tickets?$)/);
 
     return (
@@ -219,12 +252,11 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
         >
             <Popover.Trigger
                 aria-label={`${label}. Show the list`}
-                title={issues.length === 0 ? label : undefined}
                 data-testid={testId}
-                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', issues.length === 0 && '@max-[80rem]:w-8 @max-[80rem]:justify-center @max-[80rem]:gap-0 @max-[80rem]:px-0', className)}
+                className={cn('inline-flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-[8px] border border-hair bg-panel px-3 text-[13px] font-medium text-body transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none', className)}
             >
-                {issues.length === 0 ? <Plus size={13} aria-hidden data-testid="linear-plus-icon" /> : <SquareCheck size={13} aria-hidden />}
-                <span className={cn('tnum whitespace-nowrap', number === null && '@max-[80rem]:sr-only')}>
+                <SquareCheck size={13} aria-hidden />
+                <span className="tnum max-w-[14rem] truncate">
                     {number ?? noun}
                     {number !== null && noun !== undefined && <span className="sm:@max-[50rem]:hidden"> {noun}</span>}
                 </span>
@@ -235,16 +267,9 @@ export function LinearTicketsButton({ data, threadId, className, testId = 'threa
                         ))}
                     </span>
                 )}
-                <ChevronDown size={13} aria-hidden className={cn('text-muted', issues.length === 0 && '@max-[80rem]:hidden')} />
+                <ChevronDown size={13} aria-hidden className="text-muted" />
             </Popover.Trigger>
-            <Popover.Portal>
-                <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
-                    <Popover.Popup className="ui-floating w-[26rem] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="linear-tickets-popup">
-                        <Popover.Title className="m-0 px-3.5 pb-2 pt-3 text-[13px] font-semibold">Linear tickets</Popover.Title>
-                        <LinearTicketsDetails data={data} threadId={threadId} onDone={() => setIsOpen(false)} />
-                    </Popover.Popup>
-                </Popover.Positioner>
-            </Popover.Portal>
+            <LinearTicketsPopup data={data} threadId={threadId} onDone={() => setIsOpen(false)} />
         </Popover.Root>
     );
 }

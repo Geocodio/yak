@@ -2,9 +2,9 @@ import { cn } from '@geocodio/console-ui';
 import { Globe, Lock, Users } from 'lucide-react';
 import type { ReactElement, ReactNode } from 'react';
 import { RichTooltip, TipTitle } from '@/components/RichTooltip';
-import { stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
+import { buildSummary, stateDetail, subThreadSummary } from '@/components/shell/threadRowState';
 import { ThreadStateIcon } from '@/components/shell/ThreadStateIcon';
-import { NEEDS_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
+import { NO_OWNER_LABEL, STATE_LABELS, STATE_LINE_TONE, stateOf } from '@/components/shell/threadStates';
 import { stateWord, toneOf } from '@/components/threads/board/boardWords';
 import { pullRequestLook } from '@/components/threads/board/PullRequestNumber';
 import { StateIcon, TONE_TEXT } from '@/components/threads/board/StateIcon';
@@ -49,7 +49,7 @@ function StateLine({ row, isClaimable }: { row: ThreadListRow; isClaimable: bool
             : {
                   icon: <ThreadStateIcon state={state} isFailed={row.isFailed} isQueued={row.isQueued === true} />,
                   tone: state === 'needs_you' && row.isFailed ? 'text-fail' : STATE_LINE_TONE[state],
-                  label: isClaimable ? NEEDS_OWNER_LABEL : STATE_LABELS[state],
+                  label: isClaimable ? NO_OWNER_LABEL : STATE_LABELS[state],
                   detail: stateDetail(row),
               };
 
@@ -92,6 +92,7 @@ function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here
     const { source, starter, pullRequests } = row;
     const hiddenPullRequests = pullRequests.length - PULL_REQUESTS_SHOWN;
     const subThreads = subThreadSummary(row.children);
+    const builds = buildSummary(row.builds ?? []);
 
     return (
         <>
@@ -116,6 +117,7 @@ function ThreadTipContent({ row, here, isClaimable }: { row: ThreadListRow; here
                     </Line>
                 )}
                 {subThreads === null ? null : <Line label="Sub-threads">{subThreads}</Line>}
+                {builds === null ? null : <Line label="Builds">{builds}</Line>}
                 {row.failureCount > 1 ? <Line label="Failures">{row.failureCount} threads with this title</Line> : null}
                 <Line label="Visibility"><Marked icon={row.isPrivate && !row.isShared ? Lock : Users}>{row.isPrivate ? (row.isShared ? 'Shared with some people' : 'Private') : 'Shared with the team'}</Marked></Line>
                 {here === '' ? null : <Line label="Here now">{here}</Line>}

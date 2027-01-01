@@ -163,8 +163,8 @@ function reviewWithFixTurn(Thread $thread, array $statuses = [], bool $isRunning
     }
 
     $header = $statuses['header'] ?? 'fixed';
-    $thread1 = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'is_resolved' => $header === 'fixed' && $isChecked, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'body' => 'Use the shared header list here.', 'url' => null, 'createdAt' => now()->subMinutes(18)->toIso8601String()]]]);
-    PrTeammateReview::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'state' => 'changes_requested', 'body' => null]);
+    $thread1 = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'author_github_id' => 4243, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'is_resolved' => $header === 'fixed' && $isChecked, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'authorId' => 4243, 'body' => 'Use the shared header list here.', 'url' => null, 'createdAt' => now()->subMinutes(18)->toIso8601String()]]]);
+    PrTeammateReview::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'author_github_id' => 4243, 'state' => 'changes_requested', 'body' => null]);
     addressPlanItem($run, "thread:{$thread1->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'severity' => null, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'summary' => 'Use the shared header list here.', 'status' => $header, 'sha' => $header === 'fixed' ? $sha : null, ...($header === 'fixed' && $isChecked ? ['reply_body' => 'Fixed in b72d4f1: it uses the shared header list.', 'reply_status' => 'posted'] : [])]);
 
     if ($isChecked) {
@@ -235,12 +235,12 @@ it('saves three questions, one with a drawing and pictures', function (): void {
 
 it('saves a fix that failed', function (): void {
     reviewWithFixTurn($this->thread, ['failed' => 'held']);
-    changeReviewedPullRequest(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    changeReviewedPullRequest(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     saveReviewState($this->thread, 'stuck', 'needs_you');
 });
 
-it('saves findings that three rounds did not settle, with what Yak tried', function (): void {
+it('saves findings left at the round limit, with what Yak tried', function (): void {
     ['review' => $review, 'run' => $run] = reviewWithFixTurn($this->thread);
     $file = ['file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 48];
     $first = addressFinding($review, 'must_fix', [...$file, 'body' => 'The export breaks when a name holds a line break.', 'resolution_status' => 'still_outstanding']);
@@ -250,9 +250,21 @@ it('saves findings that three rounds did not settle, with what Yak tried', funct
     $last = addressReview(214, ['review_scope' => 'incremental', 'github_review_id' => 4403, 'submitted_at' => now()->subMinute()]);
     addressFinding($last, 'must_fix', [...$file, 'body' => 'The export breaks when a name holds a line break.', 'repeats_finding_id' => $second->id]);
     addressFinding($last, 'should_fix', ['file_path' => 'tests/Feature/UsageCsvTest.php', 'line_number' => 12, 'body' => 'No test covers an empty export.']);
-    changeReviewedPullRequest(['review_rounds' => 3, 'review_stopped_for' => 'rounds']);
+    changeReviewedPullRequest(['review_rounds' => 8, 'review_stopped_for' => 'rounds']);
 
     saveReviewState($this->thread, 'tried', 'needs_you');
+});
+
+it('saves a finding that two fixes did not solve, with nothing else left', function (): void {
+    ['review' => $review, 'run' => $run] = reviewWithFixTurn($this->thread);
+    $first = addressFinding($review, 'must_fix', ['line_number' => 48, 'body' => 'The export breaks when a name holds a line break.', 'resolution_status' => 'still_outstanding']);
+    addressPlanItem($run, "finding:{$first->id}", ['status' => 'fixed', 'why' => 'Put quotes around the name.', 'review_answer' => 'A line break still starts a new row in the preview.', 'created_at' => now()->subMinutes(15)]);
+    $second = TaskRun::factory()->create(['thread_id' => $this->thread->id, 'turn_state' => 'completed', 'started_at' => now()->subMinutes(5), 'finished_at' => now()->subMinutes(3)]);
+    addressPlanItem($second, "finding:{$first->id}", ['status' => 'fixed', 'why' => 'Removed line breaks before the export.', 'review_answer' => 'The last fix also changes the stored name.', 'created_at' => now()->subMinutes(3)]);
+    addressReview(214, ['review_scope' => 'incremental', 'github_review_id' => 4403, 'submitted_at' => now()->subMinute()]);
+    changeReviewedPullRequest(['review_rounds' => 2, 'review_stopped_for' => 'returned']);
+
+    saveReviewState($this->thread, 'your-call', 'needs_you');
 });
 
 it('saves a review that stopped at the usage limit halfway', function (): void {

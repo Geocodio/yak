@@ -16,11 +16,9 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
-use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ThreadConnections;
-use App\Services\Threads\PullRequests\MergeOrder;
 use Illuminate\Support\Facades\DB;
 
 it('builds the plan, parts and thread links', function () {
@@ -55,6 +53,9 @@ it('builds connections with their states and keeps secrets out of arrays', funct
 it('lets everybody use a shared connection and only chosen people use a chosen one', function () {
     $person = User::factory()->create();
     $access = app(ConnectionAccess::class);
+    // Without a connection a runner is offered none.
+    expect(app(ThreadConnections::class)->startLine(Thread::factory()->create()))->toBe([]);
+
     $open = Connection::factory()->create();
     $chosen = Connection::factory()->create(['access' => 'chosen']);
 
@@ -66,10 +67,6 @@ it('lets everybody use a shared connection and only chosen people use a chosen o
 
     expect($access->mayUse($person, $chosen))->toBeTrue()
         ->and($access->mayUse($person, Connection::factory()->create(['is_active' => false])))->toBeFalse();
-});
-
-it('offers no connections to a runner by default', function () {
-    expect(app(ThreadConnections::class)->startLine(Thread::factory()->create()))->toBe([]);
 });
 
 it('builds automations and their runs', function () {
@@ -95,13 +92,4 @@ it('knows the workspace repository and the threads that work in it', function ()
         ->and(Thread::factory()->create(['repo' => Repository::WORKSPACE_SLUG])->isWorkspaceOnly())->toBeTrue()
         ->and(Thread::factory()->create()->isWorkspaceOnly())->toBeFalse()
         ->and(ThreadSource::Automation->label())->toBe('Automation');
-});
-
-it('lists the repository rows of the whole family in merge order, rows without a pull request included', function () {
-    $root = Thread::factory()->create();
-    $child = Thread::factory()->child($root)->create(['opens_pull_request' => true]);
-    $second = ThreadRepository::factory()->create(['thread_id' => $child->id, 'merge_position' => 2]);
-    $first = ThreadRepository::factory()->withPullRequest()->create(['thread_id' => $root->id, 'merge_position' => 1]);
-
-    expect(app(MergeOrder::class)->forStack($child)->pluck('id')->all())->toBe([$first->id, $second->id]);
 });

@@ -8,6 +8,7 @@ use App\Enums\TaskStatus;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Models\CoOwnerRequest;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
@@ -16,6 +17,7 @@ use App\Services\Remote\RemoteAudience;
 use App\Services\RepoClarificationResolver;
 use App\Services\Tasks\TaskStopSummary;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadTasks;
 use App\Services\Threads\ThreadTurns;
 
@@ -70,7 +72,12 @@ final class ThreadCardsData
         $repositoryQuestion = self::repositoryQuestion($thread, $head, $canDrive);
         // A newer turn, also one that waits for its start, answers the stop of an earlier one.
         $isWorking = ThreadTurns::activeTurn($thread) !== null;
-        $stopped = $isWorking ? null : self::stopped($head);
+        $failedRun = $isWorking || $thread->blocked_reason !== null ? null : ThreadRequestStatus::failedLaterRun($thread, $head);
+        $stopped = match (true) {
+            $isWorking => null,
+            $failedRun !== null => TaskStopSummary::forRun($failedRun),
+            default => self::stopped($head),
+        };
         $hasQuestion = $head->hasOpenQuestion();
 
         $card = match (true) {
@@ -87,7 +94,7 @@ final class ThreadCardsData
             'earlyWarning' => $earlyWarning,
             'coOwner' => $coOwnerCard,
             'stopped' => $stopped,
-            'actions' => $canDrive ? self::actions($thread, $head, $coOwnerRequest, $isWorking) : self::NO_ACTIONS,
+            'actions' => $canDrive ? self::actions($thread, $head, $coOwnerRequest, $isWorking, $failedRun) : self::NO_ACTIONS,
             'card' => $card,
         ];
     }
@@ -201,7 +208,7 @@ final class ThreadCardsData
      *
      * @return array{canStop: bool, canRetry: bool, canCancel: bool, canMove: bool, moveTargets: list<string>, canRequestReview: bool, canRetryRender: bool}
      */
-    private static function actions(Thread $thread, YakTask $head, ?CoOwnerRequest $coOwnerRequest, bool $isWorking): array
+    private static function actions(Thread $thread, YakTask $head, ?CoOwnerRequest $coOwnerRequest, bool $isWorking, ?TaskRun $failedRun): array
     {
         $hasRepository = $thread->hasRepository();
         $head->setRelation('thread', $thread);
@@ -213,7 +220,7 @@ final class ThreadCardsData
 
         return [
             'canStop' => $isWorking,
-            'canRetry' => $hasRepository && ! $isWorking && $headActions['canRetry'],
+            'canRetry' => $hasRepository && ! $isWorking && ($headActions['canRetry'] || $failedRun !== null),
             'canCancel' => $headActions['canCancel'],
             'canMove' => $hasRepository && $headActions['canReroute'],
             'moveTargets' => $hasRepository ? array_values($headActions['rerouteTargets']) : [],

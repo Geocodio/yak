@@ -1,10 +1,13 @@
 <?php
 
+use App\Enums\RepositoryPermission;
+use App\Enums\RepositoryRole;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Models\Artifact;
 use App\Models\ArtifactVersion;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -20,7 +23,7 @@ beforeEach(function () {
 });
 
 /** The ideas page of a person, as the props name => value. */
-function ideasPageOf(User $person): array
+function stackViewIdeasPageOf(User $person): array
 {
     return test()->actingAs($person)->get(route('ideas'))->assertOk()->viewData('page')['props'];
 }
@@ -38,18 +41,21 @@ it('shows a private idea and its count to nobody else, and a team idea with its 
     Thread::factory()->idea($this->jane)->create(['title' => 'Bulk rename', 'visibility' => ThreadVisibility::Team]);
     $shared = Thread::factory()->idea($this->jane)->create(['title' => 'Faster search']);
 
-    $page = ideasPageOf($this->priya);
+    $page = stackViewIdeasPageOf($this->priya);
     expect(array_column($page['ideas']['data'], 'title'))->toBe(['Bulk rename'])
         ->and($page['ideas']['data'][0]['ownerName'])->toBe('Jane Cooper')
         ->and($page['awake'])->toBe([])
-        ->and($page['letGoCount'])->toBe(0)
-        ->and(json_encode($page))->not->toContain('Offline maps', 'Time zones', 'Dark invoices');
+        ->and($page['letGoCount'])->toBe(0);
+    foreach (['Offline maps', 'Time zones', 'Dark invoices', 'Faster search'] as $title) {
+        expect(json_encode($page))->not->toContain($title);
+    }
+    $this->get(route('ideas'))->assertInertia(fn (Assert $page) => $page->reloadOnly('letGo', fn (Assert $reload) => $reload->where('letGo', [])));
 
     ThreadShare::factory()->create(['thread_id' => $shared->id, 'user_id' => $this->priya->id]);
 
-    expect(array_column(ideasPageOf($this->priya)['ideas']['data'], 'title'))->toContain('Faster search')
-        ->and(ideasPageOf($this->jane)['ideas']['data'][0]['ownerName'])->toBeNull()
-        ->and(ideasPageOf($this->jane)['letGoCount'])->toBe(1);
+    expect(array_column(stackViewIdeasPageOf($this->priya)['ideas']['data'], 'title'))->toContain('Faster search')
+        ->and(stackViewIdeasPageOf($this->jane)['ideas']['data'][0]['ownerName'])->toBeNull()
+        ->and(stackViewIdeasPageOf($this->jane)['letGoCount'])->toBe(1);
 });
 
 it('lists only main threads that are ideas', function () {
@@ -57,7 +63,7 @@ it('lists only main threads that are ideas', function () {
     Thread::factory()->child($idea)->create();
     Thread::factory()->create(['owner_user_id' => $this->jane->id]);
 
-    expect(array_column(ideasPageOf($this->jane)['ideas']['data'], 'title'))->toBe(['Offline maps']);
+    expect(array_column(stackViewIdeasPageOf($this->jane)['ideas']['data'], 'title'))->toBe(['Offline maps']);
 });
 
 it('orders the ideas that woke up first, then by activity, then the resting ones', function () {
@@ -68,7 +74,7 @@ it('orders the ideas that woke up first, then by activity, then the resting ones
     Thread::factory()->idea($this->jane)->resting($this->jane)->create(['title' => 'Until opened', 'last_activity_at' => '2026-02-20 09:00:00']);
     Thread::factory()->idea($this->jane)->resting($this->jane, '2026-03-02')->create(['title' => 'Awake', 'last_activity_at' => '2026-01-01 09:00:00']);
 
-    $page = ideasPageOf($this->jane);
+    $page = stackViewIdeasPageOf($this->jane);
 
     expect(array_column($page['awake'], 'title'))->toBe(['Awake'])
         ->and(array_column($page['ideas']['data'], 'title'))->toBe(['Fresh', 'Old', 'Resting', 'Until opened'])
@@ -78,7 +84,7 @@ it('orders the ideas that woke up first, then by activity, then the resting ones
 it('pages through many ideas', function () {
     Thread::factory()->idea($this->jane)->count(30)->create();
 
-    expect(ideasPageOf($this->jane)['ideas']['data'])->toHaveCount(24);
+    expect(stackViewIdeasPageOf($this->jane)['ideas']['data'])->toHaveCount(24);
     $this->get(route('ideas', ['page' => 2]))->assertInertia(fn (Assert $page) => $page->has('ideas.data', 6));
 });
 
@@ -89,11 +95,11 @@ it('shows the newest cover, and a new address for a new version', function () {
     Artifact::factory()->shared('idea-cover.png')->create(['yak_task_id' => $task->id]);
     $cover = Artifact::factory()->shared('idea-cover.png')->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $idea->id])->id]);
 
-    expect(ideasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=1");
+    expect(stackViewIdeasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=1");
 
     ArtifactVersion::query()->create(['artifact_id' => $cover->id, 'version' => 2, 'size_bytes' => 10, 'content_hash' => sha1('2'), 'created_at' => now()]);
 
-    expect(ideasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
+    expect(stackViewIdeasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
 });
 
 it('keeps the cover out of the files of the idea, also when it is saved again', function () {
@@ -108,7 +114,7 @@ it('keeps the cover out of the files of the idea, also when it is saved again', 
     Artifact::factory()->shared('maps.html')->create(['yak_task_id' => $task->id]);
     ArtifactVersion::query()->create(['artifact_id' => $cover->id, 'version' => 2, 'size_bytes' => 10, 'content_hash' => sha1('2'), 'created_at' => now()]);
     expect($names())->toBe(['maps.html'])
-        ->and(ideasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
+        ->and(stackViewIdeasPageOf($this->jane)['ideas']['data'][0]['coverUrl'])->toBe("/files/{$cover->public_id}/raw?v=2");
 
     // In any other thread a file of that name is a file like the others.
     $idea->update(['is_idea' => false]);
@@ -120,10 +126,10 @@ it('says that Yak works on an idea and that one asks something', function () {
     TaskRun::factory()->create(['thread_id' => $working->id, 'yak_task_id' => YakTask::factory()->create(['thread_id' => $working->id])->id, 'turn_state' => TurnState::Running]);
     Thread::factory()->idea($this->jane)->create(['title' => 'Asking', 'last_activity_at' => now()->subHour(), 'visibility' => ThreadVisibility::Team, 'open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]]]);
 
-    expect(ideasPageOf($this->jane)['ideas']['data'])->sequence(
+    expect(stackViewIdeasPageOf($this->jane)['ideas']['data'])->sequence(
         fn ($idea) => $idea->toMatchArray(['title' => 'Working', 'isWorking' => true, 'asks' => null]),
         fn ($idea) => $idea->toMatchArray(['title' => 'Asking', 'isWorking' => false, 'asks' => 'Asks you']),
-    )->and(ideasPageOf($this->priya)['ideas']['data'][0]['asks'])->toBe('Asks Jane');
+    )->and(stackViewIdeasPageOf($this->priya)['ideas']['data'][0]['asks'])->toBe('Asks Jane');
 });
 
 it('keeps the number of queries the same for more ideas', function () {
@@ -139,4 +145,15 @@ it('keeps the number of queries the same for more ideas', function () {
     Thread::factory()->idea($this->jane)->count(15)->create();
 
     expect($count())->toBe($few);
+});
+
+it('leaves out a team idea whose repository the person cannot open', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::factory()->create(['slug' => 'acme/secret']), RepositoryPermission::Write, $this->jane);
+    letOpen(Repository::workspace(), RepositoryPermission::Write, $this->jane, $this->priya);
+    Thread::factory()->idea($this->jane)->create(['title' => 'Offline maps', 'visibility' => ThreadVisibility::Team])
+        ->repositories()->create(['repo' => 'acme/secret', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/repos/secret']);
+
+    expect(array_column(stackViewIdeasPageOf($this->jane)['ideas']['data'], 'title'))->toBe(['Offline maps'])
+        ->and(stackViewIdeasPageOf($this->priya)['ideas']['data'])->toBe([]);
 });

@@ -2,15 +2,18 @@ import { usePullRequestToasts } from '@/threads/usePullRequestToasts';
 import { isApiResponseNote, isAppNote, isCodeNote, isSharedFileNote } from '@/types/thread-notes';
 import { Head, router, usePage } from '@inertiajs/react';
 import { cn } from '@geocodio/console-ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { failedStepReason, withStoppedStep } from '@/threads/phoneHeader';
+import { ThreadProjectNotices } from '@/components/projects/thread/ThreadProjectNotices';
 import { OpenQuestionCards } from '@/components/threads/cards/OpenQuestionCards';
 import { clearAllCardDrafts, clearCardDrafts, clearClosedQuestionDrafts, clearClosedReviewDrafts } from '@/components/threads/cards/useCardDraft';
 import { THREAD_GROUP, showActions, type ShowActionOptions } from '@/commandPalette/threadPageActions';
 import { BOARD_COMMAND_EVENT, threadDataActions } from '@/commandPalette/threadDataActions';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
 import { AnswerLine } from '@/components/threads/cards/AnswerLine';
+import { AutomationCard } from '@/components/threads/cards/AutomationCard';
+import { AUTOMATION_ID, QUESTIONS_ID } from '@/components/threads/cards/questionPin';
 import { answerLineWords, type FormStatus } from '@/components/threads/cards/answerLineWords';
 import { QuestionCards } from '@/components/threads/cards/QuestionCards';
 import { ThreadCards, isQuestionCard, isQuestionShown } from '@/components/threads/cards/ThreadCards';
@@ -19,6 +22,9 @@ import { ClosedCard } from '@/components/threads/cards/ClosedCard';
 import { ThreadComposer } from '@/components/threads/composer/ThreadComposer';
 import { canTypeInComposer } from '@/components/threads/composer/canTypeInComposer';
 import { withoutQueuedMessages } from '@/components/threads/composer/queuedMessages';
+import { QueuedMessages } from '@/components/threads/conversation/QueuedMessages';
+import type { UnsentMessage } from '@/threads/outbox/outbox';
+import { latestEditable } from '@/threads/queue/queuedGroups';
 import { FailedStepStrip } from '@/components/threads/conversation/FailedStepStrip';
 import { RunLogOverlay, runLogMeta, type RunLogTarget } from '@/components/threads/conversation/RunLogOverlay';
 import { LegacyConversation } from '@/components/threads/conversation/LegacyConversation';
@@ -46,6 +52,8 @@ import { AppLayout } from '@/layouts/AppLayout';
 import { useMediaQuery } from '@/lib/useMediaQuery';
 import { ClaudeWorkingStrip } from '@/threads/dock/ClaudeWorkingStrip';
 import { DOCK_TAB_IDS, phoneDockIdFor, phoneTabIdFor, phoneTabs, type PhoneTabId } from '@/threads/dock/dockState';
+import { ConversationResizeHandle } from '@/threads/dock/ConversationResizeHandle';
+import { conversationWidthCss, DEFAULT_CONVERSATION, readConversationWidth, writeConversationWidth } from '@/threads/dock/conversationWidth';
 import { ThreadDockPanel } from '@/threads/dock/ThreadDock';
 import { ThreadPhoneTabs } from '@/threads/dock/ThreadPhoneTabs';
 import { useDockState } from '@/threads/dock/useDockState';
@@ -76,9 +84,10 @@ import '@/threads/panels/index';
 import { Overview } from '@/threads/panels/environment/Overview';
 import { resolveFilesMode, type FilesMode, type FocusRequest } from '@/threads/panels/files/filesMode';
 import { ReviewCodeProvider, ThreadReviewsProvider, type ReviewCodeActions, type ReviewFocus, type ReviewTarget } from '@/threads/panels/review/reviewFocus';
+import { BarMergeMenu } from '@/threads/panels/review/BarMergeMenu';
 import { ReviewBar } from '@/threads/panels/review/ReviewBar';
 import { focusOf, shownSteps, viewsOf } from '@/threads/panels/review/reviewTab';
-import { mergeMenuOf, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
+import { BAR_MENU, mergeMenuOf, PHONE_PULL_REQUEST_MENU, pullRequestFamily } from '@/components/threads/header/pullRequestFamily';
 import { PullRequestFlowProvider } from '@/components/threads/header/merge/PullRequestFlow';
 import { AddChildDialog } from '@/threads/panels/stack/AddChildDialog';
 import { useFailedStartBar } from '@/components/threads/stack/FailedStartBar';
@@ -104,7 +113,8 @@ import { openingFragment } from '@/lib/initialFragment';
 import type { PageProps, SharedProps } from '@/types/shared';
 import type { ThreadPageData } from '@/types/threads';
 import { openDecisionOf, variantFiles } from '@/threads/decisions/decisionWords';
-import type { ThreadDecision } from '@/types/thread-decisions';
+import { CompareWindow } from '@/threads/panels/preview/CompareWindow';
+import type { ShownVariants, ThreadDecision } from '@/types/thread-decisions';
 
 type Props = PageProps<ThreadPageData>;
 
@@ -117,7 +127,7 @@ const PINNED_QUESTION_QUERY = '(min-width: 900px) and (min-height: 801px)';
 /** How long a return to the tab waits before it asks for the recap again after a failed request. */
 const RECAP_RETRY_MS = 3000;
 
-export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, idea }: Props) {
+export default function Show({ thread, hasFailed, isPausedForUpdate, accessRequests, canDrive, diffTotals, pullRequest, publishWarning, walkthrough, earlierWalkthroughs, researchReport, sharedFiles, brief, turnAnchors, appNotes, isExpiredCoOwnerStop, messages, queuedMessages, queue, isLegacy, legacyAnswers, localTurnStints, notice, composer, capacity, teleport, stackParent, modelLabels, question, holds, settingsStop, request, progress: storedProgress, runDetails, milestones, runs, agents, slashCommands, openLog, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, ciChecks, claudeWait = null, existingWorkRun, automationCard, connectionRequests, closedInfo, recap, familyPullRequests, reviews, familyLinearIssues, linearIssueCheck, linearMentions, board: loadedBoard, steps, checklist, openQuestions, lastReadSequence, idea }: Props) {
     useFragmentScroll(thread.id, turnAnchors);
     // In the phone's web view the page is the conversation and its cards; the header, tabs, panes and composer are native.
     const embed = useEmbed();
@@ -134,7 +144,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const knownPeople = useMemo(() => runs.flatMap((run) => [run.requester, ...run.steeredBy, run.stoppedBy]).filter((person): person is PersonRef => person !== null), [runs]);
     // The phone's app keeps presence natively and a legacy thread has no live layer, so neither joins the channel.
     useJoinThreadPresence(isEmbed || isLegacy ? null : thread.id, knownPeople);
-    const { myId, members } = useMultiplayer(thread);
+    const { myId, members, isShared } = useMultiplayer(thread);
     useLiveLayerSync(myId);
     const myName = usePage<SharedProps>().props.auth.user?.name ?? '';
     // The first recap of a visit is kept: the page's own seen post and every props reload would otherwise erase it.
@@ -212,6 +222,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isRecapDismissed = latchedRecap !== null && dismissedRecaps.has(recapKey(thread.id, latchedRecap));
     const [isUnreadLineShown, setIsUnreadLineShown] = useState(false);
     const [decisions, setDecisions] = useState<ThreadDecision[]>([]);
+    const [comparedDecisionId, setComparedDecisionId] = useState<number | null>(null);
+    const [shownVariants, setShownVariants] = useState<ShownVariants | null>(null);
+    // A pick, wherever it is made, settles the decision and so closes the window.
+    const comparedDecision = decisions.find((decision) => decision.id === comparedDecisionId && decision.state === 'variants') ?? null;
+    const compareVariants = (decision: ThreadDecision) => setComparedDecisionId(decision.id);
+    const [editingQueuedId, setEditingQueuedId] = useState<number | null>(null);
     const waitingCount = queuedMessages.filter((row) => row.position !== null).length;
     const nowLine = recapNowLine({ queue, waitingCount, isWorking: composer.state === 'working', workingFor: queue?.workingFor?.person ?? runs.filter((run) => run.isActive).at(-1)?.requester ?? null, myId });
     const openDecision = openDecisionOf(decisions);
@@ -228,7 +244,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 myFirstName={myName.split(' ')[0] ?? ''}
                 nowLine={nowLine}
                 canJump={isUnreadLineShown}
-                onShowVariants={variantsToShow === null ? undefined : () => openSharedFile(variantsToShow.id)}
+                onShowVariants={variantsToShow === null ? undefined : () => (openDecision !== null && variantFilesOfOpenDecision?.a != null && variantFilesOfOpenDecision.b !== null ? compareVariants(openDecision) : openSharedFile(variantsToShow.id))}
                 onJump={() => document.getElementById('thread-unread-line')?.scrollIntoView({ block: 'center' })}
                 onDismiss={() => {
                     dismissedRecaps.add(recapKey(thread.id, latchedRecap));
@@ -259,8 +275,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const isPictureQuestion = !isWritingOnPage && question !== null && hasPictures(question.questions) && isQuestionShown({ question, existingWorkRun, composer }) && !hasRailRoom(true);
     const ideaOpening = useOpeningIdeaPage({ isIdea, threadId: thread.id, files: sharedFiles, isDesktop, isRoomNeeded: isPictureQuestion });
     const dock = useDockState(ideaOpening.target === null ? null : 'preview');
-    // The picture of an idea always stands beside its talk, except while a question with pictures needs the room.
-    const dockId = dock.activeId ?? (pane === 'overview' ? null : pane) ?? (isIdea && isDesktop && !isPictureQuestion ? 'preview' : null);
+    const [isPictureClosed, setIsPictureClosed] = useState(false);
+    useEffect(() => setIsPictureClosed(false), [thread.id]);
+    // The picture of an idea stands beside its talk until the person closes it, except while a question with pictures needs the room.
+    const dockId = dock.activeId ?? (pane === 'overview' ? null : pane) ?? (isIdea && isDesktop && !isPictureQuestion && !isPictureClosed ? 'preview' : null);
     const [following, setFollowing] = useState<number | null>(null);
     const isFollowOpening = useRef(false);
     useEffect(() => setFollowing(null), [thread.id]);
@@ -303,6 +321,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [hidesThread, setHidesThread] = useState(false);
     const isThreadHidden = isDesktop && activeDock !== null && hidesThread;
     const isViewOpen = activeDock !== null;
+    const splitRow = useRef<HTMLDivElement>(null);
+    const [conversationWidth, setConversationWidth] = useState(readConversationWidth);
+    const chooseConversationWidth = (width: number): void => {
+        setConversationWidth(width);
+        writeConversationWidth(width);
+    };
     useEffect(() => setHidesThread(false), [thread.id, isViewOpen]);
     // A command that puts the focus in the thread needs it on the page at once: nothing hidden takes the focus.
     const revealThread = useCallback(() => flushSync(() => setHidesThread(false)), []);
@@ -355,8 +379,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const canAddSubThread = canDrive && stack !== null && stack.canDrive && stack.isRoot && thread.ownerSide === 'yak' && thread.status === 'open';
     const subThreadCount = stack?.children.length ?? 0;
     const latestRun = runs.at(-1);
+    const runLogs = useMemo<ComponentProps<typeof RunLogOverlay>['runs']>(() => (isLegacy ? [] : runs.map((run) => ({ target: { kind: 'run', id: run.runId, entryId: null, headline: thread.title }, meta: runLogMeta(run, modelLabels) }))), [isLegacy, runs, thread.title, modelLabels]);
     // A narrow window has no room for a third column: there the rail opens over the conversation.
     const isOverlayRail = !hasRailRoom(activeDock !== null);
+    // The width that the rail takes from the conversation and the open view.
+    const railWidth = showsChrome && !isIdea && isRailOpen && !isOverlayRail ? 312 : 0;
     const isRailHidden = isDesktop ? !isRailOpen : phoneTab !== 'overview';
 
     /** Opens a view and decides the rail: Files in Changed mode takes the full width, a narrow screen floats the rail, otherwise it stays beside the view. */
@@ -366,7 +393,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             setFollowing(null);
         }
         if (id === null) {
-            // The picture of an idea stays open, so closing it does not show a hidden conversation by itself.
+            // Closing another view of an idea shows its picture, which does not show a hidden conversation by itself.
             setHidesThread(false);
         }
         if (embed !== null) {
@@ -380,6 +407,9 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             return;
         }
         dock.setActiveId(id);
+        if (id === 'preview') {
+            setIsPictureClosed(false);
+        }
         const isChangedReview = id === 'files' && resolveFilesMode(requestedMode, diff, isDiffLoading) !== 'everything';
         if (id !== null && activeDock === null) {
             wasRailOpen.current = isRailOpen;
@@ -408,6 +438,14 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [pinChoice, setPinChoice] = useState<boolean | null>(null);
     useEffect(() => setPinChoice(null), [thread.id, questionRound, hasQuestions]);
     const isQuestionPinned = hasQuestions && !isPhone && !isLegacy && (pinChoice ?? hasRoomForPin);
+    // A short window, such as an unfolded phone on its side, has no room for fixed cards either. A pinned question fills the footer that would hold
+    // them, and an older thread has no such footer.
+    const isShortWindow = useMediaQuery('(max-height: 700px)');
+    const isLeadInline = isShortWindow && !isLegacy;
+    const areCardsInline = (isPhone || isShortWindow) && !isQuestionPinned && !isLegacy;
+    // The thread opens at the recap when it and the cards below it do not fit together. A question decides that place itself.
+    const opensAtRecap = areCardsInline && !isPhone && recapCard !== null && !hasQuestions;
+    const [hasAutomationFailed, setHasAutomationFailed] = useState(false);
     const [formStatus, setFormStatus] = useState<FormStatus>({ answered: 0, hasFailed: false });
     // A question with a picture needs the width of the rail. An open view decides the rail itself; the question takes over when it closes.
     const wantsRailRoom = isDesktop && activeDock === null && isQuestionOpen && hasPictures(question?.questions ?? []) && !hasRailRoom(true);
@@ -481,7 +519,8 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         setPhoneTab('review');
     };
     const headerPullRequests = pullRequestFamily({ isSubThread: breadcrumbParent(thread, stackParent) !== null, familyPullRequests, pullRequest, rows: board?.rows ?? [] });
-    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isIdea, isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest }) : null;
+    const hasReviewBar = !isEmbed && composer.state !== 'readonly' && focusOf(viewsOf(reviews)) !== null;
+    const mergeMenuId = showsChrome ? mergeMenuOf(headerPullRequests, { isIdea, isDesktop, canDrive, isThreadOpen: thread.status === 'open', pullRequest, hasBar: hasReviewBar }) : null;
     const reviewCodeActions: ReviewCodeActions | null = isEmbed ? null : { openReview, openFinding: (pullRequest, findingId) => openReview(pullRequest, `finding:${findingId}`), openRange: openReviewRange, mergeMenuId };
     const previewRequestCounter = useRef(0);
     const [previewRequest, setPreviewRequest] = useState<PanelProps['previewRequest']>(ideaOpening.target === null ? null : { target: ideaOpening.target, noteNumber: null, id: 0 });
@@ -517,6 +556,17 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             }
         },
     });
+    const closePicture = () => {
+        setIsPictureClosed(true);
+        selectDock(null);
+    };
+    const reopenPicture = () => {
+        if (ideaPage.target !== null) {
+            ideaPage.pick(ideaPage.target);
+            requestPreviewTarget(ideaPage.target);
+        }
+        selectDock('preview');
+    };
     /** Opens Preview on a shared HTML file, on a note's pin when a number is given. */
     const openSharedFile = (fileId: string, noteNumber?: number, version?: number) => {
         const file = version === undefined ? undefined : sharedFiles.find(({ id }) => id === fileId);
@@ -629,6 +679,31 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         selectDock('preview', filesMode, otherThreadId);
         setPhoneTab('preview');
     };
+    const canManageQueued = canDrive && composer.state !== 'readonly' && composer.state !== 'disabled_closed' && composer.state !== 'legacy';
+    const editLatestQueued = (): boolean => {
+        const latest = latestEditable(queuedMessages);
+        setEditingQueuedId(latest?.id ?? null);
+
+        return latest !== undefined;
+    };
+    const renderQueued = (arriving: UnsentMessage[]) => (
+        <QueuedMessages
+            // The sub-thread board is a sibling with the thread's own id as its key.
+            key={`queued-${thread.id}`}
+            threadId={thread.id}
+            messages={queuedMessages}
+            arriving={arriving}
+            viewer={{ name: myName }}
+            // The waiting card already says what the queue waits for.
+            queue={queue?.pause?.reason === 'blocked' && notice !== null ? { ...queue, pause: null } : queue}
+            isWorking={composer.state === 'working'}
+            isOnComputer={teleport.state === 'on_device'}
+            canManage={canManageQueued}
+            canRaiseDecision={isShared && queue?.pause?.reason !== 'decision'}
+            editingId={editingQueuedId}
+            onEditingChange={setEditingQueuedId}
+        />
+    );
     const workCards = (
         <>
             {composer.state === 'working' && steps.length > 0 && walkthrough?.isRecording !== true && <StepsCard steps={steps} />}
@@ -641,9 +716,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
 
     const [notesVersion, setNotesVersion] = useState(0);
     const [apiRequestsVersion, setApiRequestsVersion] = useState(0);
-    const notesWanted = !isEmbed && (activeDock !== null || messages.some((message) => message.noteSet));
+    const notesWanted = !isEmbed && (activeDock !== null || comparedDecision !== null || messages.some((message) => message.noteSet));
     const notes = useThreadNotes(thread.id, notesWanted, notesVersion);
     const { isLayerOn } = useMultiplayer(thread);
+    // A closed Preview stays loaded, so what it reports counts only while it shows.
+    const variantsOnScreen = comparedDecision !== null || activeDock?.id === 'preview' ? shownVariants : null;
     /** Opens the pinned lines: a note on a removed line opens the diff, any other the file at its line. */
     const showNotePin = (number: number) => {
         const note = notes.notes.find((known) => known.number === number);
@@ -721,9 +798,16 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         subThreads: thread.preview.targets.map((target) => ({ threadId: target.threadId, title: target.title })),
     };
 
-    const reviewBar = isEmbed || composer.state === 'readonly' || focusOf(viewsOf(reviews)) === null ? null : (
-        <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} />
-    );
+    const { only: onlyPullRequest, isFamily, threadIdOf, withoutPullRequest } = headerPullRequests;
+    const isRecording = walkthrough?.isRecording ?? false;
+    const reviewBar = hasReviewBar ? (
+        <BarMergeMenu
+            family={isFamily ? { pullRequests: familyPullRequests, threadIdOf, withoutPullRequest, address: reviews?.address } : null}
+            only={onlyPullRequest === null ? null : { thread, pullRequest: onlyPullRequest, isRecording, canRecord: pullRequest !== null, subThreadId: pullRequest === null ? threadIdOf(onlyPullRequest.url) : undefined }}
+        >
+            <ReviewBar threadId={thread.id} reviews={reviews} onOpenReview={openReview} canDrive={canDrive} mergeAllMenuId={isDesktop || isIdea ? BAR_MENU : PHONE_PULL_REQUEST_MENU} />
+        </BarMergeMenu>
+    ) : null;
     const showConversation = () => {
         if (pane !== null) {
             openThreadInMain(thread.id);
@@ -743,6 +827,10 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         notice,
         sharedFiles,
         decisions,
+        shownVariants: variantsOnScreen,
+        onShownVariantsChange: setShownVariants,
+        onCompareVariants: isEmbed ? undefined : compareVariants,
+        comparedDecisionId: comparedDecision?.id ?? null,
         walkthrough,
         researchReport,
         reviews,
@@ -780,7 +868,6 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
         onShowConversation: showConversation,
         onCloseRail: isDesktop && isOverlayRail ? () => setIsRailOpen(false) : undefined,
         onAddSubThread: canAddSubThread ? () => setIsAddingSubThread(true) : undefined,
-        onTeleport: () => setIsTeleportOpen(true),
         follow: followedPerson === null || followed === null || followed === 'gone' ? null : { person: followedPerson, scrollY: followed.scrollY, onStop: () => setFollowing(null) },
         onPersonNavigate: (target, isPinned) => {
             setFollowing(null);
@@ -841,23 +928,34 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     );
     useCommandPaletteActions(THREAD_GROUP, threadActions);
 
+    const shownAutomation = automationCard && (automationCard.isActive || automationCard.canTurnOn) ? automationCard : null;
+    // An empty draft puts the keyboard in the message field and leaves what is typed there.
+    const automation = shownAutomation && (
+        <div id={AUTOMATION_ID}>
+            <AutomationCard key={shownAutomation.id} card={shownAutomation} onAskForChanges={canAddDetails && teleport.state !== 'on_device' ? () => setRestoredDraft({ text: '' }) : null} onFailedChange={setHasAutomationFailed} />
+        </div>
+    );
     const threadCards: Omit<ComponentProps<typeof ThreadCards>, 'part'> = {
         reviewBar,
         failedStartBar,
         connectionRequests,
-        page: { thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun, automationCard, linearIssueCheck },
+        page: { thread, composer, question, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, claudeWait, canDrive, existingWorkRun, linearIssueCheck },
+        automation: isLegacy ? automation : null,
         onOpenChanges: () => openChanges(),
         onMove: () => setIsMoving(true),
         onShowLog: latestRun === undefined ? null : () => setLogTarget({ kind: 'run', id: latestRun.runId, entryId: null, headline: thread.title }),
     };
-    const restCards = <ThreadCards {...threadCards} part="rest" isInline={isPhone} />;
+    const restCards = <ThreadCards {...threadCards} part="rest" isInline={areCardsInline} />;
+    const siblingTabs = showsChrome && thread.parentThreadId !== null && <SiblingTabs stack={stack} currentId={thread.id} className={isLeadInline ? '-mx-3' : undefined} />;
+    const briefCard = brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} isInline={isLeadInline} />;
     const questionCards = hasQuestions && (
         <QuestionCards key={thread.id} isPinned={isQuestionPinned} onPinChange={isPhone || isLegacy ? null : setPinChoice} hasPictures={isQuestionOpen && hasPictures(question?.questions ?? [])} hasBoth={hasQuestionCard && openQuestions.length > 0}>
             <ThreadCards {...threadCards} part="question" onFormStatusChange={setFormStatus} />
             {openQuestionCards}
         </QuestionCards>
     );
-    const lineWords = answerLineWords({ questions: isQuestionOpen ? (question?.questions ?? []) : [], status: formStatus, repositoryQuestion: hasQuestionCard ? repositoryQuestion : null, openQuestions });
+    const lineWords = answerLineWords({ questions: isQuestionOpen ? (question?.questions ?? []) : [], status: formStatus, repositoryQuestion: hasQuestionCard ? repositoryQuestion : null, openQuestions, automation: shownAutomation === null || shownAutomation.isActive ? null : { name: shownAutomation.name, hasFailed: hasAutomationFailed } });
+    const lineCardId = hasQuestions ? QUESTIONS_ID : AUTOMATION_ID;
 
     return (
         <LinearMentions mentions={linearMentions ?? null} threadId={thread.id}>
@@ -891,6 +989,7 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 onToggleRail={() => setIsRailOpen((value) => !value)}
                 onOpenChanges={() => openChanges()}
                 onMove={() => setIsMoving(true)}
+                onTeleport={() => setIsTeleportOpen(true)}
                 isQueued={isQueued}
                 ownRequest={ownState?.state === 'merged' ? null : ownRequest}
                 takenOver={takenOver}
@@ -904,12 +1003,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             {pane === null && <FailedStepStrip notice={notice} threadId={thread.id} readonly={composer.state === 'readonly'} />}
             {pane === null && <AccessRequestCard threadId={thread.id} accessRequests={accessRequests} />}
             {isEmbed && <ChildParentBanner thread={thread} parent={stackParent} />}
-            {showsChrome && thread.parentThreadId !== null && <SiblingTabs stack={stack} currentId={thread.id} />}
+            {!isLeadInline && siblingTabs}
             {showsChrome && !isComposerFocused && <ThreadPhoneTabs registeredDockIds={dockPanelIds} active={phoneTab} isWorking={thread.runnerState === 'busy'} changesCount={changesCount} isIdea={isIdea} hasNewPage={ideaPage.hasNewPage} onSelect={selectPhoneTab} />}
             {showsChrome && isPhoneDockVisible && <ClaudeWorkingStrip thread={thread} onOpenChat={() => setPhoneTab('chat')} />}
 
             {/* Clipped, not hidden: a hidden row still scrolls sideways to the closed rail when something in it is brought into view. */}
-            <div className="relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip">
+            <div ref={splitRow} className="group/split relative flex min-h-0 min-w-0 flex-1 lg:overflow-clip" style={{ '--conversation-width': conversationWidthCss(showsChrome ? conversationWidth : DEFAULT_CONVERSATION, railWidth) } as CSSProperties}>
                 {pane === 'overview' && activeDock === null && missingPane === null && (
                     <div className="min-w-0 flex-1 overflow-y-auto bg-app" data-testid="pane-window-overview">
                         <div className="mx-auto w-full max-w-[640px]"><Overview {...panelProps} /></div>
@@ -917,20 +1016,20 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                 )}
                 {missingPane !== null && <PaneWindowEmpty threadId={thread.id} label={labelOfPane(missingPane)} />}
                 <div
-                    className={pane !== null ? 'hidden' : cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_380px]', isThreadHidden && 'lg:-ml-[380px]')}
+                    className={pane !== null ? 'hidden' : cn('min-w-0 flex-1 flex-col bg-app lg:flex', isEmbed || shownTab === 'chat' ? 'flex' : 'hidden', !isEmbed && 'lg:flex-[1_1_0px] lg:transition-[flex-grow,flex-basis,margin] lg:duration-280 lg:ease-(--ease-out-quart) lg:motion-reduce:transition-none', !isEmbed && activeDock !== null && 'lg:flex-[0_0_var(--conversation-width)] lg:group-data-resizing/split:transition-none', isThreadHidden && 'lg:-ml-[var(--conversation-width)]')}
                     inert={isThreadHidden}
                     data-testid="thread-conversation"
                 >
-                    {brief !== null && stackParent !== null && <ChildBriefCard key={`brief-${thread.id}`} brief={brief} parentTitle={stackParent.title} modelLabel={brief.model === null ? null : (modelLabels[brief.model] ?? brief.model)} />}
+                    {!isLeadInline && briefCard}
                     <div className="px-4 py-3 empty:hidden sm:px-8">
                         <ContinuedFromNotice teleport={teleport} />
                     </div>
-                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation holds={holds} canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children, feed) => { setLiveAgents(agents); setLiveChildren(children); setAgentFeed(feed); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} canAnswerDecisions={!isEmbed} board={boardInConversation} work={workCards} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} onOpenIdeaPage={isIdea ? (fileId, version) => openSharedFile(fileId, undefined, version) : undefined} onSuggestionsChange={hasChips ? setSuggestions : undefined} isFooterPinned={isQuestionPinned} footerLine={lineWords !== null && <AnswerLine key={`${thread.id}:${isPhone}`} words={lineWords} />} footer={isPhone ? <>{recapCard !== null && <div className="mx-auto my-3 max-w-[760px]">{recapCard}</div>}{restCards}{questionCards}</> : questionCards} />}
+                    {isLegacy ? <LegacyConversation messages={messages} answers={legacyAnswers} milestones={milestones} onOpenLog={(taskId) => setLogTarget({ kind: 'task', id: taskId, entryId: null, headline: thread.title })} /> : <Conversation lead={isLeadInline && <>{siblingTabs}{briefCard}</>} holds={holds} canAddDetails={canAddDetails} sandboxState={thread.sandboxState} isWaitingForRepository={card === 'repository_question'} runs={runs} milestones={milestones} walkthroughStartAt={walkthroughStartAt} walkthroughStartNumber={walkthroughStartNumber} onOpenRunLog={(runId) => setLogTarget({ kind: 'run', id: runId, entryId: null, headline: thread.title })} working={composer.state === 'working'} isClaudeWaiting={claudeWait !== null} isQueued={isQueued} modelLabels={modelLabels} threadId={thread.id} title={thread.title} repo={thread.repo} branch={thread.branch} messages={conversation} serverMessages={messages} lastReadSequence={lastReadSequence} walkthrough={walkthrough} earlierWalkthroughs={earlierWalkthroughs} researchReport={researchReport} sharedFiles={sharedFiles} isTeamThread={thread.visibility === 'team'} canShareFiles={canDrive && (thread.visibility === 'team' || thread.isOwner)} localTurns={localTurnStints} notice={notice} readonly={composer.state === 'readonly'} environmentNote={noteSwitch === undefined || teleport.environmentNote === null ? null : { text: teleport.environmentNote, ...noteSwitch }} environmentSwitches={teleport.environmentSwitches} pullRequestCount={thread.pullRequestCount} reviewEvents={reviews?.events} reviewAddress={reviews?.address} lastActivityAt={thread.lastActivityAt} onLinkChange={setLinkKind} onAgentsChange={(agents, children, feed) => { setLiveAgents(agents); setLiveChildren(children); setAgentFeed(feed); }} onLiveStepsChange={setLiveSteps} onEditUnsent={(text) => setRestoredDraft({ text })} onOpenChanges={openChanges} unread={latchedRecap !== null && latchedRecap.afterSequence !== null && latchedRecap.since !== null ? { afterSequence: latchedRecap.afterSequence, since: latchedRecap.since } : null} onUnreadLineChange={setIsUnreadLineShown} onNotesChange={setNotesVersion} onApiRequestsChange={setApiRequestsVersion} onDecisionsChange={setDecisions} shownVariants={variantsOnScreen} onCompareVariants={isEmbed ? undefined : compareVariants} canAnswerDecisions={!isEmbed} board={boardInConversation} work={<>{workCards}{automation}</>} renderQueued={isEmbed ? undefined : renderQueued} notes={notes.notes} isLayerOn={isLayerOn && !isEmbed} onShowNotePin={isEmbed ? undefined : showNotePin} onOpenSharedFile={isEmbed ? undefined : openSharedFile} onOpenIdeaPage={isIdea ? (fileId, version) => openSharedFile(fileId, undefined, version) : undefined} onSuggestionsChange={hasChips ? setSuggestions : undefined} isFooterPinned={isQuestionPinned} footerLine={lineWords !== null && <AnswerLine key={`${thread.id}:${isPhone}`} words={lineWords} cardId={lineCardId} />} footer={<>{areCardsInline && <div className="flow-root" data-rests-at-top={opensAtRecap ? '' : undefined}>{recapCard !== null && <div className={cn('mx-auto my-3 max-w-[760px]', !isPhone && 'flex max-h-44 flex-col')}>{recapCard}</div>}{restCards}</div>}{questionCards}</>} />}
                     {/* An older thread has no scrolling conversation to hold the questions, so they stand above the composer. */}
                     {isLegacy && hasQuestions && <div className="max-h-[60dvh] shrink-0 overflow-y-auto px-4 pb-3 sm:px-8">{questionCards}</div>}
-                    {!isPhone && restCards}
+                    {!areCardsInline && restCards}
                     {/* The recap shrinks to its smallest height before the cards above it lose any room: their buttons matter more. */}
-                    {!isPhone && recapCard !== null && (
+                    {!areCardsInline && recapCard !== null && (
                         <div className="flex max-h-[max(40dvh,11rem)] min-h-44 shrink-[9999] flex-col px-4 pb-2 sm:px-8">
                             <div className="mx-auto flex min-h-0 w-full max-w-[760px] flex-col">{recapCard}</div>
                         </div>
@@ -951,11 +1050,12 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
                     <div className="mx-auto w-full max-w-[884px] px-4 pb-2 empty:hidden max-lg:px-3.5 lg:px-8">
                         <TeleportNotice thread={thread} teleport={teleport} onShowCommand={() => setIsTeleportOpen(true)} />
                     </div>
+                    {showsComposer && <ThreadProjectNotices threadId={thread.id} canSend={canDrive && composer.state === 'idle' && teleport.state !== 'on_device'} canDrive={canDrive} />}
                     {hasChips && <SuggestionChips suggestions={suggestions} onPick={(text) => setRestoredDraft({ text })} />}
-                    {teleport.state === 'on_device' ? <TeleportCard threadId={thread.id} teleport={teleport} queued={queuedMessages} canDrive={canDrive} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queued={queuedMessages} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
+                    {teleport.state === 'on_device' ? <TeleportCard teleport={teleport} onTeleport={() => setIsTeleportOpen(true)} /> : showsComposer && <ThreadComposer onBeforeFocus={revealThread} isSlim={isQuestionOpen || isShortWindow} onFocusChange={setIsComposerFocused} joinChip={joinChip === null ? null : <JoinThemChip people={joinChip.people} place={placeOf(joinChip.target, joinPlaces)} onJoin={() => openSpot(live.state.where[joinChip.people[0].id as number].spot as Spot)} />} stopRequester={runs.filter((run) => run.isActive).at(-1)?.requester ?? null} liveSteps={liveSteps} slashCommands={slashCommands} isWaitingForRepository={card === 'repository_question'} thread={thread} composer={composer} queuedCount={waitingCount} onEditLatestQueued={canManageQueued ? editLatestQueued : undefined} isAnsweringQuestion={isQuestionOpen} queue={queue} notice={notice} teleportState={teleport.state} isOffline={linkKind === 'offline'} restoredDraft={restoredDraft} request={request} onAddSubThread={canAddSubThread ? () => setIsAddingSubThread(true) : undefined} />}
                 </div>
 
-                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? null : () => selectDock(null)} closeLabel={isIdea ? 'Back to the picture' : undefined} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} />}
+                {!isEmbed && <ThreadDockPanel active={activeDock} isPhoneVisible={isPhoneDockVisible} panelProps={{ ...panelProps, sharedFiles: ideaPage.previewFiles }} onClose={isIdea && activeDock?.id === 'preview' ? closePicture : () => selectDock(null)} closeLabel={isIdea && activeDock?.id !== 'preview' && !isPictureClosed ? 'Back to the picture' : undefined} closedPicture={isIdea && isDesktop ? { hasNew: ideaPage.hasNewPage, onShow: reopenPicture } : null} isThreadHidden={isThreadHidden} isAlone={pane !== null} needsYou={request.status.key === 'needs_you' || question !== null || (ownRequest !== null && ownState?.state !== 'merged') || openQuestions.some(({ forName }) => forName === null) || board?.rows.some(({ state }) => state === 'needs_you') === true} onHideThread={setHidesThread} resizeHandle={showsChrome && isDesktop && !isThreadHidden && <ConversationResizeHandle row={splitRow} width={conversationWidth} beside={railWidth} onChange={chooseConversationWidth} />} />}
 
                 {showsChrome && !isIdea && <aside
                     aria-label="Overview"
@@ -983,10 +1083,11 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
             </div>
 
             <MoveRepositoryDialog threadId={thread.id} targets={actions.moveTargets} open={isMoving} onOpenChange={setIsMoving} />
-            <RunLogOverlay threadId={thread.id} target={logTarget} runs={isLegacy ? [] : runs.map((run) => ({ target: { kind: 'run', id: run.runId, entryId: null, headline: thread.title }, meta: runLogMeta(run, modelLabels) }))} onSelectRun={setLogTarget} isLive={logTarget?.kind === 'run' && runs.find((run) => run.runId === logTarget.id)?.isActive === true} onClose={() => setLogTarget(null)} />
+            <RunLogOverlay threadId={thread.id} target={logTarget} runs={runLogs} onSelectRun={setLogTarget} isLive={logTarget?.kind === 'run' && runs.find((run) => run.runId === logTarget.id)?.isActive === true} onClose={() => setLogTarget(null)} />
             {!isEmbed && isAddingSubThread && stack !== null && (
                 <AddChildDialog threadId={thread.id} parentTitle={thread.title} stack={{ models: stack.models, parentAccountName: stack.parentAccountName, maxChildren: stack.maxChildren, awake: stack.limit.awake, limit: stack.limit.current, childCount: stack.children.length }} onClose={() => setIsAddingSubThread(false)} onAdded={() => { reloadStack(); openOverview(); }} />
             )}
+            {comparedDecision !== null && <CompareWindow thread={thread} decision={comparedDecision} sharedFiles={sharedFiles} notes={notes} isLayerOn={isLayerOn} isWorking={composer.state === 'working'} onShownChange={setShownVariants} onClose={() => setComparedDecisionId(null)} />}
             <TeleportDialog thread={thread} teleport={teleport} open={isTeleportOpen} onOpenChange={setIsTeleportOpen} />
         </AgentsProvider>
         </PullRequestFlowProvider>

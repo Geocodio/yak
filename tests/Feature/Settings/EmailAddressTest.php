@@ -123,6 +123,7 @@ it('refuses a tampered link', function () {
     $address = UserEmailAddress::factory()->create();
 
     $this->actingAs($address->user)->post(confirmationUrl($address) . 'x')->assertForbidden();
+    $this->actingAs($address->user)->get(confirmationUrl($address) . 'x')->assertForbidden();
 });
 
 it('refuses a signed-in user who does not own the address', function () {
@@ -162,6 +163,9 @@ it('does not resend for a confirmed address', function () {
 it('removes an address the user owns and refuses others', function () {
     $address = UserEmailAddress::factory()->create();
 
+    Mail::fake();
+    $this->actingAs(User::factory()->create())->post(route('profile.email-addresses.resend', $address))->assertForbidden();
+    Mail::assertNothingQueued();
     $this->actingAs(User::factory()->create())->delete(route('profile.email-addresses.destroy', $address))->assertForbidden();
     $this->actingAs($address->user)->delete(route('profile.email-addresses.destroy', $address))->assertRedirect(route('profile.edit'));
 

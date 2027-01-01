@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { FilesMode, FocusRequest } from '@/threads/panels/files/filesMode';
 import type { ReviewFocus, ReviewTarget } from '@/threads/panels/review/reviewFocus';
-import type { ThreadDecision } from '@/types/thread-decisions';
+import type { ShownVariants, ThreadDecision } from '@/types/thread-decisions';
 import type { CoOwnerData } from '@/types/coOwner';
 import type { PersonRef } from '@/types/people';
 import type { ThreadBoard } from '@/types/redesign';
@@ -21,6 +21,13 @@ export type PanelProps = {
     sharedFiles?: SharedFile[];
     /** Every decision of the thread, as the conversation's event feed last carried it. */
     decisions?: ThreadDecision[];
+    /** Which variants of a decision the person looks at now; null while none show. */
+    shownVariants?: ShownVariants | null;
+    onShownVariantsChange?: (shown: ShownVariants | null) => void;
+    /** Opens both variants of a decision over the whole window. */
+    onCompareVariants?: (decision: ThreadDecision) => void;
+    /** The decision whose variants fill the window now, so Preview does not show them a second time. */
+    comparedDecisionId?: number | null;
     /** The latest walkthrough recording; null when the thread has none. */
     walkthrough?: ThreadWalkthrough | null;
     /** The newest research report; null when the thread has none. */
@@ -67,7 +74,6 @@ export type PanelProps = {
     filesMode?: FilesMode | null;
     onFilesModeChange?: (mode: FilesMode) => void;
     onAddSubThread?: () => void;
-    onTeleport?: () => void;
     /** Closes the Overview rail when it floats over a view. */
     onCloseRail?: () => void;
     /** The file the Files view was asked to show. */
@@ -102,6 +108,9 @@ export type PanelProps = {
     isIdea?: boolean;
 };
 
+/** How many files changed; the page knows it before the diff itself is loaded. */
+export type ChangeCount = Pick<ThreadDiffSummary, 'filesCount'>;
+
 /** What the page knows beyond the thread that a dock panel's visibility may read. */
 export type DockPage = { hasReviews: boolean };
 
@@ -114,7 +123,7 @@ export type Panel = {
     /** Hides the panel for threads it does not apply to. `page` says what the page knows beyond the thread. */
     visible: (thread: ThreadData, page: DockPage) => boolean;
     /** A component that renders its own count (or nothing) beside the label. */
-    badge?: ComponentType<{ thread: ThreadData; diff?: ThreadDiffSummary | null }>;
+    badge?: ComponentType<{ thread: ThreadData; diff?: ChangeCount | null }>;
 };
 
 /** One group of the Overview rail. It renders its own heading and hides itself when it has nothing to show. */

@@ -39,17 +39,6 @@ class DatasetSandbox
 
     private const TIMED_OUT = 124;
 
-    /**
-     * Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then
-     * proves both are gone: `git config --get-all` must answer 1 (no such key); any other status is an error.
-     */
-    private const CLEAR_CREDENTIALS = <<<'SH'
-        git config --global --unset-all credential.https://github.com.helper
-        rm -f /home/yak/.config/yak/gh-token
-        git config --global --get-all credential.https://github.com.helper >/dev/null 2>&1
-        [ "$?" -eq 1 ] && [ ! -e /home/yak/.config/yak/gh-token ]
-        SH;
-
     private const COPY_TIMEOUT = 600;
 
     private const STOP_SECONDS = 60;
@@ -137,10 +126,9 @@ class DatasetSandbox
      *
      * @param  list<string>  $versions  versions the volume already holds
      */
-    public function start(Dataset $dataset, DatasetConfig $config, array $versions): void
+    public function start(Dataset $dataset, DatasetConfig $config, DatasetSecrets $secrets, array $versions): void
     {
         $sandbox = $this->name($dataset);
-        $secrets = DatasetSecrets::for($config);
         $plain = ['YAK_DATA_DIR' => self::VOLUME_PATH, 'YAK_DATA_VERSIONS' => implode(' ', $versions)];
         $script = $config->command;
 
@@ -327,12 +315,12 @@ class DatasetSandbox
                 'sh', '-c', self::CHECKOUT, 'sh', (string) $repository->git_url, (string) $repository->default_branch, $workspace,
             ]), timeout: 600);
         } catch (Throwable $failure) {
-            $this->process($this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
+            $this->process($this->asYak($sandbox, ['sh', '-c', IncusSandboxManager::CLEAR_CREDENTIALS]));
 
             throw $failure;
         }
 
-        $this->must('clear git credentials', $this->asYak($sandbox, ['sh', '-c', self::CLEAR_CREDENTIALS]));
+        $this->must('clear git credentials', $this->asYak($sandbox, ['sh', '-c', IncusSandboxManager::CLEAR_CREDENTIALS]));
 
         $commit = trim($result->output());
 

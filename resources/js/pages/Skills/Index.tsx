@@ -1,5 +1,5 @@
 import { Head, router } from '@inertiajs/react';
-import { Button, ConfirmDialog, Menu, PageHeader, TextInput, cn } from '@geocodio/console-ui';
+import { Button, ConfirmDialog, Menu, TextInput, cn } from '@geocodio/console-ui';
 import { FetchedSection } from '@/components/async/FetchedSection';
 import { JobFailure } from '@/components/async/JobFailure';
 import { useUserActionRuns } from '@/components/async/useUserActionRuns';
@@ -7,6 +7,7 @@ import type { Fetched } from '@/types/async';
 import { ChevronDown, Loader2, Plus, RotateCw } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppLayout } from '@/layouts/AppLayout';
+import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { SkillCard, SkillRunCard } from '@/components/skills/SkillCard';
 import { InstallFromUrlDialog } from '@/components/skills/InstallFromUrlDialog';
 import { MarketplaceList } from '@/components/skills/MarketplaceList';
@@ -50,7 +51,8 @@ const FILTER_OPTIONS: { value: SkillsFilterValue; label: string }[] = [
     { value: 'available', label: 'Available' },
 ];
 
-export default function Index({ catalog, filters }: Props) {
+export default function Index({ catalog, filters, auth }: Props) {
+    const canManage = auth.user?.isAdmin ?? false;
     const [search, setSearch] = useState(filters.search);
     const [searching, setSearching] = useState(false);
     const [showInstallFromUrl, setShowInstallFromUrl] = useState(false);
@@ -153,25 +155,21 @@ export default function Index({ catalog, filters }: Props) {
     return (
         <>
             <Head title="Skills" />
-            <PageHeader
-                crumbs={['Settings', 'Skills']}
-                actions={
-                    <Button variant="primary" icon={<Plus size={13} />} onClick={() => setShowInstallFromUrl(true)} data-testid="open-install-from-url">
-                        Install from URL
-                    </Button>
+            <SettingsLayout
+                slug="skills"
+                action={
+                    canManage ? <>
+                        <Button variant="tertiary" icon={<RotateCw size={13} />} disabled={refreshing} onClick={refreshMarketplaces} data-testid="refresh-marketplaces">
+                            {refreshing ? 'Refreshing…' : 'Refresh marketplaces'}
+                        </Button>
+                        <Button variant="primary" icon={<Plus size={13} />} onClick={() => setShowInstallFromUrl(true)} data-testid="open-install-from-url">
+                            Install from URL
+                        </Button>
+                    </> : undefined
                 }
-                overflow={[
-                    {
-                        key: 'refresh',
-                        label: refreshing ? 'Refreshing…' : 'Refresh marketplaces',
-                        icon: <RotateCw size={13} />,
-                        disabled: refreshing,
-                        onSelect: refreshMarketplaces,
-                        testId: 'refresh-marketplaces',
-                    },
-                ]}
             >
-                <div className="flex items-center gap-2">
+                {!canManage && <p className="mb-4 text-[12.5px] text-muted">Only an admin can install, update or remove plugins and marketplaces.</p>}
+                <div className="mb-6 flex flex-wrap items-center gap-2">
                     <div className="relative">
                         <TextInput
                             type="search"
@@ -205,9 +203,6 @@ export default function Index({ catalog, filters }: Props) {
                         }))}
                     />
                 </div>
-            </PageHeader>
-
-            <div className="min-h-0 flex-1 overflow-auto p-4 sm:p-5">
                 {failedOtherRuns.length > 0 && (
                     <div className="mb-4 space-y-2" data-testid="skills-failures">
                         {failedOtherRuns.map(([kind, run]) => <JobFailure key={kind} title="That did not work" message={run.message} />)}
@@ -245,6 +240,7 @@ export default function Index({ catalog, filters }: Props) {
                                         key={skill.key}
                                         variant="installed"
                                         skill={skill}
+                                        canManage={canManage}
                                         onToggle={(enabled) => toggle(skill, enabled)}
                                         onUpdate={() => updatePlugin(skill)}
                                         onUninstall={() => setPendingUninstall(skill)}
@@ -276,6 +272,7 @@ export default function Index({ catalog, filters }: Props) {
                                     key={skill.key}
                                     variant="available"
                                     skill={skill}
+                                    canManage={canManage}
                                     onInstall={() => install(skill)}
                                     installing={isRunning('install', skill.key)}
                                 />
@@ -330,6 +327,7 @@ export default function Index({ catalog, filters }: Props) {
                                                 <SkillCard
                                                     variant="available"
                                                     skill={skill}
+                                                    canManage={canManage}
                                                     onInstall={() => install(skill)}
                                                     installing={isRunning('install', skill.key)}
                                                 />
@@ -368,14 +366,14 @@ export default function Index({ catalog, filters }: Props) {
 
                 {showMarketplaces && (
                     <Section title="Marketplaces">
-                        <MarketplaceList marketplaces={marketplaceRows} />
+                        <MarketplaceList marketplaces={marketplaceRows} canManage={canManage} />
                     </Section>
                 )}
                             </>
                         );
                     }}
                 </FetchedSection>
-            </div>
+            </SettingsLayout>
 
             <InstallFromUrlDialog open={showInstallFromUrl} onOpenChange={setShowInstallFromUrl} />
 
@@ -409,7 +407,7 @@ function Section({ title, meta, children, ...rest }: { title: string; meta?: str
     return (
         <div className="mb-8" data-testid={rest['data-testid']}>
             <div className="mb-3 flex items-baseline gap-2">
-                <h2 className="text-[12px] font-semibold uppercase tracking-wide text-faint">{title}</h2>
+                <h2 className="text-[14px] font-semibold">{title}</h2>
                 {meta && <span className="text-[11px] text-faint">{meta}</span>}
             </div>
             {children}

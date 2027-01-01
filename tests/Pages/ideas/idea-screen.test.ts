@@ -1,4 +1,6 @@
 import type { Page } from 'playwright/test';
+import type { IdeaBuild } from '../../../resources/js/types/threads.ts';
+import { pngBase64 } from '../composer/helpers.ts';
 import { expect, savedPage, test, type PropsOf, type Yak } from '../support/yak.ts';
 
 /* What a person does on the screen of an idea. The server is `ideas/thread-with-page`. */
@@ -11,7 +13,9 @@ const composer = (page: Page) => page.getByTestId('thread-composer-input');
 const row = (page: Page, name: string) => page.locator(`[data-testid="idea-row-item"][data-file-name="${name}"]`);
 
 async function open(yak: Yak, change?: (props: PropsOf<typeof withPage>) => void, text = request, name = withPage): Promise<void> {
-    yak.answer('GET', '/files/*/raw', ({ path, query }) => (path.includes('BUILDMD')
+    yak.answer('GET', '/files/*/raw', ({ path, query }) => (path.includes('BUILDAPI') || path.includes('BUILDSITE')
+        ? { body: path.includes('BUILDAPI') ? 'The API' : 'The site', contentType: 'text/plain' }
+        : path.includes('BUILDMD')
         ? { body: text, contentType: 'text/plain' }
         : { body: `<!doctype html><title>x</title><h1>${path.split('/')[2]} ${query.version ?? ''}</h1>`, contentType: 'text/html' }));
     await yak.open(name, change);
@@ -25,10 +29,104 @@ const canCreate = (props: PropsOf<typeof withPage>) => {
 const without = (name: string) => (props: PropsOf<typeof withPage>) => {
     props.sharedFiles = props.sharedFiles.filter((file: { name: string }) => file.name !== name);
 };
+const twoRequests = (props: PropsOf<typeof withPage>) => {
+    const first = props.sharedFiles.find((file: { name: string }) => file.name === 'build.md')!;
+    props.sharedFiles = [...props.sharedFiles.filter((file: unknown) => file !== first), { ...first, id: 'BUILDAPI', name: 'build-api.md' }, { ...first, id: 'BUILDSITE', name: 'build-site.md' }];
+};
+const build = (change: Partial<IdeaBuild> = {}): IdeaBuild => ({ key: '7', id: 'build007', title: 'Dark invoices API', text: 'Working', tone: 'info', request: 'build.md', isOver: false, ...change });
 const reply = (yak: Yak, html: string) => yak.append('entry', { role: 'assistant', messageId: 'reply-1', blocks: [{ type: 'text', text: 'reply', html }] });
 
 test.describe('with room for both', () => {
     test.use({ viewport: { width: 1440, height: 900 } });
+
+    test('the row shows an app only while there is one that opens, and says how it stands', async ({ yak, page }) => {
+        const url = 'https://t-abc.yak.example.com/';
+        const target = (threadId: string, title: string, state: string) => ({ threadId, title, kind: 'general', url, state, canRestore: false, apps: [{ name: 'default', url, path: '/', isDefault: true, hasApi: false }] });
+        const readsOnly = (props: PropsOf<typeof withPage>) => {
+            props.thread.repositories = [{ repo: 'acme/app', role: 'context' }];
+            props.thread.preview.targets.push(target('build001', 'A build without an app', 'no_manifest'), target('build002', 'A closed build', 'closed'));
+        };
+        await open(yak, readsOnly);
+        await expect(row(page, 'dark-invoices.html')).toBeVisible();
+        await expect(page.getByTestId('idea-row-app')).toHaveCount(0);
+
+        await open(yak, (props) => {
+            readsOnly(props);
+            props.thread.preview.targets[0] = target('dream011', 'Dark invoices', 'sandbox_asleep');
+            props.thread.preview.targets.push(target('build003', 'Invoices in the app', 'ready'));
+        });
+        const apps = page.getByTestId('idea-row-app');
+        await expect(apps).toHaveText(['Sleeping appDark invoices', 'Running appInvoices in the app']);
+
+        // Opening the one that sleeps wakes it, and the row says so once it runs.
+        yak.answer('GET', '/threads/dream011/preview/status', { json: { state: 'ready', url, log: [], error: null } });
+        await apps.first().getByRole('button').click();
+        await yak.waitForSent('POST', '/threads/dream011/preview/warm');
+        await expect(apps.first()).toHaveText('Running appDark invoices');
+    });
+
+    for (const [name, files] of [['a page', ['dark-invoices.html']], ['only a picture', ['sketch.png']], ['no file', []]] as const) {
+        test(`with ${name}, the removed app of a build waits in the row and offers its restore`, async ({ yak, page }) => {
+            const removed = (threadId: string, title: string) => ({ threadId, title, kind: 'implement', url: null, state: 'destroyed', canRestore: true, apps: [{ name: 'default', url: null, path: '/', isDefault: true, hasApi: false }] });
+            await open(yak, (props) => {
+                props.sharedFiles = files.map((file) => ({ ...props.sharedFiles.find((shared: { name: string }) => shared.name === 'dark-invoices.html'), name: file, kind: file.endsWith('.png') ? 'image' : 'report' }));
+                props.thread.preview.targets = [removed('dream011', 'Dark invoices'), removed('build001', 'Invoices in the app')];
+            });
+            const apps = page.getByTestId('idea-row-app');
+            await expect(apps).toHaveText(['Removed appInvoices in the app']);
+            // It never shows by itself in place of the picture.
+            await expect(name === 'a page' ? page.getByTestId('shared-file-bar') : page.getByText('No picture yet')).toBeVisible();
+            await expect(page.getByTestId('preview-restore')).toHaveCount(0);
+
+            await apps.getByRole('button').click();
+            await expect(apps).toHaveText(['Removed appInvoices in the app']);
+            await page.getByTestId('preview-restore').click();
+            await yak.waitForSent('POST', '/threads/build001/preview/restore');
+        });
+    }
+
+    test('an idea with only a picture and no app has no app in its row', async ({ yak, page }) => {
+        await open(yak, (props) => {
+            props.sharedFiles = [{ ...props.sharedFiles[0], name: 'sketch.png', kind: 'image' }];
+        });
+        await expect(page.getByTestId('everything-so-far')).toBeVisible();
+        await expect(page.getByTestId('idea-row-app')).toHaveCount(0);
+    });
+
+    test('the thread list stays open or folded on an idea, as the person left it', async ({ yak, page }) => {
+        const panel = page.getByTestId('sidebar-panel');
+        const choice = () => page.evaluate(() => window.localStorage.getItem('yak:shell-collapsed'));
+        await open(yak);
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-ideas')).toHaveAttribute('aria-current', 'page');
+        await expect(page.getByTestId('rail-threads')).not.toHaveAttribute('aria-current', 'true');
+        await expect(page.getByTestId('thread-row-dream011').locator('[aria-current="page"]')).toHaveCount(1);
+        expect(await choice()).toBeNull();
+
+        await page.getByTestId('rail-threads').click();
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-ideas')).toHaveAttribute('aria-current', 'page');
+        await page.reload();
+        await expect(page.getByTestId('thread-title')).toBeVisible();
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+
+        await page.keyboard.press('[');
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        await page.keyboard.press('[');
+        await page.getByTestId('show-threads').click();
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-ideas')).toHaveAttribute('aria-current', 'page');
+    });
+
+    test('below 1440 px the list folds for the picture, and the rail opens it', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1200, height: 800 });
+        await open(yak);
+        const panel = page.getByTestId('sidebar-panel');
+        await expect(panel).toHaveAttribute('aria-hidden', 'true');
+        await page.getByTestId('show-threads').click();
+        await expect(panel).not.toHaveAttribute('aria-hidden', 'true');
+        await expect(page.getByTestId('rail-ideas')).toHaveAttribute('aria-current', 'page');
+    });
 
     test('the ways on show only once there is a page', async ({ yak, page }) => {
         await open(yak, undefined, request, 'ideas/thread');
@@ -48,20 +146,73 @@ test.describe('with room for both', () => {
         // Without motion the arrow is at its place at once, so a click cannot land where it was.
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await open(yak);
-        await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
         await expect(page.getByTestId('thread-dock-show-thread')).toBeFocused();
         await page.getByTestId('thread-dock-show-thread').click();
         await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
-        await expect(page.getByTestId('thread-dock-close')).toHaveCount(0);
-        await expect(page.getByTestId('thread-dock-hide-thread')).toBeFocused();
+        await expect(page.getByTestId('thread-dock-close')).toBeFocused();
 
         await page.getByTestId('thread-dock-hide-thread').click();
         await expect(page.getByTestId('thread-conversation')).toHaveAttribute('inert');
         await page.keyboard.press('g');
         await page.keyboard.press('c');
         await expect(page.getByTestId('thread-conversation')).not.toHaveAttribute('inert');
+    });
+
+    for (const [name, saved] of [['a picture', withPage], ['no picture yet', 'ideas/thread']] as const) {
+        test(`with ${name}, the talk can take the whole page, and an arrow at the right edge brings the picture back`, async ({ yak, page }) => {
+            await page.emulateMedia({ reducedMotion: 'reduce' });
+            await open(yak, undefined, request, saved);
+            const showPicture = page.getByTestId('thread-dock-show-picture');
+            await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+            await expect(showPicture).toHaveCount(0);
+
+            await page.getByTestId('thread-dock-close').click();
+            await expect(showPicture).toBeFocused();
+            await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+            await expect(showPicture).toBeFocused();
+            await expect(page.getByTestId('thread-dock-new-picture')).toHaveCount(0);
+
+            await showPicture.click();
+            await expect(page.getByTestId('thread-dock')).toHaveAttribute('data-open', 'true');
+            await expect(page.getByTestId('thread-dock-close')).toBeFocused();
+            await expect(showPicture).toHaveCount(0);
+        });
+    }
+
+    test('the newest row stands clear of the fade above a pinned question', async ({ yak, page }) => {
+        const { props: asking } = savedPage('thread/questions/live');
+        await open(yak, (props) => {
+            props.question = asking.question;
+        });
+        const footer = page.locator('.thread-footer-pinned');
+        const newest = page.getByTestId('idea-page-line').last();
+        await expect(footer).toBeVisible();
+        // The fade is 20 px high.
+        await expect.poll(async () => Math.round((await footer.boundingBox())!.y - (await newest.boundingBox())!.y - (await newest.boundingBox())!.height)).toBe(20);
+    });
+
+    test('a new version leaves a closed picture closed, and marks the arrow until it shows', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await open(yak);
+        await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', invoices);
+        await page.getByTestId('thread-dock-close').click();
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+
+        const versions = yak.props.sharedFiles.find((file: { id: string }) => file.id === invoices).versions;
+        versions.push({ ...versions.at(-1), version: versions.at(-1).version + 1, createdAt: new Date(Date.parse(versions.at(-1).createdAt) + 60_000).toISOString() });
+        yak.append('entry', { role: 'assistant', messageId: 'reply-2', blocks: [{ type: 'text', text: 'Done', html: '<p>Done</p>' }] });
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await page.clock.runFor(30_000);
+        await expect(page.getByTestId('thread-dock-new-picture')).toBeVisible();
+        await expect(page.getByTestId('thread-dock')).toHaveCount(0);
+
+        await page.getByRole('button', { name: 'Show picture, there is a new one' }).click();
+        await expect(page.getByTestId('shared-file-view')).toHaveAttribute('data-file-id', invoices);
+        await page.getByTestId('thread-dock-close').click();
+        await expect(page.getByTestId('thread-dock-show-picture')).toBeVisible();
+        await expect(page.getByTestId('thread-dock-new-picture')).toHaveCount(0);
     });
 
     test('a short line in the talk opens its version, and Before and after puts it beside the one before', async ({ yak, page }) => {
@@ -82,6 +233,8 @@ test.describe('with room for both', () => {
 
         // Picked in the row, it shows its newest version again, also when it came from another page.
         const frame = page.getByTestId('output-frame');
+        // The Mac app finds the frame by this name.
+        await expect(frame).toHaveAttribute('name', 'yak-idea-page');
         await row(page, 'dark-invoices.html').getByRole('button').click();
         await expect(frame).toHaveAttribute('title', 'One invoice, two themes, version 2');
         await line.first().getByRole('button').click();
@@ -93,6 +246,7 @@ test.describe('with room for both', () => {
     });
 
     test('the line of an image opens that version over the page, and the line of a zip downloads it', async ({ yak, page }) => {
+        await page.route('**/files/CHART**', (route) => route.fulfill({ body: Buffer.from(pngBase64, 'base64'), contentType: 'image/png' }));
         await open(yak, (idea) => {
             const sketch = idea.sharedFiles.find((file: { name: string }) => file.name === 'first-sketch.html')!;
             const saved = { ...idea.sharedFiles.find((file: { id: string }) => file.id === invoices)!.versions[0], version: 2 };
@@ -230,7 +384,7 @@ test.describe('with room for both', () => {
         expect(await draft()).toBe(before);
 
         await page.getByRole('button', { name: 'Start change' }).click();
-        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', visibility: 'private', description: request });
+        expect((await yak.waitForSent('POST', '/threads')).body).toMatchObject({ mode: 'fix', repo: 'acme/app', visibility: 'private', description: request, idea: 'dream011', idea_request: 'build.md', idea_request_version: 1 });
     });
 
     test('the files that the text names come along, and the form names the ones that cannot', async ({ yak, page }) => {
@@ -266,13 +420,10 @@ test.describe('with room for both', () => {
         const { props } = savedPage('new-thread/ready');
         await open(yak, (idea) => {
             canCreate(idea);
-            const first = idea.sharedFiles.find((file: { name: string }) => file.name === 'build.md')!;
-            idea.sharedFiles = [...idea.sharedFiles.filter((file: unknown) => file !== first), { ...first, id: 'BUILDAPI', name: 'build-api.md' }, { ...first, id: 'BUILDSITE', name: 'build-site.md' }];
+            twoRequests(idea);
             idea.idea!.tickets = { 'build-api.md': 'linked' };
             Object.assign(idea, { newThread: props });
         });
-        yak.answer('GET', '/files/BUILDAPI/raw', { body: 'The API', contentType: 'text/plain' });
-        yak.answer('GET', '/files/BUILDSITE/raw', { body: 'The site', contentType: 'text/plain' });
 
         await page.getByTestId('idea-ticket').click();
         await expect(page.getByTestId('idea-requests').getByRole('button')).toHaveText(['The request: api, has a ticket', 'The request: site']);
@@ -288,6 +439,42 @@ test.describe('with room for both', () => {
         await page.getByTestId('idea-requests').getByRole('button', { name: 'The request: site' }).click();
         await page.getByTestId('idea-open-form').click();
         await expect(page.getByTestId('start-thread-description')).toHaveValue('The site');
+    });
+
+    test('links the builds that started, and offers only the text that has none', async ({ yak, page }) => {
+        await open(yak, (idea) => {
+            twoRequests(idea);
+            idea.idea!.builds = [build({ request: 'build-api.md' }), build({ key: '8', id: null, title: null, text: 'Done', tone: 'ok' })];
+        });
+
+        await page.getByTestId('idea-builds-button').click();
+        await expect(page.getByTestId('idea-builds-button')).toHaveText('2 builds');
+        await expect(page.getByTestId('idea-build-7').getByRole('link')).toHaveAttribute('href', '/threads/build007');
+        await expect(page.getByTestId('idea-build-7')).toContainText('Dark invoices APIWorking');
+        await expect(page.getByTestId('idea-build-8')).toContainText('A build of this idea');
+        await expect(page.getByTestId('idea-build-8').getByRole('link')).toHaveCount(0);
+        await expect(page.getByTestId('idea-build-again')).toHaveCount(0);
+        await page.keyboard.press('Escape');
+
+        await page.getByTestId('idea-build').click();
+        const dialog = page.getByTestId('idea-request-dialog');
+        await expect(dialog.getByTestId('idea-text')).toHaveText('The site');
+        await expect(dialog.getByTestId('idea-requests')).toHaveCount(0);
+        await expect(dialog.getByTestId('idea-build-7').getByRole('link')).toBeVisible();
+    });
+
+    test('with a build for every text, only Build again is left, which offers them all', async ({ yak, page }) => {
+        await open(yak, (idea) => {
+            twoRequests(idea);
+            idea.idea!.builds = [build({ request: 'build-api.md' }), build({ key: '8', request: 'build-site.md' })];
+        });
+        await expect(page.getByTestId('idea-builds-button')).toBeVisible();
+        await expect(page.getByTestId('idea-build')).toHaveCount(0);
+
+        await page.getByTestId('idea-builds-button').click();
+        await page.getByTestId('idea-build-again').click();
+        await expect(page.getByTestId('idea-request-dialog')).toContainText('Build again');
+        await expect(page.getByTestId('idea-requests').getByRole('button')).toHaveText(['The request: api, has a build', 'The request: site, has a build']);
     });
 
     test('a text over the limit of the form is kept whole, and the form says so', async ({ yak, page }) => {
@@ -381,5 +568,16 @@ test.describe('on a phone', () => {
         await expect(page.getByTestId('thread-menu-rest')).toBeVisible();
         await page.getByTestId('thread-menu-idea-ticket').click();
         await expect(page.getByTestId('idea-text')).toHaveText(request);
+    });
+
+    test('the builds are in the menu, and one opens its thread', async ({ yak, page }) => {
+        await open(yak, (idea) => {
+            idea.idea!.builds = [build()];
+        });
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-idea-build')).toHaveText('Build again');
+        await expect(page.getByTestId('thread-menu-idea-build-7')).toContainText('Working');
+        await page.getByTestId('thread-menu-idea-build-7').click();
+        await yak.waitForSent('GET', '/threads/build007');
     });
 });

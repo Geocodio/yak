@@ -1,6 +1,7 @@
-import { Skeleton } from '@geocodio/console-ui';
+import { Skeleton, cn } from '@geocodio/console-ui';
 import { router } from '@inertiajs/react';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { shareLookWith } from '@/look/lookStore';
 import { show } from '@/routes/threads';
 import type { PanelProps } from '@/threads/panels';
@@ -76,6 +77,7 @@ export function SubThreadPanel({ activeDockId, onSelectView, onShowConversation 
     }, [onSelectView, onShowConversation]);
 
     useEffect(() => shareLookWith(() => frame.current?.contentWindow), []);
+    const entrance = useContentEntrance(!isLoaded);
 
     if (src === null) {
         return null;
@@ -95,7 +97,7 @@ export function SubThreadPanel({ activeDockId, onSelectView, onShowConversation 
                 src={src}
                 name={PANEL_FRAME_NAME}
                 title="Sub-thread"
-                className="min-h-0 w-full flex-1 border-0 bg-app"
+                className={cn('min-h-0 w-full flex-1 border-0 bg-app', entrance)}
                 onLoad={() => {
                     setIsLoaded(true);
                     frame.current?.contentWindow?.focus();

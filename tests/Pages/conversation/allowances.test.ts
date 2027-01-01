@@ -156,7 +156,7 @@ test.describe('the allowed list on a wide screen', () => {
         await yak.open('thread/conversation/held-step');
 
         const group = page.getByTestId('thread-group-needs-you');
-        await expect(group).toContainText('Step held · Push branch yak/fix-ci');
+        await expect(group).toContainText('Step held: Push branch yak/fix-ci');
         await expect(group.getByTestId('thread-row-thread01').getByRole('img', { name: 'Needs you', exact: true })).toBeVisible();
         await expect(page.getByTestId('thread-state-line-thread01')).toHaveClass(/text-accent-text/);
     });

@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * Tells the people of a thread what the review loop of one pull request needs from them: a question, a stop it cannot
- * get past (three rounds, a finding that came back, a failed turn or no push, the usage limit), and, once per loop,
+ * get past (too many rounds, a finding that two fixes did not solve, a failed turn or no push, the usage limit), and, once per loop,
  * that the review is done. Each kind goes out once per loop: `review_notified_for` holds the kinds sent, and a person
  * acting clears it. A stop by a person sends nothing.
  */
@@ -57,9 +57,9 @@ class ReviewLoopNotices
             $row->forceFill(['review_notified_for' => implode(',', [...$sent, $kind])])->save();
             $number = '#' . $row->pull_request_number;
             $body = match ($kind) {
-                'question' => "Yak has a question about the review of {$number}.",
-                'stuck' => "Yak cannot go on with the review of {$number} by itself.",
-                default => "Yak finished the review of {$number}.",
+                'question' => "Yak has a question about its check of {$number}.",
+                'stuck' => "Yak cannot go on with its check of {$number} by itself.",
+                default => "Yak finished its check of {$number}.",
             };
 
             $this->push->send($kind === 'reviewed' ? PushEvent::PullRequest : PushEvent::NeedsYou, $thread, $this->recipients->forBlockedThread($thread), $body, "review-loop-{$row->id}-{$kind}");

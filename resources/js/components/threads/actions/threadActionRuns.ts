@@ -6,6 +6,7 @@ import type { ActionRun } from '@/types/async';
 export const RUN_KIND = {
     rerunChecks: 'ci.rerun',
     checkUsageLimit: 'thread.check-usage-limit',
+    switchAccount: 'thread.switch-account',
     openPullRequest: 'pull-request.open',
     retry: 'task.retry',
     requestReview: 'task.request-review',
@@ -18,6 +19,7 @@ export const RUN_KIND = {
     decline: 'early-warning.decline',
     resetSettings: 'settings.reset',
     acceptSettings: 'settings.accept',
+    rebuildElsewhere: 'thread.rebuild-elsewhere',
 } as const;
 
 export function deleteRunKind(publicId: string): string {

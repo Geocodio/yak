@@ -84,3 +84,23 @@ test('Cmd+Shift+O in the composer of a sub-thread panel opens the new thread dia
 
     await expect(page.getByTestId('new-thread-dialog')).toBeVisible();
 });
+
+for (const hasAsk of [true, false]) {
+    test(`Cmd+J in a sub-thread panel ${hasAsk ? 'opens the conversation of the page' : 'stays with the browser on a page without Ask Yak'}`, async ({ yak, page }) => {
+        const turnOn = (props: { hasAsk?: true }): void => {
+            if (!hasAsk) {
+                delete props.hasAsk;
+            }
+        };
+        await page.setViewportSize({ width: 1440, height: 900 });
+        yak.serve('thread/families/sub-thread', turnOn);
+        await yak.open('thread/families/pull-requests', turnOn, '/threads/thread01#panel=thread:cd000001');
+        const composer = page.frameLocator('[data-testid="sub-thread-frame"]').getByTestId('thread-composer-input');
+        await composer.click();
+
+        const isTaken = await composer.evaluate((field) => !field.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true, cancelable: true })));
+
+        expect(isTaken).toBe(hasAsk);
+        await expect(page.getByTestId('ask-conversation')).toHaveCount(hasAsk ? 1 : 0);
+    });
+}

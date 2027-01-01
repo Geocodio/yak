@@ -59,6 +59,11 @@ trait SeedsDemoReviews
             DB::transaction(fn () => $this->reviewsBeforeAndAfter());
         }
 
+        if (! Thread::query()->withoutGlobalScopes()->where('title', FeedbackSituations::TITLES['nobody'])->exists()) {
+            $this->loadDemoPeople();
+            DB::transaction(fn () => $this->whatPeopleSay());
+        }
+
         if (Thread::query()->withoutGlobalScopes()->where('title', self::REVIEWS_MARKER)->exists()) {
             return;
         }
@@ -168,7 +173,7 @@ trait SeedsDemoReviews
     {
         $mobile = $this->stackChild('mobile');
         $this->headOfPullRequest($mobile, 41, sha1('mobile-head'));
-        $this->reviewTask('acme-mobile', 41, ['status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => $this->resetsAt(), 'stop_summary' => 'The review stopped on the usage limit of the account.']);
+        $this->reviewTask('acme-mobile', 41, ['status' => TaskStatus::Failed, 'failure_kind' => ReviewFailureKind::UsageLimit, 'resets_at' => $this->resetsAt(), 'stop_summary' => 'The check stopped on the usage limit of the account.']);
     }
 
     private function websitePullRequestClean(): void
@@ -266,7 +271,7 @@ trait SeedsDemoReviews
         ]);
 
         $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->pullRequestTask()?->id, 'turn_state' => TurnState::Running, 'started_at' => $this->start->addMinutes(self::HISTORY_MINUTES - 3)]);
-        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #134', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'author_user_id' => $this->jane->id, 'author_name' => $this->jane->name]);
+        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the feedback on #134', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'author_user_id' => $this->jane->id, 'author_name' => $this->jane->name]);
         $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => 'running']);
 
         $item = fn (string $key, array $attributes): ReviewAddressItem => ReviewAddressItem::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $run->id, 'repo' => 'acme-app', 'pr_number' => 134, 'pr_url' => $review->pr_url, 'item_key' => $key, ...$attributes]);
@@ -354,7 +359,7 @@ trait SeedsDemoReviews
         PrTeammateReview::factory()->create(['pr_url' => $first->pr_url, 'repo' => 'acme-website', 'pr_number' => 80, 'author_login' => 'priya-shah', 'state' => 'approved', 'submitted_at' => now()->subMinutes(5)]);
 
         $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'yak_task_id' => $thread->pullRequestTask()?->id, 'turn_state' => TurnState::Completed, 'started_at' => now()->subHours(2), 'finished_at' => now()->subMinutes(70)]);
-        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the review feedback on #80', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'author_user_id' => $this->jane->id, 'author_name' => $this->jane->name]);
+        ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => TurnMessageKind::Prompt, 'state' => 'sent', 'text' => 'Address the feedback on #80', 'intent' => ReviewAddressFlow::INTENT_ADDRESS, 'author_user_id' => $this->jane->id, 'author_name' => $this->jane->name]);
         $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => 'running']);
         $this->publisher()->append($thread->id, 'turn', ['turnId' => $run->id, 'state' => 'completed']);
 
@@ -409,23 +414,38 @@ trait SeedsDemoReviews
     }
 
     /**
+     * The Feedback tab in every situation, one thread for each.
+     */
+    private function whatPeopleSay(): void
+    {
+        Repository::query()->where('slug', 'acme-app')->update(['pr_review_enabled' => true]);
+
+        foreach (array_keys(FeedbackSituations::TITLES) as $index => $situation) {
+            $number = 160 + $index;
+            $thread = $this->reviewThread('acme-app', FeedbackSituations::TITLES[$situation], $number, 48, 'passing');
+            $this->headOfPullRequest($thread, $number, sha1("feedback-{$situation}"));
+            (new FeedbackSituations(ThreadRepository::query()->where('thread_id', $thread->id)->where('pull_request_number', $number)->firstOrFail()))->build($situation);
+        }
+    }
+
+    /**
      * Yak reviewed this pull request, but no thread holds it: its review page offers to start one that takes it over.
      */
     private function pullRequestNoThreadHolds(): void
     {
         $this->setClock(52);
-        $review = $this->postedReview(self::UNHELD_REPOSITORY, 301, ['summary' => 'The refund path double-charges on retry.', 'risk_assessment' => ['risk' => 'high'], 'taskAttributes' => ['branch_name' => 'refund-retry-fix', 'description' => 'Review PR #301: Retry refunds safely']]);
+        $review = $this->postedReview(self::UNHELD_REPOSITORY, 301, ['summary' => 'The refund path double-charges on retry.', 'risk_assessment' => ['risk' => 'high'], 'taskAttributes' => ['branch_name' => 'refund-retry-fix', 'description' => 'Check PR #301: Retry refunds safely']]);
         $this->finding($review, 'must_fix', 'app/Refunds/RefundRetry.php', 27, 'A retry after a timeout charges the customer a second time.', ['proof_status' => 'traced']);
         $this->finding($review, 'should_fix', 'tests/Refunds/RefundRetryTest.php', 8, 'The test never retries, so it cannot fail.');
     }
 
     private function tuningAndOverrides(): void
     {
-        ReviewTuningSuggestion::factory()->create(['title' => 'Raise the large change threshold', 'why' => 'Four large changes got a deep review that found nothing (finding:1, finding:2).', 'change' => ['values' => ['large_change_lines' => 1500]], 'evidence' => ['finding:1', 'finding:2']]);
+        ReviewTuningSuggestion::factory()->create(['title' => 'Raise the large change threshold', 'why' => 'Four large changes got a deep check that found nothing (finding:1, finding:2).', 'change' => ['values' => ['large_change_lines' => 1500]], 'evidence' => ['finding:1', 'finding:2']]);
         ReviewTuningSuggestion::factory()->prompt()->create(['why' => 'Eleven 👎 on style nits in three weeks, most of them "Noise / nitpick".', 'evidence' => ['finding:3', 'finding:4']]);
         ReviewTuningSuggestion::factory()->pathExcludes('acme-docs')->create(['why' => 'Findings on generated reference pages were rated "Wrong" five times.', 'evidence' => ['finding:5']]);
         ReviewTuningSuggestion::factory()->applied($this->jane->id, now()->subDays(10))->create([
-            'title' => 'Skip the planner for docs-only changes', 'why' => 'Docs-only pull requests got a deep review that found nothing.', 'change' => ['values' => ['risk_trigger' => false]], 'evidence' => ['finding:6'],
+            'title' => 'Skip the planner for docs-only changes', 'why' => 'Docs-only pull requests got a deep check that found nothing.', 'change' => ['values' => ['risk_trigger' => false]], 'evidence' => ['finding:6'],
             'baseline' => ['downRate' => 41.2, 'votes' => 17, 'misses' => 3],
         ]);
 
@@ -451,7 +471,7 @@ trait SeedsDemoReviews
         [$thread, $task] = $this->thread($title, $repo, ['source' => ThreadSource::Dashboard, 'last_activity_at' => $this->start->addMinutes($minute + 4), 'opens_pull_request' => true], "Work on: {$title}", $this->jane);
         $this->answered($thread, $task, $minute, $minute + 4, $this->jane);
         $this->pullRequest($thread, $number, 3, 40, 6, $minute + 4, $checks, $minute + 6);
-        $this->say($thread, $this->assistant("The change is ready and the pull request #{$number} is open for review."));
+        $this->say($thread, $this->assistant("The change is ready and the pull request #{$number} is open for a check."));
 
         return $thread;
     }
@@ -480,7 +500,7 @@ trait SeedsDemoReviews
 
         return PrReview::factory()->create([
             'yak_task_id' => $task->id, 'repo' => $slug, 'pr_number' => $number, 'pr_url' => $this->prUrl($slug, $number), 'github_review_id' => 4400 + $number, 'commit_sha_reviewed' => self::APP_REVIEWED_SHA,
-            'verdict' => 'Request changes', 'summary' => 'Two things to fix.', 'submitted_at' => now(), 'risk_assessment' => ['risk' => 'high'], 'pipeline' => ['decision' => ['ran' => true, 'reasons' => ['The fast review found a must-fix outside the excluded paths.']]], ...$attributes,
+            'verdict' => 'Request changes', 'summary' => 'Two things to fix.', 'submitted_at' => now(), 'risk_assessment' => ['risk' => 'high'], 'pipeline' => ['decision' => ['ran' => true, 'reasons' => ['The first check found a must-fix outside the excluded paths.']]], ...$attributes,
         ]);
     }
 

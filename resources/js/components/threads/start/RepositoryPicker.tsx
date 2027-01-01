@@ -295,7 +295,7 @@ export function RepositoryPicker({
     return (
         <div data-testid="repo-picker" className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-                <span className="mr-0.5 text-[12.5px] text-muted">Repositories</span>
+                <span className="mr-0.5 text-[12.5px] text-muted max-sm:sr-only">Repositories</span>
                 <span className="inline-flex min-w-0 max-w-full" data-testid="repo-chip">
                     <RepositoryMenu
                         label="Primary repository"

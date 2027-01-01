@@ -8,17 +8,18 @@ import { composeLook } from '../../../resources/js/look/look.ts';
 test.describe('the system section', () => {
     test('shows the package pages inside the Yak layout and moves between them', async ({ yak, page }) => {
         const saved = await yak.open('settings/system');
-        yak.answer('GET', '/system/p/dashboard', () => ({
-            json: { ...saved, url: '/system/p/dashboard', props: { ...saved.props, path: 'p/dashboard' } },
+        yak.answer('GET', '/system/p/events', () => ({
+            json: { ...saved, url: '/system/p/events', props: { ...saved.props, path: 'p/events' } },
             headers: { 'X-Inertia': 'true', Vary: 'X-Inertia' },
         }));
 
         await expect(page.getByTestId('system-body')).toBeVisible();
-        await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/system"]')).toHaveAttribute('aria-current', 'page');
-        await page.locator('[data-testid="system-nav"] a[href="/system/p/dashboard"]').click();
-
-        await expect(page).toHaveURL('/system/p/dashboard');
         await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/dashboard"]')).toHaveAttribute('aria-current', 'page');
+        await expect(page.locator('[data-testid="system-nav"] a').first()).toHaveAttribute('href', '/system/servers');
+        await page.locator('[data-testid="system-nav"] a[href="/system/p/events"]').click();
+
+        await expect(page).toHaveURL('/system/p/events');
+        await expect(page.locator('[data-testid="system-nav"] a[href="/system/p/events"]')).toHaveAttribute('aria-current', 'page');
     });
 
     test('mounts the package pages again when the theme changes, also between two dark ones', async ({ yak, page }) => {
@@ -37,21 +38,6 @@ test.describe('the system section', () => {
         await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(11, 19, 2)');
         await expect.poll(() => body?.evaluate((element) => element.isConnected)).toBe(false);
         await expect(page.getByTestId('system-body')).toBeVisible();
-    });
-
-    test('shows an admin the awake sandboxes card with the slot summary', async ({ yak, page }) => {
-        await yak.open('settings/system');
-
-        await expect(page.getByTestId('awake-sandboxes-summary')).toContainText('4 of 8 slots in use, 4 free');
-        await expect(page.getByTestId('awake-sandboxes-at-share')).toBeVisible();
-        await expect(page.getByTestId('awake-sandboxes-cap')).toContainText('Admins only');
-    });
-
-    test('shows a member the page without the awake sandboxes card', async ({ yak, page }) => {
-        await yak.open('settings/system-member');
-
-        await expect(page.getByTestId('system-nav')).toBeVisible();
-        await expect(page.getByTestId('awake-sandboxes')).toHaveCount(0);
     });
 });
 
@@ -127,6 +113,19 @@ test.describe('the skills', () => {
 
         expect((await yak.waitForSent('POST', '/skills')).body).toEqual({ name: 'demo-plugin', marketplace: 'acme-plugins' });
         await expect(page.getByLabel('Notifications').getByText('Installed demo-plugin')).toBeVisible();
+    });
+
+    test('shows a member the plugins without the controls to change them', async ({ yak, page }) => {
+        const installed = { key: 'review@acme-plugins', name: 'review', marketplace: 'acme-plugins', version: '1.0.0', enabled: true, installedAgo: '2 days ago', lastUpdatedAgo: null };
+        await yak.open('settings/skills', (props) => {
+            props.auth.user.isAdmin = false;
+            props.catalog.data.installed = [installed];
+        });
+
+        await expect(page.getByTestId('installed-review@acme-plugins')).toContainText('Enabled');
+        await expect(page.getByTestId('available-demo-plugin@acme-plugins')).toBeVisible();
+        await expect(page.getByText('Only an admin can install, update or remove plugins and marketplaces.')).toBeVisible();
+        await expect(page.getByTestId(/^(install|update|uninstall|toggle|remove-marketplace|add-marketplace)-|^(refresh-marketplaces|open-install-from-url)$/)).toHaveCount(0);
     });
 
     test('asks the server for a category and for the next page', async ({ yak, page }) => {

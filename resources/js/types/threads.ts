@@ -1,10 +1,12 @@
+import type { ThreadProject } from '@/types/projects';
 import type { StepView } from '@/components/activity/types';
-import type { ModelFamily, PickerAccount } from '@/types/claudeAccounts';
+import type { Appearance, ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
 import type { ActionRun, Fetched } from '@/types/async';
 import type { CoOwnerData, EarlyWarningData } from '@/types/coOwner';
 import type { IdeaRest } from '@/types/ideas';
 import type { PersonRef } from '@/types/people';
+import type { KnownCiFix } from '@/threads/reviewStatus';
 import type { ThreadAccessRequests } from '@/types/thread-share';
 import type { ThreadAgentsData } from '@/types/thread-agents';
 import type {
@@ -71,6 +73,9 @@ export type ThreadData = {
 export type ThreadPreviewState =
     | 'ready'
     | 'sandbox_asleep'
+    | 'not_created'
+    | 'not_started'
+    | 'create_failed'
     | 'waking_sandbox'
     | 'starting_dev_server'
     | 'failing'
@@ -341,6 +346,9 @@ export type ThreadMilestone = {
     afterSequence: number;
 };
 
+/** The wait of a running turn while Claude's API does not answer; mirrors `App\Http\Resources\ThreadClaudeWaitData`. */
+export type ThreadClaudeWait = { summary: string; retryAt: string };
+
 /** Why a thread stopped; mirrors `App\Services\Tasks\TaskStopSummary`. `cancelled` is a cancelled head task. */
 export type ThreadStopped = { kind: 'needs_you' | 'yak_retrying' | 'yak_stopped' | 'cancelled'; summary: string; detail: string | null; nextStep: string; isWaitingForSetup: boolean; isSandboxOutOfMemory: boolean; isRestartedForUpdate: boolean; stoppedAt: string | null };
 
@@ -357,6 +365,8 @@ export type ThreadCiChecks = {
     sharedWithDefaultBranch: boolean;
     /** Set while Yak waits for the default branch to pass the shared failures before it updates the branch. */
     defaultBranchWait: { since: string; limitHours: number } | null;
+    /** The fix in another thread that covers every failing check. */
+    fix: KnownCiFix | null;
     diagnosis: { why: string; next: string } | null;
     canRerun: boolean;
 };
@@ -388,6 +398,8 @@ export type ThreadResearchReport = ResearchReport & { earlier: ResearchReport[] 
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
+    /** The project of the thread; a page of an older release leaves it out. */
+    project?: ThreadProject;
     accessRequests: ThreadAccessRequests | null;
     thread: ThreadData;
     canDrive: boolean;
@@ -438,6 +450,8 @@ export type ThreadPageData = {
     card: 'question' | 'repository_question' | 'early_warning' | 'co_owner' | 'stopped' | 'ci_checks' | null;
     /** Web only: the GitHub checks behind the `ci_checks` card; null when the thread has none to show. */
     ciChecks: Fetched<ThreadCiChecks> | null;
+    /** Web only: set while the turn waits because Claude's API does not answer. */
+    claudeWait?: ThreadClaudeWait | null;
     /** Web only: the latest run of each action started on this thread, by kind. */
     actionRuns: Record<string, ActionRun>;
     /** Web only: the job that checks with GitHub the pull request or branch the thread continues, while it works or after it failed. */
@@ -486,6 +500,8 @@ export type ThreadPageData = {
     lastReadSequence: number | null;
     /** Web only: the pull requests of the main thread and all its sub-threads, in merge order. */
     familyPullRequests: PullRequestLink[];
+    /** Web only: the review page of each pull request, by its GitHub URL. One that the person cannot open has none. */
+    reviewPages: Record<string, string>;
     /** Web only: the review state of each pull request of the thread and its sub-threads, and the review events of the conversation. */
     reviews: ThreadReviews;
     /** Web only: the Linear tickets linked to the main thread and all its sub-threads. */
@@ -625,6 +641,8 @@ export type ThreadMessage = {
     authorInitials: string;
     /** Who wrote it, with a picture and a colour; null when nobody is known. */
     author?: PersonRef | null;
+    /** Set on the first message of a separate thread: Yak wrote it for `author` in this other thread. The id and title are null when the viewer may not open that thread. */
+    startedFrom?: { threadId: string | null; title: string | null };
     /** The channel the message came from; null for a dashboard message. */
     via: ThreadMessageVia | null;
     /** A follow-up that came from a channel. */
@@ -687,6 +705,7 @@ export type ThreadNoticeKind =
     | 'repository_became_public'
     | 'credential_exposure'
     | 'restore_failed'
+    | 'server_unreachable'
     | 'guard_turns'
     | 'guard_time'
     | 'restoring'
@@ -701,11 +720,14 @@ export type ThreadWaiting = {
     turnsRunning: number;
     turnsLimit: number;
     accountName: string;
-    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean }[];
+    /** The awake sandboxes, or the threads that run on the account. A thread the viewer cannot open has no id and no title. */
+    slots: { state: 'running' | 'paused'; idleMinutes: number | null; isMine: boolean; isThis: boolean; isOfOwner: boolean; threadId: string | null; title: string | null; runningSeconds: number | null }[];
     ownSlotsUsed: number | null;
     ownSlotsCap: number | null;
     stoppableThreadId: string | null;
     awakeCap: number;
+    /** Set when the thread's next sandbox may go to more than one server. */
+    servers?: number;
     idleGraceMinutes: number;
     reason: 'person_share' | 'global_cap' | 'memory_floor' | null;
 };
@@ -716,7 +738,26 @@ export type ThreadCapacity = {
     share: { used: number; limit: number };
 };
 
+/** An account the viewer can move a thread to; mirrors `AccountOption` in App\Services\ClaudeAccounts\ThreadAccountSwitch. */
+export type AccountOption = Appearance & {
+    id: number;
+    name: string;
+    isShared: boolean;
+    isCurrent: boolean;
+    state: 'ready' | 'at_limit' | 'unusable';
+    /** False for an API key, which has no 5-hour or weekly limit. */
+    hasLimit: boolean;
+    /** The share of each limit that is used, in percent; null while Yak has read none. */
+    fiveHour: number | null;
+    week: number | null;
+    resetsAt: string | null;
+};
+
+export type AccountSwitch = { suggestedId: number | null; options: AccountOption[] };
+
 export type ThreadNotice = {
+    /** Set on an account problem when the viewer can move the thread to another account. */
+    accountSwitch?: AccountSwitch;
     kind: ThreadNoticeKind;
     title: string;
     body: string;
@@ -734,6 +775,16 @@ export type ThreadNotice = {
     failedSetupRunUrl?: string | null;
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
+    /** The server that gives no answer: when it answered last, and the last push of the thread's work. Set with `kind: 'server_unreachable'`. */
+    server?: {
+        name: string;
+        lostAt: string;
+        savedAt: string | null;
+        /** The sandbox has work of a private thread that is nowhere else, so a rebuild needs a confirmation. */
+        holdsOnlyCopy: boolean;
+        /** The first name of the owner when only they may rebuild and the viewer is somebody else. */
+        onlyOwner: string | null;
+    };
     /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
     /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */
@@ -767,7 +818,7 @@ export type NewThreadPageData = {
     /** Where the composer's Team / Only me switch starts: the person's setting. */
     defaultVisibility: ThreadData['visibility'];
     /** What the person picked when they last started a thread; the form starts there when no draft of its own is open. */
-    lastPicks: { repo: string; repositories: StartRepository[]; claudeAccountId: string | null } | null;
+    lastPicks: { repo: string; repositories: StartRepository[] } | null;
     emailToYakAddress: string | null;
     /** The closed thread this one continues, or null. */
     follows?: { id: string; title: string; isPrivate: boolean } | null;
@@ -802,7 +853,13 @@ export type LinearIssueCheck = { rowId: number; identifier: string; stateName: s
 export type LinearIssueSearchResult = Pick<LinearIssueLink, 'identifier' | 'title' | 'url' | 'stateName' | 'stateType'>;
 
 /** `ticket` is how the last try to make a ticket from the text ended; `isLimited` says that a public repository keeps Linear out. */
-export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean };
+export type ThreadIdea = { rest: IdeaRest | null; /** Where the ticket of each request stands, by file name; no entry while nobody asked for one. */ tickets: Record<string, 'running' | 'missing' | 'linked'>; isLimited: boolean; builds: IdeaBuild[] };
+
+/** A build that was started from an idea. `isOver`: it or its pull request closed without a merge, so its request can be built again. */
+export type IdeaBuild = { key: string; /** Null when the viewer cannot open it. */ id: string | null; /** Null when it works in a repository the viewer cannot open. */ title: string | null; text: string; tone: string; /** The file it was started from, such as `build.md`. */ request: string | null; isOver: boolean };
+
+/** What the New thread form needs to know of the idea whose text it opens with. */
+export type IdeaStart = { id: string; request: string; /** The version of that file that the form opened with. */ version: number; isPrivate: boolean; files: SharedFile[] };
 
 /** The answer of a Linear route: a remote read the page polls until it is `ready`. */
 export type LinearAnswer<Data> = { state: 'loading' | 'ready' | 'refreshing' | 'unreachable'; data: Data | null; updatedAt: string | null; error: string | null };

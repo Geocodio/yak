@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\YakTask;
+use App\Services\Threads\IdeaPages;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Storage;
@@ -46,7 +47,7 @@ final class BriefFiles
         }
 
         if (count($names) > $most) {
-            throw new StackRuleViolation("A sub-thread can get at most {$most} files. Put more of them in one zip.");
+            throw new StackRuleViolation("A thread can get at most {$most} files. Put more of them in one zip.");
         }
 
         /** @var list<string> $names */
@@ -69,8 +70,28 @@ final class BriefFiles
      */
     public function copyTo(Thread $child, Thread $parent, YakTask $task): array
     {
-        $names = $child->brief_files ?? [];
+        $copied = $this->copy($child->brief_files ?? [], $parent, $task);
 
+        // Read after the copy, which first saves what the parent wrote in this turn.
+        // The first text that the brief names counts, as in ThreadIdeaBuildsData.
+        $name = $parent->is_idea ? collect($child->brief_files ?? [])->first(fn (string $file): bool => IdeaPages::isRequest($file)) : null;
+        $request = $name === null ? null : collect(IdeaPages::requestsOf($parent))->firstWhere('filename', $name);
+
+        if ($request !== null) {
+            $child->forceFill(['idea_request' => $request->filename, 'idea_request_version' => $request->currentVersion()])->save();
+        }
+
+        return $copied;
+    }
+
+    /**
+     * Copies files from the shared folder of `$parent` to the task of another thread.
+     *
+     * @param  list<string>  $names  checked by {@see names()}
+     * @return array{attachmentIds: list<int>, missing: list<string>} what could not come along, each with its reason
+     */
+    public function copy(array $names, Thread $parent, YakTask $task): array
+    {
         if ($names === []) {
             return ['attachmentIds' => [], 'missing' => []];
         }

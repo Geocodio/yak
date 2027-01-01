@@ -79,6 +79,19 @@
         }
       }
     },
+    "mac": {
+      "type": "object",
+      "description": "Settings for runs on a build Mac.",
+      "additionalProperties": false,
+      "properties": {
+        "setup": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "The command that prepares a fresh macOS VM, for example the installation of build tools. It runs once per VM."
+        }
+      }
+    },
     "data": {
       "type": "object",
       "description": "A large shared dataset that Yak keeps current and clones into every sandbox and preview of this repository. Either the repository names its own download command, or Yak fetches a prefix from the S3-compatible store.",
@@ -195,21 +208,21 @@
     },
     "review": {
       "type": "object",
-      "description": "Settings for pull request review.",
+      "description": "Settings for Yak's check of pull requests.",
       "additionalProperties": false,
       "properties": {
         "enabled": {
           "type": "boolean",
-          "description": "Whether Yak reviews pull requests in this repository."
+          "description": "Whether Yak checks pull requests in this repository."
         },
         "deep": {
           "type": "object",
-          "description": "Settings for the deep review pass.",
+          "description": "Settings for the deep check.",
           "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean",
-              "description": "Whether Yak runs a second, deep review pass on pull requests in this repository."
+              "description": "Whether Yak runs a second, deep check on pull requests in this repository."
             }
           }
         },
@@ -220,7 +233,7 @@
         },
         "exclude_paths": {
           "type": "array",
-          "description": "Path globs Yak leaves out of reviews.",
+          "description": "Path globs Yak leaves out of its checks.",
           "maxItems": 100,
           "items": {
             "type": "string",
@@ -292,7 +305,7 @@
             },
             "min_confidence": {
               "type": "integer",
-              "description": "The lowest review confidence, as a percentage, at which Yak approves.",
+              "description": "The lowest confidence, as a percentage, at which Yak approves.",
               "minimum": 80,
               "maximum": 100
             }

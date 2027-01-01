@@ -90,6 +90,51 @@ test('keeps the edit and says so when the thread closed meanwhile', async ({ yak
     await expect(page.getByTestId('file-save-state')).toHaveText('Unsaved');
 });
 
+const silent = { status: 503, json: { error: 'server_unreachable', message: 'The server of this sandbox does not answer. Try again in a minute.' } };
+
+test('says in the tree that the server of the sandbox does not answer, also when the sandbox was waking before', async ({ yak, page }) => {
+    let isSilent = false;
+    yak.answer('GET', '/threads/thread01/files', () => (isSilent ? silent : { status: 409, json: { state: 'waking' } }));
+    await yak.open('thread/files/editor', undefined, filesTab);
+    await expect(page.getByTestId('files-state-waking')).toBeVisible();
+
+    // The thread changes and the tree reads itself again. A click on a scope would clear the waking state first.
+    isSilent = true;
+    yak.props.thread.blockedReason = 'server_unreachable';
+    yak.append('thread', { status: 'open', sandboxState: 'stopped', runnerState: 'none', blockedReason: 'server_unreachable', showKey: 'server-gone' });
+
+    await expect(page.getByTestId('files-tree')).toContainText(silent.json.message);
+    await expect(page.getByTestId('files-state-waking')).toHaveCount(0);
+});
+
+test('reads the tree again by itself when the server of the sandbox is back', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', silent);
+    await yak.open('thread/files/editor', (props) => {
+        props.thread.blockedReason = 'server_unreachable';
+    }, filesTab);
+    await expect(page.getByTestId('files-tree')).toContainText(silent.json.message);
+
+    serveFile(yak);
+    yak.props.thread.blockedReason = null;
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'server-back' });
+
+    await expect(page.getByTestId('files-tree-item')).toBeVisible();
+    await expect(page.getByTestId('files-tree')).not.toContainText(silent.json.message);
+});
+
+test('says that a file did not open because the server of the sandbox does not answer, until it opens', async ({ yak, page }) => {
+    serveFile(yak);
+    yak.answer('GET', '/threads/thread01/files/content', silent);
+    await yak.open('thread/files/editor', undefined, filesTab);
+
+    await page.getByTestId('files-tree-item').click();
+    await expect(page.getByTestId('files-open-error')).toHaveText(silent.json.message);
+
+    serveFile(yak);
+    await openFile(page);
+    await expect(page.getByTestId('files-open-error')).toHaveCount(0);
+});
+
 test('names the file and the real limit when a file is too large', async ({ yak, page }) => {
     serveFile(yak, { ...file, isTooLarge: true, size: 2_000_000, content: null });
     await yak.open('thread/files/editor', undefined, filesTab);
@@ -142,4 +187,33 @@ test('shows why a folder cannot be opened instead of a failed request', async ({
 
     await expect(page.getByTestId('files-locked')).toContainText("This folder can't be opened");
     await expect(page.getByTestId('files-locked')).toContainText('Yak keeps GitHub sign-ins here.');
+});
+
+test('says that the sandbox is being created, and shows the files once it runs', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'not_created', waitingForSlot: false } });
+    await yak.open('thread/files/editor', (props) => void (props.thread.sandboxState = 'none'), filesTab);
+
+    await expect(page.getByTestId('files-state-not_created')).toContainText('Creating the sandbox');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
+
+    serveFile(yak);
+    (yak.props.thread as { sandboxState: string }).sandboxState = 'running';
+    yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'busy', blockedReason: null, showKey: 'sandbox-created' });
+
+    await expect(page.getByTestId('files-tree-item')).toBeVisible();
+});
+
+test('offers a new try once the creation failed, and never calls that sandbox removed', async ({ yak, page }) => {
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'not_created', waitingForSlot: false } });
+    await yak.open('thread/files/editor', (props) => void (props.thread.sandboxState = 'none'), filesTab);
+    await expect(page.getByTestId('files-state-not_created')).toBeVisible();
+
+    // Only the reason of the block changes: there was no sandbox before, and there is none now.
+    yak.answer('GET', '/threads/thread01/files', { status: 409, json: { state: 'destroyed', canRestore: true } });
+    (yak.props.thread as { blockedReason: string }).blockedReason = 'restore_failed';
+    yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'none', blockedReason: 'restore_failed', showKey: 'sandbox-failed' });
+
+    await expect(page.getByTestId('files-state-destroyed')).toContainText('The sandbox could not be created');
+    await expect(page.getByTestId('files-restore')).toHaveText('Try again');
+    await expect(page.getByText('The sandbox was removed')).toHaveCount(0);
 });

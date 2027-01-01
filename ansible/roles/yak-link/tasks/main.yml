@@ -11,6 +11,7 @@
   loop:
     - "/etc/wireguard/{{ yak_link_interface }}.conf"
     - /etc/systemd/system/yak-redis-link.socket
+    - /etc/systemd/system/yak-telemetry-link.socket
   register: yak_link_leftover
   when: yak_runner_names | length == 0
 

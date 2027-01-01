@@ -1,14 +1,14 @@
 <?php
 
 use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Threads\Repos\RepositoryAccess;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\RateLimiter;
 
 beforeEach(function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
@@ -68,6 +68,7 @@ it('denies a repository the installation cannot reach', function () {
     Repository::factory()->create(['slug' => 'acme/docs']);
     Http::fake([
         'api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        'api.github.com/repos/acme/docs/installation' => Http::response(['id' => 42]),
         'api.github.com/repos/acme/docs' => Http::response([], 404),
     ]);
 
@@ -107,16 +108,12 @@ it('answers an unknown and an unreachable slug with the same body and status', f
 });
 
 it('rejects a malformed repo', function (string $repo) {
-    Http::fake();
-
     $this->actingAs(User::factory()->create())->getJson('/threads/new/repository-access?repo=' . urlencode($repo))->assertUnprocessable();
 
     Http::assertNothingSent();
 })->with(['no-slash', 'a/b/c', 'a/b c', '../etc/passwd/x', 'acme/']);
 
 it('throttles repository probing', function () {
-    Http::fake();
-    RateLimiter::clear('x');
     $user = User::factory()->create();
 
     foreach (range(1, 30) as $ignored) {
@@ -137,3 +134,24 @@ it('says a public repository the app is not installed on is missing the app, tho
 
     expect($result->allowed)->toBeFalse()->and($result->cause)->toBe('app_missing');
 });
+
+it('reaches a repository on Yak only through the installation stored for it', function () {
+    Repository::factory()->create(['slug' => 'acme/docs', 'github_installation_id' => 7]);
+    fakeVisibleRepository('acme/docs');
+
+    expect(app(RepositoryAccess::class)->check('acme/docs')->cause)->toBe('app_missing');
+});
+
+it('tells only the thread of its owner that a private personal repository exists', function (int $askerGitHubId, string $cause) {
+    Http::fake([
+        'api.github.com/app/installations/77/access_tokens' => Http::response(['token' => 'ghs_p', 'expires_at' => now()->addHour()->toIso8601String()], 201),
+        'api.github.com/repos/sam/diary/installation' => Http::response(['id' => 77, 'account' => ['id' => 5005, 'login' => 'sam', 'type' => 'User']]),
+        'api.github.com/repos/sam/diary' => Http::response(['description' => 'Notes', 'private' => true, 'language' => 'PHP', 'default_branch' => 'main', 'pushed_at' => null]),
+    ]);
+    $asker = User::factory()->withGitHub($askerGitHubId)->create();
+    $thread = Thread::factory()->create();
+    YakTask::factory()->create(['thread_id' => $thread->id, 'author_user_id' => $asker->id, 'started_by_user_id' => $asker->id]);
+
+    expect(app(RepositoryAccess::class)->check('sam/diary', $thread)->cause)->toBe($cause)
+        ->and(app(RepositoryAccess::class)->check('sam/diary')->cause)->toBe('app_missing');
+})->with(['the owner' => [5005, 'not_in_yak'], 'somebody else' => [6006, 'app_missing']]);

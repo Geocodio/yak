@@ -91,7 +91,7 @@ class TimeoutAwaitingCiCommand extends Command
             $greenHeadSha = $isCiStillPending ? null : $this->greenHeadSha($task);
 
             if ($greenHeadSha !== null) {
-                TaskLogger::info($task, 'CI timeout reached but every check on the branch passed, opening the pull request', ['head_sha' => $greenHeadSha]);
+                TaskLogger::info($task, 'CI timeout reached but all CI on the branch passed, opening the pull request', ['head_sha' => $greenHeadSha]);
 
                 ProcessCIResultJob::dispatch($task, passed: true, commitSha: $greenHeadSha);
 
@@ -138,7 +138,8 @@ class TimeoutAwaitingCiCommand extends Command
     }
 
     /**
-     * A task parked on the default branch waits for it to pass, not for CI, so only its own limit ends the wait.
+     * A task parked on the default branch, or on a fix in another thread, does not wait for CI, so only its own limit
+     * ends the wait. A person can retry the task after it.
      */
     private function failExpiredDefaultBranchWaits(): void
     {
@@ -148,14 +149,16 @@ class TimeoutAwaitingCiCommand extends Command
 
         foreach ($expired as $task) {
             $checks = (array) $task->default_branch_wait_checks;
+            $isForFix = filled($task->awaited_fix_task_ids);
 
-            $task->update(['status' => TaskStatus::Failed, 'completed_at' => now()]);
+            // The wait ends with the stop. A retry that waits for CI again would otherwise count as overdue at once.
+            $task->update(['status' => TaskStatus::Failed, 'completed_at' => now(), 'waiting_on_default_branch_at' => null, 'default_branch_wait_checks' => null]);
 
-            TaskLogger::warning($task, 'Task failed -- the default branch kept failing the same checks', ['checks' => $checks]);
+            TaskLogger::warning($task, $isForFix ? 'Task failed -- the fix in another thread did not merge in time' : 'Task failed -- the default branch kept failing the same CI', ['checks' => $checks]);
 
-            StopNotifier::notify($task, TaskStop::waitedOnDefaultBranch(DefaultBranchCi::WAIT_LIMIT_HOURS, $checks));
+            StopNotifier::notify($task, $isForFix ? TaskStop::waitedOnFix(DefaultBranchCi::WAIT_LIMIT_HOURS, $checks) : TaskStop::waitedOnDefaultBranch(DefaultBranchCi::WAIT_LIMIT_HOURS, $checks));
 
-            $this->components->info("Gave up on task #{$task->id} waiting for the default branch");
+            $this->components->info("Gave up on task #{$task->id} waiting for " . ($isForFix ? 'a fix in another thread' : 'the default branch'));
         }
     }
 

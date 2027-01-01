@@ -54,10 +54,11 @@ use Illuminate\Support\Facades\Cache;
  */
 class ReviewLoop
 {
-    public const MAX_ROUNDS = 3;
+    /** The brake for a review that never ends. What ends the loop is a clean review, or findings that Yak could not fix. */
+    public const MAX_ROUNDS = 8;
 
-    /** After this many rounds, only a must-fix, a question or a teammate starts another one. */
-    private const SHOULD_FIX_ROUNDS = 2;
+    /** After this many fixes that did not work, a person decides about the finding. */
+    public const FIX_TRIES = 2;
 
     /** `ReviewWaitTip.tsx` tells people this number, so change both together. */
     public const QUIET_MINUTES = 10;
@@ -194,6 +195,14 @@ class ReviewLoop
         return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null && ($row->thread->root_thread_id ?? $row->thread->id) === $ownerId) ?? $rows->first();
     }
 
+    /** {@see rowOf()} by repository and number, which find the row also after a rename left the old name in its stored address. */
+    public function rowOfNumber(string $repo, int $number): ?ThreadRepository
+    {
+        $url = ThreadRepository::query()->where('repo', $repo)->where('pull_request_number', $number)->where('pull_request_state', 'open')->latest('id')->value('pull_request_url');
+
+        return is_string($url) ? $this->rowOf($url) : null;
+    }
+
     /**
      * Where the pull request stands. Reads stored data only: no outside call, no write.
      *
@@ -210,7 +219,7 @@ class ReviewLoop
             return self::step('none', 'closed');
         }
 
-        if ($row->review_stopped_for !== null && ! $this->isStopSettled($row, $items ??= $this->openItems($thread, $row))) {
+        if ($row->review_stopped_for !== null && ! $this->isStopOver($row, $items ??= $this->openItems($thread, $row))) {
             return self::step('stop', $row->review_stopped_for);
         }
 
@@ -266,11 +275,16 @@ class ReviewLoop
 
         if ($items !== [] || $pressed) {
             // A review of the commit from before the last fix says nothing about that fix, so the new head is reviewed first.
-            if (! $pressed && $this->returnedItems($items) !== []) {
-                return $this->hasReviewedBeforeFix($row, $review) ? self::step('review') : self::step('stop', 'returned');
+            if (! $pressed && $this->itemsFixedBefore($items, 1) !== [] && $this->hasReviewedBeforeFix($row, $review)) {
+                return self::step('review');
             }
 
-            if (! $pressed && (int) $row->review_rounds >= self::roundLimit($items)) {
+            // Commits since that review can hold the fix a person asked for in the thread, so they are reviewed first too.
+            if (! $pressed && $this->fixableItems($row, $items) === []) {
+                return $review['isBehindHead'] && ! $this->isHeadSkipped($row) ? $this->afterReviewTask($thread, $row, $url) : self::step('stop', 'returned');
+            }
+
+            if (! $pressed && (int) $row->review_rounds >= self::MAX_ROUNDS) {
                 return self::step('stop', 'rounds');
             }
 
@@ -287,7 +301,7 @@ class ReviewLoop
             return self::step('none');
         }
 
-        if (PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->exists()) {
+        if ($this->isHeadSkipped($row)) {
             return self::step('none', 'skipped');
         }
 
@@ -295,7 +309,8 @@ class ReviewLoop
     }
 
     /**
-     * The items a fix turn would take on the pull request now. Reads stored data only.
+     * The open items of the pull request, also the ones that wait for a person because their fixes did not work. Reads
+     * stored data only.
      *
      * @return list<ReviewItem>
      */
@@ -304,6 +319,40 @@ class ReviewLoop
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
         return $thread === null ? [] : $this->openItems($thread, $row);
+    }
+
+    /**
+     * The items Yak takes up by itself: all but the findings whose fixes did not work, which a person decides about.
+     *
+     * @param  list<ReviewItem>  $items  {@see itemsToFix()}
+     * @return list<ReviewItem>
+     */
+    public function fixableItems(ThreadRepository $row, array $items): array
+    {
+        $returned = $this->returnedItems($items);
+
+        if ($returned === []) {
+            return $items;
+        }
+
+        $repeats = PrReviewFinding::repeatsOf((string) $row->pull_request_url);
+        $left = array_merge($returned, ...array_map(fn (string $key): array => self::earlierKeys($key, $repeats), $returned));
+
+        return self::withoutLoneNits(array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], $left, true))));
+    }
+
+    /**
+     * The items the next fix turn takes: what Yak takes up by itself, and what a person pressed.
+     *
+     * @param  list<ReviewItem>  $items  {@see itemsToFix()}
+     * @return list<string> their item keys
+     */
+    public function nextFixKeys(Thread $thread, ThreadRepository $row, array $items): array
+    {
+        return array_values(array_unique([
+            ...array_column($this->fixableItems($row, $items), 'key'),
+            ...$this->pressedItems($thread, (string) $row->pull_request_url)->map(fn (ReviewAddressItem $item): string => $item->item_key)->all(),
+        ]));
     }
 
     /**
@@ -320,6 +369,7 @@ class ReviewLoop
             filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null => 'question',
             $thread->blocked_reason === ThreadBlockReason::UsageLimit => 'usage_limit',
             in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::WaitingForAccount], true) => 'account',
+            $thread->blocked_reason === ThreadBlockReason::ServerUnreachable => 'server_unreachable',
             $thread->blocked_reason !== null || $thread->lostPrivateAccess() => 'no_push_access',
             ! $this->runner->isFree($thread) => 'busy',
             default => null,
@@ -408,7 +458,7 @@ class ReviewLoop
         }
 
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-        $this->liftSettledStop($row);
+        $this->liftStopThatIsOver($row);
 
         if ($thread !== null) {
             app(ReviewQuestionCards::class)->withdrawSettled($thread);
@@ -486,6 +536,18 @@ class ReviewLoop
     }
 
     /**
+     * Whether a stored stop no longer holds: it is settled, or it was about items Yak could not fix and there is
+     * something else to fix now, such as new feedback.
+     *
+     * @param  list<ReviewItem>  $items
+     */
+    private function isStopOver(ThreadRepository $row, array $items): bool
+    {
+        return $this->isStopSettled($row, $items)
+            || (in_array($row->review_stopped_for, ['returned', 'rounds'], true) && (int) $row->review_rounds < self::MAX_ROUNDS && $this->fixableItems($row, $items) !== []);
+    }
+
+    /**
      * @param  ReviewRow  $review
      */
     private function hasReviewedBeforeFix(ThreadRepository $row, array $review): bool
@@ -493,12 +555,17 @@ class ReviewLoop
         $url = (string) $row->pull_request_url;
 
         return $review['isBehindHead'] && $this->lastReview($url)?->covers($row->review_fix_base_sha) === true
-            && ! PrReviewSkip::query()->where('pr_url', $url)->where('head_sha', $row->pull_request_head_sha)->exists();
+            && ! $this->isHeadSkipped($row);
     }
 
-    private function liftSettledStop(ThreadRepository $row): void
+    private function isHeadSkipped(ThreadRepository $row): bool
     {
-        if ($row->review_stopped_for === null || ! $this->isStopSettled($row, $this->itemsToFix($row))) {
+        return PrReviewSkip::query()->where('pr_url', $row->pull_request_url)->where('head_sha', $row->pull_request_head_sha)->exists();
+    }
+
+    private function liftStopThatIsOver(ThreadRepository $row): void
+    {
+        if ($row->review_stopped_for === null || ! $this->isStopOver($row, $this->itemsToFix($row))) {
             return;
         }
 
@@ -519,7 +586,7 @@ class ReviewLoop
         }
 
         $url = (string) $row->pull_request_url;
-        $items = $this->openItems($thread, $row, mayLookUp: true);
+        $items = $this->fixableItems($row, $this->openItems($thread, $row, mayLookUp: true));
         $rounds = (int) $row->review_rounds;
         $isPressed = $this->hasPersonInput($thread, $url, (int) $row->pull_request_number);
 
@@ -714,29 +781,28 @@ class ReviewLoop
         }
 
         $asked = ReviewQuestionCards::waitingItemKeys($thread->id);
-        $repeats = $asked === [] ? [] : PrReviewFinding::repeatsOf($url);
+        $repeats = $asked === [] && $left === [] ? [] : PrReviewFinding::repeatsOf($url);
+        // What settles a finding also settles the earlier ones that raised the same problem.
+        array_push($left, ...array_merge(...array_map(fn (string $key): array => self::earlierKeys($key, $repeats), $left)));
 
         // A finding that raises an asked one again waits for the same answer.
         $open = array_values(array_filter($items, fn (array $item): bool => ! in_array($item['key'], [...$left, ...$asked], true)
             && array_intersect(self::earlierKeys($item['key'], $repeats), $asked) === []));
 
-        // Nits are fixed only beside a must-fix or a should-fix: alone they start nothing and hold nothing back.
-        return array_any($open, fn (array $item): bool => in_array($item['severity'], ['must_fix', 'should_fix'], true))
-            ? $open
-            : array_values(array_filter($open, fn (array $item): bool => ! ReviewAddressItems::isNit($item)));
+        return self::withoutLoneNits($open);
     }
 
     /**
-     * How many rounds Yak spends on these items before it lists them for a person.
+     * Nits are fixed only beside a must-fix or a should-fix: alone they start nothing and hold nothing back.
      *
      * @param  list<ReviewItem>  $items
+     * @return list<ReviewItem>
      */
-    private static function roundLimit(array $items): int
+    private static function withoutLoneNits(array $items): array
     {
-        // A teammate's item has no severity.
-        return array_any($items, fn (array $item): bool => $item['isQuestion'] || in_array($item['severity'], ['must_fix', null], true))
-            ? self::MAX_ROUNDS
-            : self::SHOULD_FIX_ROUNDS;
+        return array_any($items, fn (array $item): bool => in_array($item['severity'], ['must_fix', 'should_fix'], true))
+            ? $items
+            : array_values(array_filter($items, fn (array $item): bool => ! ReviewAddressItems::isNit($item)));
     }
 
     /**
@@ -778,29 +844,35 @@ class ReviewLoop
     }
 
     /**
-     * What people pressed Fix it on: rows that wait for the next fix turn.
+     * What people pressed: rows that wait for the next fix turn.
      *
      * @return Collection<int, ReviewAddressItem>
      */
-    private function pressedItems(Thread $thread, string $url): Collection
+    public function pressedItems(Thread $thread, string $url): Collection
     {
         return ReviewAddressItem::query()->where('thread_id', $thread->id)->where('pr_url', $url)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->get();
     }
 
     /**
-     * The open findings that raise again one that an earlier fix turn marked fixed.
+     * The open findings that a review still found after {@see FIX_TRIES} fixes.
      *
      * @param  list<ReviewItem>  $items
      * @return list<string> their item keys
      */
     public function returnedItems(array $items): array
     {
-        $ids = array_map(fn (array $item): int => (int) substr($item['key'], 8), array_filter($items, fn (array $item): bool => $item['kind'] === ReviewAddressItem::KIND_FINDING && ! ReviewAddressItems::isNit($item)));
+        return $this->itemsFixedBefore($items, self::FIX_TRIES);
+    }
 
-        $earlier = $ids === [] ? collect() : PrReviewFinding::query()->whereIn('id', $ids)->whereNotNull('repeats_finding_id')->pluck('repeats_finding_id', 'id')->map(fn (int $id): string => "finding:{$id}");
-        $fixed = $earlier->isEmpty() ? collect() : ReviewAddressItem::query()->whereIn('item_key', $earlier)->where('status', 'fixed')->pluck('item_key');
+    /**
+     * @param  list<ReviewItem>  $items
+     * @return list<string> the item keys of the open findings with at least this many fixes
+     */
+    private function itemsFixedBefore(array $items, int $fixes): array
+    {
+        $keys = array_values(array_map(fn (array $item): string => $item['key'], array_filter($items, fn (array $item): bool => $item['kind'] === ReviewAddressItem::KIND_FINDING && ! ReviewAddressItems::isNit($item))));
 
-        return array_values($earlier->intersect($fixed)->keys()->map(fn (int|string $id): string => "finding:{$id}")->all());
+        return $keys === [] ? [] : array_keys(array_filter(ReviewAddressItem::fixesOf($items[0]['pr']['url'], $keys), fn (Collection $earlier): bool => $earlier->count() >= $fixes));
     }
 
     /**

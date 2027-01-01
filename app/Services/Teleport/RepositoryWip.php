@@ -35,8 +35,12 @@ class RepositoryWip
             return new WipResult(false, false, null);
         }
 
-        $isDirty = trim($this->git($thread, $repository, ['status', '--porcelain'])->output()) !== '';
-        $isAhead = (int) trim($this->git($thread, $repository, ['rev-list', '--count', 'HEAD', '--not', '--remotes=origin'])->output()) > 0;
+        if ($this->isMissing($thread, $repository)) {
+            return new WipResult(false, false, null);
+        }
+
+        $isDirty = $this->isDirty($thread, $repository);
+        $isAhead = $this->hasLocalCommits($thread, $repository);
 
         if (! $isDirty && ! $isAhead) {
             return new WipResult(false, false, null);
@@ -69,13 +73,41 @@ class RepositoryWip
         return new WipResult($isDirty, true, $sha);
     }
 
+    /** The clone of a repository can fail, and then its folder is not there. A sandbox that does not answer says nothing. */
+    public function isMissing(Thread $thread, ThreadRepository $repository): bool
+    {
+        return trim($this->sandboxes->exec($thread, ['sh', '-c', 'test -e "$1" || echo missing', 'sh', $repository->sandbox_path])->output()) === 'missing';
+    }
+
+    /**
+     * @throws SandboxCommandFailed
+     */
+    public function isDirty(Thread $thread, ThreadRepository $repository): bool
+    {
+        return trim($this->mustGit($thread, $repository, ['status', '--porcelain'], 'status')->output()) !== '';
+    }
+
+    /**
+     * @param  list<string>  $except  Branches on GitHub that do not count.
+     *
+     * @throws SandboxCommandFailed
+     */
+    public function hasLocalCommits(Thread $thread, ThreadRepository $repository, array $except = []): bool
+    {
+        return WipPush::hasLocalCommits(
+            fn (array $arguments): ProcessResult => $this->git($thread, $repository, $arguments),
+            fn (string $operation, ProcessResult $result): SandboxCommandFailed => $this->failure($thread, $repository, $operation, $result),
+            $except,
+        );
+    }
+
     /** Leaves manifests that link a sandbox path out of the commit; returns whether any were unstaged. */
     private function unstageLocalLinks(Thread $thread, ThreadRepository $repository): bool
     {
         $unstaged = false;
 
-        foreach (array_filter(explode("\n", trim($this->git($thread, $repository, ['diff', '--cached', '--name-only'])->output()))) as $name) {
-            if (LocalLinkFiles::isManifest($name) && LocalLinkFiles::carriesLocalLink($this->git($thread, $repository, ['diff', '--cached', '--', $name])->output())) {
+        foreach (array_filter(explode("\n", trim($this->mustGit($thread, $repository, ['diff', '--cached', '--name-only'], 'diff')->output()))) as $name) {
+            if (LocalLinkFiles::isManifest($name) && LocalLinkFiles::carriesLocalLink($this->mustGit($thread, $repository, ['diff', '--cached', '--', $name], 'diff')->output())) {
                 $this->mustGit($thread, $repository, ['reset', '-q', '--', $name], 'reset');
                 $unstaged = true;
             }

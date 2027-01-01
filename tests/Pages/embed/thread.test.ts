@@ -49,12 +49,10 @@ test('a normal session shows the full page and installs no receiver for the app'
 test('shows the time left of each awake sandbox in the waiting card', async ({ yak, page }) => {
     await openEmbedThread(yak, 'waiting');
 
-    await page.getByTestId('waiting-capacity').getByText(/./).first().click();
-    const details = page.getByTestId('waiting-slot-details');
-    await expect(details).toContainText('Running a turn');
-    await expect(details).toContainText('Paused, idle 3 minutes. Can be stopped in 7 minutes.');
-    await expect(details).toContainText('Yours: Paused');
-    await expect(page.locator('[data-testid="waiting-slots"] li[title]')).toHaveCount(0);
+    const rows = page.getByTestId('waiting-row');
+    await expect(rows.nth(0)).toContainText('Yours');
+    await expect(rows.nth(0)).toContainText('frees in about 7m');
+    await expect(rows.nth(1)).toContainText('running');
 });
 
 test('shows an agent card without a Stop button and opens its steps', async ({ yak, page }) => {

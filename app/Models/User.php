@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -32,6 +33,7 @@ use Throwable;
  * @property string|null $avatar_url
  * @property array<string, bool>|null $push_event_preferences
  * @property array<string, mixed>|null $look
+ * @property int|null $ask_claude_account_id
  * @property int $dust_after_days
  * @property string $thread_list_grouping
  * @property list<string>|null $thread_list_collapsed
@@ -51,7 +53,9 @@ use Throwable;
  * @property string|null $writing_style_text
  * @property Carbon|null $writing_style_edited_at
  * @property string|null $last_merge_method `merge`, `squash` or `rebase`: the last method this person merged with
- * @property array{repo: string, repositories: list<array{repo: string, role: string}>, claudeAccountId: ?string}|null $last_thread_picks what this person picked in the new-thread form last time, where the next one starts
+ * @property array{repo: string, repositories: list<array{repo: string, role: string}>}|null $last_thread_picks what this person picked in the new-thread form last time, where the next one starts
+ * @property string|null $linear_email the address this person said they use in Linear, when it is not the one they sign in with
+ * @property list<array{id: string, name: string, view: string, filters: array<string, list<string>>, group: string, order: string}>|null $review_list_views
  */
 #[Fillable(['name', 'email', 'password', 'slack_user_id', 'direct_messages_enabled', 'default_thread_visibility', 'github_id', 'github_login', 'github_linked_at', 'avatar_url'])]
 #[Hidden(['password', 'remember_token', 'github_access_token', 'github_refresh_token', 'agents_md', 'writing_style_text'])]
@@ -67,6 +71,29 @@ class User extends Authenticatable
     ];
 
     /**
+     * The address Linear knows this person by.
+     */
+    public function linearEmail(): string
+    {
+        return $this->linear_email ?? (string) $this->email;
+    }
+
+    public function isInLinearAs(?string $email): bool
+    {
+        return $email !== null && in_array(mb_strtolower($email), [mb_strtolower($this->linearEmail()), mb_strtolower((string) $this->email)], true);
+    }
+
+    protected static function booted(): void
+    {
+        // A teleport goes with its user, so the thread can no longer say who brought work into it.
+        static::deleting(function (User $user): void {
+            Thread::query()->withoutGlobalScopes()
+                ->whereIn('id', Teleport::query()->where('user_id', $user->id)->select('thread_id'))
+                ->toBase()->update(['has_known_history' => false]);
+        });
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -75,6 +102,7 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'review_list_views' => 'array',
             'has_seen_task_detail_intro_at' => 'datetime',
             'has_seen_setup_card_at' => 'datetime',
             'has_seen_pr_review_intro_at' => 'datetime',
@@ -98,6 +126,36 @@ class User extends Authenticatable
             'list_arrangements' => 'array',
             'look' => 'array',
         ];
+    }
+
+    /**
+     * The person's private conversation with Yak, without what is older than Yak keeps, also when it is not deleted yet.
+     *
+     * @return HasMany<AskMessage, $this>
+     */
+    public function askMessages(): HasMany
+    {
+        return $this->hasMany(AskMessage::class)->chaperone()->whereNull('review_number')->where('created_at', '>', now()->subDays((int) config('yak.ask.keep_days')));
+    }
+
+    /**
+     * The person's questions about places in reviews. Only they read them, and they stay after the merge.
+     *
+     * @return HasMany<AskMessage, $this>
+     */
+    public function reviewQuestions(): HasMany
+    {
+        return $this->hasMany(AskMessage::class)->chaperone()->whereNotNull('review_number');
+    }
+
+    /**
+     * The account this person picked for their conversation with Yak; null for the shared one.
+     *
+     * @return BelongsTo<ClaudeAccount, $this>
+     */
+    public function askClaudeAccount(): BelongsTo
+    {
+        return $this->belongsTo(ClaudeAccount::class, 'ask_claude_account_id');
     }
 
     /**

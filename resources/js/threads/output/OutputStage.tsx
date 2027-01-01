@@ -1,5 +1,6 @@
+import { cn } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isSafePreviewPath } from './frameMessages';
 import { FloatingBox } from '@/threads/notes/FloatingBox';
 import { NoteEditor } from '@/threads/notes/NoteEditor';
@@ -9,10 +10,13 @@ import { NotePin, elementLabel } from '@/threads/notes/NotePin';
 import type { ThreadNotesHandle } from '@/threads/notes/useThreadNotes';
 import { isSharedFileNote, type AppNote, type SharedFileNote } from '@/types/thread-notes';
 import { pagePosition, type FrameAnchor, type FrameRect } from './frameMessages';
+import { useElementWidth } from '@/lib/useElementWidth';
 import { liveLayer, useLiveSpot } from '@/threads/presence/useLiveLayer';
 import type { Spot } from '@/threads/presence/liveLayer';
 import type { ThreadData } from '@/types/threads';
+import type { PreviewPageState } from '@/threads/panels/preview/previewTroubleRules';
 import { LiveCursors } from './LiveCursors';
+import { pageLayout, scaled } from './pageScale';
 import { useReportWriting } from './pageWriting';
 import { useOutputFrame } from './useOutputFrame';
 
@@ -81,12 +85,20 @@ type Props = {
     /** The origin the framed page must have; null for a shared file, which has none to check. */
     origin?: string | null;
     onFrameLoad?: () => void;
+    /** Lays the page out at least this wide, whatever room the stage has; null takes the width of the stage. */
+    pageWidth?: number | null;
+    /** With a page width: shrinks the page until its whole width shows. Off, it keeps its real size and scrolls sideways. */
+    isFit?: boolean;
     /** Changes when the frame must load `src` again, as for a page the person clicked away from. Waits for an open draft. */
     loadCount?: number;
     /** Told when the frame's notes script becomes ready, and when a new page loads in the frame. */
     onReadyChange?: (isReady: boolean) => void;
+    /** Told how many pages have started in the frame, so that each new one counts. */
+    onStartCountChange?: (count: number) => void;
     /** Told the page the frame is on, as its notes script reports it; null before the first report. */
     onLocationChange?: (path: string | null) => void;
+    /** Told when the framed page says that it is empty or that its app does not answer. */
+    onPageStateChange?: (state: PreviewPageState) => void;
     isNoteMode: boolean;
     notes: ThreadNotesHandle;
     /** The notes to pin on this version's elements; empty where no pins belong. */
@@ -117,7 +129,7 @@ function boxStyle(rect: FrameRect, scroll: { x: number; y: number }): React.CSSP
  * pointer, a pin at each noted element, and the editor for a new note. The frame keeps showing the version it had
  * while an editor is open, and comes back to the same scroll position when it switches to a newer one.
  */
-export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, loadCount = 0, onReadyChange, onLocationChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
+export function OutputStage({ src, title, target, sandbox = 'allow-scripts', referrerPolicy = 'same-origin', origin = null, onFrameLoad, pageWidth = null, isFit = true, loadCount = 0, onReadyChange, onStartCountChange, onLocationChange, onPageStateChange, isNoteMode, notes, shownNotes, focusNoteNumber = null, focusToken = 0, isLayerOn, onKey, onNoteSaved, keepScrollOnReload = true, thread, spot, followScrollY = null }: Props) {
     const version = target.kind === 'shared_file' ? target.version : 0;
     const [frame, setFrame] = useState<HTMLIFrameElement | null>(null);
     const [overlay, setOverlay] = useState<HTMLDivElement | null>(null);
@@ -126,7 +138,25 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     const [openNumber, setOpenNumber] = useState<number | null>(null);
     const [justDone, setJustDone] = useState<Set<number>>(new Set());
     const [draftSlot, setDraftSlot] = useState<HTMLElement | null>(null);
-    const output = useOutputFrame(frame, shown.src, origin);
+    const [measureStage, stageWidth] = useElementWidth<HTMLDivElement>();
+    const stage = useRef<HTMLDivElement | null>(null);
+    const setStage = useCallback((element: HTMLDivElement | null) => {
+        stage.current = element;
+
+        return measureStage(element);
+    }, [measureStage]);
+    const layout = pageLayout(stageWidth, pageWidth, isFit);
+    const framed = useOutputFrame(frame, shown.src, origin);
+    const { scale } = layout;
+    const { scrollTo: scrollFrame } = framed;
+    const scrollTo = useCallback((x: number, y: number) => scrollFrame(x / scale, y / scale), [scrollFrame, scale]);
+    // The overlay lies on the stage and not in the page, so what the frame reports is drawn at the size the page shows at.
+    const output = scale === 1 ? framed : {
+        ...framed,
+        scroll: scaled(framed.scroll, scale),
+        hover: framed.hover === null ? null : scaled(framed.hover, scale),
+        rects: Object.fromEntries(Object.entries(framed.rects).map(([key, rect]) => [key, rect === null ? null : scaled(rect, scale)])),
+    };
     useReportWriting(output.isTyping);
     const isIdea = usePage<{ idea?: object }>().props.idea !== undefined;
     const live = useLiveSpot(thread, spot);
@@ -154,10 +184,12 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
         }
     }, [src, version, loadCount, draft, shown.src, shown.version, shown.loadCount, keepScrollOnReload]);
 
-    const { scrollTo, setMode, track, setPointerReports, onPointer } = output;
+    const { setMode, track, setPointerReports, onPointer } = output;
 
     useEffect(() => onReadyChange?.(output.isReady), [output.isReady, onReadyChange]);
+    useEffect(() => onStartCountChange?.(output.startCount), [output.startCount, onStartCountChange]);
     useEffect(() => onLocationChange?.(output.location), [output.location, onLocationChange]);
+    useEffect(() => onPageStateChange?.(output.pageState), [output.pageState, onPageStateChange]);
 
     // The frame reports my pointer only while somebody else is on this file and I let them see it.
     useEffect(() => setPointerReports(isSharingPointer), [isSharingPointer, setPointerReports]);
@@ -279,10 +311,16 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
 
         handledFocus.current = key;
         scrollTo(focusedRect.x, Math.max(0, focusedRect.y - SCROLL_MARGIN));
+        // At its real size a page can be wider than the stage, which then scrolls sideways itself. A pin sits on the right edge of its element.
+        const pinX = focusedRect.x + focusedRect.width;
+        const view = stage.current;
+        if (view !== null && (pinX < view.scrollLeft + SCROLL_MARGIN || pinX > view.scrollLeft + view.clientWidth - SCROLL_MARGIN)) {
+            view.scrollTo({ left: pinX - view.clientWidth / 2 });
+        }
         setOpenNumber(focusedNote.number);
     }, [focusNoteNumber, focusToken, focusedNote, focusedRect, width, scrollTo]);
 
-    const draftRect = draft === null ? null : (output.rects.draft ?? draft.rect);
+    const draftRect = draft === null ? null : (output.rects.draft ?? scaled(draft.rect, scale));
     const openNote = openNumber === null ? undefined : shownNotes.find((note) => note.number === openNumber);
     const openRect = openNote === undefined ? null : (output.rects[String(openNote.id)] ?? null);
     const isInside = (rect: FrameRect): boolean => {
@@ -310,9 +348,10 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
     };
 
     return (
-        <div className="relative min-h-0 flex-1 bg-white" data-testid="output-stage">
-            {/* The notes script reads the name before the page runs. */}
-            <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute inset-0 size-full border-0 bg-white" data-testid="output-frame" />
+        <div ref={setStage} className={cn('relative min-h-0 flex-1 bg-white', !isFit && 'overflow-x-auto overflow-y-hidden')} data-testid="output-stage">
+            <div className="relative size-full" style={isFit || layout.width === null ? undefined : { width: layout.width }}>
+            {/* The notes script reads the name before the page runs, and the Mac app finds the running app's frame by it. */}
+            <iframe key={shown.loadCount} ref={setFrame} name={isIdea ? 'yak-idea-page' : target.kind === 'app' ? 'yak-preview' : undefined} src={shown.src} title={title} sandbox={sandbox} referrerPolicy={referrerPolicy} onLoad={onFrameLoad} className="absolute top-0 left-0 size-full origin-top-left border-0 bg-white" style={layout.width === null ? undefined : { width: layout.width, height: `${100 / scale}%`, transform: `scale(${scale})` }} data-testid="output-frame" />
             <div ref={setOverlay} className="pointer-events-none absolute inset-0 overflow-hidden" data-testid="output-overlay">
                 {isNoteMode && output.hover !== null && <div className="output-hover" style={boxStyle(output.hover, output.scroll)} data-testid="output-hover" />}
 
@@ -365,6 +404,7 @@ export function OutputStage({ src, title, target, sandbox = 'allow-scripts', ref
                         </FloatingBox>
                     </>
                 )}
+            </div>
             </div>
         </div>
     );

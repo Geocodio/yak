@@ -31,7 +31,7 @@ class RepositoryConfigParser
     private const RELATIVE_PATH = '#^(?!/)(?!(?:.*/)?\.\.(?:/|$))[^\x00-\x1f\x7f]+$#D';
 
     /** Upper-case names, without the ones that change how the command runs. */
-    private const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
+    public const SECRET_NAME = '/^(?!YAK_)(?!(?:PATH|HOME|USER|SHELL|PWD|LD_PRELOAD|LD_LIBRARY_PATH)$)[A-Z][A-Z0-9_]{0,63}$/D';
 
     /** A file inside the repository, or a path the running app serves when it starts with a slash. */
     private const OPENAPI_PATH = '#^(?!.*\.\.)/?[A-Za-z0-9_./-]+$#D';
@@ -56,6 +56,7 @@ class RepositoryConfigParser
             'walkthrough' => ['public_site_url' => []],
             'pull_requests' => ['large_change_lines' => []],
             'co_owner_gate' => ['mode' => []],
+            'mac' => ['setup' => []],
             'data' => [
                 'name' => [], 'mount_path' => [], 'command' => [], 'prefix' => [], 'version_key' => [],
                 'version_file' => [], 'secrets' => [], 'check_every_hours' => [], 'size_gb' => [],
@@ -239,6 +240,8 @@ class RepositoryConfigParser
                 'pull_requests.large_change_lines' => ['sometimes', 'integer', 'min:1'],
                 'co_owner_gate' => ['sometimes', 'array'],
                 'co_owner_gate.mode' => ['sometimes', Rule::in(['off', 'enforce'])],
+                'mac' => ['sometimes', 'array'],
+                'mac.setup' => ['sometimes', 'filled', 'string', 'max:2000'],
                 'data' => ['sometimes', 'array'],
                 'data.name' => ['required_with:data', 'string', 'max:40', 'regex:/^[A-Za-z0-9][A-Za-z0-9 _-]*$/D'],
                 'data.mount_path' => ['required_with:data', 'string', $this->mountPathRule()],

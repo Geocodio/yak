@@ -473,6 +473,14 @@ test('only the newest public_limit card is the latest, and a person, CI or stack
     assert.equal(cards(first, { sequence: 3, type: 'message.state', createdAt: at, data: { uuid: 'u1', state: 'cancelled' } })[0].isLatest, true);
 });
 
+test('a separate thread is a card of its own at the sequence where it started', () => {
+    const data = { key: '7', state: 'started', files: 0, missing: [], thread: null };
+    const items = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'before' }]), { sequence: 2, type: 'separate_thread', createdAt: at, data }, assistant(3, 'm2', [{ type: 'text', text: 'after' }]))).items;
+    const cards = items.filter((item) => item.kind === 'separateThread');
+
+    assert.deepEqual(cards.map((item) => [item.key, item.sequence, item.separateThread]), [['separate-thread:7', 2, data]]);
+});
+
 const cardEvent = (sequence, turnId, names) => ({
     sequence,
     type: 'api_requests.card',
@@ -599,4 +607,23 @@ test('thinking stays thinking when another step or message sits between it and t
     assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read'), question])), [['thinking', undefined]]);
     assert.deepEqual(kinds(assistant(1, 'm1', [note]), assistant(2, 'm2', [question])), [['thinking', undefined]]);
     assert.deepEqual(kinds(assistant(1, 'm1', [note, use('a', 'Read')])), [['thinking', undefined]]);
+});
+
+const apiRetry = (sequence, attempt) => entry(sequence, { role: 'system', subtype: 'api_retry', cause: 'overloaded', attempt, maxRetries: 10 });
+
+test('tries of Claude Code show as one row with the newest number, until Claude writes', () => {
+    const waiting = project(feedOf(apiRetry(1, 3), apiRetry(2, 4)));
+
+    assert.deepEqual(waiting.items.map((item) => [item.kind, item.apiRetry.attempt]), [['apiRetry', 4]]);
+
+    const answered = project(feedOf(apiRetry(1, 3), assistant(2, 'm1', [{ type: 'text', text: 'Done.' }])));
+
+    assert.deepEqual(answered.items.map((item) => item.kind), ['text']);
+});
+
+test('a pause of Claude that is over shows at its place', () => {
+    const { items } = project(feedOf(assistant(1, 'm1', [{ type: 'text', text: 'On it.' }]), { sequence: 2, type: 'claude.back', createdAt: at, data: { cause: 'overloaded', seconds: 300 } }));
+
+    assert.deepEqual(items.map((item) => [item.kind, item.sequence]), [['text', 1], ['claudeBack', 2]]);
+    assert.deepEqual(items[1].claudeBack, { cause: 'overloaded', seconds: 300 });
 });

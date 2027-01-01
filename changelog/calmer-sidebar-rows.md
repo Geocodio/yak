@@ -1,8 +1,9 @@
 ---
-title: Sidebar threads show more of what matters
+title: The thread list says what happens now
 kind: feature
-icon: layout-panel-top
+icon: list-checks
+image: calmer-thread-list.webp
 ---
-- Small icons show whether a thread is a change, a research or an idea, and where it came from.
-- The state is one or two words, such as "Review", and the repository shows without its owner.
-- Hover a thread to see each icon with its name, the full state, and who can read the thread.
+- The line under a title says in words what happens now, such as "#214, checks are running", or what the thread asks you.
+- What needs you comes first, merged threads move to Done today, and threads without an owner are folded at the end.
+- New threads get a shorter title, and the repository and the other details show when you hover a thread.

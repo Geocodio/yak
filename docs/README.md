@@ -1,6 +1,6 @@
 # Yak Documentation
 
-Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak](https://geocodio.github.io/yak) renders the same files.
+Documentation for using and running Yak. These markdown files are the source. The hosted site at [geocodio.github.io/yak/docs](https://geocodio.github.io/yak/docs/) renders the same files.
 
 ## Start here
 
@@ -9,6 +9,8 @@ Documentation for using and running Yak. These markdown files are the source. Th
 ## Work with Yak
 
 - **[Threads](threads.md)**: start a thread, steer Claude, read the thread page, share a thread or keep it private
+- **[Projects](projects.md)**: hold threads that belong together, with shared files, instructions and decisions
+- **[Ask Yak](ask-yak.md)**: ask a quick question from any page, in a conversation that only you can read
 - **[Multi-repo threads](multi-repo.md)**: several repositories in one thread, one pull request per changed repository
 - **[Sub-threads](sub-threads.md)**: split work into sub-threads that report back to the parent
 - **[Public repos](public-repos.md)**: limited access in public repos, what is off, what you check before text goes public
@@ -17,9 +19,9 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[SSH and terminal](ssh.md)**: open a shell in a thread sandbox from the browser or with `yak ssh`
 - **[yak CLI](cli.md)**: command and flag reference
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
-- **[Automations](automations.md)**: work that starts by itself at a time, on a call from another tool, or when a number looks wrong
+- **[Automations](automations.md)**: work that starts by itself at a time, on an event, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
-- **[PR Review](pr-review.md)**: let Yak review pull requests
+- **[Pull Request Checks](pr-review.md)**: let Yak check pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI, API, CLI and logic changes and the video theme
 - **[Dashboard pages](dashboard.md)**: what each dashboard page shows
 
@@ -28,6 +30,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Channels](channels.md)**: Slack, Linear, Sentry, email, GitHub and Drone
 - **[Repositories](repositories.md)**: add and manage repositories, setup, routing, per-repository settings
 - **[Repository config](repo-config.md)**: the `.yak/` directory in a repository
+- **[Datasets](datasets.md)**: give threads and previews a test database or other large data, approve it, manage its logins
 - **[Connections](connections.md)**: remote tools and data for threads, sign-in, sensitive data
 - **[Prompting](prompting.md)**: prompt layers, templates, tools and MCP servers
 

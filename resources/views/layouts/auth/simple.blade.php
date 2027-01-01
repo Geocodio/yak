@@ -13,7 +13,7 @@
 
         <link rel="preconnect" href="https://fonts.googleapis.com">
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-        <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@400;500;600&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 
         <style>
             :root {
@@ -28,7 +28,7 @@
             html, body { margin: 0; min-height: 100vh; }
             body {
                 position: relative;
-                font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+                font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
                 color: var(--yak-slate);
                 background: var(--yak-cream);
                 -webkit-font-smoothing: antialiased;
@@ -53,14 +53,13 @@
             }
             .mark {
                 align-self: flex-start;
-                font-family: 'Instrument Serif', Georgia, serif;
-                font-size: 28px;
-                letter-spacing: -0.04em;
+                font-size: 20px;
+                font-weight: 600;
+                letter-spacing: -0.02em;
                 line-height: 1;
                 color: var(--yak-slate);
                 text-decoration: none;
             }
-            .mark .a, .title .a { font-style: italic; color: var(--yak-orange); }
             .center {
                 flex: 1;
                 display: flex;
@@ -78,10 +77,9 @@
                 mask-image: radial-gradient(ellipse 50% 50% at 50% 50%, #000 70%, transparent 100%);
             }
             .title {
-                font-family: 'Instrument Serif', Georgia, serif;
-                font-weight: 400;
-                font-size: 46px;
-                letter-spacing: -0.03em;
+                font-weight: 600;
+                font-size: 34px;
+                letter-spacing: -0.02em;
                 line-height: 1;
                 margin: 6px 0 8px;
             }
@@ -115,6 +113,7 @@
             }
             .btn svg { width: 18px; height: 18px; flex-shrink: 0; }
             .error { margin: 16px 0 0; max-width: 320px; font-size: 13px; color: #b85450; }
+            .how { margin-top: 20px; padding: 4px; font-size: 14px; color: var(--yak-slate); text-underline-offset: 3px; }
             @media (max-width: 480px) {
                 .page { padding: 20px 16px; }
             }
@@ -122,7 +121,7 @@
     </head>
     <body>
         <div class="page">
-            <a href="{{ url('/') }}" class="mark">Y<span class="a">a</span>k</a>
+            <a href="{{ url('/') }}" class="mark">Yak</a>
             <div class="center">
                 {{ $slot }}
             </div>

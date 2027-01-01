@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\RepositoryPermission;
+use App\Enums\TaskStatus;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
@@ -8,6 +10,9 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Threads\ExistingWork\OpenWorkList;
+use Database\Factories\ThreadFactory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -32,11 +37,13 @@ test('guests are redirected to login', function () {
     $this->get(route('palette.search', ['query' => 'abc']))->assertRedirect(route('login'));
 });
 
-test('an empty or one-character query returns three empty lists', function (string $query) {
+test('an empty or one-character query returns empty lists', function () {
     Thread::factory()->create(['title' => 'a thing']);
 
-    paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null]);
-})->with(['', 'a']);
+    foreach (['', 'a'] as $query) {
+        paletteSearch($query)->assertOk()->assertExactJson(['threads' => [], 'repositories' => [], 'pullRequests' => [], 'gitHubPullRequests' => null, 'docs' => []]);
+    }
+});
 
 test('finds threads by title, repository and branch, case-insensitive', function () {
     Thread::factory()->create(['title' => 'Fix Cache Bug', 'repo' => 'acme/one']);
@@ -62,13 +69,17 @@ test('includes closed threads and sub-threads, open ones first, then newest acti
 
 test('never returns another user\'s private thread, its sub-thread, or its pull request, but returns one shared with the viewer', function () {
     $stranger = User::factory()->create();
-    $hidden = Thread::factory()->private($stranger)->create(['title' => 'secret plan']);
+    $hidden = Thread::factory()->private($stranger)->create(['title' => 'secret plan', 'public_id' => 'hdzhggy4']);
     Thread::factory()->child($hidden)->create(['title' => 'secret sub']);
     ThreadRepository::factory()->withPullRequest(4242)->create(['thread_id' => $hidden->id]);
     $shared = Thread::factory()->private($stranger)->create(['title' => 'secret shared']);
     ThreadShare::factory()->create(['thread_id' => $shared->id, 'user_id' => $this->user->id]);
 
+    // Hidden threads take no place in the list of ten.
+    Thread::factory()->count(10)->private($stranger)->create(['title' => 'secret crowd', 'last_activity_at' => now()->addHour()]);
+
     expect(paletteThreadTitles('secret'))->toBe(['secret shared'])
+        ->and(paletteThreadTitles('hdzhggy4'))->toBe([])
         ->and(paletteSearch('4242')->assertOk()->json('pullRequests'))->toBe([]);
 });
 
@@ -115,15 +126,17 @@ test('finds a repository by name', function () {
 });
 
 test('finds a thread pull request and a reviewed pull request by number, with and without #', function () {
-    $thread = Thread::factory()->create(['title' => 'Add exports', 'repo' => 'acme/widgets']);
+    $thread = Thread::factory()->create(['title' => 'Quokka importer', 'repo' => 'acme/widgets']);
     ThreadRepository::factory()->withPullRequest(777)->create(['thread_id' => $thread->id, 'repo' => 'acme/widgets']);
+    ThreadRepository::factory()->withPullRequest(778)->create(['thread_id' => $thread->id, 'repo' => 'acme/second']);
+    Repository::factory()->create(['slug' => 'acme/api']);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888]);
     PrReview::factory()->create(['repo' => 'acme/api', 'pr_number' => 888, 'github_review_id' => 5550001]);
 
     foreach (['777', '#777'] as $query) {
         paletteSearch($query)->assertOk()->assertJsonCount(1, 'pullRequests')->assertJsonPath('pullRequests.0', [
             'number' => 777,
-            'title' => 'Add exports',
+            'title' => 'Quokka importer',
             'repo' => 'acme/widgets',
             'url' => 'https://github.com/acme/widgets/pull/777',
             'threadId' => $thread->public_id,
@@ -138,26 +151,12 @@ test('finds a thread pull request and a reviewed pull request by number, with an
             'repo' => 'acme/api',
             'url' => 'https://github.com/acme/api/pull/888',
             'threadId' => null,
-            'reviewUrl' => route('pr-reviews.for-pr', ['acme/api', 888]),
+            'reviewUrl' => route('reviews.show', ['acme/api', 888]),
         ]);
     }
-});
 
-test('matches thread pull requests on the thread title', function () {
-    $thread = Thread::factory()->create(['title' => 'Quokka importer']);
-    ThreadRepository::factory()->withPullRequest(12)->create(['thread_id' => $thread->id]);
-
-    paletteSearch('quokka')->assertOk()->assertJsonPath('pullRequests.0.number', 12);
-});
-
-test('returns a pull request for each repository of one thread', function () {
-    $thread = Thread::factory()->create(['title' => 'Two repository change']);
-    ThreadRepository::factory()->withPullRequest(5)->create(['thread_id' => $thread->id, 'repo' => 'acme/first']);
-    ThreadRepository::factory()->withPullRequest(6)->create(['thread_id' => $thread->id, 'repo' => 'acme/second']);
-
-    $repositories = array_column(paletteSearch('two repository')->assertOk()->json('pullRequests'), 'repo');
-
-    expect($repositories)->toEqualCanonicalizing(['acme/first', 'acme/second']);
+    // By thread title there is one row for each repository of the thread.
+    expect(array_column(paletteSearch('quokka')->assertOk()->json('pullRequests'), 'number', 'repo'))->toEqual(['acme/widgets' => 777, 'acme/second' => 778]);
 });
 
 test('caps each list at 10', function () {
@@ -173,14 +172,15 @@ test('caps each list at 10', function () {
     expect($json['pullRequests'])->toHaveCount(10);
 });
 
-test('runs a fixed number of queries for 10 thread rows', function () {
+test('runs a fixed number of queries for 10 thread rows', function (bool $areSubThreads) {
     config(['cache.default' => 'database']);
     Cache::forgetDriver('database');
 
-    $count = function (int $rows): int {
+    $count = function (int $rows) use ($areSubThreads): int {
         Thread::query()->delete();
+        $parent = $areSubThreads ? Thread::factory()->create(['title' => 'main work']) : null;
         foreach (range(1, $rows) as $index) {
-            $thread = Thread::factory()->paused()->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
+            $thread = Thread::factory()->paused()->when($parent !== null, fn (ThreadFactory $factory) => $factory->child($parent))->create(['title' => "perf {$index}", 'sandbox_state' => 'running', 'preview_hostname' => "t-perf{$index}.yak.test"]);
             Cache::put("thread-preview:state:{$thread->id}", 'ready');
             ThreadRepository::factory()->withPullRequest($index)->create(['thread_id' => $thread->id]);
         }
@@ -199,6 +199,31 @@ test('runs a fixed number of queries for 10 thread rows', function () {
     $ten = $count(10);
 
     expect($ten)->toBe($one);
+})->with(['main threads' => false, 'sub-threads' => true]);
+
+test('says where each thread stands, with the pull requests of an open and a closed thread', function () {
+    $merged = Thread::factory()->create(['title' => 'stand merged']);
+    ThreadRepository::factory()->withPullRequest(12)->create(['thread_id' => $merged->id, 'pull_request_state' => 'merged']);
+    $parent = Thread::factory()->create(['title' => 'main work']);
+    Thread::factory()->child($parent)->create(['title' => 'stand sub']);
+    Thread::factory()->closed()->create(['title' => 'stand closed']);
+
+    $rows = collect(paletteSearch('stand')->assertOk()->json('threads'))->pluck('listRow', 'title');
+
+    expect($rows)->toHaveCount(3)
+        ->and($rows['stand merged'])->toMatchArray(['status' => 'stopped', 'viewerState' => 'merged'])
+        ->and($rows['stand merged']['pullRequests'][0])->toMatchArray(['number' => 12, 'state' => 'merged'])
+        ->and($rows['stand sub']['viewerState'])->not->toBe('closed')
+        ->and($rows['stand closed'])->toMatchArray(['status' => 'closed', 'viewerState' => 'closed'])
+        ->and($rows['stand closed'])->not->toHaveKeys(['isPrivate', 'isShared']);
+});
+
+test('says why a thread failed', function () {
+    $failed = Thread::factory()->create(['title' => 'broken import', 'created_by_user_id' => $this->user->id]);
+    YakTask::factory()->create(['thread_id' => $failed->id, 'status' => TaskStatus::Failed, 'started_by_user_id' => $this->user->id, 'error_log' => 'The sandbox ran out of memory']);
+
+    expect(paletteSearch('broken')->assertOk()->json('threads.0.listRow'))
+        ->toMatchArray(['isFailed' => true, 'needsYouLabel' => 'Failed', 'needsYouDetail' => 'The sandbox ran out of memory']);
 });
 
 test('never returns the reviewed pull request of a thread the viewer cannot see', function () {
@@ -221,25 +246,21 @@ test('a deleted thread is not found', function () {
     expect(paletteThreadTitles('zebra removal'))->toBe([]);
 });
 
-test('finds a thread by its id or a pasted thread address, ahead of other matches', function (string $query, array $titles) {
+test('finds a thread by its id or a pasted thread address, ahead of other matches', function () {
     Thread::factory()->create(['title' => 'mentions hdzhggy4 in its title', 'last_activity_at' => now()]);
     Thread::factory()->create(['public_id' => 'hdzhggy4', 'title' => 'The one', 'last_activity_at' => now()->subWeek()]);
     Thread::factory()->create(['title' => 'Unrelated']);
 
-    expect(paletteThreadTitles($query))->toBe($titles);
-})->with([
-    ['hdzhggy4', ['The one', 'mentions hdzhggy4 in its title']],
-    [' HDZHGGY4 ', ['The one', 'mentions hdzhggy4 in its title']],
-    ['https://yak.example.com/threads/hdzhggy4', ['The one']],
-    ['https://yak.example.com/threads/hdzhggy4/', ['The one']],
-    ['https://yak.example.com/threads/hdzhggy4#card-co-owner', ['The one']],
-    ['https://yak.example.com/threads/hdzhggy4?panel=changes', ['The one']],
-]);
-
-test('never finds another user\'s private thread by its id', function () {
-    Thread::factory()->private(User::factory()->create())->create(['public_id' => 'hdzhggy4']);
-
-    expect(paletteThreadTitles('hdzhggy4'))->toBe([]);
+    foreach ([
+        ['hdzhggy4', ['The one', 'mentions hdzhggy4 in its title']],
+        [' HDZHGGY4 ', ['The one', 'mentions hdzhggy4 in its title']],
+        ['https://yak.example.com/threads/hdzhggy4', ['The one']],
+        ['https://yak.example.com/threads/hdzhggy4/', ['The one']],
+        ['https://yak.example.com/threads/hdzhggy4#card-co-owner', ['The one']],
+        ['https://yak.example.com/threads/hdzhggy4?panel=changes', ['The one']],
+    ] as [$query, $titles]) {
+        expect(paletteThreadTitles($query))->toBe($titles, $query);
+    }
 });
 
 test('a number looks up open pull requests on GitHub in a queued job, never in the request', function () {
@@ -282,4 +303,21 @@ test('a number finds the open pull requests on GitHub that Yak has no thread for
         ]]);
 
     Http::assertSentCount(1);
+});
+
+test('leaves out a repository, and its pull requests on GitHub, that the person cannot open', function () {
+    askGitHubWhoOpensRepositories();
+    $this->user = User::factory()->withGitHub(102, 'priya')->create();
+    $open = Repository::factory()->create(['slug' => 'acme/zoo-open', 'name' => 'Zoo open', 'github_full_name' => 'acme/zoo-open', 'github_visibility' => 'private']);
+    $secret = Repository::factory()->create(['slug' => 'acme/zoo-secret', 'name' => 'Zoo secret', 'github_full_name' => 'acme/zoo-secret', 'github_visibility' => 'private']);
+    letOpen($open, RepositoryPermission::Write, $this->user);
+    letOpen($secret, RepositoryPermission::Write, User::factory()->withGitHub(101, 'jane')->create());
+
+    expect(array_column(paletteSearch('zoo')->assertOk()->json('repositories'), 'slug'))->toBe(['acme/zoo-open']);
+
+    // The answer of GitHub is shared by everyone who asks for the number.
+    $found = fn (string $repo): array => ['number' => 31, 'title' => "{$repo} change", 'repo' => $repo, 'url' => "https://github.com/{$repo}/pull/31", 'isDraft' => false];
+    $this->mock(OpenWorkList::class)->shouldReceive('readByNumber')->andReturn(['state' => 'ready', 'data' => [$found('acme/zoo-open'), $found('acme/zoo-secret')]]);
+
+    paletteSearch('31')->assertOk()->assertJsonPath('gitHubPullRequests.pullRequests', [$found('acme/zoo-open')]);
 });

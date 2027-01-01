@@ -90,6 +90,22 @@ it('hides the preview pane when the repository has no preview manifest', functio
         ->assertJsonPath('panes', ['chat' => true, 'preview' => false, 'terminal' => true, 'files' => true, 'changes' => true]);
 });
 
+it('names no preview state that the installed apps do not know while a thread has no sandbox', function (?string $blockedReason, TaskStatus $status) {
+    $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::None, 'blocked_reason' => $blockedReason]);
+    YakTask::factory()->create(['thread_id' => $thread->id, 'status' => $status]);
+
+    $this->getJson(appThreadPath($thread), phoneHeadersFor($user))->assertOk()
+        ->assertJsonPath('thread.sandboxState', 'none')
+        ->assertJsonPath('thread.preview.state', 'destroyed')
+        ->assertJsonPath('thread.preview.targets.0.state', 'destroyed');
+})->with([
+    'being created' => [null, TaskStatus::Running],
+    'not started' => [null, TaskStatus::Cancelled],
+    'could not be created' => ['restore_failed', TaskStatus::Running],
+    'no free place' => ['waiting_for_sandbox', TaskStatus::Pending],
+]);
+
 it('shows the terminal and files for a destroyed sandbox', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Destroyed]);

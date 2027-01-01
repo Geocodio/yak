@@ -10,6 +10,7 @@ import { OpenLinksCard } from '@/components/settings/devices/OpenLinksCard';
 import { systemLabel } from '@/components/settings/devices/systemLabel';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { isMacBrowser } from '@/lib/openInMacApp';
+import { AppLayout } from '@/layouts/AppLayout';
 import { SettingsLayout } from '@/layouts/SettingsLayout';
 import { destroy } from '@/routes/settings/devices';
 import { show as showThread } from '@/routes/threads';
@@ -59,7 +60,7 @@ function EmptyDevices({ isDesktopSession, macDownloadUrl }: { isDesktopSession?:
     const guideUrl = useDocsUrl('teleport/');
 
     return (
-        <div className="flex flex-col gap-4" data-testid="no-devices">
+        <div className="content-enter flex flex-col gap-4" data-testid="no-devices">
             <Card className="p-8">
                 <EmptyState
                     icon={<Monitor size={18} />}
@@ -230,7 +231,7 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
                         <Deferred data="devices" fallback={<LoadingRows />}>
                             {devices && devices.length > 0
                                 ? (
-                                    <div className="flex flex-col gap-4">
+                                    <div className="content-enter flex flex-col gap-4">
                                         <Card><ul className="divide-y divide-hair">{devices.map((device) => <DeviceRow key={device.id} device={device} onRevoke={setRevoking} />)}</ul></Card>
                                         {!isDesktopSession && <AddComputerCard heading="Add a computer" />}
                                         {!isDesktopSession && macDownloadUrl && <MacDownloadCard url={macDownloadUrl} />}
@@ -259,4 +260,4 @@ export default function Devices({ devices, isDesktopSession, macDownloadUrl }: P
     );
 }
 
-Devices.layout = (page: ReactNode) => <SettingsLayout slug="devices">{page}</SettingsLayout>;
+Devices.layout = (page: ReactNode) => <AppLayout><SettingsLayout slug="devices">{page}</SettingsLayout></AppLayout>;

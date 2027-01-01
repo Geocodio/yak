@@ -43,21 +43,36 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": false,
             "brokenAccount": null,
             "hasDevice": false,
             "latestDeviceName": null,
             "needsYakAccount": true,
-            "hasLinkedGitHub": true,
-            "opensPullRequestsAsYou": true,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
             "installCommand": "curl -fsSL http://localhost/install | sh",
             "loginCommand": "yak login --url http://localhost",
             "manualInstallCommands": [
@@ -69,7 +84,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -139,9 +154,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": "yak@yak.example.test",
         "attachmentLimits": {
@@ -151,7 +167,8 @@
         "summary": {
             "claudeCode": {
                 "amount": 5,
-                "tasks": 4
+                "tasks": 4,
+                "questions": 0
             },
             "apiSpend": {
                 "amount": 0,
@@ -223,7 +240,7 @@
         }
     },
     "url": "/costs",
-    "version": "a752d3a1d971501975a3054b5c202c6f",
+    "version": "84432b61d101f371748b83bf0c664223",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -237,6 +254,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

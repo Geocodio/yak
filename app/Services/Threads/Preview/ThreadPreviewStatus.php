@@ -5,7 +5,9 @@ namespace App\Services\Threads\Preview;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Thread;
+use App\Services\Sandboxes\SandboxServers;
 
 /**
  * Describes where a thread's preview stands without waking or starting
@@ -16,16 +18,22 @@ class ThreadPreviewStatus
     public function __construct(
         private ThreadPreviewDevServer $devServer,
         private ThreadPreviewHosts $hosts,
+        private SandboxServers $servers,
     ) {}
 
     /**
-     * @return array{state: string, steps: list<string>, log: list<string>, error: ?string, url: ?string}
+     * @return array{state: 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot', steps: list<string>, log: list<string>, error: ?string, url: ?string}
      */
     public function for(Thread $thread): array
     {
         $thread->refresh();
 
         $state = $this->state($thread);
+
+        // Whatever the dev server said last, nobody can open it now.
+        if (in_array($state, ['ready', 'waking_sandbox', 'starting_dev_server', 'failing', 'waiting_for_slot'], true) && ! $this->servers->isReachable($thread->sandboxServer())) {
+            return ['state' => 'failing', 'steps' => [], 'log' => [], 'error' => SandboxServerUnreachable::SENTENCE, 'url' => null];
+        }
 
         return [
             'state' => $state,
@@ -66,6 +74,26 @@ class ThreadPreviewStatus
                 default => 'starting_dev_server',
             },
             default => $thread->blocked_reason === ThreadBlockReason::WaitingForSandbox ? 'waiting_for_slot' : 'waking_sandbox',
+        };
+    }
+
+    /**
+     * The state as the web shows it. A thread that has no sandbox yet reads as `destroyed` for the installed apps and
+     * for a restore, which treat both alike; the web tells a sandbox that is still to come from one that was removed.
+     *
+     * @param  'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'closed'|'local_machine'|'waiting_for_slot'  $state
+     * @return 'ready'|'waking_sandbox'|'starting_dev_server'|'failing'|'no_manifest'|'invalid_manifest'|'destroyed'|'not_created'|'not_started'|'create_failed'|'closed'|'local_machine'|'waiting_for_slot'
+     */
+    public function webState(Thread $thread, string $state): string
+    {
+        if ($state !== 'destroyed' || $thread->sandbox_state !== ThreadSandboxState::None) {
+            return $state;
+        }
+
+        return match ($thread->blocked_reason) {
+            ThreadBlockReason::RestoreFailed => 'create_failed',
+            ThreadBlockReason::WaitingForSandbox => 'waiting_for_slot',
+            default => $thread->isAboutToGetSandbox() ? 'not_created' : 'not_started',
         };
     }
 }

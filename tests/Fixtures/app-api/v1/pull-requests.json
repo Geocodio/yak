@@ -5,7 +5,7 @@
         "staysOpenBecause": null
     },
     "banner": {
-        "body": "Fix it before merging in order. The other pull request does not depend on this check, but merging half of a change leaves the web and the api out of step.",
+        "body": "Fix it before merging in order. The other pull request does not depend on this CI job, but merging half of a change leaves the web and the api out of step.",
         "title": "Blocked: CI is failing in example/web",
         "tone": "danger"
     },
@@ -25,8 +25,11 @@
                 "approvedBy": [],
                 "canMarkReviewed": false,
                 "changesRequestedBy": [],
+                "isAskedOfYou": false,
+                "isOwn": false,
                 "isReviewedByYou": false,
-                "requestedReviewers": []
+                "requestedReviewers": [],
+                "selfReview": "none"
             },
             "armedMerge": null,
             "authorIsYak": false,
@@ -60,6 +63,11 @@
                 "position": 1
             },
             "mergeAfter": null,
+            "mergeAll": {
+                "isIncluded": false,
+                "mergesAfter": [],
+                "waitsFor": null
+            },
             "mergeableState": null,
             "number": 41,
             "optionalFailures": [],
@@ -70,10 +78,12 @@
                 "at": null,
                 "blockers": [],
                 "counts": {
+                    "asked": 0,
                     "done": 0,
                     "newCommits": 0,
                     "questions": 0,
                     "replies": 0,
+                    "retries": 0,
                     "round": 0,
                     "stuck": 0,
                     "toFix": 0,
@@ -112,8 +122,11 @@
                 "approvedBy": [],
                 "canMarkReviewed": false,
                 "changesRequestedBy": [],
+                "isAskedOfYou": false,
+                "isOwn": false,
                 "isReviewedByYou": false,
-                "requestedReviewers": []
+                "requestedReviewers": [],
+                "selfReview": "none"
             },
             "armedMerge": null,
             "authorIsYak": false,
@@ -151,6 +164,13 @@
                 "reason": "It uses the new upload endpoint.",
                 "repo": "example/api"
             },
+            "mergeAll": {
+                "isIncluded": false,
+                "mergesAfter": [
+                    "<volatile:int>"
+                ],
+                "waitsFor": null
+            },
             "mergeableState": null,
             "number": 12,
             "optionalFailures": [],
@@ -161,10 +181,12 @@
                 "at": null,
                 "blockers": [],
                 "counts": {
+                    "asked": 0,
                     "done": 0,
                     "newCommits": 0,
                     "questions": 0,
                     "replies": 0,
+                    "retries": 0,
                     "round": 0,
                     "stuck": 0,
                     "toFix": 0,

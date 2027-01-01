@@ -1,6 +1,6 @@
 # Claude accounts
 
-A Claude account is the credential Yak uses to talk to Claude. Every thread runs on exactly one account, for its whole life. Reviews, observations and repository setup run on the account an admin routes them to. Add your own account so your work counts against your plan, and read this page when a thread shows "Usage limit reached" or "Token problem".
+A Claude account is the credential Yak uses to talk to Claude. Every thread runs on exactly one account, for its whole life. Yak checks, observations and repository setup run on the account an admin routes them to. Add your own account so your work counts against your plan, and read this page when a thread shows "Usage limit reached" or "Token problem".
 
 Yak opens pull requests for human review and serves previews. It never merges on its own and never deploys, whichever account it runs on.
 
@@ -11,7 +11,7 @@ There are two kinds of account owner.
 | | Your account | Yak account |
 |---|---|---|
 | Who can add it | Anyone who signs in to Yak | Yak admins only |
-| Who can use it | Only you. An admin can route team work to their own account (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
+| Who can use it | Only you. An admin can route team work to their own account or make it the fallback (see [Routing](#routing)) | Everyone, when they pick it on the new thread page |
 | Who replaces or removes it | You | Yak admins |
 | Used for | Threads you start | Team work without another route, people with no account of their own, and the [fallback](#fallback-account) |
 
@@ -54,16 +54,33 @@ Before saving, Yak checks the secret with a one-word test message on Haiku ("Sen
 
 When a thread starts, Yak uses the first of these that applies:
 
-1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account.
+1. The account you pick under **Runs on** on the new thread page. It must be yours or a Yak account. The pick is for that one thread. The menu shows how much of its 5-hour and weekly limit each account has used, by its last turn in Yak.
 2. The account you set for that repository under "Your Claude account for this repo" on the repository's page.
 3. Your default account.
 4. A shared account: the one this repository has its own Observations route to, else the default Yak account.
 
 Yak skips any account that is not usable (invalid, expired) and never uses another person's account. Threads that nobody started, such as Sentry alerts and flaky tests, run on the account of the **Observations** route. A thread started from Slack, Linear or email uses the account of the person who started it.
 
-The account is fixed for the life of the thread. Every turn runs on it, including turns sent by other people. This keeps Claude's prompt cache warm and means a teammate cannot spend your plan on a thread you did not start. To continue on a different account, start a new thread.
+Every turn of the thread runs on this account, including turns sent by other people. The thread keeps it until a person switches it. Yak never switches a thread that already ran by itself.
+
+### Switch the account of a thread
+
+Everyone who can send messages in a thread can move it to one of their own accounts or to a shared one. Click **Change** under **Runs on** in the side panel. The menu shows how much of each account's limits is used. An account that is at its limit or needs a new secret cannot be picked. From 90% of a limit, the panel shows a warning.
+
+When the thread stopped at a usage limit or because of its token, the notice has the button **Switch to <account> and continue**. It also continues the turn that stopped.
+
+What happens on a switch:
+
+- The branch, the files and the messages stay. The conversation shows who switched. Other people see a personal account only as, for example, "Jane's account".
+- A turn that is running ends on the earlier account. The next turn uses the new one. If the running turn reaches the earlier account's limit, Yak continues it on the new account.
+- Open sub-threads on the same account move too. Sub-threads on another account stay there.
+- Claude reads the whole conversation again on the new account, once. That uses more of its limit than a normal turn.
+- Subagents that still work in the background stop when the next turn starts.
+- Claude can refuse to open the conversation when the new account belongs to another organization. Yak then starts a new conversation with a copy of the last messages, and says so in the thread.
 
 If no account resolves at all, the task fails with "No Claude account is available. Ask an admin to add a Yak system account."
+
+**Runs on** shows the account of the repository you select, and switches when you select another one. A thread with several repositories uses the account of the primary one. When a repository in the thread is set to another account, the form says so and offers that account. You can still start the thread.
 
 ### Model
 
@@ -84,7 +101,7 @@ The **Routing** table under Settings > Claude accounts says which account runs e
 
 | Column | Work | Who sets it | Which accounts |
 |---|---|---|---|
-| Reviews | Fast and deep reviews of pull requests | Admins | A Yak account, or the admin's own |
+| Yak checks | First and deep checks of pull requests | Admins | A Yak account, or the admin's own |
 | Observations | Threads Yak opens by itself, such as Sentry alerts and flaky tests | Admins | A Yak account, or the admin's own |
 | Setup | Repository setup | Admins | A Yak account, or the admin's own |
 | Your threads | Threads you start | You | Your own, or a Yak account |
@@ -98,38 +115,40 @@ There are two ways to change a route:
 
 Each change saves at once, and the message offers **Undo**. The amounts are the recorded cost of the last 7 days.
 
-When an admin routes work to their own account, only that work runs on it. Nobody else can pick the account for their threads. Other people see it as, for example, "Jane's account", without its name, usage or cost, here and in threads and reviews. A thread that Yak opened on it keeps it, also when a teammate replies.
+When an admin routes work to their own account, only that work runs on it. Nobody else can pick the account for their threads. Other people see it as, for example, "Jane's account", without its name, usage or cost, here and in threads and Yak checks. A thread that Yak opened on it keeps it, also when a teammate replies.
 
 ### When a routed account stops
 
 Team work moves to another account by itself only when an admin chose a [fallback account](#fallback-account), and only at a usage limit. Otherwise, and always when the account needs a new secret, the work stops and Yak tells you:
 
 - The owner gets a notification, once per limit. For a Yak account, the admins get it.
-- The `Yak review` check on the pull request says that the review stopped, and when the limit resets.
+- The `Yak check` on the pull request says that it stopped, and when the limit resets.
 - The Claude accounts page shows a banner with the work that stopped.
 
 From the banner you can:
 
-- Choose **Use <shared account> until the reset**. Reviews, observations and setup of that account run on the default Yak account until then. Threads you started stay on your account.
+- Choose **Use <shared account> until the reset**. Checks, observations and setup of that account run on the default Yak account until then. Threads you started stay on your account.
 - Choose **Change account** to move all its team work for good.
 - Choose **Replace secret**, when the secret is the problem.
 
-Stopped reviews do not run again by themselves, except when the fallback account takes over. When the account can work again, or another one stands in, choose **Run N reviews**, or comment `/yak review` on the pull request.
+Stopped checks do not run again by themselves, except when the fallback account takes over. When the account can work again, or another one stands in, choose **Run N checks**, or comment `/yak check` on the pull request.
 
 ### Fallback account
 
-Under **Fallback for team work** on Settings > Claude accounts, an admin can choose a shared account that takes team work while another account waits for its usage limit. It is **Off** until you choose one. You need at least two shared accounts.
+Under **Fallback for team work** on Settings > Claude accounts, an admin can choose an account that takes team work while another account waits for its usage limit: a shared one, or one of their own. It is **Off** until you choose one. There is one fallback for all repositories, so choose an account that may run the work of each of them.
+
+Your own account as the fallback takes only checks, observations and setup. New threads of people without their own account, automations of the team and threads from channels wait for the reset instead. Other people see it as, for example, "Jane's account", and whether it can take work, but not its name or usage.
 
 When an account that runs team work reaches its limit, the fallback covers it until the reset. That is every shared account, and every account that team work is routed to. Yak then:
 
-- runs reviews, observations and setup of that account on the fallback,
-- starts new threads that Yak opens by itself (also those of an automation set to a shared account), and new threads of people without their own account, on the fallback,
-- runs the reviews that stopped on that account again,
+- runs checks, observations and setup of that account on the fallback,
+- starts new threads that Yak opens by itself on the fallback, and on a shared fallback also those of an automation set to a shared account and new threads of people without their own account,
+- runs the checks that stopped on that account again,
 - moves the threads that Yak opened and that still wait for their first turn (for the account, a sandbox or their repository) to the fallback.
 
-Every thread that already ran a turn waits for the reset. Its Claude conversation cannot safely continue on another account: Claude Code can refuse it with a 403 error when the account belongs to another organization, and Yak cannot tell which organization a token belongs to. Its notice says that a new thread can start on the fallback now.
+Every thread that already ran a turn waits for the reset, unless a person [switches its account](#switch-the-account-of-a-thread).
 
-A thread on a person's own account never moves, and neither does a thread on a shared account that the person picked. Yak never uses a person's own account as the fallback. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
+The fallback never takes over a thread on a person's own account, or on a shared account that the person picked. The fallback has no fallback of its own, and it takes nothing over while it is at its own limit.
 
 **Stop using** in the banner sends the work back to wait, until that limit resets. **Use <fallback> until the reset** starts it again.
 
@@ -139,7 +158,7 @@ Each account runs at most 1 to 64 turns at once (default 16). To change it for o
 
 A turn that arrives when the account is full waits. The thread shows **Waiting for the account** with your place in line ("You are number 2 in line"). Your message is saved, nothing needs doing, and the turn starts when a slot frees up.
 
-**Deep reviews at once** in the same dialog limits how many [deep reviews](pr-review.md#deep-review) run on the account at the same time (1 to 64, default 2). Several at once can use up a 5-hour window in minutes. Others wait and start by themselves. Raise it for an account with higher limits.
+**Deep checks at once** in the same dialog limits how many [deep checks](pr-review.md#deep-check) run on the account at the same time (1 to 64, default 2). Several at once can use up a 5-hour window in minutes. Others wait and start by themselves. Raise it for an account with higher limits.
 
 ## Usage limits
 
@@ -159,7 +178,7 @@ When an account hits a usage limit:
    - The account owner gets a push notification, an email and, if Slack direct messages are on, a Slack direct message: `Claude account "Personal" hit its usage limit. It resets in 41 minutes.` For a Yak account, the admins get it.
    - The person who last drove the thread gets the same message, and a "Needs you" push for the thread (see [Notifications](notifications.md)).
    - Yak sends each of these once per account (and once per driver) per episode of up to six hours, however many threads are blocked.
-5. You can wait, choose **Check again** if you know the limit was reset early, or choose **Start a new thread on another account** in the notice.
+5. You can wait, choose **Check again** if you know the limit was reset early, or choose **Switch to <account> and continue** in the notice (see [Switch the account of a thread](#switch-the-account-of-a-thread)).
 
 Claude can reset a limit before the time it reported. Yak sends a tiny test message on each account at its limit every 15 minutes, and at once when you choose **Check again**. If Claude answers, Yak treats the limit as reset and ends any cover of the account.
 
@@ -171,7 +190,7 @@ When the reset time passes or a check succeeds, Yak lifts the block on every thr
 
 ## Invalid and expired tokens
 
-If Claude rejects the token (HTTP 401), Yak marks the account **Needs a new secret**, blocks its threads and tells the owner. Threads show **Token problem**. The owner sees "Your token stopped working" and a link to Settings > Claude accounts. Everyone else on the thread sees "<Owner>'s token stopped working" and can start a new thread on their own account. Yak never falls back to another account, because that would quietly bill someone else.
+If Claude rejects the token (HTTP 401), Yak marks the account **Needs a new secret**, blocks its threads and tells the owner. Threads show **Token problem**. The owner sees "Your token stopped working" and a link to Settings > Claude accounts. Everyone else on the thread sees "<Owner>'s token stopped working" and can switch the thread to another account. Yak never does that by itself, because it would quietly bill someone else.
 
 When a setup token reaches its expiry date, Yak marks the account **Expired** and the thread shows "Your token has expired". Yak warns the owner once, 14 days before the date (Slack direct message and email, "Claude account ... expires soon. Replace its token before it stops working"), and the account row shows an "Expires in N days" badge.
 
@@ -183,11 +202,11 @@ A blocked thread shows one notice above the message box. These are the reasons t
 
 | Status pill | Notice | Meaning | What to do |
 |---|---|---|---|
-| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or start a new thread on another account. |
-| Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts. |
-| Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or start a new thread on your own account. |
-| Waiting for the account | Waiting for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
-| Waiting for a sandbox | Waiting for a free sandbox | All sandbox slots are in use. | Nothing, or stop another thread. See [Threads](threads.md). |
+| Token problem | Usage limit reached | The account hit a usage limit. | Wait for the reset time, choose **Check again** after an early reset, or switch the thread to another account. |
+| Token problem | Your token stopped working / Your token has expired | Claude rejected the token, or it passed its expiry date. | Replace the secret under Settings > Claude accounts, or switch the thread to another account. |
+| Token problem | "<Owner>'s token stopped working" / "has expired" | The same, on someone else's account. | Ask the owner to replace it, or switch the thread to another account. |
+| Waiting for the account | Its place in line for the account | The account already runs its maximum number of turns. | Nothing. The turn starts when a slot frees up. |
+| Waiting for a sandbox | Its place in line for a sandbox | All sandbox slots are in use. | Nothing, or open a thread from the list and stop it. See [Threads](threads.md). |
 | Token problem | A credential was exposed | A secret appeared where it should not, so Yak stopped the thread. | Replace the secret and ask an admin to check the thread. |
 | Rebuild failed | Rebuilding the sandbox stopped | The sandbox could not be restored. | Retry from the notice. See [Threads](threads.md). |
 
@@ -198,7 +217,7 @@ Two older budget settings still exist. They apply to Yak's own cost checks, not 
 | Setting | Default | What it gates |
 |---|---|---|
 | `YAK_DAILY_BUDGET_USD` | 50 | Before a task starts a run, a retry, a research run or a follow-up from a channel, Yak compares the cost recorded for today (see Costs in [Dashboard pages](dashboard.md)) with this limit. At or over it, the job fails with "Daily budget of $50.00 exceeded". It never stops a turn that is already running. |
-| `YAK_MAX_BUDGET_PER_TASK` | 5 | A cost cap, in US dollars, for one repository setup run or one PR review run. Thread turns do not use it. |
+| `YAK_MAX_BUDGET_PER_TASK` | 5 | A cost cap, in US dollars, for one repository setup run or one PR check run. Thread turns do not use it. |
 
 To stop a single thread turn that runs too long, Yak has a separate runaway guard based on steps and time. See [Threads](threads.md).
 

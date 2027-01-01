@@ -1,17 +1,18 @@
-import { BrandMarkIcon, Sheet } from '@geocodio/console-ui';
+import { Sheet } from '@geocodio/console-ui';
 import { Link, usePage } from '@inertiajs/react';
-import { LogOut, Smartphone, Sparkles, X } from 'lucide-react';
+import { LogOut, Smartphone, Sparkles, SquareKanban, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { MobileSectionSwitcher } from '@/components/shell/MobileSectionSwitcher';
-import { SectionPanel } from '@/components/shell/SectionPanel';
+import { SettingsPanel } from '@/components/shell/SettingsPanel';
 import { sectionForUrl, type RailSection } from '@/components/shell/sections';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { ThreadListPanel } from '@/components/shell/ThreadListPanel';
 import { VersionLine } from '@/components/shell/VersionLine';
 import { isChangelogUnread } from '@/lib/changelogSeen';
-import { YAK_MARK } from '@/lib/brand';
+import { YakMarkFace } from '@/components/brand/YakMark';
 import { phoneApp } from '@/lib/phoneApp';
 import { changelog } from '@/routes';
+import { newMethod as newThreadPage } from '@/routes/threads';
 import { logOut } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 
@@ -24,7 +25,7 @@ import type { SharedProps } from '@/types/shared';
  * swipe-to-dismiss still tracks the right edge). The button in a thread's header and the tab bar's More slot
  * open it. The top padding clears the status bar when Yak runs from the home
  * screen under `viewport-fit=cover`. The sheet holds the same section panels as
- * the desktop sidebar in touch sizing, behind a four-icon switcher; the thread
+ * the desktop sidebar in touch sizing, behind a switcher; the thread
  * list's search field replaces the old standalone search button.
  */
 export function MobileNavSheet() {
@@ -43,7 +44,7 @@ export function MobileNavSheet() {
     useEffect(() => {
         const onOpen = () => {
             // From the tab bar this is "More": the threads have their own tab there.
-            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'operations' : null);
+            setPicked(threadIdOfUrl(url) === null && sectionForUrl(url) === 'threads' ? 'settings' : null);
             setOpen(true);
         };
         window.addEventListener('yak:open-nav', onOpen);
@@ -62,7 +63,7 @@ export function MobileNavSheet() {
             data-testid="mobile-nav"
         >
             <div className="mb-3 flex items-center gap-2 px-2" data-testid="mobile-nav-header">
-                <BrandMarkIcon mark={YAK_MARK} size={22} />
+                <YakMarkFace className="size-[22px]" />
                 <span className="flex-1 text-[15px] font-semibold tracking-tight">Yak</span>
                 <button
                     type="button"
@@ -76,8 +77,15 @@ export function MobileNavSheet() {
             </div>
             <MobileSectionSwitcher active={active} onSelect={setPicked} />
             <div className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
-                {active === 'threads' ? <ThreadListPanel touch /> : <SectionPanel section={active} touch onNavigate={() => setOpen(false)} />}
+                {active === 'threads' ? <ThreadListPanel touch /> : <SettingsPanel touch onNavigate={() => setOpen(false)} />}
             </div>
+            {props.nav?.hasLinearTickets && (
+                // Home on a phone is the thread list, so the tickets are reached on the page of a new thread.
+                <Link href={`${newThreadPage.url()}#linear-tickets`} onClick={() => setOpen(false)} className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body" data-testid="mobile-nav-linear">
+                    <SquareKanban size={18} />
+                    Linear tickets
+                </Link>
+            )}
             <Link
                 href={changelog.url()}
                 className="mt-2 flex h-11 items-center gap-2 rounded-control px-2 text-[15px] text-muted hover:bg-panel-2 hover:text-body"

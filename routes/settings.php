@@ -2,14 +2,17 @@
 
 use App\Http\Controllers\Settings\AccountController;
 use App\Http\Controllers\Settings\AgentsMdController;
+use App\Http\Controllers\Settings\AskAccountController;
 use App\Http\Controllers\Settings\ClaudeAccountController;
 use App\Http\Controllers\Settings\ClaudeAccountRouteController;
+use App\Http\Controllers\Settings\DatasetLoginController;
 use App\Http\Controllers\Settings\DeviceController as SettingsDeviceController;
 use App\Http\Controllers\Settings\DevicePairingCodeController;
 use App\Http\Controllers\Settings\EmailAddressController;
 use App\Http\Controllers\Settings\GitHubAccountController;
 use App\Http\Controllers\Settings\LimitsController;
 use App\Http\Controllers\Settings\LinearConnectionController;
+use App\Http\Controllers\Settings\LinearTicketListPreferenceController;
 use App\Http\Controllers\Settings\ListArrangementController;
 use App\Http\Controllers\Settings\LookController;
 use App\Http\Controllers\Settings\NotificationController;
@@ -21,6 +24,7 @@ use App\Http\Controllers\Settings\SshKeyController;
 use App\Http\Controllers\Settings\ThreadListPreferenceController;
 use App\Http\Controllers\Settings\VideoThemeController;
 use App\Http\Controllers\Settings\WritingStyleController;
+use App\Http\Middleware\EnsureAskPerson;
 use App\Support\ListArrangement;
 use Illuminate\Support\Facades\Route;
 
@@ -60,6 +64,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('settings/notifications', [NotificationController::class, 'edit'])->name('settings.notifications');
     Route::put('settings/notifications', [NotificationController::class, 'updatePreferences'])->name('settings.notifications.preferences');
     Route::patch('settings/thread-list', ThreadListPreferenceController::class)->name('settings.thread-list.update');
+    Route::patch('settings/linear-ticket-list', LinearTicketListPreferenceController::class)->name('settings.linear-ticket-list.update');
     Route::patch('settings/lists/{list}', ListArrangementController::class)->whereIn('list', array_keys(ListArrangement::GROUPINGS))->name('settings.lists.update');
     Route::post('settings/notifications/devices', [PushDeviceController::class, 'store'])->middleware('not.desktop')->name('settings.notifications.devices.store');
     Route::patch('settings/notifications/devices/{pushDevice}', [PushDeviceController::class, 'update'])->name('settings.notifications.devices.update');
@@ -75,6 +80,7 @@ Route::middleware(['auth'])->group(function () {
     // Claude accounts, devices and ssh keys.
     Route::get('settings/claude-accounts', [ClaudeAccountController::class, 'index'])->name('settings.claude-accounts');
     Route::put('settings/claude-accounts/routes', [ClaudeAccountRouteController::class, 'update'])->name('settings.claude-accounts.routes.update');
+    Route::put('settings/claude-accounts/conversation', [AskAccountController::class, 'update'])->middleware(EnsureAskPerson::class)->name('settings.claude-accounts.conversation.update');
     Route::put('settings/claude-accounts/fallback', [ClaudeAccountRouteController::class, 'fallback'])->name('settings.claude-accounts.fallback.update');
     Route::post('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'standIn'])->name('settings.claude-accounts.stand-in.store');
     Route::delete('settings/claude-accounts/{account}/stand-in', [ClaudeAccountRouteController::class, 'endStandIn'])->name('settings.claude-accounts.stand-in.destroy');
@@ -87,6 +93,11 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/devices/pairing-codes', [DevicePairingCodeController::class, 'store'])->middleware(['throttle:10,1', 'not.desktop'])->name('settings.devices.pairing-codes.store');
     Route::get('settings/devices/pairing-codes/{devicePairingCode}', [DevicePairingCodeController::class, 'show'])->name('settings.devices.pairing-codes.show');
     Route::delete('settings/devices/{device}', [SettingsDeviceController::class, 'destroy'])->name('settings.devices.destroy');
+    Route::get('settings/dataset-logins', [DatasetLoginController::class, 'index'])->name('settings.dataset-logins');
+    Route::post('settings/dataset-logins', [DatasetLoginController::class, 'store'])->name('settings.dataset-logins.store');
+    Route::patch('settings/dataset-logins/{login}', [DatasetLoginController::class, 'update'])->name('settings.dataset-logins.update');
+    Route::delete('settings/dataset-logins/{login}', [DatasetLoginController::class, 'destroy'])->name('settings.dataset-logins.destroy');
+
     Route::get('settings/limits', [LimitsController::class, 'index'])->name('settings.limits');
     Route::put('settings/limits', [LimitsController::class, 'update'])->name('settings.limits.update');
     Route::post('settings/limits/reset', [LimitsController::class, 'reset'])->name('settings.limits.reset');

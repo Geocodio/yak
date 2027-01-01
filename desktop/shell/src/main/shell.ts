@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { app, BaseWindow, ipcMain, nativeTheme, powerMonitor, session, shell as electronShell, WebContentsView } from 'electron';
-import { acceptTabStatus, isBridgeSender, isTrustedSender, withTabStatuses, type TabStatus } from './bridge';
+import { app, BaseWindow, ipcMain, nativeTheme, powerMonitor, session, shell as electronShell, webFrameMain, WebContentsView } from 'electron';
+import { acceptTabStatus, isBridgeSender, isPreviewFrame, isTrustedSender, previewFrameFailure, withTabStatuses, type TabStatus } from './bridge';
 import { resolveAppUrl } from './config';
 import { InstallationSet } from './installations/InstallationSet';
 import { InstallationsController } from './installations/InstallationsController';
@@ -514,6 +514,21 @@ export function buildShell(options: { startQuick: () => Promise<void>; restartTo
         loadWatcher.watch(tab.id, view, installation, current, isPreview);
 
         if (!isPreview) {
+            const isInstallationPage = (): boolean => isTrustedSender(view.webContents.getURL(), new URL(current().url).origin);
+            const framePlace = (processId: number, routingId: number): { name: string; isDirectChild: boolean } | null => {
+                const frame = webFrameMain.fromId(processId, routingId) ?? null;
+                return frame && { name: frame.name, isDirectChild: frame.parent === view.webContents.mainFrame };
+            };
+            view.webContents.on('did-fail-load', (_event, code, reason, url, isMainFrame, processId, routingId) => {
+                if (isMainFrame || !isInstallationPage()) return;
+                const failure = previewFrameFailure(framePlace(processId, routingId), url, code, reason);
+                if (failure !== null) view.webContents.send('desktop:frame-failed', failure);
+            });
+            // Fires for a page that loaded, also after going back, and never for one that failed.
+            view.webContents.on('did-frame-navigate', (_event, _url, _status, _statusText, isMainFrame, processId, routingId) => {
+                if (isMainFrame || !isInstallationPage()) return;
+                if (isPreviewFrame(framePlace(processId, routingId))) view.webContents.send('desktop:frame-loaded');
+            });
             opening.start(tab.id);
             // The page answered after "does not answer" or a sign-in, but it has not drawn yet.
             view.webContents.on('did-navigate', () => opening.refresh(tab.id));

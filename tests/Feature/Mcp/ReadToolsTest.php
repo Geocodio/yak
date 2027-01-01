@@ -32,7 +32,6 @@ function readTool(Thread $from, string $tool, string $target): string
 }
 
 beforeEach(function () {
-    Http::preventStrayRequests();
     $this->priya = User::factory()->create(['name' => 'Priya Shah']);
     $this->current = Thread::factory()->create();
     $this->target = Thread::factory()->create(['title' => 'Fix login bug', 'current_step' => 'Writing the test', 'steps' => [['title' => 'Write the test', 'state' => 'active']], 'repo' => 'acme/widgets', 'branch' => 'fix-login-bug']);
@@ -41,15 +40,27 @@ beforeEach(function () {
 
 it('reports the status of a thread', function () {
     ThreadParticipant::factory()->create(['thread_id' => $this->target->id, 'user_id' => $this->priya->id]);
+    $secret = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
     $plan = ThreadPlan::factory()->create(['thread_id' => $this->target->id]);
     ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id, 'name' => 'api', 'repo' => 'acme/widgets']);
+    ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id, 'name' => 'web', 'repo' => 'acme/web', 'child_thread_id' => $secret->id]);
+    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 1.25, 'recorded_cost_usd' => 0]);
+    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 0, 'recorded_cost_usd' => 0.5]);
     $this->target->forceFill(['open_questions' => [['id' => 'q1', 'userId' => null, 'runId' => null, 'questions' => [['text' => 'Which database?', 'options' => ['mysql', 'sqlite']]]]]])->save();
 
     $answer = readTool($this->current, 'thread_status', $this->target->public_id);
 
     expect($answer)->toContain('Title: Fix login bug')->toContain('Now: Writing the test')->toContain('Step (active): Write the test')
         ->toContain('Plan part api (acme/widgets): not started')->toContain('Which database?')->toContain('mysql | sqlite')
-        ->toContain('Cost so far:')->toContain('People: Priya Shah')->not->toContain('—');
+        ->toContain('Plan part web (acme/web)')->not->toContain('Plan part web (acme/web):')
+        ->toContain('Cost so far: $1.75 in runs')->toContain('People: Priya Shah')->not->toContain('—');
+});
+
+it('says what a waiting thread waits on from its head task', function () {
+    $this->target->forceFill(['current_step' => null])->save();
+    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::AwaitingCi]);
+
+    expect(readTool($this->current, 'thread_status', $this->target->public_id))->toContain('Task: awaiting ci');
 });
 
 it('keeps the name of a computer out of the log of the calling thread', function () {
@@ -61,93 +72,54 @@ it('keeps the name of a computer out of the log of the calling thread', function
     expect($answer)->toContain('For you: Teleported')->not->toContain('priyas-secret-mac');
 });
 
-it('says what a waiting thread waits on from its head task', function () {
-    $this->target->forceFill(['current_step' => null])->save();
-    YakTask::factory()->create(['thread_id' => $this->target->id, 'status' => TaskStatus::AwaitingCi]);
-
-    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
-
-    expect($answer)->toContain('Task: awaiting ci');
-});
-
-it('counts run cost from both cost columns', function () {
-    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 1.25, 'recorded_cost_usd' => 0]);
-    TaskRun::factory()->create(['thread_id' => $this->target->id, 'cost_usd' => 0, 'recorded_cost_usd' => 0.5]);
-
-    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
-
-    expect($answer)->toContain('Cost so far: $1.75 in runs');
-});
-
-it('reports the pull request from stored data without calling GitHub', function () {
-    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open', 'ci_status' => 'failing', 'ci_checks' => [['name' => 'unit-tests', 'state' => 'failing'], ['name' => 'lint', 'state' => 'passing']]]);
-    $review = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7', 'verdict' => 'Needs changes']);
-    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'body' => 'Check the null case.', 'file_path' => 'src/login.php', 'line_number' => 12, 'resolution_status' => 'still_outstanding']);
-    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'body' => 'Rename this.', 'resolution_status' => 'fixed']);
-
-    $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
-
-    expect($answer)->toContain('https://github.com/acme/widgets/pull/7 (open)')->toContain('CI: failing')->toContain('Failing checks: unit-tests')
-        ->toContain('Review: Needs changes')->toContain('src/login.php:12 Check the null case.')->not->toContain('Rename this.')
-        ->toContain('Preview:')->toContain('Walkthrough: none');
-});
-
-it('lists open decisions only', function () {
-    ThreadDecision::factory()->create(['thread_id' => $this->target->id, 'reason' => 'Both change the board grouping.']);
-    ThreadDecision::factory()->settled()->create(['thread_id' => $this->target->id, 'reason' => 'Already settled.']);
-
-    $answer = readTool($this->current, 'list_decisions', $this->target->public_id);
-
-    expect($answer)->toContain('Both change the board grouping.')->toContain('Group the board by stage.')->not->toContain('Already settled.');
-    $this->target->decisions()->delete();
-    expect(readTool($this->current, 'list_decisions', $this->target->public_id))->toBe('No open decisions.');
-});
-
-it('refuses an unknown thread and a private one the caller may not read', function (string $tool) {
-    $secret = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
-
-    expect(readTool($this->current, $tool, 'nope'))->toBe('There is no thread with that id that you may read.')
-        ->and(readTool($this->current, $tool, $secret->public_id))->toBe('There is no thread with that id that you may read.');
-})->with(['thread_status', 'thread_pull_request', 'list_decisions']);
-
-it('refuses the tools from a public repository thread', function (string $tool) {
-    Thread::query()->whereKey($this->current->id)->update(['has_public_repo_limits' => true]);
-
-    $result = app(YakToolRouter::class)->handle($this->current->refresh(), new YakToolCall('c', $tool, ['thread' => $this->target->public_id]));
-
-    expect($result->content)->toContain('public repo')->not->toContain('Fix login bug');
-})->with(['thread_status', 'thread_pull_request', 'list_decisions']);
-
-it('lists open findings with a null status and none from a dismissed review', function () {
-    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'open']);
-    $live = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7']);
-    $dismissed = PrReview::factory()->create(['pr_url' => 'https://github.com/acme/widgets/pull/7', 'dismissed_at' => now()]);
-    PrReviewComment::factory()->create(['pr_review_id' => $live->id, 'body' => 'Never re-checked.', 'resolution_status' => null]);
-    PrReviewComment::factory()->create(['pr_review_id' => $dismissed->id, 'body' => 'From a dismissed review.', 'resolution_status' => null]);
-    PrReviewComment::factory()->create(['pr_review_id' => $live->id, 'body' => 'Declined in the thread.', 'resolution_status' => 'wont_fix']);
-
-    $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
-
-    expect($answer)->toContain('Never re-checked.')->not->toContain('From a dismissed review.')->not->toContain('Declined in the thread.');
-});
-
-it('shows a plan part without its state when the caller may not read the child thread', function () {
-    $secret = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
-    $plan = ThreadPlan::factory()->create(['thread_id' => $this->target->id]);
-    ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id, 'name' => 'api', 'repo' => 'acme/widgets', 'child_thread_id' => $secret->id]);
-
-    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
-
-    expect($answer)->toContain('Plan part api (acme/widgets)')->not->toContain('Plan part api (acme/widgets):');
-});
-
 it('shows the question ids that answer_question accepts', function () {
     $task = YakTask::factory()->withClarificationQuestions()->create(['thread_id' => $this->target->id]);
 
-    $answer = readTool($this->current, 'thread_status', $this->target->public_id);
-
-    expect($answer)->toContain('id scope', 'Which scope?', 'Small | Large');
+    expect(readTool($this->current, 'thread_status', $this->target->public_id))->toContain('id scope', 'Which scope?', 'Small | Large');
 
     $response = app(AnswerQuestion::class)->handle(new Request(['thread' => $this->target->public_id, 'answers' => ['scope' => ['choices' => ['Small']]]]), new ToolCaller($this->priya, null, ToolSource::Device));
+
     expect($response->isError())->toBeFalse()->and($task->refresh()->clarification_rounds[0]['answers'])->toHaveKey('scope');
+});
+
+it('reports the pull request from stored data without calling GitHub, and the open decisions', function () {
+    $url = 'https://github.com/acme/widgets/pull/7';
+    ThreadRepository::factory()->create(['thread_id' => $this->target->id, 'repo' => 'acme/widgets', 'pull_request_url' => $url, 'pull_request_state' => 'open', 'ci_status' => 'failing', 'ci_checks' => [['name' => 'unit-tests', 'state' => 'failing'], ['name' => 'lint', 'state' => 'passing']]]);
+    $review = PrReview::factory()->create(['pr_url' => $url, 'verdict' => 'Needs changes']);
+    $dismissed = PrReview::factory()->create(['pr_url' => $url, 'verdict' => 'Dismissed verdict', 'dismissed_at' => now()]);
+    PrReviewComment::factory()->create(['pr_review_id' => $review->id, 'body' => 'Check the null case.', 'file_path' => 'src/login.php', 'line_number' => 12, 'resolution_status' => 'still_outstanding']);
+
+    foreach (['Never re-checked.' => [$review, null], 'Rename this.' => [$review, 'fixed'], 'Declined in the thread.' => [$review, 'wont_fix'], 'From a dismissed review.' => [$dismissed, null]] as $body => [$of, $status]) {
+        PrReviewComment::factory()->create(['pr_review_id' => $of->id, 'body' => $body, 'resolution_status' => $status]);
+    }
+
+    $answer = readTool($this->current, 'thread_pull_request', $this->target->public_id);
+
+    expect($answer)->toContain("{$url} (open)")->toContain('CI: failing')->toContain('Failing checks: unit-tests')->not->toContain('lint')
+        ->toContain('Yak check: Needs changes')->toContain('src/login.php:12 Check the null case.')->toContain('Never re-checked.')
+        ->not->toContain('Rename this.')->not->toContain('Declined in the thread.')->not->toContain('From a dismissed review.')
+        ->toContain('Preview:')->toContain('Walkthrough: none');
+    Http::assertNothingSent();
+
+    ThreadDecision::factory()->create(['thread_id' => $this->target->id, 'reason' => 'Both change the board grouping.']);
+    ThreadDecision::factory()->settled()->create(['thread_id' => $this->target->id, 'reason' => 'Already settled.']);
+
+    expect(readTool($this->current, 'list_decisions', $this->target->public_id))->toContain('Both change the board grouping.', 'Group the board by stage.')->not->toContain('Already settled.');
+
+    $this->target->decisions()->delete();
+
+    expect(readTool($this->current, 'list_decisions', $this->target->public_id))->toBe('No open decisions.');
+});
+
+it('refuses the read tools for a thread the caller may not read and from a public repository thread', function () {
+    $secret = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => User::factory()->create()->id]);
+    $limited = Thread::factory()->create();
+    Thread::query()->whereKey($limited->id)->update(['has_public_repo_limits' => true]);
+    $limited->refresh();
+
+    foreach (['thread_status', 'thread_pull_request', 'list_decisions'] as $tool) {
+        expect(readTool($this->current, $tool, 'nope'))->toBe('There is no thread with that id that you may read.', $tool)
+            ->and(readTool($this->current, $tool, $secret->public_id))->toBe('There is no thread with that id that you may read.', $tool)
+            ->and(readTool($limited, $tool, $this->target->public_id))->toContain('public repo')->not->toContain('Fix login bug');
+    }
 });

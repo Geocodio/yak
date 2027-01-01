@@ -167,7 +167,13 @@ class SessionSync
      */
     private function listSizes(Thread $thread, string $directory): array
     {
-        $result = $this->sandboxes->exec($thread, ['bash', '-lc', 'find ' . escapeshellarg($directory) . " -type f -printf '%s %P\\n' 2>/dev/null"]);
+        $result = $this->sandboxes->exec($thread, ['bash', '-lc', 'test -d ' . escapeshellarg($directory) . ' || exit 0; find ' . escapeshellarg($directory) . " -type f -printf '%s %P\\n' 2>/dev/null"]);
+
+        // A folder that is not there yet succeeds. Taken for no files, a failure would let the sandbox go with the only copy.
+        if ($result->failed() && trim($result->output()) === '') {
+            throw new RuntimeException("Listing the session files in the sandbox of thread {$thread->id} failed.");
+        }
+
         $sizes = [];
 
         foreach (explode("\n", trim($result->output())) as $line) {

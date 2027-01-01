@@ -2,12 +2,9 @@
 
 namespace App\Services\Threads\Reviews;
 
-use App\Channels\GitHub\AllowedPeople;
+use App\Enums\FeedbackIntent;
 use App\Exceptions\ThreadActionRefused;
 use App\Models\PrReviewFinding;
-use App\Models\PrTeammateReview;
-use App\Models\PrTeammateReviewThread;
-use App\Models\Repository;
 use App\Models\ReviewAddressItem;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -15,15 +12,15 @@ use App\Models\User;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
-use Illuminate\Support\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
  * The open review feedback of the pull requests a thread holds, and the plan an address turn makes of it: Yak's open
- * findings (every placement, also the ones the cap cut), and what teammates who may start Yak asked for in review
- * threads and changes-requested reviews.
+ * findings (every placement, also the ones the cap cut), and what people who may start Yak asked for in review threads,
+ * in the text of their reviews and in comments on the pull request.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
  *
@@ -31,10 +28,7 @@ use Illuminate\Support\Str;
  */
 class ReviewAddressItems
 {
-    /** Statuses after which an earlier plan settled a teammate's item. */
-    private const SETTLED = ['fixed', 'wont_fix', 'handled'];
-
-    public function __construct(private readonly ThreadReviews $reviews) {}
+    public function __construct(private readonly ThreadReviews $reviews, private readonly TeammateFeedback $feedback) {}
 
     /**
      * The pull requests the thread may address: the ones it (or, for a main thread, a sub-thread) holds as primary.
@@ -44,8 +38,8 @@ class ReviewAddressItems
     public function pullRequests(Thread $thread, ?int $number = null): array
     {
         return array_values(array_filter(
-            $this->reviews->forThread($thread),
-            fn (array $row): bool => $row['isPrimary'] && ($number === null || $row['pullRequest']['number'] === $number),
+            $this->reviews->forThread($thread, $number),
+            fn (array $row): bool => $row['isPrimary'],
         ));
     }
 
@@ -60,7 +54,7 @@ class ReviewAddressItems
         $items = [];
 
         foreach ($this->pullRequests($thread, $number) as $row) {
-            array_push($items, ...$this->forPullRequest($thread, $row, $mayLookUp));
+            array_push($items, ...$this->forPullRequest($row, $mayLookUp));
         }
 
         return $items;
@@ -72,9 +66,9 @@ class ReviewAddressItems
      * @param  list<ReviewRow>  $rows
      * @return list<ReviewItem>
      */
-    public function openTeammateItems(Thread $thread, array $rows): array
+    public function openTeammateItems(array $rows): array
     {
-        $items = array_merge(...array_map(fn (array $row): array => $this->forPullRequest($thread, $row, false), $rows));
+        $items = array_merge(...array_map(fn (array $row): array => $this->forPullRequest($row, false), $rows));
 
         return array_values(array_filter($items, fn (array $item): bool => $item['source'] === 'teammate'));
     }
@@ -183,11 +177,11 @@ class ReviewAddressItems
     }
 
     /**
-     * Records what Yak did with an item.
+     * Records what Yak did with an item. A question of a person ends in an answer and never in a change.
      *
      * @throws ThreadActionRefused
      */
-    public function mark(Thread $thread, string $key, string $status, ?string $sha, ?string $why, bool $asSuggested, mixed $choice = null): ReviewAddressItem
+    public function mark(Thread $thread, string $key, string $status, ?string $sha, ?string $why, bool $asSuggested, mixed $choice = null, ?string $reply = null): ReviewAddressItem
     {
         if (! in_array($status, ReviewAddressItem::MARKS, true)) {
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, 'status is one of ' . implode(', ', ReviewAddressItem::MARKS) . '.', [], 422);
@@ -199,6 +193,10 @@ class ReviewAddressItems
             $name = User::query()->whereKey($item->taken_off_by_user_id)->value('name') ?? 'A person';
 
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "{$name} took {$key} off the plan. Leave it as it is.", [], 422);
+        }
+
+        if ($item->isFromTeammate() && $item->is_question && in_array($status, ['fixed', 'handled', 'wont_fix'], true) && ($status === 'fixed' || (blank($reply) && blank($item->reply_body)))) {
+            throw self::refused("{$key} is a question, so change no code for it. Mark it handled with the answer in `reply`; a person reads the answer before it is sent.");
         }
 
         $item->update([
@@ -288,7 +286,12 @@ class ReviewAddressItems
             throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "The reply on {$key} is already posted.", [], 422);
         }
 
-        $item->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]);
+        // Decided in the same write, so a text that a person wrote or just sent is never swapped for another one.
+        if (ReviewAddressItem::query()->whereKey($item->id)->whereNull('reply_decided_by_user_id')->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))->update(['reply_body' => Str::limit($body, 4000), 'reply_status' => 'ready', 'reply_error' => null]) === 0) {
+            throw new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, "A person took over the reply on {$key}. Leave it as it is.", [], 422);
+        }
+
+        $item->refresh();
         ThreadPageRevision::bump($thread->id);
 
         return $item;
@@ -312,13 +315,16 @@ class ReviewAddressItems
     /**
      * A person's press on an item: a row that waits for the next fix turn, which takes it into its plan. `fix` needs an
      * open item or one the loop left; `revert` a settled item with a commit; `option:<label>` a settled item that
-     * carries a choice and one of its other options. Pressing the same thing again keeps the one row.
+     * carries a choice and one of its other options. Pressing the same thing again keeps the one row. What somebody from
+     * outside wrote reaches Yak only as the text the person saw when they pressed.
+     *
+     * @param  string|null  $seenHash  {@see TeammateFeedback::textHash()} of the text on the person's screen
      *
      * @throws ThreadActionRefused
      */
-    public function request(Thread $thread, User $person, string $prUrl, string $key, string $request): ReviewAddressItem
+    public function request(Thread $thread, User $person, string $prUrl, string $key, string $request, ?string $seenHash = null): ReviewAddressItem
     {
-        return DB::transaction(function () use ($thread, $person, $prUrl, $key, $request): ReviewAddressItem {
+        return DB::transaction(function () use ($thread, $person, $prUrl, $key, $request, $seenHash): ReviewAddressItem {
             Thread::query()->whereKey($thread->id)->lockForUpdate()->first();
 
             $waiting = $this->waitingRequest($thread, $key);
@@ -346,12 +352,12 @@ class ReviewAddressItems
                     throw self::refused('Yak made no choice on this item that has that option.');
                 }
             } elseif ($request === 'fix') {
-                $open = collect($this->openItems($thread))->firstWhere('key', $key);
+                $open = $this->waitingItem($thread, $prUrl, $key);
 
                 // A person may overrule Yak on an item it decided to leave.
                 $isLeft = $prior !== null && in_array($prior->status, ['wont_fix', 'handled', 'skipped', 'held'], true);
 
-                if (! $isLeft && ($open === null || $open['pr']['url'] !== $prUrl)) {
+                if (! $isLeft && $open === null) {
                     throw self::refused('This item is not open any more.');
                 }
 
@@ -360,6 +366,11 @@ class ReviewAddressItems
                 }
 
                 $attributes = $open === null ? [] : ['repo' => $open['pr']['repo'], 'pr_number' => $open['pr']['number'], 'pr_url' => $open['pr']['url'], 'kind' => $open['kind'], 'source' => $open['source'], 'author_login' => $open['author'], 'severity' => $open['severity'], 'is_question' => $open['isQuestion'], 'file_path' => $open['file'], 'line_number' => $open['line'], 'summary' => Str::limit($open['summary'], 290)];
+
+                if (! str_starts_with($key, 'finding:')) {
+                    // The person wants the code changed, also when the comment only asked something.
+                    $attributes = [...$attributes, 'is_question' => false, 'released_text' => $this->released($prUrl, (string) ($open['pr']['repo'] ?? $prior?->repo), $key, $seenHash, $prior?->released_text)];
+                }
             } else {
                 throw self::refused('Yak does not know that request.');
             }
@@ -401,13 +412,33 @@ class ReviewAddressItems
             Thread::query()->whereKey($thread->id)->lockForUpdate()->first();
 
             $prior = ReviewAddressItem::query()->where('thread_id', $thread->id)->where('item_key', $key)->latest('id')->first();
-            $open = collect($this->openItems($thread))->firstWhere('key', $key);
+            $open = $this->waitingItem($thread, $prUrl, $key);
+            // An answer that Yak wrote and nobody sent can still be dropped.
+            $draft = $prior?->pr_url === $prUrl && $prior->isFromTeammate() && in_array($prior->reply_status, ['ready', 'failed'], true) ? $prior : null;
 
-            if ($open === null || $open['pr']['url'] !== $prUrl || $prior?->status === 'wont_fix') {
+            if (($open === null && $draft === null) || ($prior?->status === 'wont_fix' && $draft === null)) {
                 throw self::refused('This item is not open any more.');
             }
 
             $this->waitingRequest($thread, $key)?->delete();
+            $draft?->update(['reply_status' => 'withdrawn']);
+            $subject = $this->feedback->find($prUrl, (string) ($open['pr']['repo'] ?? $prior?->repo), $key);
+            $seenAt = ($subject === null ? null : TeammateFeedback::lastSaidAt($subject)) ?? now();
+
+            // The fix stands; only the reply under it goes.
+            if ($open === null && $draft->status === 'fixed') {
+                ThreadPageRevision::bump($thread->id);
+
+                return $draft;
+            }
+
+            if ($open === null) {
+                $item = $draft->replicate(['task_run_id', 'request', 'reply_body', 'reply_status', 'reply_github_id', 'reply_error', 'reply_decided_by_user_id', 'released_text']);
+                $item->fill(['status' => 'wont_fix', 'why' => "Dismissed by {$person->name}.", 'requested_by_user_id' => $person->id, 'created_at' => $seenAt])->save();
+                ThreadPageRevision::bump($thread->id);
+
+                return $item;
+            }
 
             $item = ReviewAddressItem::query()->create([
                 'thread_id' => $thread->id,
@@ -427,6 +458,7 @@ class ReviewAddressItems
                 'status' => 'wont_fix',
                 'why' => "Dismissed by {$person->name}.",
                 'requested_by_user_id' => $person->id,
+                'created_at' => $seenAt,
             ]);
             ThreadPageRevision::bump($thread->id);
 
@@ -442,33 +474,62 @@ class ReviewAddressItems
         return ReviewAddressItem::query()->where('thread_id', $thread->id)->where('item_key', $key)->whereNull('task_run_id')->whereNotNull('request')->where('status', 'queued')->first();
     }
 
+    /**
+     * An item a person may act on: every open one, also what waits for their decision.
+     *
+     * @return ReviewItem|null
+     *
+     * @throws ThreadActionRefused
+     */
+    private function waitingItem(Thread $thread, string $prUrl, string $key): ?array
+    {
+        $row = collect($this->pullRequests($thread))->first(fn (array $row): bool => $row['pullRequest']['url'] === $prUrl);
+        $item = $row === null ? null : collect($this->forPullRequest($row, false, onlyForYak: false))->firstWhere('key', $key);
+
+        if ($item !== null && $item['source'] === 'teammate' && ($this->feedback->find($prUrl, $item['pr']['repo'], $key)['clash'] ?? null) !== null) {
+            throw self::refused('Two people want different things here. Choose one of them first.');
+        }
+
+        return $item;
+    }
+
+    /**
+     * The text of somebody from outside that the press lets Yak read, or null for a person whose words Yak reads anyway.
+     * The review bar shows no text, so a press there only repeats what a person released before.
+     *
+     * @param  string|null  $before  what an earlier press released
+     *
+     * @throws ThreadActionRefused
+     */
+    private function released(string $prUrl, string $repo, string $key, ?string $seenHash, ?string $before): ?string
+    {
+        $subject = $this->feedback->find($prUrl, $repo, $key);
+
+        if ($subject === null || $subject['isPermitted']) {
+            return null;
+        }
+
+        $text = TeammateFeedback::shownText($subject['body']);
+        $isSeen = $seenHash === null ? $before === $text : hash_equals(TeammateFeedback::textHash($subject['body']), $seenHash);
+
+        if (! $isSeen) {
+            throw self::refused('The comment changed. Read it again before Yak works on it.');
+        }
+
+        return $text === '' ? throw self::refused('There is no text to read in this comment.') : $text;
+    }
+
     private static function refused(string $sentence): ThreadActionRefused
     {
         return new ThreadActionRefused(ThreadActionRefused::REVIEW_ADDRESS, $sentence, [], 422);
     }
 
     /**
-     * Whether a person may start Yak on the repository, by the numeric GitHub id a sync stored. A row without one, and a
-     * bot, never may. Asking GitHub is only for a queued job; a page reads what is known, and falls back to the verdict
-     * the sync stored, which it shows and never acts on.
-     */
-    private function mayStart(string $repoFullName, ?int $githubId, string $login, ?string $type, ?bool $storedVerdict, bool $mayLookUp): bool
-    {
-        if ($githubId === null || $githubId <= 0) {
-            return false;
-        }
-
-        $user = ['login' => $login, 'id' => $githubId, 'type' => $type ?? 'User'];
-        $people = app(AllowedPeople::class);
-
-        return $mayLookUp ? $people->permits($repoFullName, $user) : ($people->knownToPermit($repoFullName, $user) ?? $storedVerdict === true);
-    }
-
-    /**
      * @param  ReviewRow  $row
+     * @param  bool  $onlyForYak  false for everything people still wait for, also what a person must decide first
      * @return list<ReviewItem>
      */
-    private function forPullRequest(Thread $thread, array $row, bool $mayLookUp): array
+    private function forPullRequest(array $row, bool $mayLookUp, bool $onlyForYak = true): array
     {
         $pr = ['number' => $row['pullRequest']['number'], 'repo' => $row['pullRequest']['repo'], 'url' => $row['pullRequest']['url']];
         $items = [];
@@ -493,74 +554,28 @@ class ReviewAddressItems
             ];
         }
 
-        $settled = ReviewAddressItem::query()->where('pr_url', $pr['url'])->where('source', 'teammate')->whereIn('status', self::SETTLED)->get()->groupBy('item_key');
-        $repoFullName = Repository::githubNameFor($pr['repo']);
-        $mayStartById = [];
-        $mayStart = function (?int $githubId, string $login, ?string $type, ?bool $storedVerdict) use ($repoFullName, $mayLookUp, &$mayStartById): bool {
-            return $mayStartById[(int) $githubId] ??= $this->mayStart($repoFullName, $githubId, $login, $type, $storedVerdict, $mayLookUp);
-        };
+        foreach ($this->feedback->subjects($pr['url'], $pr['repo'], $mayLookUp) as $subject) {
+            $isForYak = TeammateFeedback::isForYak($subject);
 
-        foreach (PrTeammateReviewThread::query()->where('pr_url', $pr['url'])->where('is_resolved', false)->orderBy('id')->get() as $teammateThread) {
-            $key = "thread:{$teammateThread->id}";
-            // From when the item entered a plan: a comment after that is one Yak has not seen, whenever it settled.
-            $lastSettled = $settled->get($key)?->max('created_at');
-
-            if (! $mayStart($teammateThread->author_github_id, $teammateThread->author_login, $teammateThread->comments[0]['authorType'] ?? null, $teammateThread->author_permitted)) {
-                continue;
-            }
-
-            // Only what people who may start Yak wrote reaches the agent; other replies in the thread are left out.
-            $comments = array_values(array_filter($teammateThread->comments, fn (array $comment): bool => $mayStart($comment['authorId'] ?? null, $comment['author'], $comment['authorType'] ?? null, $comment['authorPermitted'] ?? null)));
-            $lastCommentAt = collect($comments)->pluck('createdAt')->filter()->max();
-
-            if ($lastSettled !== null && ($lastCommentAt === null || Carbon::parse($lastCommentAt)->lessThanOrEqualTo($lastSettled))) {
+            if ($subject['isResolved'] || $subject['isSettled'] || ($onlyForYak && ! $isForYak)) {
                 continue;
             }
 
             $items[] = [
-                'key' => $key,
-                'kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD,
+                'key' => $subject['key'],
+                'kind' => $subject['kind'],
                 'source' => 'teammate',
                 'pr' => $pr,
                 'holderThreadId' => $row['threadId'],
                 'severity' => null,
-                'isQuestion' => false,
+                'isQuestion' => $subject['intent'] === FeedbackIntent::Question,
                 'isSuggestion' => false,
-                'file' => $teammateThread->file_path,
-                'line' => $teammateThread->line_number,
-                'summary' => self::firstLine($teammateThread->body),
-                'body' => collect($comments)->map(fn (array $comment): string => "{$comment['author']}: {$comment['body']}")->implode("\n"),
-                'author' => $teammateThread->author_login,
-                'commentAuthors' => array_values(array_unique(array_column($comments, 'author'))),
-                'proof' => null,
-            ];
-        }
-
-        // A comment review leaves a teammate's standing state as it was, as on GitHub.
-        $latestByAuthor = PrTeammateReview::query()->where('pr_url', $pr['url'])->where('state', '!=', 'commented')->orderBy('id')->get()->keyBy(fn (PrTeammateReview $review): string => strtolower($review->author_login));
-
-        foreach ($latestByAuthor as $review) {
-            $key = "review:{$review->id}";
-
-            if ($review->state !== 'changes_requested' || trim((string) $review->body) === '' || $settled->has($key) || ! $mayStart($review->author_github_id, $review->author_login, null, $review->author_permitted)) {
-                continue;
-            }
-
-            $items[] = [
-                'key' => $key,
-                'kind' => ReviewAddressItem::KIND_TEAMMATE_REVIEW,
-                'source' => 'teammate',
-                'pr' => $pr,
-                'holderThreadId' => $row['threadId'],
-                'severity' => null,
-                'isQuestion' => false,
-                'isSuggestion' => false,
-                'file' => null,
-                'line' => null,
-                'summary' => self::firstLine((string) $review->body),
-                'body' => (string) $review->body,
-                'author' => $review->author_login,
-                'commentAuthors' => [$review->author_login],
+                'file' => $subject['file'],
+                'line' => $subject['line'],
+                'summary' => TeammateFeedback::summary($subject),
+                'body' => TeammateFeedback::textForYak($subject),
+                'author' => $subject['author'],
+                'commentAuthors' => array_values(array_unique([$subject['author'], ...array_column(TeammateFeedback::permittedComments($subject), 'author')])),
                 'proof' => null,
             ];
         }
@@ -578,7 +593,8 @@ class ReviewAddressItems
         return $item['severity'] === 'consider' && ! $item['isQuestion'];
     }
 
-    private static function firstLine(string $body): string
+    /** The first sentence of a comment, without its code. */
+    public static function firstLine(string $body): string
     {
         $text = trim((string) preg_replace('/\s+/u', ' ', (string) preg_replace('/```.*?```/s', ' ', str_replace(['**', '__'], '', $body))));
 

@@ -1,8 +1,10 @@
 import { Check } from 'lucide-react';
-import { TerrainMark } from '@/components/terrain/TerrainWait';
+import { RidgeMark } from '@/components/brand/RidgeMark';
 import { Fragment, useId, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
+import { Sheen } from '@/components/activity/Sheen';
 import { Elapsed } from '@/components/activity/Elapsed';
 import { OpenKeysProvider } from '@/components/activity/openKeys';
 import { StepList } from '@/components/activity/StepGroup';
@@ -30,10 +32,10 @@ function LiveWords({ item }: { item: ConversationItem }) {
         const prefix = stepPrefix(step);
 
         return (
-            <>
-                {prefix && <span className="font-mono text-[12px] text-faint">{prefix} </span>}
-                <span className="activity-sheen font-mono text-[12px]">{step.label}</span>
-            </>
+            <span className="flex items-baseline font-mono text-[12px]">
+                {prefix && <span className="shrink-0 whitespace-pre text-faint">{prefix} </span>}
+                <Sheen words={step.label} />
+            </span>
         );
     }
     if (newest?.kind === 'edits' && newest.files !== undefined && newest.files.length > 0) {
@@ -66,7 +68,7 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
                 onToggle={onToggle}
                 bodyId={bodyId}
                 testId="thread-steps-toggle"
-                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><TerrainMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><RidgeMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
                 className={isLive ? 'border border-(--accent-edge) bg-accent-soft hover:bg-accent-soft' : undefined}
                 meta={
                     <>
@@ -86,24 +88,26 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
             >
                 {isLive ? <LiveWords item={item} /> : `${prefix}${item.text}`}
             </FoldLine>
-            {isOpen && (
-                <div id={bodyId} className="mt-1 mb-2 ml-2.5 flex flex-col gap-2.5 border-l border-hair pl-4 *:ml-0!" data-testid="thread-steps-body">
-                    <OpenKeysProvider>
-                        {members.map((member, index) =>
-                            member.kind === 'text' || member.kind === 'thinking' ? (
-                                <div key={member.key} id={`message-${member.key}`} className="rounded-[10px] text-muted" data-testid="thread-steps-words">
-                                    {member.html ? <Prose html={member.html} className="text-[13px] text-muted" /> : <p className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word">{member.text}</p>}
-                                </div>
-                            ) : member.kind === 'tools' ? (
-                                <StepList key={member.key}>{member.steps?.map((step) => (step.running ? <CurrentStep key={step.key} step={step} /> : <StepRow key={step.key} step={step} />))}</StepList>
-                            ) : (
-                                <Fragment key={member.key}>{renderMember(member, index === members.length - 1)}</Fragment>
-                            ),
-                        )}
-                    </OpenKeysProvider>
-                    {children}
-                </div>
-            )}
+            <Fold isOpen={isOpen}>
+                {isOpen && (
+                    <div id={bodyId} className="mt-1 mb-2 ml-2.5 flex flex-col gap-2.5 border-l border-hair pl-4 *:ml-0!" data-testid="thread-steps-body">
+                        <OpenKeysProvider>
+                            {members.map((member, index) =>
+                                member.kind === 'text' || member.kind === 'thinking' ? (
+                                    <div key={member.key} id={`message-${member.key}`} className="rounded-[10px] text-muted" data-testid="thread-steps-words">
+                                        {member.html ? <Prose html={member.html} className="text-[13px] text-muted" /> : <p className="text-[13px] leading-relaxed whitespace-pre-wrap wrap-break-word">{member.text}</p>}
+                                    </div>
+                                ) : member.kind === 'tools' ? (
+                                    <StepList key={member.key}>{member.steps?.map((step) => (step.running ? <CurrentStep key={step.key} step={step} /> : <StepRow key={step.key} step={step} />))}</StepList>
+                                ) : (
+                                    <Fragment key={member.key}>{renderMember(member, index === members.length - 1)}</Fragment>
+                                ),
+                            )}
+                        </OpenKeysProvider>
+                        {children}
+                    </div>
+                )}
+            </Fold>
         </div>
     );
 }

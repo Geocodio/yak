@@ -1,9 +1,9 @@
 <x-layouts::auth.simple :title="__('Sign In')">
     <div class="stage" id="yak-stage">
-        <video id="yak-video" muted playsinline preload="auto" poster="{{ asset('videos/yak-walker-hair-lift-poster.jpg') }}" src="{{ asset('videos/yak-walker-hair-lift.mp4') }}"></video>
+        <video id="yak-video" muted playsinline preload="auto" poster="{{ asset('videos/yak-sunglasses-poster.jpg') }}" src="{{ asset('videos/yak-sunglasses.mp4') }}"></video>
     </div>
 
-    <h1 class="title">Y<span class="a">a</span>k.</h1>
+    <h1 class="title">Yak.</h1>
     <p class="eyebrow">Your team's coding agent</p>
 
     <a href="{{ route('auth.google') }}" data-testid="google-signin" class="btn">
@@ -19,6 +19,8 @@
     @if ($errors->any())
         <p class="error">{{ $errors->first() }}</p>
     @endif
+
+    <a href="https://geocodio.github.io/yak/" target="_blank" rel="noopener" data-testid="how-yak-works" class="how">New here? See how Yak works</a>
 
     <script>
         (function () {

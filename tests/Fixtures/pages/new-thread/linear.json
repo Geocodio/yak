@@ -1,0 +1,1014 @@
+{
+    "component": "Threads/New",
+    "props": {
+        "errors": [],
+        "userActionRuns": null,
+        "auth": {
+            "user": {
+                "id": 1,
+                "name": "Jane Cooper",
+                "email": "jane@example.com",
+                "initials": "JC",
+                "isAdmin": false
+            }
+        },
+        "flash": {
+            "success": null,
+            "error": null,
+            "link": null,
+            "connectedAccount": null,
+            "id": null
+        },
+        "embed": null,
+        "threadList": {
+            "starred": [],
+            "needsYou": [],
+            "threads": [
+                {
+                    "id": "ticket02",
+                    "title": "Work on ENG-240",
+                    "repo": "acme/app",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T08:30:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "ticket01",
+                    "title": "Work on ENG-231",
+                    "repo": "acme/app",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": false,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": "2026-03-02T08:30:00+00:00",
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                }
+            ],
+            "needsYouCount": 0,
+            "reviewCount": 0,
+            "hasAnyThreads": true,
+            "facets": {
+                "sources": [
+                    {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "count": 2
+                    }
+                ],
+                "starters": [
+                    {
+                        "key": "user:1",
+                        "name": "Jane Cooper",
+                        "avatarUrl": null,
+                        "count": 2
+                    }
+                ],
+                "repos": [
+                    {
+                        "key": "acme/app",
+                        "count": 2,
+                        "workingCount": 0
+                    }
+                ]
+            },
+            "attentionCount": 0,
+            "grouping": "state",
+            "arrangement": [],
+            "collapsedGroups": [
+                "state:merged"
+            ],
+            "merged": [],
+            "unthreadedPullRequests": {
+                "state": "ready",
+                "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
+            "views": []
+        },
+        "nav": {
+            "activeTaskCount": 0,
+            "needsYouCount": 0,
+            "hasLinearTickets": true
+        },
+        "operationsPanel": null,
+        "setup": {
+            "hasOwnAccount": true,
+            "brokenAccount": null,
+            "hasDevice": false,
+            "latestDeviceName": null,
+            "needsYakAccount": false,
+            "hasLinkedGitHub": false,
+            "opensPullRequestsAsYou": false,
+            "installCommand": "curl -fsSL http://localhost/install | sh",
+            "loginCommand": "yak login --url http://localhost",
+            "manualInstallCommands": [
+                "claude plugin marketplace add Geocodio/yak",
+                "claude plugin install yak@yak"
+            ],
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ],
+            "appName": "Yak"
+        },
+        "repositoryAccess": {
+            "state": "ready",
+            "login": null,
+            "readAt": null,
+            "canConnect": false
+        },
+        "version": null,
+        "hasAsk": true,
+        "yakUpdate": null,
+        "docs": {
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
+        },
+        "emailToYakAddress": null,
+        "attachmentLimits": {
+            "maxFiles": 8,
+            "maxFileBytes": 10485760
+        },
+        "repos": [
+            {
+                "slug": "acme/app",
+                "fullName": "acme/app",
+                "name": "Fugiat Debitis",
+                "setupStatus": "ready",
+                "setupStep": null,
+                "setupFailure": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
+            },
+            {
+                "slug": "acme/site",
+                "fullName": "acme/site",
+                "name": "Occaecati Nihil Quam",
+                "setupStatus": "ready",
+                "setupStep": null,
+                "setupFailure": null,
+                "isPublic": false,
+                "isVisibilityUnknown": false
+            }
+        ],
+        "picker": {
+            "accounts": [
+                {
+                    "id": 1,
+                    "name": "Main",
+                    "kind": "setup_token",
+                    "icon": "briefcase",
+                    "color": "violet",
+                    "isSystem": false,
+                    "isDefault": true,
+                    "defaultModel": "sonnet",
+                    "defaultEffort": null,
+                    "usable": true,
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
+                }
+            ],
+            "defaultsByRepo": {
+                "acme/app": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "acme/site": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                },
+                "workspace": {
+                    "accountId": 1,
+                    "brokenDefaultAccountId": null,
+                    "model": "sonnet",
+                    "effort": null
+                }
+            },
+            "models": [
+                {
+                    "family": "opus",
+                    "latest": {
+                        "value": "opus",
+                        "label": "Opus 5.6",
+                        "description": "For complex work and everyday tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "fable",
+                    "latest": {
+                        "value": "fable",
+                        "label": "Fable 5.2",
+                        "description": "For your toughest challenges",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "sonnet",
+                    "latest": {
+                        "value": "sonnet",
+                        "label": "Sonnet 5.5",
+                        "description": "Most efficient for simpler tasks",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                },
+                {
+                    "family": "haiku",
+                    "latest": {
+                        "value": "haiku",
+                        "label": "Haiku 5.5",
+                        "description": "Fastest for quick answers",
+                        "efforts": [
+                            "low",
+                            "medium",
+                            "high",
+                            "xhigh",
+                            "max"
+                        ]
+                    },
+                    "older": []
+                }
+            ]
+        },
+        "defaultRepo": "acme/app",
+        "defaultVisibility": "team",
+        "lastPicks": null,
+        "myPullRequests": {
+            "state": "ready",
+            "data": [],
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        },
+        "linearTickets": {
+            "connection": "connected",
+            "canConnect": false,
+            "movesTickets": true,
+            "isPersonPicked": false,
+            "email": "jane@example.com",
+            "arrangement": [],
+            "fetched": {
+                "state": "ready",
+                "data": {
+                    "person": "Jane Cooper",
+                    "urlKey": "acme",
+                    "cutOff": [],
+                    "teams": [
+                        {
+                            "key": "ENG",
+                            "name": "Engineering",
+                            "hasCycles": true,
+                            "active": {
+                                "label": "Cycle 9",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "next": {
+                                "label": "Cycle 10",
+                                "startsAt": "2026-03-05T12:00:00Z"
+                            }
+                        },
+                        {
+                            "key": "WEB",
+                            "name": "Website",
+                            "hasCycles": true,
+                            "active": {
+                                "label": "Cycle 9",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "next": null
+                        }
+                    ],
+                    "tickets": [
+                        {
+                            "id": "id-ENG-231",
+                            "identifier": "ENG-231",
+                            "title": "Invoice totals are one cent off when a line has three decimals",
+                            "url": "https://linear.app/acme/issue/ENG-231",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "In Progress",
+                            "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": {
+                                "id": "ticket01",
+                                "state": "your_turn",
+                                "stateLine": null,
+                                "ownerName": null
+                            }
+                        },
+                        {
+                            "id": "id-ENG-240",
+                            "identifier": "ENG-240",
+                            "title": "Import addresses from Excel files with more than one sheet",
+                            "url": "https://linear.app/acme/issue/ENG-240",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "In Progress",
+                            "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": {
+                                "id": "ticket02",
+                                "state": "your_turn",
+                                "stateLine": null,
+                                "ownerName": null
+                            }
+                        },
+                        {
+                            "id": "id-ENG-226",
+                            "identifier": "ENG-226",
+                            "title": "Move the nightly export to the new storage bucket",
+                            "url": "https://linear.app/acme/issue/ENG-226",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "In Progress",
+                            "stateType": "started",
+                            "stateColor": "#d9a100",
+                            "statePosition": 2,
+                            "stateProgress": 0.33,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-217",
+                            "identifier": "ENG-217",
+                            "title": "Speed up the customer search",
+                            "url": "https://linear.app/acme/issue/ENG-217",
+                            "priority": 2,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "In Review",
+                            "stateType": "started",
+                            "stateColor": "#2f9e5a",
+                            "statePosition": 3,
+                            "stateProgress": 0.67,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [
+                                {
+                                    "number": 415,
+                                    "title": "Add an index for the customer search",
+                                    "url": "https://github.com/acme/app/pull/415",
+                                    "state": "open"
+                                }
+                            ],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-244",
+                            "identifier": "ENG-244",
+                            "title": "Password reset link opens the sign-in page when two-factor is required but not set up",
+                            "url": "https://linear.app/acme/issue/ENG-244",
+                            "priority": 1,
+                            "estimate": 2,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [
+                                {
+                                    "name": "Bug",
+                                    "color": "#eb5757"
+                                },
+                                {
+                                    "name": "Customer",
+                                    "color": "#f2994a"
+                                }
+                            ],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": "Account security",
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-245",
+                            "identifier": "ENG-245",
+                            "title": "Say in the email what the link does",
+                            "url": "https://linear.app/acme/issue/ENG-245",
+                            "priority": 4,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": "ENG-244",
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-WEB-87",
+                            "identifier": "WEB-87",
+                            "title": "Settings menu closes when you scroll on a small screen",
+                            "url": "https://linear.app/acme/issue/WEB-87",
+                            "priority": 3,
+                            "estimate": 1,
+                            "teamKey": "WEB",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [
+                                {
+                                    "name": "Bug",
+                                    "color": "#eb5757"
+                                }
+                            ],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-205",
+                            "identifier": "ENG-205",
+                            "title": "Enum values in the OpenAPI file contain literal quotes",
+                            "url": "https://linear.app/acme/issue/ENG-205",
+                            "priority": 4,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-198",
+                            "identifier": "ENG-198",
+                            "title": "Send a receipt when a card payment succeeds",
+                            "url": "https://linear.app/acme/issue/ENG-198",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Done",
+                            "stateType": "completed",
+                            "stateColor": "#7a5fd0",
+                            "statePosition": 4,
+                            "stateProgress": 1,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-WEB-80",
+                            "identifier": "WEB-80",
+                            "title": "Fix the broken links in the footer",
+                            "url": "https://linear.app/acme/issue/WEB-80",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "WEB",
+                            "stateName": "Done",
+                            "stateType": "completed",
+                            "stateColor": "#7a5fd0",
+                            "statePosition": 4,
+                            "stateProgress": 1,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-247",
+                            "identifier": "ENG-247",
+                            "title": "Search returns nothing when the query ends with a space",
+                            "url": "https://linear.app/acme/issue/ENG-247",
+                            "priority": 2,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": false,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-WEB-91",
+                            "identifier": "WEB-91",
+                            "title": "The comparison table is cut off on a tablet",
+                            "url": "https://linear.app/acme/issue/WEB-91",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "WEB",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": false,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-236",
+                            "identifier": "ENG-236",
+                            "title": "Clean up the feature flags that are on for everyone",
+                            "url": "https://linear.app/acme/issue/ENG-236",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 9",
+                                "startsAt": "2026-02-19T12:00:00Z",
+                                "endsAt": "2026-03-05T12:00:00Z"
+                            },
+                            "projectName": null,
+                            "cycle": "active",
+                            "isMine": false,
+                            "isTeamPrivate": false,
+                            "thread": {
+                                "id": "ticket03",
+                                "state": "waiting_on_others",
+                                "stateLine": "Waiting on Priya Shah",
+                                "ownerName": "Priya Shah"
+                            }
+                        },
+                        {
+                            "id": "id-ENG-251",
+                            "identifier": "ENG-251",
+                            "title": "Move the first customers to the new billing",
+                            "url": "https://linear.app/acme/issue/ENG-251",
+                            "priority": 3,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": {
+                                "label": "Cycle 10",
+                                "startsAt": "2026-03-05T12:00:00Z",
+                                "endsAt": "2026-03-19T12:00:00Z"
+                            },
+                            "projectName": "Billing rewrite",
+                            "cycle": "next",
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        },
+                        {
+                            "id": "id-ENG-172",
+                            "identifier": "ENG-172",
+                            "title": "Group the audit log by day",
+                            "url": "https://linear.app/acme/issue/ENG-172",
+                            "priority": 0,
+                            "estimate": null,
+                            "teamKey": "ENG",
+                            "stateName": "Backlog",
+                            "stateType": "backlog",
+                            "stateColor": "#8b93a0",
+                            "statePosition": 1,
+                            "stateProgress": 0,
+                            "createdAt": "2026-02-20T09:00:00Z",
+                            "updatedAt": "2026-03-01T09:00:00Z",
+                            "parentIdentifier": null,
+                            "labels": [],
+                            "pullRequests": [],
+                            "cycleSpan": null,
+                            "projectName": null,
+                            "cycle": null,
+                            "isMine": true,
+                            "isTeamPrivate": false,
+                            "thread": null
+                        }
+                    ],
+                    "repositoryByTeam": {
+                        "ENG": "acme/app"
+                    }
+                },
+                "updatedAt": "2026-03-02T09:30:00+00:00",
+                "error": null
+            }
+        },
+        "follows": null
+    },
+    "url": "/threads/new",
+    "version": "c5aafb3d6669ab6d8401cac12c1ccc18",
+    "sharedProps": [
+        "errors",
+        "userActionRuns",
+        "auth",
+        "flash",
+        "embed",
+        "threadList",
+        "newThread",
+        "nav",
+        "operationsPanel",
+        "setup",
+        "repositoryAccess",
+        "version",
+        "hasAsk",
+        "yakUpdate",
+        "docs",
+        "emailToYakAddress",
+        "attachmentLimits"
+    ],
+    "answers": {
+        "/threads/new/linear-tickets/ENG-244": {
+            "state": "ready",
+            "data": {
+                "identifier": "ENG-244",
+                "bodyHtml": "<p>A person whose team requires two-factor cannot reset their password.</p>\n<p><img data-linear-image=\"/threads/new/linear-tickets/ENG-244/images/897bf75f4bd93a89c615\" alt=\"The sign-in page\" /></p>\n<blockquote data-callout=\"note\"><p>This only happens when <code>require_two_factor</code> is on.</p>\n</blockquote>\n<h2>What should happen</h2>\n<ul>\n<li><input checked=\"\" disabled=\"\" type=\"checkbox\"> Find out which check stops the link</li>\n<li><input disabled=\"\" type=\"checkbox\"> The link opens the form for a new password</li>\n</ul>\n<p>Do this before <a href=\"https://linear.app/acme/issue/ENG-251/move\" class=\"linear-mention\" data-linear-ticket=\"ENG-251\" target=\"_blank\" rel=\"noopener noreferrer\"><span class=\"linear-state\" role=\"img\" aria-label=\"Todo\" data-type=\"unstarted\" style=\"--state-color:#8b93a0;--state-progress:0\"></span><b>ENG-251</b><span>Move the first customers to the new billing</span></a>.</p>\n",
+                "assigneeName": "Jane Cooper",
+                "takenBy": null,
+                "parent": {
+                    "identifier": "ENG-190",
+                    "title": "Make two-factor work for every team",
+                    "url": "https://linear.app/acme/issue/ENG-190",
+                    "teamKey": "ENG",
+                    "isTeamPrivate": false,
+                    "stateName": "In Progress",
+                    "stateType": "started",
+                    "stateColor": "#d9a100",
+                    "stateProgress": 0.5,
+                    "childCount": 3,
+                    "doneCount": 1
+                },
+                "children": [
+                    {
+                        "identifier": "ENG-245",
+                        "title": "Say in the email what the link does",
+                        "url": "https://linear.app/acme/issue/ENG-245",
+                        "teamKey": "ENG",
+                        "isTeamPrivate": false,
+                        "stateName": "Todo",
+                        "stateType": "unstarted",
+                        "stateColor": "#8b93a0",
+                        "stateProgress": 0
+                    }
+                ],
+                "relations": [
+                    {
+                        "kind": "blocking",
+                        "ticket": {
+                            "identifier": "ENG-251",
+                            "title": "Move the first customers to the new billing",
+                            "url": "https://linear.app/acme/issue/ENG-251",
+                            "teamKey": "ENG",
+                            "isTeamPrivate": false,
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "stateProgress": 0
+                        }
+                    },
+                    {
+                        "kind": "related",
+                        "ticket": {
+                            "identifier": "ENG-300",
+                            "title": "Two-factor for the API",
+                            "url": "https://linear.app/acme/issue/ENG-300",
+                            "teamKey": "ENG",
+                            "isTeamPrivate": false,
+                            "stateName": "Todo",
+                            "stateType": "unstarted",
+                            "stateColor": "#8b93a0",
+                            "stateProgress": 0
+                        }
+                    }
+                ],
+                "comments": [
+                    {
+                        "author": "Sam Reyes",
+                        "html": "<p>Two customers wrote in about this today.</p>\n",
+                        "createdAt": "2026-03-02T06:30:00Z"
+                    }
+                ]
+            },
+            "updatedAt": "2026-03-02T09:30:00+00:00",
+            "error": null
+        }
+    },
+    "savedAt": "2026-03-02T09:30:00Z"
+}

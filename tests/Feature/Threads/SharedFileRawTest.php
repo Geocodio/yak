@@ -1,215 +1,190 @@
 <?php
 
-use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Models\Artifact;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
-use App\Services\SharedFiles\SharedFileIds;
-use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\FakeSandboxManager;
-use App\Services\Threads\ThreadArtifacts;
-use Illuminate\Support\Facades\Process;
-use Illuminate\Support\Facades\Queue;
+use App\Services\ArtifactPersister;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 beforeEach(function () {
     Storage::fake('artifacts');
-    Queue::fake();
-    $this->withoutVite();
-    $this->sandboxes = new FakeSandboxManager;
-    app()->instance(SandboxManager::class, $this->sandboxes);
     $this->owner = User::factory()->create();
     $this->stranger = User::factory()->create();
-    $this->thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->owner->id]);
-    $this->task = YakTask::factory()->create(['thread_id' => $this->thread->id]);
-    $this->dealBoard = (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
+    $thread = Thread::factory()->create(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->owner->id]);
+    $this->task = YakTask::factory()->create(['thread_id' => $thread->id]);
 });
 
-/** Collects a shared file the way a running turn does: the sandbox answers one pull. */
-function collectSharedFile(FakeSandboxManager $sandboxes, Thread $thread, string $name, string $content): Artifact
+/**
+ * A stored shared file with the kept copies of its versions, the last one current.
+ *
+ * @param  list<?string>  $versions  null is a version whose bytes Yak did not keep
+ */
+function rawStoredSharedFile(YakTask $task, string $name, array $versions): Artifact
 {
-    $sandboxes->queueExecResult(Process::result(strlen($content) . "\n/tmp/yak-pull.test"));
-    $sandboxes->queueExecResult(Process::result(base64_encode($content)));
-    app(ThreadArtifacts::class)->collectShared($thread, [$name]);
+    $disk = Storage::disk('artifacts');
+    $file = Artifact::factory()->shared($name)->create(['yak_task_id' => $task->id, 'disk_path' => "{$task->id}/shared/{$name}"]);
+    $disk->put($file->disk_path, (string) end($versions));
+    $kept = array_key_first(array_filter($versions, fn (?string $content): bool => $content !== null));
+    $file->update(['kept_from_version' => $kept === null ? null : $kept + 1]);
 
-    return Artifact::query()->shared()->where('filename', $name)->latest('id')->firstOrFail();
+    foreach ($versions as $index => $content) {
+        if ($index > 0) {
+            $file->versions()->create(['version' => $index + 1, 'content_hash' => md5((string) $content)]);
+        }
+
+        if ($content !== null) {
+            $disk->put($file->versionPath($index + 1), $content);
+        }
+    }
+
+    return $file;
 }
 
-function rawBody(TestResponse $response): string
+function servedBytes(TestResponse $response): string
 {
-    $base = $response->baseResponse;
+    $base = $response->assertOk()->baseResponse;
 
     return $base instanceof StreamedResponse
         ? $response->streamedContent()
         : (string) file_get_contents($base->getFile()->getPathname());
 }
 
-it('serves the current version with the script first in head and the sandbox policy', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+const SHARED_RAW_VARIANTS = ['', 'notes=1', 'version=1', 'notes=1&version=1', 'still=1', 'download=1', 'download=1&notes=1'];
+
+it('ends the animations of a page for its small picture and leaves the file itself as it is', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>Board</p>']);
+    $url = "/files/{$file->public_id}/raw?version=1";
+
+    expect(servedBytes($this->actingAs($this->owner)->get("{$url}&still=1")))->toStartWith('<p>Board</p>')->toContain('animation-iteration-count:1!important')
+        ->and(servedBytes($this->actingAs($this->owner)->get($url)))->toBe('<p>Board</p>');
+});
+
+it('serves the collected page with the notes script first in head and its scripts and styles as written', function () {
+    Storage::disk('artifacts')->put("{$this->task->id}/.yak-artifacts/shared/board.html", (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html')));
+    ArtifactPersister::persist($this->task);
+    $file = $this->task->artifacts()->shared()->sole();
     $script = (string) file_get_contents(public_path('yak-notes.js'));
 
-    $response = $this->actingAs($this->owner)->get(route('shared-files.raw', ['publicId' => $file->public_id, 'notes' => 1]))->assertOk();
-    $body = rawBody($response);
+    foreach (['', 'notes=1', 'notes=1&version=1'] as $query) {
+        $body = servedBytes($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?{$query}"));
 
-    expect($response->headers->get('Content-Security-Policy'))->toBe('sandbox allow-scripts')
-        ->and($body)->toContain('<head>' . '<script>' . $script . '</script>')
-        ->and(strpos($body, '<script>'))->toBeLessThan(strpos($body, '<title>'))
-        ->and($body)->toContain('data-yak-id');
+        expect($body)->toContain('for (var i = 1; i < 4 && i >= 0; i++) {')
+            ->toContain("html += '<li class=\"followup\">Follow-up ' + i + '</li>';")
+            ->toContain('.columns > .column { padding: 4px; }')
+            ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
+            ->not->toContain('</br>')
+            ->not->toContain('</img>');
+
+        if ($query !== '') {
+            expect($body)->toContain('<head><script>' . $script . '</script>')
+                ->and(strpos($body, '<script>'))->toBeLessThan(strpos($body, '<title>'));
+        }
+    }
 });
 
-it('keeps the sandbox policy, nosniff and the file name on every variant', function (string $query) {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+it('keeps the sandbox policy, nosniff and the file name on every variant', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<html><head></head><body>Hi</body></html>']);
 
-    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?{$query}")->assertOk();
+    foreach (SHARED_RAW_VARIANTS as $query) {
+        $headers = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?{$query}")->assertOk()->headers;
 
-    expect($response->headers->get('Content-Security-Policy'))->toBe('sandbox allow-scripts')
-        ->and($response->headers->get('X-Content-Type-Options'))->toBe('nosniff')
-        ->and($response->headers->get('Content-Disposition'))->toContain('filename=board.html')
-        ->and($response->headers->get('Content-Disposition'))->toStartWith($query !== '' && str_contains($query, 'download') ? 'attachment' : 'inline')
-        ->and($response->headers->get('Cache-Control'))->toContain('no-cache')
-        ->and($response->headers->get('Content-Type'))->toContain('text/html');
-})->with(['plain' => [''], 'notes' => ['notes=1'], 'version' => ['version=1'], 'notes and version' => ['notes=1&version=1'], 'download' => ['download=1'], 'download and notes' => ['download=1&notes=1']]);
-
-it('serves a kept earlier version', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-    collectSharedFile($this->sandboxes, $this->thread, 'board.html', str_replace('Harbor Supply', 'Lakeside Supply', $this->dealBoard));
-
-    $first = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1&notes=1")->assertOk());
-    $second = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=2")->assertOk());
-    $current = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw")->assertOk());
-
-    expect($first)->toContain('Harbor Supply')->not->toContain('Lakeside Supply')
-        ->and($second)->toContain('Lakeside Supply')
-        ->and($current)->toBe($second);
+        expect($headers->get('Content-Security-Policy'))->toBe('sandbox allow-scripts')
+            ->and($headers->get('X-Content-Type-Options'))->toBe('nosniff')
+            ->and($headers->get('Content-Disposition'))->toStartWith(str_contains($query, 'download') ? 'attachment' : 'inline')->toContain('filename=board.html')
+            ->and($headers->get('Cache-Control'))->toContain('no-cache')
+            ->and($headers->get('Content-Type'))->toContain('text/html');
+    }
 });
 
-it('answers 404 for a version that was not kept or does not exist', function (string $version) {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+it('serves the kept version that is asked for, and 404 for any other value', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>first</p>', '<p>second</p>']);
+    $get = fn (string $query) => $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw{$query}");
 
-    $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version={$version}")->assertNotFound();
-})->with(['unknown' => ['7'], 'zero' => ['0'], 'text' => ['abc'], 'negative' => ['-1']]);
+    expect(servedBytes($get('?version=1')))->toBe('<p>first</p>')
+        ->and(servedBytes($get('?version=2')))->toBe('<p>second</p>')
+        ->and(servedBytes($get('')))->toBe('<p>second</p>');
 
-it('answers 404 for the version before the first one a file saved earlier kept', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-    Storage::disk('artifacts')->delete($file->versionPath(1));
-    $file->update(['kept_from_version' => null]);
-    collectSharedFile($this->sandboxes, $this->thread, 'board.html', str_replace('Harbor Supply', 'Lakeside Supply', $this->dealBoard));
-
-    $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1")->assertNotFound();
-    $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=2")->assertOk();
+    foreach (['7', '3', '0', 'abc', '-1', '1.0'] as $version) {
+        $get("?version={$version}")->assertNotFound();
+    }
 });
 
-it('serves an old file\'s current version as written, without ids, and leaves the stored file unchanged', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-    Storage::disk('artifacts')->delete($file->versionPath(1));
-    $file->update(['kept_from_version' => null]);
+it('serves only the current version of a file saved before Yak kept versions, without writing a copy', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', [null]);
+    Storage::disk('artifacts')->put($file->disk_path, '<h3>Meridian</h3>');
+    $get = fn (string $query) => $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw{$query}");
 
-    $plain = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw")->assertOk());
-    $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1&notes=1")->assertOk());
-
-    expect($plain)->toBe($this->dealBoard)
-        ->and($body)->toContain('<h3>Meridian Clinics</h3>')
-        ->and(Storage::disk('artifacts')->get($file->disk_path))->toBe($this->dealBoard)
+    expect(servedBytes($get('')))->toBe('<h3>Meridian</h3>')
+        ->and(servedBytes($get('?version=1&notes=1')))->toContain('<h3>Meridian</h3>')
+        ->and(Storage::disk('artifacts')->get($file->disk_path))->toBe('<h3>Meridian</h3>')
         ->and(Storage::disk('artifacts')->exists($file->versionPath(1)))->toBeFalse();
+
+    $changed = rawStoredSharedFile($this->task, 'later.html', [null, '<p>second</p>']);
+
+    $this->actingAs($this->owner)->get("/files/{$changed->public_id}/raw?version=1")->assertNotFound();
+    $this->actingAs($this->owner)->get("/files/{$changed->public_id}/raw?version=2")->assertOk();
 });
 
-it('ignores notes for an image and serves it as before', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'chart.png', 'png-bytes');
+it('adds no notes script to a file that is not a page', function (string $name, string $type) {
+    $file = rawStoredSharedFile($this->task, $name, ["a,b\n1,2\n"]);
 
-    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1")->assertOk();
+    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1&version=1");
 
-    expect(rawBody($response))->toBe('png-bytes')->and($response->headers->get('Content-Type'))->toBe('image/png');
-});
-
-it('ignores notes for a CSV file', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'deals.csv', "a,b\n1,2\n");
-
-    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1&version=1")->assertOk();
-
-    expect(rawBody($response))->toBe("a,b\n1,2\n");
-});
+    expect(servedBytes($response))->toBe("a,b\n1,2\n")
+        ->and($response->headers->get('Content-Type'))->toContain($type);
+})->with([['chart.png', 'image/png'], ['deals.csv', 'text/csv']]);
 
 it('lets download win over notes and version', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>first</p>', '<p>second</p>']);
 
-    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?download=1&notes=1&version=9")->assertOk();
+    $response = $this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?download=1&notes=1&version=9");
 
-    expect($response->headers->get('Content-Disposition'))->toStartWith('attachment')
-        ->and(rawBody($response))->toBe($this->dealBoard);
+    expect(servedBytes($response))->toBe('<p>second</p>')
+        ->and($response->headers->get('Content-Disposition'))->toStartWith('attachment');
 });
 
-/** HTML past the size cap gets no ids, so it reaches the browser as written and the script goes where its tags are. */
-function overTheCap(string $html): string
-{
-    return $html . '<!--' . str_repeat(' ', SharedFileIds::MAX_BYTES) . '-->';
-}
+it('places the notes script in a file without a head', function (string $html, string $before) {
+    $file = rawStoredSharedFile($this->task, 'bare.html', [$html]);
+    $script = '<script>' . file_get_contents(public_path('yak-notes.js')) . '</script>';
 
-it('adds the script to a file without a head', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'plain.html', overTheCap('<html lang="en"><body><p>Hi</p></body></html>'));
-    $script = (string) file_get_contents(public_path('yak-notes.js'));
+    $body = servedBytes($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1"));
 
-    $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1")->assertOk());
+    expect($body)->toBe($before . $script . substr($html, strlen($before)));
+})->with([
+    'after the html tag' => ['<html lang="en"><body><p>Hi</p></body></html>', '<html lang="en">'],
+    'at the start when the head comes after the first 64 KiB' => [str_repeat(' ', 65536) . '<head></head>', ''],
+    'after a byte order mark, a comment and the doctype' => ["\xEF\xBB\xBF<!-- a <head> in a comment -->\n<!DOCTYPE html><p>Hi</p>", "\xEF\xBB\xBF<!-- a <head> in a comment -->\n<!DOCTYPE html>"],
+]);
 
-    expect($body)->toStartWith('<html lang="en"><script>' . $script . '</script>');
-});
+it('answers a person without thread access like a missing file until the file is shared with the team', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>Hi</p>']);
+    $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26) . '/raw')->assertNotFound()->getContent();
 
-it('adds the script to a file that starts with a byte order mark and a comment', function () {
-    $content = overTheCap("\xEF\xBB\xBF<!-- a <head> in a comment -->\n<!DOCTYPE html><p>Hi</p>");
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'bare.html', $content);
-    $script = (string) file_get_contents(public_path('yak-notes.js'));
-
-    $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?notes=1")->assertOk());
-
-    expect($body)->toStartWith("\xEF\xBB\xBF<!-- a <head> in a comment -->\n<!DOCTYPE html><script>" . $script . '</script>')
-        ->and(substr_count($body, '<script>'))->toBe(1)
-        ->and($body)->toContain('<!-- a <head> in a comment -->');
-});
-
-it('answers a signed-in person without thread access with the missing-file 404 on every variant', function (string $query) {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-    $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26) . '/raw');
-
-    $hidden = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?{$query}");
-
-    expect($hidden->getStatusCode())->toBe(404)->and($hidden->getContent())->toBe($missing->getContent());
+    foreach (SHARED_RAW_VARIANTS as $query) {
+        $hidden = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?{$query}")->assertNotFound();
+        expect($hidden->getContent())->toBe($missing);
+    }
 
     $file->update(['shared_with_team' => true]);
-    $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?{$query}")->assertOk();
-})->with(['plain' => [''], 'notes' => ['notes=1'], 'version' => ['version=1'], 'notes and version' => ['notes=1&version=1'], 'download' => ['download=1'], 'download and notes' => ['download=1&notes=1']]);
 
-it('serves the file\'s scripts, styles and line breaks as the file wrote them', function (string $query) {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-
-    $body = rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?{$query}")->assertOk());
-
-    expect($body)->toContain('for (var i = 1; i < 4 && i >= 0; i++) {')
-        ->toContain("html += '<li class=\"followup\">Follow-up ' + i + '</li>';")
-        ->toContain('.columns > .column { padding: 4px; }')
-        ->toMatch('/Call back<br data-yak-id="[^"]+">this week/')
-        ->not->toContain('</br>')
-        ->not->toContain('</img>');
-})->with(['plain' => [''], 'notes' => ['notes=1'], 'notes and version' => ['notes=1&version=1']]);
+    foreach (SHARED_RAW_VARIANTS as $query) {
+        $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?{$query}")->assertOk();
+    }
+});
 
 it('serves an earlier version of a file shared with the team only to people who can see the thread', function () {
-    $file = collectSharedFile($this->sandboxes, $this->thread, 'board.html', $this->dealBoard);
-    collectSharedFile($this->sandboxes, $this->thread, 'board.html', str_replace('Meridian Clinics', 'Redacted Co', $this->dealBoard));
-    $file->refresh()->update(['shared_with_team' => true]);
-    $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26) . '/raw');
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>Meridian Clinics</p>', '<p>Redacted Co</p>']);
+    $file->update(['shared_with_team' => true]);
+    $get = fn (User $person, string $query) => $this->actingAs($person)->get("/files/{$file->public_id}/raw{$query}");
+    $missing = $this->actingAs($this->stranger)->get('/files/' . str_repeat('0', 26) . '/raw')->getContent();
 
-    $current = rawBody($this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw")->assertOk());
-    $currentByNumber = rawBody($this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=2")->assertOk());
-    $earlier = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=1");
-    $earlierWithNotes = $this->actingAs($this->stranger)->get("/files/{$file->public_id}/raw?version=1&notes=1");
-
-    expect($current)->not->toContain('Meridian Clinics')
-        ->and($currentByNumber)->not->toContain('Meridian Clinics')
-        ->and($earlier->getStatusCode())->toBe(404)
-        ->and($earlier->getContent())->toBe($missing->getContent())
-        ->and($earlierWithNotes->getStatusCode())->toBe(404);
-
-    expect(rawBody($this->actingAs($this->owner)->get("/files/{$file->public_id}/raw?version=1")->assertOk()))->toContain('Meridian Clinics');
+    expect(servedBytes($get($this->stranger, '')))->toBe('<p>Redacted Co</p>')
+        ->and(servedBytes($get($this->stranger, '?version=2')))->toBe('<p>Redacted Co</p>')
+        ->and($get($this->stranger, '?version=1')->assertNotFound()->getContent())->toBe($missing);
+    $get($this->stranger, '?version=1&notes=1')->assertNotFound();
+    expect(servedBytes($get($this->owner, '?version=1')))->toBe('<p>Meridian Clinics</p>');
 });

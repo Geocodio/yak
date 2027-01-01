@@ -31,6 +31,7 @@ use Database\Factories\YakTaskFactory;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -74,6 +75,7 @@ use Illuminate\Support\Str;
  * @property int $deploy_resume_count
  * @property string|null $claimed_job_class
  * @property CarbonImmutable|null $pr_merged_at
+ * @property CarbonImmutable|null $previous_pr_merged_at when the pull request merged that a later push of the thread took off the task
  * @property CarbonImmutable|null $pr_closed_at
  * @property array<int, string>|null $review_replies
  * @property CarbonImmutable|null $pr_opened_at
@@ -89,6 +91,7 @@ use Illuminate\Support\Str;
  * @property CarbonImmutable|null $waiting_on_default_branch_at set while the task waits for the default branch to pass the checks that fail on both
  * @property CarbonImmutable|null $senders_recorded_at set on a flushed follow-up whose folded senders were recorded in drained_send_keys
  * @property list<string>|null $default_branch_wait_checks
+ * @property list<int>|null $awaited_fix_task_ids the tasks whose fixes the wait is for; it counts only while `waiting_on_default_branch_at` is set
  * @property string|null $default_branch_synced_sha the default branch head the branch was last updated from
  * @property string|null $slack_follow_up_user_id
  * @property CarbonImmutable|null $clarification_reminder_at
@@ -111,6 +114,15 @@ class YakTask extends Model
 
     /** Source of a task that carries a sub-thread's brief. */
     public const string SOURCE_STACK = 'stack';
+
+    /** The key in `context` that holds the internal id of the thread that started this one. */
+    public const string STARTED_FROM_THREAD = 'started_from_thread_id';
+
+    /** The key in `context` that is true when an outside text had set off the work of that thread. */
+    public const string STARTED_FROM_OUTSIDE_TEXT = 'started_from_outside_text';
+
+    /** The bytes a text column holds in MariaDB. */
+    private const int ERROR_LOG_BYTES = 65_535;
 
     protected $table = 'tasks';
 
@@ -160,12 +172,14 @@ class YakTask extends Model
             'waiting_on_default_branch_at' => 'datetime',
             'senders_recorded_at' => 'datetime',
             'default_branch_wait_checks' => 'array',
+            'awaited_fix_task_ids' => 'array',
             'cost_usd' => 'decimal:4',
             'started_at' => 'datetime',
             'dispatched_at' => 'datetime',
             'completed_at' => 'datetime',
             'interrupted_by_deploy_at' => 'datetime',
             'pr_merged_at' => 'datetime',
+            'previous_pr_merged_at' => 'datetime',
             'pr_closed_at' => 'datetime',
             'pr_opened_at' => 'datetime',
             'pr_state_checked_at' => 'datetime',
@@ -173,6 +187,16 @@ class YakTask extends Model
             'failure_kind' => ReviewFailureKind::class,
             'resets_at' => 'datetime',
         ];
+    }
+
+    /**
+     * An error can quote a whole SQL statement. It is cut to fit, so recording a failure never fails itself.
+     *
+     * @return Attribute<string|null, string|null>
+     */
+    protected function errorLog(): Attribute
+    {
+        return Attribute::make(set: fn (?string $value): ?string => $value === null ? null : mb_strcut($value, 0, self::ERROR_LOG_BYTES));
     }
 
     public function isTeleport(): bool
@@ -388,6 +412,20 @@ class YakTask extends Model
             ->where('status', CoOwnerRequestStatus::Pending)
             ->latest('id')
             ->first();
+    }
+
+    /**
+     * Whether the task was queued or claimed again since this copy of it was read, for example when a person cancelled
+     * and re-ran it. The run that holds this copy must then leave the task and what belongs to it alone.
+     *
+     * @phpstan-impure
+     */
+    public function isTakenOver(): bool
+    {
+        return ! self::query()->withoutGlobalScopes()->whereKey($this->getKey())
+            ->where('status', '!=', TaskStatus::Pending)
+            ->where('started_at', $this->started_at)
+            ->exists();
     }
 
     /**
@@ -647,6 +685,16 @@ class YakTask extends Model
         }
 
         return $id;
+    }
+
+    /**
+     * The thread whose Claude wrote this request with `create_thread`, for the person who asked for a separate thread.
+     */
+    public function startedFromThreadId(): ?int
+    {
+        $threadId = (json_decode((string) $this->context, true) ?: [])[self::STARTED_FROM_THREAD] ?? null;
+
+        return is_int($threadId) ? $threadId : null;
     }
 
     /**

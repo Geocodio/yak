@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { Button, ConfirmDialog, cn } from '@geocodio/console-ui';
 import { Check, ChevronDown, CircleQuestionMark } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { Fold } from '@/components/Fold';
 import { PinButton } from '@/components/threads/cards/PinButton';
 import { cardDraftKey, useCardDraft } from '@/components/threads/cards/useCardDraft';
 import { cancel } from '@/routes/threads';
@@ -99,7 +100,7 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
                             disabled={isDisabled}
                             onClick={() => toggle(option)}
                             className={cn(
-                                'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:min-h-0',
+                                'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-control border px-3 py-2.5 text-left text-[13px] transition-colors duration-150 focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-60 motion-reduce:transition-none sm:min-h-0',
                                 isSelected ? 'border-accent bg-accent-soft' : 'border-hair bg-panel hover:bg-panel-2',
                             )}
                             data-testid="repository-option"
@@ -122,31 +123,31 @@ export function RepositoryQuestionCard({ threadId, question, sourceKey, canCance
                                 aria-expanded={isOtherOpen}
                                 disabled={isDisabled}
                                 onClick={() => setIsOtherOpen((current) => !current)}
-                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-[13px] focus-visible:ring-2 focus-visible:ring-accent focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
+                                className="flex min-h-11 w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left text-[13px] focus-visible:outline-offset-0 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-0"
                                 data-testid="repository-other"
                             >
                                 <ChevronDown className={cn('size-4 shrink-0 text-muted transition-transform duration-150 motion-reduce:transition-none', isOtherOpen && 'rotate-180')} aria-hidden />
                                 Another repository
                             </button>
                         )}
-                        {isOtherOpen && (
-                            <div className={cn('px-3 pb-3', question.options.length === 0 && 'pt-3')}>
-                                <label htmlFor="repository-other-select" className="sr-only">Another repository</label>
-                                <select
-                                    id="repository-other-select"
-                                    value=""
-                                    disabled={isDisabled || addableOthers.length === 0}
-                                    onChange={(event) => event.target.value !== '' && toggle(event.target.value)}
-                                    className="h-11 w-full rounded-control border border-hair bg-panel px-2 font-mono text-[12.5px] text-body sm:h-9"
-                                    data-testid="repository-other-select"
-                                >
-                                    <option value="">{addableOthers.length === 0 ? 'No more repositories' : selected.length === 0 ? 'Choose a repository' : 'Add a repository'}</option>
-                                    {addableOthers.map((repo) => (
-                                        <option key={repo} value={repo}>{repo}</option>
-                                    ))}
-                                </select>
-                            </div>
-                        )}
+                        <Fold isOpen={isOtherOpen}>
+                                <div className={cn('px-3 pb-3', question.options.length === 0 && 'pt-3')}>
+                                    <label htmlFor="repository-other-select" className="sr-only">Another repository</label>
+                                    <select
+                                        id="repository-other-select"
+                                        value=""
+                                        disabled={isDisabled || addableOthers.length === 0}
+                                        onChange={(event) => event.target.value !== '' && toggle(event.target.value)}
+                                        className="h-11 w-full rounded-control border border-hair bg-panel px-2 font-mono text-[12.5px] text-body sm:h-9"
+                                        data-testid="repository-other-select"
+                                    >
+                                        <option value="">{addableOthers.length === 0 ? 'No more repositories' : selected.length === 0 ? 'Choose a repository' : 'Add a repository'}</option>
+                                        {addableOthers.map((repo) => (
+                                            <option key={repo} value={repo}>{repo}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                        </Fold>
                     </div>
                 )}
             </div>

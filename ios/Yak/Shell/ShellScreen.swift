@@ -11,6 +11,20 @@ struct ShellScreen: View {
     /// The width from which the web app shows two panes and keeps clear of the sides by itself.
     private static let twoPaneWidth: CGFloat = 900
     @State private var isNarrow = true
+    /// The notice that covers the page. It stays until the page below it shows something.
+    @State private var cover: ShellModel.Notice?
+    @State private var arrival: LandArrival?
+    @State private var isLeaving = false
+    @State private var pageOrigin = CGPoint.zero
+    @State private var coverOrigin = CGPoint.zero
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(app: AppModel, model: ShellModel, instance: Instance) {
+        self.app = app
+        self.model = model
+        self.instance = instance
+        _cover = State(initialValue: model.notice)
+    }
 
     /// A folded Duo puts the clock and the battery in a strip beside the page. The narrow page would lie under it.
     private var pageEdges: Edge.Set {
@@ -26,20 +40,41 @@ struct ShellScreen: View {
     var body: some View {
         ZStack {
             ShellWebView(model: model, dataStore: WebStorage.store(for: instance.id))
+                // Measured inside the safe area modifiers: outside of them the frame is the smaller, safe one.
+                .onGeometryChange(for: CGPoint.self) {
+                    $0.frame(in: .global).origin
+                } action: {
+                    pageOrigin = $0
+                }
                 .ignoresSafeArea(.container, edges: pageEdges)
                 .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(model.notice != nil)
-            if let notice = model.notice {
-                NoticeView(
-                    notice: notice,
-                    name: model.links.isPreview(model.address) ? model.address.host() ?? "" : instance.name,
-                    onTryAgain: model.tryAgain, onPairAgain: { app.pairAgain(instance) },
-                    onRemove: { Task { await app.remove(instance) } }
-                )
                 .overlay(alignment: .topTrailing) {
-                    if model.kind == .yak, model.pane == nil { settingsButton }
+                    if model.showsUpdatePage, model.notice == nil, model.kind == .yak, model.pane == nil {
+                        settingsButton(text: .primary, fill: .yakFill)
+                    }
                 }
-                .transition(.opacity)
+            if let notice = model.notice ?? cover {
+                NoticeView(
+                    notice: notice, retryWait: model.retryWait,
+                    name: model.links.isPreview(model.address) ? model.address.host() ?? "" : instance.name,
+                    arrival: arrival, isLeaving: isLeaving, onTryAgain: model.tryAgain,
+                    onPairAgain: { app.pairAgain(instance) }, onRemove: { Task { await app.remove(instance) } }
+                )
+                .overlay(alignment: .topLeading) {
+                    if model.kind == .yak, model.pane == nil, model.notice != nil {
+                        settingsButton(text: .onLand, fill: .onLandFill)
+                    }
+                }
+                .onGeometryChange(for: CGPoint.self) {
+                    let frame = $0.frame(in: .global)
+                    return CGPoint(x: frame.minX - $0.safeAreaInsets.leading, y: frame.minY - $0.safeAreaInsets.top)
+                } action: {
+                    coverOrigin = $0
+                }
+                // The page below takes every tap from the moment it is there.
+                .allowsHitTesting(model.notice != nil)
+                .accessibilityHidden(model.notice == nil)
             }
         }
         .background(background.ignoresSafeArea())
@@ -48,115 +83,51 @@ struct ShellScreen: View {
         } action: {
             isNarrow = $0 < Self.twoPaneWidth
         }
-        .animation(.easeInOut(duration: 0.2), value: model.notice == nil)
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: { _ in
+            // The land glides to a place that a fold or a turn has just moved.
+            if isLeaving { cover = nil }
+        }
+        .onChange(of: model.notice, initial: true) { _, notice in
+            guard let notice else { return }
+            (cover, arrival, isLeaving) = (notice, nil, false)
+        }
+        .task(id: model.notice == nil) { await uncoverPage() }
     }
 
-    /// The menu of the web app has the settings too, but it is gone while the page cannot show.
-    private var settingsButton: some View {
+    /// The land glides to its place on the home page, and fades on every other page.
+    private func uncoverPage() async {
+        guard model.notice == nil, cover != nil else { return }
+        var landing = await model.page?.landOfPage()
+        guard !Task.isCancelled, model.notice == nil else { return }
+        landing?.place.summit.x += pageOrigin.x - coverOrigin.x
+        landing?.place.summit.y += pageOrigin.y - coverOrigin.y
+        let glides = landing != nil && !reduceMotion
+        let seconds = glides ? 0.7 : reduceMotion ? 0.15 : 0.3
+        withAnimation(glides ? .smooth(duration: seconds) : .easeOut(duration: seconds)) {
+            arrival = glides ? landing : nil
+            isLeaving = true
+        }
+        do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+        cover = nil
+    }
+
+    /// The menu of the web app has the settings too, but it is gone while the page cannot show or Yak is updating.
+    private func settingsButton(text: Color, fill: Color) -> some View {
         Button {
             app.showsSettings = true
         } label: {
             Image(systemName: "slider.horizontal.3")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(text)
                 .frame(width: 44, height: 44)
-                .background(Color.yakFill, in: .circle)
+                .background(fill, in: .circle)
         }
         .buttonStyle(.plain)
         .padding(16)
         .accessibilityLabel(Text("shell.settings"))
         .accessibilityIdentifier("shell.settings")
-    }
-}
-
-/// Why the page does not show, and what the person can do.
-struct NoticeView: View {
-    let notice: ShellModel.Notice
-    let name: String
-    let onTryAgain: () -> Void
-    let onPairAgain: () -> Void
-    let onRemove: () -> Void
-
-    @State private var isConfirmingRemoval = false
-    @State private var showsOpening = false
-
-    var body: some View {
-        GeometryReader { frame in
-            ScrollView {
-                content
-                    .frame(maxWidth: 320)
-                    .padding(24)
-                    .frame(maxWidth: .infinity, minHeight: frame.size.height)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-        .background(Color.yakBackground.ignoresSafeArea())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("shell.notice")
-    }
-
-    @ViewBuilder private var content: some View {
-        if notice == .opening(isSlow: false), !showsOpening {
-            // A page that opens at once shows no message on the way.
-            Color.clear.frame(height: 1).task {
-                do { try await Task.sleep(for: .milliseconds(400)) } catch { return }
-                showsOpening = true
-            }
-        } else {
-            VStack(spacing: 24) {
-                if case .opening = notice { ProgressView().controlSize(.large).accessibilityHidden(true) }
-                VStack(spacing: 8) {
-                    Text(title).font(.yak(.title2, .bold)).accessibilityAddTraits(.isHeader)
-                    if let detail {
-                        Text(detail).foregroundStyle(Color.yakMuted).monospacedDigit()
-                            .contentTransition(.numericText())
-                    }
-                }
-                .multilineTextAlignment(.center)
-                actions
-            }
-        }
-    }
-
-    private var title: LocalizedStringKey {
-        switch notice {
-        case .opening: "notice.opening \(name)"
-        case .doesNotAnswer: "notice.doesNotAnswer \(name)"
-        case .offline: "notice.offline"
-        case .couldNotSignIn: "notice.couldNotSignIn \(name)"
-        case .signedOut: "notice.signedOut \(name)"
-        case .yakTooOld: "notice.yakTooOld \(name)"
-        case .appTooOld: "notice.appTooOld \(name)"
-        case .stopped: "notice.stopped \(name)"
-        }
-    }
-
-    private var detail: LocalizedStringKey? {
-        switch notice {
-        case .opening(isSlow: true): "notice.slow"
-        case .doesNotAnswer(let seconds?): "notice.tryingIn \(seconds)"
-        case .doesNotAnswer(nil): "notice.trying"
-        case .offline: "notice.offline.detail \(name)"
-        case .yakTooOld: "notice.yakTooOld.detail"
-        case .appTooOld: "notice.appTooOld.detail"
-        default: nil
-        }
-    }
-
-    @ViewBuilder private var actions: some View {
-        switch notice {
-        case .doesNotAnswer(let seconds):
-            Button("notice.tryNow", action: onTryAgain).buttonStyle(PrimaryButtonStyle()).disabled(seconds == nil)
-        case .opening(isSlow: true), .couldNotSignIn, .stopped, .yakTooOld:
-            Button("notice.tryAgain", action: onTryAgain).buttonStyle(PrimaryButtonStyle())
-        case .signedOut:
-            VStack(spacing: 12) {
-                Button("notice.pairAgain", action: onPairAgain).buttonStyle(PrimaryButtonStyle())
-                Button("notice.remove \(name)") { isConfirmingRemoval = true }.buttonStyle(SecondaryButtonStyle())
-                    .removalConfirmation(name: name, isPresented: $isConfirmingRemoval, onRemove: onRemove)
-            }
-        case .opening(isSlow: false), .offline, .appTooOld: EmptyView()
-        }
     }
 }
 
@@ -179,23 +150,59 @@ struct OverScreen: View {
         NavigationStack {
             ShellScreen(app: app, model: model, instance: instance)
                 .navigationBarTitleDisplayMode(.inline)
+                // The land of a notice goes up to the edge of the screen.
+                .toolbarBackgroundVisibility(model.notice == nil ? .automatic : .hidden, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button("common.done", action: onClose).accessibilityIdentifier("over.done")
+                        Button("common.done", systemImage: "xmark", action: onClose).accessibilityIdentifier(
+                            "over.done")
                     }
-                    ToolbarItem(placement: .principal) {
-                        Text(verbatim: model.address.host() ?? "")
-                            .font(.yak(.footnote, isMonospaced: true)).foregroundStyle(Color.yakMuted)
-                            .lineLimit(1).truncationMode(.middle)
-                    }
-                    ToolbarItemGroup(placement: .primaryAction) {
-                        Button("over.reload", systemImage: "arrow.clockwise") { model.tryAgain() }
-                            .disabled(model.isLoading)
-                        ShareLink(item: model.address)
-                    }
+                    ToolbarItem(placement: .principal) { AddressBar(model: model) }
+                    ToolbarItem(placement: .primaryAction) { ShareLink(item: model.address) }
                 }
         }
         .tint(Color.yakAction)
+    }
+}
+
+/// The address of the page, how far it has loaded, and the button that loads it again.
+private struct AddressBar: View {
+    let model: ShellModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 5) {
+                if model.address.scheme == "https" {
+                    Image(systemName: "lock.fill").font(.yak(.caption2)).accessibilityHidden(true)
+                }
+                Text(verbatim: model.address.host() ?? "").font(.yak(.footnote, isMonospaced: true))
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .foregroundStyle(Color.yakMuted)
+            .padding(.leading, 14)
+            .frame(maxWidth: .infinity)
+            Button("over.reload", systemImage: "arrow.clockwise") { model.tryAgain() }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 14, weight: .semibold))
+                .frame(width: 44, height: 44)
+                .contentShape(.rect)
+                .disabled(model.isLoading)
+        }
+        .frame(maxWidth: 480)
+        .frame(height: 40)
+        .background(Color.yakBackground.opacity(0.75))
+        .overlay(alignment: .bottomLeading) {
+            GeometryReader { bar in
+                Color.yakRust.frame(width: bar.size.width * model.progress, height: 2)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: model.progress)
+            }
+            .opacity(model.isLoading ? 1 : 0)
+            .animation(.easeOut(duration: 0.3), value: model.isLoading)
+            .accessibilityHidden(true)
+        }
+        .clipShape(.capsule)
     }
 }
 

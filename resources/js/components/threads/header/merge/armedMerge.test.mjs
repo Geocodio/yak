@@ -36,8 +36,8 @@ test('arming is the main button only while checks run and nothing else blocks', 
 
 test('an armed merge says who armed it and which commit merges', () => {
     assert.deepEqual(armedTitle(armed()), { tone: 'info', title: 'Squash and merge when ready: #598' });
-    assert.equal(armedBody(armed()), 'Armed by Mathias · commit a1f93c2. Merges as Mathias once the checks pass.');
-    assert.equal(armedBody(armed({ waitsForPush: true, headSha: null })), 'Waits for the next push, then for its checks. Merges as Mathias.');
+    assert.equal(armedBody(armed()), 'Armed by Mathias · commit a1f93c2. Merges as Mathias once CI passes.');
+    assert.equal(armedBody(armed({ waitsForPush: true, headSha: null })), 'Waits for the next push, then for CI. Merges as Mathias.');
     assert.deepEqual(armedActions(armed()).map(({ key }) => key), ['cancel']);
 });
 
@@ -55,7 +55,7 @@ test('a new comment, review or commit pauses with cancel, address and merge anyw
 
 test('a failing check or requested changes hold the merge and ask to address it first', () => {
     const failing = armed({ state: 'held', reason: 'check_failed', detail: { checks: ['tests (8.5)'] } });
-    assert.deepEqual(armedTitle(failing), { tone: 'fail', title: 'Holding the merge of #598: a check failed' });
+    assert.deepEqual(armedTitle(failing), { tone: 'fail', title: 'Holding the merge of #598: CI failed' });
     assert.equal(armedBody(failing), 'tests (8.5) failed on a1f93c2. Address it before Yak merges?');
     assert.deepEqual(armedActions(failing).map(({ label }) => label), ['Cancel merge', 'Fix, then merge']);
     assert.deepEqual(armedActions(armed({ state: 'held', reason: 'changes_requested' })).map(({ label }) => label), ['Cancel merge', 'Address, then merge']);
@@ -73,7 +73,7 @@ test('a missing approval or another GitHub block only offers cancel', () => {
 test('final states have no buttons and say what happened', () => {
     const merged = armed({ state: 'merged', reason: 'merged', detail: { sha: 'a1f93c2aa', branchDeleted: true } });
     assert.equal(armedTitle(merged).title, 'Merged #598 as Mathias');
-    assert.equal(armedBody(merged), 'Checks passed on a1f93c2 · squash and merge · branch deleted');
+    assert.equal(armedBody(merged), 'CI passed on a1f93c2 · squash and merge · branch deleted');
     assert.equal(armedBody(armed({ state: 'cancelled', reason: 'by_person', resolvedBy: 'Sam' })), 'Cancelled by Sam.');
     assert.equal(armedBody(armed({ state: 'cancelled', reason: 'expired' })), 'Nothing passed within a day, so Yak stopped waiting.');
     assert.deepEqual(armedActions(merged), []);
@@ -82,5 +82,16 @@ test('final states have no buttons and say what happened', () => {
 test('an armed merge says what happens to the thread when the person chose it', () => {
     assert.match(armedBody(armed({ keepsOpen: true })), /The thread stays open\.$/);
     assert.match(armedBody(armed({ keepsOpen: false })), /The thread closes after it\.$/);
-    assert.match(armedBody(armed({ keepsOpen: null })), /once the checks pass\.$/);
+    assert.match(armedBody(armed({ keepsOpen: null })), /once CI passes\.$/);
+});
+
+test('a pull request outside the thread is named with its repository, and Yak offers no fix for it', () => {
+    const outside = (overrides) => armed({ isOutside: true, ...overrides });
+    assert.equal(armedTitle(outside()).title, 'Squash and merge when ready: acme/api#598');
+    assert.equal(armedBody(outside({ headSha: null })), 'Armed by Mathias. Merges as Mathias once CI passes.');
+
+    const failing = outside({ state: 'held', reason: 'check_failed', detail: { checks: ['tests'] } });
+    assert.equal(armedBody(failing), 'tests failed on a1f93c2.');
+    assert.deepEqual(armedActions(failing).map(({ key }) => key), ['cancel']);
+    assert.deepEqual(armedActions(outside({ state: 'paused', reason: 'comment' })).map(({ key }) => key), ['cancel', 'merge_anyway']);
 });

@@ -9,7 +9,7 @@ use App\Services\Threads\NeedsYouTasks;
 use App\Services\Threads\ThreadList;
 
 /**
- * What a person's widgets show, as one hash: the needs-you count and the public ids of every running thread.
+ * What a person's widgets show, as one hash: the needs-you count, the needs-you rows and the public ids of every running thread.
  * It reads the same list and count as `GET threads?filter=mine` and the badge, so the widget and the badge never disagree.
  */
 final class WidgetFingerprint
@@ -52,6 +52,7 @@ final class WidgetFingerprint
         return [
             'widget' => hash('sha256', json_encode([
                 'needsYouCount' => NeedsYouCount::for($user, $list['needsYouCount']),
+                'needsYou' => $needy,
                 'running' => $running,
             ], JSON_THROW_ON_ERROR)),
             'needsYou' => hash('sha256', json_encode($needy, JSON_THROW_ON_ERROR)),

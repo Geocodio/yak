@@ -1,8 +1,10 @@
 <?php
 
 use App\Models\Automation;
+use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
+use App\Models\ReviewCopy;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,6 +41,18 @@ it('goes back to unique names of connections without the removed ones', function
     $migration->up();
     $migration->up();
     expect(Schema::hasColumn('connections', 'deleted_at'))->toBeTrue()->and(Schema::hasIndex('connections', ['name'], 'unique'))->toBeFalse();
+});
+
+it('takes the running copies of reviewers away with their owner, and keeps the previews', function () {
+    ReviewCopy::factory()->running()->create();
+    $preview = BranchDeployment::factory()->create();
+    $migration = require database_path('migrations/2027_01_31_000001_add_review_copies_and_cases.php');
+
+    $migration->down();
+    expect(DB::table('branch_deployments')->pluck('id')->all())->toBe([$preview->id]);
+
+    $migration->up();
+    expect(Schema::hasColumn('branch_deployments', 'review_user_id'))->toBeTrue();
 });
 
 it('adds its column twice and takes it away twice', function (string $file, string $table, string $column) {

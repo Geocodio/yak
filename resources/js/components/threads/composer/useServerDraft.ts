@@ -9,6 +9,17 @@ const MAX_RETRY_MS = 30_000;
 const TROUBLE_AFTER_MS = 5_000;
 const SAVED_SHOWN_MS = 2_000;
 
+/** Every visit on its way, and whether a draft was saved since it began: its page may still hold the text from before that save. */
+const visitsInFlight = new Map<object, boolean>();
+
+router.on('start', (event) => {
+    visitsInFlight.set(event.detail.visit, false);
+});
+// Fires after the page of the visit is drawn.
+router.on('finish', (event) => {
+    visitsInFlight.delete(event.detail.visit);
+});
+
 /** What the composer says about saving: nothing while saves work, a line once they have failed for a while. */
 export type DraftSaveStatus = 'idle' | 'offline' | 'retrying' | 'saved';
 
@@ -57,7 +68,8 @@ const localCopy = {
  * The text is saved shortly after typing stops, and at once when the page is hidden. It counts as saved only once the
  * server says so: a failed save is retried with a growing wait, and again when the browser is back online or the page
  * is shown. Until then the browser keeps its own copy, which wins over the server's older draft after a reload. A
- * draft saved elsewhere replaces the field only while the field holds nothing unsaved; when the page comes back into
+ * draft saved elsewhere replaces the field only while the field holds nothing unsaved, and never from a reload that
+ * began before the last save, because that one can bring back older text. When the page comes back into
  * view, the composer is read again so a reply started on another device shows up.
  *
  * The status stays `idle` while saves work. Once saves have failed for a few seconds it is `offline` or `retrying`,
@@ -110,6 +122,7 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
                 run.failures = 0;
                 clearTrouble(true);
                 synced.current = { threadId: current, body };
+                visitsInFlight.forEach((_, visit) => visitsInFlight.set(visit, true));
 
                 if (localCopy.read(keyFor(current)) === body) {
                     localCopy.write(keyFor(current), '');
@@ -147,7 +160,7 @@ export function useServerDraft(threadId: string, serverDraft: string, message: s
             void save(synced.current.threadId, message);
         }
 
-        if (!isOtherThread && message !== synced.current.body) {
+        if (!isOtherThread && (message !== synced.current.body || [...visitsInFlight.values()].includes(true))) {
             return;
         }
 

@@ -4,6 +4,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/yak-broker/{$path}");
 
@@ -57,9 +58,13 @@ $run = function (string $host, array $tasks, array $vars, array $stubs = []): ar
 };
 
 $render = function (string $host, array $runners) use ($run, $role): array {
-    $result = $run($host, array_map(fn (string $name): array => [
-        'ansible.builtin.template' => ['src' => $role("templates/{$name}.j2"), 'dest' => "{{ out }}/{$name}"],
-    ], ['broker.env', 'yak-broker.service']), [
+    static $rendered = [];
+    $case = $host . ' ' . implode(' ', $runners);
+    if (isset($rendered[$case])) {
+        return $rendered[$case];
+    }
+
+    $result = $run($host, array_map(fn (string $name): array => AnsibleRender::template($name, $role("templates/{$name}.j2")), ['broker.env', 'yak-broker.service']), [
         'redis_password' => 'main-secret',
         'yak_runner_names' => $runners,
         'yak_runner_redis_passwords' => ['runner-1' => 'one-secret', 'runner-2' => 'two-secret'],
@@ -67,7 +72,7 @@ $render = function (string $host, array $runners) use ($run, $role): array {
 
     expect($result['ok'])->toBeTrue($result['output']);
 
-    return $result['files'];
+    return $rendered[$case] = AnsibleRender::files($result['output']);
 };
 
 $mainEnv = "YAK_BROKER_REDIS_ADDR=127.0.0.1:6379\nYAK_BROKER_REDIS_PASSWORD=main-secret\n"
@@ -189,7 +194,7 @@ it('fails a runner whose broker never writes its reading', function (string $ans
 it('runs the broker last on a runner, checks it after the main play and builds it once', function () use ($role) {
     $plays = collect(Yaml::parseFile(base_path('ansible/playbook.yml')))->keyBy('name');
     $runners = $plays['Set up the runners'];
-    $check = $plays->last();
+    $check = $plays['Check the brokers of the runners'];
 
     expect(Arr::last($runners['roles']))->toBe(['role' => 'yak-broker', 'tags' => ['yak-broker']])
         ->and($runners['pre_tasks'][1]['tags'])->toBe(['yak-broker'])

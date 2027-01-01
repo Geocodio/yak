@@ -9,6 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Models\SandboxEviction;
 use App\Models\Thread;
+use App\Services\Ask\AskSandboxes;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -21,6 +22,7 @@ use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\UnpushedCommits;
 use App\Services\Threads\WaitingPlace;
+use App\Services\Threads\WaitingThreadMove;
 use Closure;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -45,8 +47,8 @@ class ThreadSandboxesCommand extends Command
     {
         $this->hangingServers = [];
         $this->reconcile($manager);
-        app(UnpushedCommits::class)->publishReleased();
-        app(UnpushedCommits::class)->retryDue();
+        $this->isolated(fn () => app(UnpushedCommits::class)->publishReleased());
+        $this->isolated(fn () => app(UnpushedCommits::class)->retryDue());
         $this->destroyBusyClosed($sandboxes);
         $this->pauseWokenWithoutTurn($sandboxes);
         $this->stopIdlePaused($sandboxes);
@@ -54,6 +56,8 @@ class ThreadSandboxesCommand extends Command
         $this->enforcePoolWatermark($sandboxes, $capacity);
         $this->enforceMemoryFloor($sandboxes, $capacity);
         $this->isolated(fn () => app(WaitingPlace::class)->handOut());
+        // After the line, which leaves only places that no waiting thread can use where its sandbox is.
+        $this->isolated(fn () => app(WaitingThreadMove::class)->queue());
 
         return self::SUCCESS;
     }
@@ -92,7 +96,10 @@ class ThreadSandboxesCommand extends Command
             'incus' => $actual->value,
         ]);
 
+        // Only the row that was read: a delete can have ended since, or a start.
         Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)
+            ->where('sandbox_state', $thread->sandbox_state->value)
+            ->where('sandbox_host', $thread->sandbox_host)
             ->update(['sandbox_state' => $actual->value, 'sandbox_state_changed_at' => now()]);
     }
 
@@ -113,11 +120,13 @@ class ThreadSandboxesCommand extends Command
                 app(ThreadTurns::class)->endForRemoval($thread);
                 // Before the sandbox: once nothing works in it, the next sweep does not come back here.
                 app(AutomationOutcomes::class)->threadGoesAway($thread);
+                // Named before the sandbox goes, because the thread forgets its server with it.
+                $channel = ThreadChannel::for($thread);
                 $sandboxes->destroy($thread);
                 // Ending the work opened the channel again.
                 $streams = app(BrokerStreams::class);
-                $streams->unregister(ThreadChannel::for($thread));
-                $streams->delete(ThreadChannel::for($thread));
+                $streams->unregister($channel);
+                $streams->delete($channel);
             }));
     }
 
@@ -190,7 +199,7 @@ class ThreadSandboxesCommand extends Command
     private function enforceMemoryFloor(ThreadSandbox $sandboxes, SandboxCapacity $capacity): void
     {
         while ($capacity->ramBelowFloor()) {
-            if (! $this->evictForMemory($sandboxes, $capacity, SandboxReference::LOCAL)) {
+            if (! app(AskSandboxes::class)->evictOne() && ! $this->evictForMemory($sandboxes, $capacity, SandboxReference::LOCAL)) {
                 break;
             }
         }

@@ -9,6 +9,7 @@ use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
+use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadShell;
 use App\Support\AttachmentNumbering;
 use Illuminate\Contracts\Process\ProcessResult;
@@ -45,42 +46,55 @@ function sendWithImage($test, string $message = '[Image #1] what is this?', stri
     ]);
 }
 
-it('stages the images of a turn into the sandbox and names their paths in the prompt', function () {
-    $this->fakes['commands']->shouldReceive('turn')->once()->withArgs(function ($thread, string $uuid, string $prompt) {
-        return str_starts_with($prompt, "[Yak: request from {$this->user->name}]\n\n[Image #1] what is this?")
-            && str_contains($prompt, '## Attached files')
-            && preg_match('#\[Image \#1\] `/home/yak/attachments/\d+/shot\.png`#', $prompt) === 1;
+it('stages the images of a turn into the sandbox and shows each message with its own files', function () {
+    $prompts = [];
+    $this->fakes['commands']->shouldReceive('turn')->twice()->withArgs(function ($thread, string $uuid, string $prompt) use (&$prompts) {
+        $prompts[$uuid] = $prompt;
+
+        return true;
     });
 
     sendWithImage($this)->assertSessionHas('success');
 
-    expect($this->pushed)->toHaveCount(1)->and($this->pushed[0])->toStartWith('/home/yak/attachments/');
-    expect(TaskAttachment::query()->first()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->first()->id);
-});
+    expect($this->pushed)->toHaveCount(1)->and($this->pushed[0])->toStartWith('/home/yak/attachments/')
+        ->and(TaskAttachment::query()->sole()->thread_turn_message_id)->toBe(ThreadTurnMessage::query()->sole()->id)
+        ->and(array_values($prompts)[0])->toStartWith("[Yak: request from {$this->user->name}]\n\n[Image #1] what is this?")
+        ->toContain('## Attached files')
+        ->toMatch('#\[Image \#1\] `/home/yak/attachments/\d+/shot\.png`#');
 
-it('shows the sent message with its image in the thread messages', function () {
-    $this->fakes['commands']->shouldReceive('turn');
-    sendWithImage($this);
-
-    $messages = ThreadMessagesData::for($this->thread);
-
-    expect($messages)->toHaveCount(1)
-        ->and($messages[0]['text'])->toBe('[Image #1] what is this?')
-        ->and($messages[0]['attachments'])->toHaveCount(1)
-        ->and($messages[0]['attachments'][0]['reference'])->toBe('Image #1');
-});
-
-it('shows a follow-up message only with its own files', function () {
-    $this->fakes['commands']->shouldReceive('turn');
-    sendWithImage($this);
-    $run = TaskRun::query()->latest('id')->first();
-    $run->forceFill(['turn_state' => TurnState::Completed])->save();
+    TaskRun::query()->latest('id')->first()->forceFill(['turn_state' => TurnState::Completed])->save();
     $this->thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
     $this->actingAs($this->user)->post(route('threads.messages.store', $this->thread), ['message' => 'no image here'])->assertSessionHas('success');
 
     $messages = ThreadMessagesData::for($this->thread);
 
-    expect($messages)->toHaveCount(2)->and($messages[0]['attachments'])->toHaveCount(1)->and($messages[1]['attachments'])->toHaveCount(0);
+    expect($messages)->toHaveCount(2)
+        ->and($messages[0]['text'])->toBe('[Image #1] what is this?')
+        ->and($messages[0]['attachments'])->toHaveCount(1)
+        ->and($messages[0]['attachments'][0]['reference'])->toBe('Image #1')
+        ->and($messages[1]['attachments'])->toHaveCount(0);
+});
+
+it('hands over the files of a message that waited in the queue when it starts its own turn', function () {
+    $prompts = [];
+    $this->fakes['commands']->shouldReceive('turn')->twice()->withArgs(function ($thread, string $uuid, string $prompt) use (&$prompts) {
+        $prompts[] = $prompt;
+
+        return true;
+    });
+
+    $this->actingAs($this->user)->post(route('threads.messages.store', $this->thread), ['message' => 'Start here'])->assertSessionHas('success');
+    sendWithImage($this)->assertSessionHas('success');
+    $queued = PendingSteeringMessage::query()->sole();
+    $file = $queued->attachments->sole();
+
+    TaskRun::query()->sole()->forceFill(['turn_state' => TurnState::Completed])->save();
+    $this->thread->refresh()->forceFill(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null])->save();
+    app(QueuedMessageRunner::class)->startNext($this->thread, requestId: $queued->id);
+
+    expect($prompts[1])->toContain('[Image #1] what is this?')
+        ->toContain("- [Image #1] `/home/yak/attachments/{$file->id}/shot.png`")
+        ->and($this->pushed)->toBe(["/home/yak/attachments/{$file->id}/shot.png"]);
 });
 
 it('carries the numbering on past #999', function () {
@@ -89,37 +103,21 @@ it('carries the numbering on past #999', function () {
 
     sendWithImage($this, 'Next one [Image #1000]', 'Image #1000')->assertSessionHasNoErrors();
 
-    $sent = TaskAttachment::query()->whereNotNull('thread_turn_message_id')->sole();
-
-    expect($sent->reference)->toBe('Image #1000')
+    expect(TaskAttachment::query()->whereNotNull('thread_turn_message_id')->sole()->reference)->toBe('Image #1000')
         ->and(AttachmentNumbering::nextNumberFor($this->task->conversation()))->toBe(1001);
 });
 
-it('re-labels a sent file whose label an earlier message already used', function () {
+it('re-labels a sent or queued file whose label an earlier message already used', function () {
     $this->fakes['commands']->shouldReceive('turn');
     TaskAttachment::factory()->for($this->task, 'task')->create(['reference' => 'Image #1']);
 
     sendWithImage($this, 'Compare with [Image #1]')->assertSessionHas('success');
-
     $message = ThreadTurnMessage::query()->sole();
-
-    expect($message->text)->toBe('Compare with [Image #2]')
-        ->and(TaskAttachment::query()->where('thread_turn_message_id', $message->id)->sole()->reference)->toBe('Image #2');
-});
-
-it('re-labels a file queued behind a running turn', function () {
-    $this->fakes['commands']->shouldReceive('turn');
-    TaskAttachment::factory()->for($this->task, 'task')->create(['reference' => 'Image #1']);
-    sendWithImage($this, 'first');
-
-    $this->actingAs($this->user)->post(route('threads.messages.store', $this->thread), [
-        'message' => 'And [Image #1]',
-        'attachments' => [UploadedFile::fake()->image('again.png')],
-        'attachment_refs' => ['Image #1'],
-    ])->assertSessionHas('success');
-
+    sendWithImage($this, 'And [Image #1]')->assertSessionHas('success');
     $queued = PendingSteeringMessage::query()->sole();
 
-    expect($queued->text)->toBe('And [Image #3]')
+    expect($message->text)->toBe('Compare with [Image #2]')
+        ->and(TaskAttachment::query()->where('thread_turn_message_id', $message->id)->sole()->reference)->toBe('Image #2')
+        ->and($queued->text)->toBe('And [Image #3]')
         ->and($queued->attachments->first()->reference)->toBe('Image #3');
 });

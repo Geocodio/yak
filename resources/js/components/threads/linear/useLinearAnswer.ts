@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LinearAnswer } from '@/types/threads';
 
-const MAX_TRIES = 10;
-
 /**
  * What a Linear route answers. It asks after `delayMs`, and again every `pollMs` while Linear has not answered yet; data that
- * is only out of date stays on screen meanwhile. A null URL asks nothing.
+ * is only out of date stays on screen meanwhile. After `maxTries` questions it counts as no answer. A null URL asks nothing.
  */
-export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs = 1500 }: { delayMs?: number; pollMs?: number } = {}): { answer: LinearAnswer<Data> | null; retry: () => void } {
+export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs = 1500, maxTries = 10 }: { delayMs?: number; pollMs?: number; maxTries?: number } = {}): { answer: LinearAnswer<Data> | null; retry: () => void } {
     const [answer, setAnswer] = useState<LinearAnswer<Data> | null>(null);
     const [attempt, setAttempt] = useState(0);
     /** The URL a person pressed Try again for, until it is asked: that one question skips the wait that follows a failed read. */
@@ -37,11 +35,11 @@ export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs 
 
                     const isWaiting = next.state === 'loading' || next.state === 'refreshing';
 
-                    if (isWaiting && next.data === null && tries >= MAX_TRIES) {
-                        setAnswer({ state: 'unreachable', data: null, updatedAt: null, error: null });
+                    if (isWaiting && tries >= maxTries) {
+                        setAnswer({ ...next, state: 'unreachable' });
                     } else {
                         setAnswer(next);
-                        if (isWaiting && tries < MAX_TRIES) {
+                        if (isWaiting) {
                             timer = setTimeout(ask, pollMs);
                         }
                     }
@@ -56,7 +54,7 @@ export function useLinearAnswer<Data>(url: string | null, { delayMs = 0, pollMs 
             controller.abort();
             clearTimeout(timer);
         };
-    }, [url, attempt, delayMs, pollMs]);
+    }, [url, attempt, delayMs, pollMs, maxTries]);
 
     const retry = () => {
         retriedUrl.current = url;

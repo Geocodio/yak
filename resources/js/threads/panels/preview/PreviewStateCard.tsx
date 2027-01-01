@@ -1,13 +1,13 @@
 import { router, usePage } from '@inertiajs/react';
 import { Button, cn } from '@geocodio/console-ui';
-import { AlertTriangle, ChevronRight, FileQuestion, Monitor, Trash2, Lock } from 'lucide-react';
+import { AlertTriangle, FileQuestion, Monitor, Trash2, Lock } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CopyableAddress } from '@/components/CopyableAddress';
 import type { SharedProps } from '@/types/shared';
 import type { ThreadPreviewData, ThreadPreviewSetup, ThreadPreviewState } from '@/types/threads';
 import { store as storeMessage } from '@/routes/threads/messages';
 import { stepStatuses } from './previewState';
-import { TerrainWait } from '@/components/terrain/TerrainWait';
+import { SandboxWait } from '@/components/terrain/SandboxWait';
 
 type Props = {
     state: ThreadPreviewState;
@@ -36,21 +36,32 @@ health_probe_path: /`;
 const ASK_FIX_MESSAGE = 'The preview did not start. Please find out why and fix it.';
 const ASK_ADD_MANIFEST_MESSAGE = 'Please set up the preview: add a .yak/preview.yml and check that the app starts.';
 
-const STEPS = [
-    { current: 'Waking the sandbox', done: 'Sandbox awake' },
-    { current: 'Starting the dev server', done: 'Dev server started' },
-    { current: 'Waiting for the app to answer', done: 'App answered' },
-];
+const START_STEP = { upcoming: 'Start the dev server', current: 'Starting the dev server', done: 'Dev server started' };
+const ANSWER_STEP = { upcoming: 'Open the app', current: 'Waiting for the app to answer', done: 'App answered' };
 
-export function PreviewCard({ icon, title, subtitle, children, testId, isCompact = false }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string; isCompact?: boolean }) {
+/** What the first step of a wait says: the sandbox is made, waits for a place, or wakes. */
+function sandboxStep(state: ThreadPreviewState): { upcoming: string; current: string; done: string } {
+    switch (state) {
+        case 'not_created':
+            return { upcoming: 'Create the sandbox', current: 'Creating the sandbox', done: 'Sandbox ready' };
+        case 'not_started':
+            return { upcoming: 'Create the sandbox', current: 'Waiting to create the sandbox', done: 'Sandbox ready' };
+        case 'waiting_for_slot':
+            return { upcoming: 'Wait for a free sandbox', current: 'Waiting for a free sandbox', done: 'Sandbox ready' };
+        default:
+            return { upcoming: 'Wake the sandbox', current: 'Waking the sandbox', done: 'Sandbox ready' };
+    }
+}
+
+export function PreviewCard({ icon, title, subtitle, children, testId, isCompact = false, isWide = false }: { icon: ReactNode; title: string; subtitle?: string; children?: ReactNode; testId: string; isCompact?: boolean; isWide?: boolean }) {
     return (
         <div className={cn('flex items-center justify-center', isCompact ? 'shrink-0 p-3' : 'min-h-0 flex-1 overflow-auto p-6')} data-testid={testId}>
-            <div className="flex w-full max-w-md flex-col gap-4 rounded-card border border-hair bg-panel p-5">
+            <div className={cn('flex w-full min-w-0 flex-col gap-4 rounded-card border border-hair bg-panel p-5', isWide ? 'max-w-2xl' : 'max-w-md')}>
                 <div className="flex items-start gap-3">
                     <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-pill bg-panel-2 text-muted">{icon}</span>
                     <div className="min-w-0">
                         <h2 className="text-[15px] font-semibold text-body">{title}</h2>
-                        {subtitle !== undefined && <p className="text-[13px] text-muted">{subtitle}</p>}
+                        {subtitle !== undefined && <p className="text-[13px] break-words text-muted">{subtitle}</p>}
                     </div>
                 </div>
                 {children}
@@ -74,38 +85,37 @@ function LogTail({ lines, label }: { lines: string[]; label?: string }) {
     );
 }
 
-/** A collapsible, open-by-default view of the command Yak runs and its newest output, scrolled to the latest line. */
-function ActivityPanel({ state, command, lines }: { state: ThreadPreviewState; command: string | null; lines: string[] }) {
+/**
+ * Output that grows, scrolled to its newest line. A person who scrolls up stays there until they go back to the end.
+ * `version` changes with every new line.
+ */
+export function DevServerOutput({ children, version, toolbar, label, className, testId = 'preview-log' }: { children: ReactNode; version: unknown; toolbar?: (isFollowing: boolean, follow: () => void) => ReactNode; label?: string; className?: string; testId?: string }) {
     const outputRef = useRef<HTMLPreElement>(null);
+    const [isFollowing, setIsFollowing] = useState(true);
 
     useEffect(() => {
         const output = outputRef.current;
 
-        if (output !== null) {
+        if (output !== null && isFollowing) {
             output.scrollTop = output.scrollHeight;
         }
-    }, [lines]);
-
-    const isStarting = state === 'starting_dev_server';
-    const placeholder =
-        state === 'waiting_for_slot' ? 'Waiting for a free sandbox.' : isStarting ? 'Waiting for the first output.' : 'Resuming the sandbox. Output starts once the dev server runs.';
+    }, [version, isFollowing]);
 
     return (
-        <details open className="group rounded-chip border border-hair bg-app" data-testid="preview-activity">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-2.5 py-2 text-[12.5px] text-muted [&::-webkit-details-marker]:hidden">
-                <ChevronRight size={12} className="transition-transform group-open:rotate-90" aria-hidden="true" />
-                <span className="h-1.5 w-1.5 animate-pulse rounded-pill bg-ok" aria-hidden="true" />
-                <span className="font-medium text-body">What's running</span>
-            </summary>
+        <>
+            {toolbar?.(isFollowing, () => setIsFollowing(true))}
             <pre
                 ref={outputRef}
-                className="max-h-42 overflow-auto border-t border-hair px-2.5 py-2 font-mono text-[11.5px] leading-5 break-all whitespace-pre-wrap text-muted"
-                data-testid="preview-log"
+                tabIndex={0}
+                role={label === undefined ? undefined : 'region'}
+                aria-label={label}
+                onScroll={({ currentTarget }) => setIsFollowing(currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 24)}
+                className={cn('mt-4 max-h-42 overflow-auto rounded-chip border border-hair bg-app px-2.5 py-2 font-mono text-[11.5px] leading-5 break-all whitespace-pre-wrap text-muted', className)}
+                data-testid={testId}
             >
-                {isStarting && command !== null && <span className="text-body">{`$ ${command}\n`}</span>}
-                {isStarting && lines.length > 0 ? lines.join('\n') : placeholder}
+                {children}
             </pre>
-        </details>
+        </>
     );
 }
 
@@ -141,31 +151,37 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
     }
 
     switch (state) {
+        case 'not_created':
+        case 'not_started':
         case 'sandbox_asleep':
         case 'waking_sandbox':
         case 'starting_dev_server':
         case 'waiting_for_slot': {
             const statuses = stepStatuses(state);
-            const isWaiting = state === 'waiting_for_slot';
-            const steps = STEPS.map((step, index) => ({ key: step.current, label: statuses[index] === 'done' ? step.done : step.current, state: statuses[index] === 'active' ? ('current' as const) : statuses[index] === 'done' ? ('done' as const) : ('upcoming' as const) }));
-            const current = isWaiting ? 'Waiting for a free sandbox' : (steps.find((step) => step.state === 'current')?.label ?? null);
+            const steps = [sandboxStep(state), START_STEP, ANSWER_STEP].map((step, index) => {
+                const status = statuses[index] === 'active' ? ('current' as const) : statuses[index] === 'done' ? ('done' as const) : ('upcoming' as const);
+
+                return { key: String(index), label: step[status], state: status };
+            });
 
             return (
-                <div className={cn('flex flex-col gap-4 p-4 sm:p-6', isCompact ? 'shrink-0' : 'min-h-0 flex-1 overflow-auto')} data-testid="preview-state-waking">
-                    {extra}
-                    <TerrainWait steps={steps} current={current} since={waitingSince} testId="preview-progress" />
-                    <p className="text-[13px] text-muted">
-                        {isWaiting
-                            ? 'All of your awake sandbox slots are in use. This starts as soon as one frees up.'
-                            : state === 'starting_dev_server'
-                              ? "Running the repo's cold_start command"
-                              : 'The sandbox was paused to save capacity. Waking takes about 10 seconds.'}
-                    </p>
-                    <ActivityPanel state={state} command={preview.coldStartCommand} lines={log} />
-                    <a href={docsUrl} target="_blank" rel="noreferrer" className="text-[13px] text-accent-text hover:underline">
-                        How previews wake up
-                    </a>
-                </div>
+                <SandboxWait
+                    title="Getting the preview ready"
+                    subtitle={state === 'waiting_for_slot' ? 'All of your sandbox slots are in use. This starts as soon as one frees up.' : state === 'not_started' ? 'Yak creates the sandbox when it starts on your message.' : 'The app opens here by itself.'}
+                    steps={steps}
+                    since={state === 'not_started' ? null : waitingSince}
+                    isCompact={isCompact}
+                    testId="preview-state-waking"
+                    stepsTestId="preview-progress"
+                >
+                    {state === 'starting_dev_server' && (preview.coldStartCommand !== null || log.length > 0) && (
+                        <DevServerOutput version={log}>
+                            {preview.coldStartCommand !== null && <span className="text-body">{`$ ${preview.coldStartCommand}\n`}</span>}
+                            {log.join('\n')}
+                        </DevServerOutput>
+                    )}
+                    {extra !== undefined && <div className="mt-4 border-t border-hair pt-4">{extra}</div>}
+                </SandboxWait>
             );
         }
 
@@ -278,20 +294,21 @@ export function PreviewStateCard({ state, threadId, preview, canDrive, canRestor
                 </PreviewCard>
             );
 
+        case 'create_failed':
         case 'destroyed':
             return (
                 <PreviewCard
-                    testId="preview-state-destroyed"
+                    testId={state === 'destroyed' ? 'preview-state-destroyed' : 'preview-state-create-failed'}
                     isCompact={isCompact}
-                    icon={<Trash2 size={16} />}
-                    title="The sandbox was removed"
-                    subtitle="Sandboxes are removed after a long time without use. The thread history is kept."
+                    icon={state === 'destroyed' ? <Trash2 size={16} /> : <AlertTriangle size={16} className="text-fail" />}
+                    title={state === 'destroyed' ? 'The sandbox was removed' : 'The sandbox could not be created'}
+                    subtitle={state === 'destroyed' ? 'Sandboxes are removed after a long time without use. The thread history is kept.' : 'Your message is saved. Yak starts on it as soon as a new try works.'}
                 >
                     {extra}
                     {canRestore ? (
                         <div>
                             <Button variant="primary" pending={isRestoring} onClick={onRestore} data-testid="preview-restore">
-                                Restore preview
+                                {state === 'destroyed' ? 'Restore preview' : 'Try again'}
                             </Button>
                         </div>
                     ) : (

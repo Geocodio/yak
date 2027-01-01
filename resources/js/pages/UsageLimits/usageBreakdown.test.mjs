@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { breakdownFor, firstBusyAccount, nextLimit, periodLabel, shareBars, usd } from './usageBreakdown.ts';
 
-const groups = (deep, fast, thread, setup) => ({ deep: { runs: deep[0], costUsd: deep[1] }, fast: { runs: fast[0], costUsd: fast[1] }, thread: { runs: thread[0], costUsd: thread[1] }, setup: { runs: setup[0], costUsd: setup[1] } });
+const groups = (deep, fast, thread, setup, ask = [0, 0]) => ({ ask: { runs: ask[0], costUsd: ask[1] }, deep: { runs: deep[0], costUsd: deep[1] }, fast: { runs: fast[0], costUsd: fast[1] }, thread: { runs: thread[0], costUsd: thread[1] }, setup: { runs: setup[0], costUsd: setup[1] } });
 const periods = [
     { accountId: 1, days: 14, groups: groups([55, 217.25], [384, 183.92], [245, 156.58], [45, 18.1]) },
     { accountId: 2, days: 14, groups: groups([0, 0], [0, 0], [0, 0], [0, 0]) },
 ];
 
-test('splits an account into the four kinds of work with their shares', () => {
+test('splits an account into its kinds of work with their shares', () => {
     const breakdown = breakdownFor(periods, 1, 14);
 
     assert.equal(breakdown.runs, 729);

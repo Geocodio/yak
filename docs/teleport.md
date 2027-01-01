@@ -4,7 +4,7 @@ Teleport moves a Claude Code session, and the git branch it works on, between yo
 
 A thread has one owner at a time:
 
-- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the **Teleported** group of your thread list. Teammates see it under **Waiting on others**.
+- While a thread is on your computer, Yak runs no turns on it. Preview, terminal and [ssh](ssh.md) are unavailable. The dashboard shows the thread as it was when it left Yak. A card stands in place of the message box, a badge beside the title names the computer, and the thread is in the group **On your computer** of your thread list. Teammates see it under **Waiting on others**.
 - While a thread is on Yak, the local session is read-only. Claude Code on your computer refuses new prompts in it until you teleport the thread back or clear the marker (see [yak marker](cli.md#yak-marker)).
 
 Only committed work travels, through GitHub. The session transcript travels through Yak.
@@ -63,7 +63,7 @@ The shortest way up and back:
 
 1. In a checkout of a repo that is on Yak, start Claude Code and work as usual. Commit what you want to keep.
 2. Run `/yak:yak teleport` in the session. Yak takes the branch and the session, and the session becomes read-only. The output ends with a link to the thread.
-3. Work with Claude in the thread page. When you want it back, open the thread, select "Teleport to computer" and run the command it shows (`yak teleport <thread>`) in your checkout of that repo.
+3. Work with Claude in the thread page. When you want it back, open the thread, select "Teleport to your computer" in the **…** menu and run the command it shows (`yak teleport <thread>`) in your checkout of that repo.
 4. Claude Code opens the same session with `claude --resume`. Yak runs no turns on the thread until you teleport it up again.
 
 ## Teleport to Yak
@@ -94,6 +94,8 @@ If every sandbox slot is busy, the thread is on Yak and starts when one is free.
 - The Claude session: transcript, subagent transcripts, tool results and changed memory files.
 - Subagents that are still running, and their git worktrees (see [Running subagents](#running-subagents)).
 - Your git name and email, so commits on the thread carry them.
+
+The files of a [project](projects.md) stay on Yak, in both directions. The thread has them again when it is back.
 
 The upload resumes after an interruption. If your connection drops, the command says "Run yak teleport again to resume it". If Yak's copy of the session differs from yours, nothing is overwritten and the teleport is cancelled.
 
@@ -237,7 +239,7 @@ When you teleport up from the dashboard command, the dialog has a checkbox "Send
 
 | Where | Account |
 | --- | --- |
-| Thread on Yak | The thread's fixed Claude account. See [claude-accounts.md](claude-accounts.md). |
+| Thread on Yak | The thread's Claude account. See [claude-accounts.md](claude-accounts.md). |
 | Thread on your computer | Your local Claude Code login. |
 
 The command tells you both ways: "Yak runs it under the <account> Claude account; turns you run here use your local Claude login." and "Turns you run here use your local Claude login, not the <account> account."

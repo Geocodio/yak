@@ -95,7 +95,7 @@ struct NotificationSettings: View {
         switch push.authorization {
         case .notDetermined:
             Section {
-                Button("settings.notify.turnOn") { Task { await push.turnOn() } }
+                Button("settings.notify.turnOn", systemImage: "bell") { Task { await push.turnOn() } }
                     .accessibilityIdentifier("settings.notify.turnOn")
             }
         case .denied:
@@ -146,7 +146,7 @@ struct NotificationSettings: View {
                         Text("settings.test.sending")
                     }
                 case .sent: Label("settings.test.sent", systemImage: "checkmark")
-                case .idle, .failed: Text("settings.test.send")
+                case .idle, .failed: Label("settings.test.send", systemImage: "bell")
                 }
             }
             .disabled(model.test == .sending)

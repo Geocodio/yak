@@ -55,6 +55,8 @@ export function showActions({ threadId, dockPanelIds, hasChanges, parent, canAdd
         },
         ...panel('terminal', 'Show terminal', ['shell', 'console', 'command line'], { shortcut: 'showTerminal' }),
         ...panel('preview', 'Show preview panel', ['site', 'app', 'browser']),
+        ...panel('agents', 'Show subagents', ['agents', 'helpers']),
+        ...panel('review', 'Show feedback', ['review', 'findings', 'pull request']),
         { id: 'thread-show-conversation', label: 'Show conversation', keywords: ['chat', 'messages', 'close panel'], shortcut: 'showConversation', run: () => handlers.showConversation() },
         ...(hasOverview ? [{ id: 'thread-toggle-overview', label: 'Toggle the overview', keywords: ['rail', 'sidebar', 'environment', 'details'], run: () => handlers.toggleOverview() }] : []),
         ...(canAddSubThread ? [{ id: 'thread-add-sub-thread', label: 'Add a sub-thread', keywords: ['stack', 'child', 'split', 'new'], run: () => handlers.addSubThread() }] : []),
@@ -142,7 +144,7 @@ export function headerActions({ threadId, parentThreadId = null, isOwner, visibi
                       keywords: ['later', 'remind', 'postpone', 'hide', 'sleep', 'until', 'tomorrow'],
                       steps: {
                           title: 'Snooze until',
-                          placeholder: '3 days, next tuesday, jan 12',
+                          placeholder: '1 hour, 3 days, next tuesday',
                           items: (query: string) => snoozeChoices(query).choices.map(({ key, label, until }) => ({ id: `thread-snooze-${key}`, label, keywords: [], hint: snoozeDay(until), run: () => snoozeThread(threadId, until, snoozedUntil) })),
                       },
                   },

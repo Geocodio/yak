@@ -1,4 +1,5 @@
 import { Link } from '@inertiajs/react';
+import { Button } from '@geocodio/console-ui';
 import type { NewThreadPageData } from '@/types/threads';
 
 type PickerAccount = NewThreadPageData['picker']['accounts'][number];
@@ -50,5 +51,16 @@ export function BrokenDefaultNote({ brokenName, fallbackName, accountsUrl }: { b
                 Replace the secret
             </Link>
         </p>
+    );
+}
+
+/** The thread runs on another account than these repositories are set to. It can still start: the person decides. */
+export function AccountMismatchNote({ accountName, repos, disabled, onUse }: { accountName: string; repos: string[]; disabled: boolean; onUse: () => void }) {
+    return (
+        <div role="status" className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 border-t border-hair bg-warn-soft px-3 py-2 text-[12.5px]" data-testid="start-account-mismatch">
+            <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{new Intl.ListFormat('en-US').format(repos)} {repos.length === 1 ? 'is' : 'are'} set to run on {accountName}.</span>
+            <Button variant="secondary" className="h-7 px-2.5 text-[12.5px]" disabled={disabled} onClick={onUse}>Use {accountName}</Button>
+        </div>
     );
 }

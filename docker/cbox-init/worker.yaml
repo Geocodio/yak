@@ -42,7 +42,7 @@ processes:
 
   yak-claude-worker:
     command: ["run-logged", "--worker", "yak-claude-worker.log", "yak-claude-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-claude,yak-one-shots", "--timeout=3600", "--memory=8192", "--tries=3", "--sleep=3"]
-    scale: 4
+    scale: 8
     working_dir: /app
     restart: always
     shutdown:
@@ -110,6 +110,17 @@ processes:
   yak-interactive-worker:
     command: ["run-logged", "--worker", "yak-interactive-worker.log", "yak-interactive-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-interactive", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
     scale: 4
+    working_dir: /app
+    restart: always
+    shutdown:
+      signal: SIGTERM
+      timeout: 910
+      kill_signal: SIGUSR1
+      kill_timeout: 5
+
+  yak-ask-worker:
+    command: ["run-logged", "--worker", "yak-ask-worker.log", "yak-ask-worker-error.log", "php", "/app/artisan", "queue:work", "redis", "--queue=yak-ask", "--timeout=900", "--memory=512", "--tries=1", "--sleep=1"]
+    scale: 6
     working_dir: /app
     restart: always
     shutdown:

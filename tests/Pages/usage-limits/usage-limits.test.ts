@@ -81,7 +81,7 @@ test.describe('the usage limits of the accounts a person can see', () => {
         expect(sent.body).toMatchObject({ account_id: yak.props.accounts.find((account: { name: string }) => account.name === 'Personal').id });
         await expect(dialog).toBeHidden();
         await expect(card.getByTestId('usage-chip')).toHaveText('Covered by Personal');
-        await expect(card.getByTestId('cover-callout')).toContainText('Reviews run on Personal until 10:20. Covered by you.');
+        await expect(card.getByTestId('cover-callout')).toContainText('Yak checks run on Personal until 10:20. Covered by you.');
         await expect(card.getByTestId('limit-callout')).toHaveCount(0);
     });
 
@@ -94,7 +94,7 @@ test.describe('the usage limits of the accounts a person can see', () => {
 
         await expect(page.getByTestId('usage-card').first().getByTestId('cover-callout')).toContainText('Covered by Priya Patel.');
         await expect(page.getByTestId('cover-stop')).toHaveCount(0);
-        await expect(page.getByTestId('usage-card').filter({ hasText: 'Work' }).getByTestId('covering-callout')).toHaveText("Covering Yak's reviews until 10:20.");
+        await expect(page.getByTestId('usage-card').filter({ hasText: 'Work' }).getByTestId('covering-callout')).toHaveText("Covering Yak's checks until 10:20.");
     });
 
     test('does not offer a cover to a person without an own account that works', async ({ yak, page }) => {
@@ -222,17 +222,17 @@ test.describe('where the usage of an account goes', () => {
         const section = page.getByTestId('usage-breakdown');
 
         await expect(section.getByTestId('breakdown-total')).toHaveText('$83.00');
-        await expect(section.getByTestId('breakdown-row')).toHaveText([/Deep reviews\s*12\s*\$4\.25\s*\$51\.00\s*61%/, /Fast reviews\s*30/, /Thread work\s*25/, /Setup\s*4/]);
+        await expect(section.getByTestId('breakdown-row')).toHaveText([/Deep checks\s*12\s*\$4\.25\s*\$51\.00\s*61%/, /First checks\s*30/, /Thread work\s*25/, /Setup\s*4/]);
         await section.getByRole('button', { name: 'Work', exact: true }).click();
         await expect(section.getByTestId('breakdown-total')).toHaveText('$9.00');
-        await expect(section.getByRole('button', { name: 'Deep reviews' })).toBeDisabled();
+        await expect(section.getByRole('button', { name: 'Deep checks' })).toBeDisabled();
     });
 
     test('opens deep reviews in place with their parts, models and pull requests, ten at a time', async ({ yak, page }) => {
         await yak.open(page_);
         const section = page.getByTestId('usage-breakdown');
 
-        await section.getByRole('button', { name: 'Deep reviews' }).click();
+        await section.getByRole('button', { name: 'Deep checks' }).click();
         const sent = await yak.waitForSent('GET', '/usage');
         expect(sent.query).toMatchObject({ 'detail[group]': 'deep', 'detail[days]': '14', 'detail[limit]': '10' });
 
@@ -248,7 +248,7 @@ test.describe('where the usage of an account goes', () => {
         await detail.getByTestId('usage-more').click();
         expect((await yak.waitForSent('GET', '/usage', 2)).query).toMatchObject({ 'detail[limit]': '20' });
 
-        await section.getByRole('button', { name: 'Deep reviews' }).click();
+        await section.getByRole('button', { name: 'Deep checks' }).click();
         await expect(detail).toHaveCount(0);
     });
 });

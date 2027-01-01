@@ -1,27 +1,40 @@
 import { Badge } from '@geocodio/console-ui';
 import { AlertTriangle } from 'lucide-react';
 import type { AwakeSlots } from '@/types/system';
+import { awakeGroupLabel } from './servers/serverRules';
 import { SlotTile } from './SlotTile';
 
 const TONES = ['bg-accent-soft', 'bg-info-soft', 'bg-ok-soft', 'bg-warn-soft', 'bg-brand-soft'];
 
 /** Who holds the awake sandbox slots right now. Counts only, no thread titles. */
 export function AwakeSandboxesCard({ slots }: { slots: AwakeSlots }) {
-    const tiles = slots.people.flatMap((person, index) => Array.from({ length: person.awake }, () => ({ initials: person.initials, tone: TONES[index % TONES.length] })));
-    const free = Math.max(0, slots.total - slots.used);
+    const servers = slots.servers;
+    const free = servers === undefined ? Math.max(0, slots.total - slots.used) : servers.reduce((sum, server) => sum + Math.max(0, server.places - server.used), 0);
+    const tiles = (count: number, people: number[]) => (
+        <div className="flex flex-wrap gap-1.5">
+            {Array.from({ length: count }, (_, index) => {
+                const person = slots.people[people[index]];
+
+                return <SlotTile key={index} initials={person?.initials ?? null} toneClass={TONES[people[index] % TONES.length]} />;
+            })}
+        </div>
+    );
     const atShare = slots.people.find((person) => person.awake >= slots.perPersonCap);
 
     return (
-        <section className="mb-6 rounded-card border border-hair bg-app p-4" data-testid="awake-sandboxes">
+        <section className="rounded-card border border-hair bg-app p-4" data-testid="awake-sandboxes">
             <h2 className="text-[14px] font-semibold text-body">Awake sandboxes</h2>
 
-            <div className="mt-3 flex flex-wrap gap-1.5">
-                {Array.from({ length: slots.total }, (_, index) => {
-                    const tile = tiles[index];
-
-                    return <SlotTile key={index} initials={tile?.initials ?? null} toneClass={tile?.tone} />;
-                })}
-            </div>
+            {servers === undefined ? (
+                <div className="mt-3">{tiles(slots.total, slots.people.flatMap((person, index) => Array<number>(person.awake).fill(index)))}</div>
+            ) : (
+                servers.map((server) => (
+                    <div key={server.name} className="mt-3" data-testid={`awake-server-${server.name}`}>
+                        <h3 className="mb-1.5 text-[12px] text-muted">{awakeGroupLabel(server)}</h3>
+                        {tiles(Math.max(server.places, server.tiles.length), server.tiles)}
+                    </div>
+                ))
+            )}
 
             <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
                 {slots.people.map((person, index) => (
@@ -32,7 +45,7 @@ export function AwakeSandboxesCard({ slots }: { slots: AwakeSlots }) {
                 ))}
             </div>
             <p className="mt-1 text-[12.5px] text-body" data-testid="awake-sandboxes-summary">
-                {slots.used} of {slots.total} slots in use, {free} free
+                {slots.used} of {slots.total} {servers === undefined ? 'slots' : 'places'} in use, {free} free
             </p>
 
             {atShare !== undefined && (

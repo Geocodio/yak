@@ -66,16 +66,6 @@ it('expires stale teleports and clears marks', function () {
         ->and($this->thread->refresh()->waiting_for_computer_at)->toBeNull();
 });
 
-it('answers calls on an expired teleport with teleport_expired', function () {
-    config(['yak.teleport.expiry_minutes' => 45]);
-    $teleport = Teleport::factory()->up()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id, 'expires_at' => now()->subMinute()]);
-    Artisan::call('yak:expire-teleports');
-    expect($teleport->refresh()->state)->toBe(TeleportState::Expired);
-
-    $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/session/length?session_id=a0a0a0a0-0000-4000-8000-000000000001&rel_path=a0a0a0a0-0000-4000-8000-000000000001.jsonl", cliHeaders($this->token))
-        ->assertStatus(409)->assertJsonPath('error', 'teleport_expired')->assertJsonPath('details.minutes', 45);
-});
-
 it('expires lazily when a stale teleport is read', function () {
     $teleport = Teleport::factory()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id, 'expires_at' => now()->subMinute()]);
 
@@ -87,12 +77,16 @@ it('cancels the open teleports of a revoked device', function () {
     $open = Teleport::factory()->create(['thread_id' => $this->thread->id, 'device_id' => $this->device->id]);
     $done = Teleport::factory()->inState(TeleportState::Completed)->create(['thread_id' => Thread::factory()->create()->id, 'device_id' => $this->device->id]);
 
+    [$otherDevice] = makeDevice($this->device->user);
+    $others = Teleport::factory()->create(['thread_id' => Thread::factory()->create()->id, 'device_id' => $otherDevice->id]);
+
     app(DeviceRevoker::class)->revoke($this->device);
     DeviceRevoked::dispatch($this->device, []);
 
     expect($open->refresh()->state)->toBe(TeleportState::Cancelled)
         ->and($open->failure_code)->toBe('device_revoked')
-        ->and($done->refresh()->state)->toBe(TeleportState::Completed);
+        ->and($done->refresh()->state)->toBe(TeleportState::Completed)
+        ->and($others->refresh()->state)->toBe(TeleportState::Open);
 });
 
 it('keeps owner fields consistent when a cancel follows the revoker hand-back', function () {

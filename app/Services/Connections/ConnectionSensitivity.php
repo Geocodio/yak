@@ -13,6 +13,7 @@ use App\Models\ThreadConnectionUse;
 use App\Models\ThreadParticipant;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadSharing;
@@ -193,12 +194,18 @@ class ConnectionSensitivity
     public function mayCarryInto(Thread $currentRoot, Thread $source): bool
     {
         foreach ($this->sensitiveUsesOf($source) as $connection) {
-            if ($this->blocked($currentRoot, $connection)->isNotEmpty()) {
+            if (! $this->mayAllUse($currentRoot, $connection)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    /** Whether everybody who can see the thread may use the connection. */
+    public function mayAllUse(Thread $root, Connection $connection): bool
+    {
+        return $this->blocked($root, $connection)->isEmpty();
     }
 
     /**
@@ -221,9 +228,43 @@ class ConnectionSensitivity
     }
 
     /**
+     * Gives a new private thread the rules of sensitive connections whose data its first message holds.
+     *
+     * @param  Collection<int, Connection>  $connections
+     */
+    public function recordUses(Thread $thread, Collection $connections, User $person): void
+    {
+        $connections->each(fn (Connection $connection) => ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $thread->root_thread_id ?? $thread->id, 'connection_id' => $connection->id], ['first_used_by_user_id' => $person->id]));
+    }
+
+    /**
+     * The thread got files that can hold data of these connections, so it keeps their rules from now on. Data that is new to
+     * a thread needs the confirmation of its owner again before a private thread publishes.
+     *
+     * @param  Collection<int, int>  $connectionIds
+     */
+    public function recordReceived(Thread $root, Collection $connectionIds): void
+    {
+        if ($connectionIds->isEmpty()) {
+            return;
+        }
+
+        DB::transaction(function () use ($root, $connectionIds): void {
+            $new = Connection::withTrashed()->whereKey($connectionIds)->get()
+                ->filter(fn (Connection $connection): bool => ThreadConnectionUse::query()->firstOrCreate(['root_thread_id' => $root->id, 'connection_id' => $connection->id])->wasRecentlyCreated);
+
+            if ($new->contains(fn (Connection $connection): bool => $connection->is_sensitive)) {
+                Thread::query()->withoutGlobalScopes()->whereKey($this->familyIds($root))->update(['publish_acknowledged_at' => null]);
+            }
+        });
+    }
+
+    /**
+     * The sensitive connections that the family of the thread read.
+     *
      * @return Collection<int, Connection>
      */
-    private function sensitiveUsesOf(Thread $source): Collection
+    public function sensitiveUsesOf(Thread $source): Collection
     {
         return Connection::withTrashed()->where('is_sensitive', true)
             ->whereIn('id', ThreadConnectionUse::query()->where('root_thread_id', $source->root_thread_id ?? $source->id)->select('connection_id'))->get();
@@ -289,6 +330,7 @@ class ConnectionSensitivity
 
         $keep = $this->peopleWhoKeep($root, $connection, $person);
         $root->forceFill(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $ownerId])->save();
+        app(ProjectMoves::class)->leaveBecausePrivate($root);
 
         foreach ($keep->where('id', '!=', $ownerId) as $member) {
             ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $member->id]);

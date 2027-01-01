@@ -112,8 +112,8 @@ class SweepReviewLoops extends Command
     }
 
     /**
-     * Teammate feedback without a stored verdict on its author starts nothing, such as feedback stored before the loop
-     * existed: it is read from GitHub again.
+     * What people said on a pull request that was never read whole, and feedback without a stored verdict on its author,
+     * such as feedback stored before the loop existed: it is read from GitHub.
      *
      * @param  Collection<int, ThreadRepository>  $rows
      */
@@ -121,7 +121,8 @@ class SweepReviewLoops extends Command
     {
         $urls = $rows->pluck('pull_request_url');
         $unknown = PrTeammateReview::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url')
-            ->merge(PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url'))->unique();
+            ->merge(PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->whereNull('author_permitted')->distinct()->pluck('pr_url'))
+            ->merge($rows->whereNull('feedback_synced_at')->pluck('pull_request_url'))->unique();
 
         $left = self::SYNCS_PER_SWEEP;
 

@@ -4,6 +4,7 @@ use App\Models\Repository;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\DeepReview\DeepReviewSettings;
+use Illuminate\Auth\Middleware\Authorize;
 use Inertia\Testing\AssertableInertia as Assert;
 
 beforeEach(function () {
@@ -117,6 +118,9 @@ it('saves the overrides of a repository for an admin and lets "reset to global" 
 
     $this->actingAs($this->admin)->put($url, ['specialists' => ['logic' => ['runs' => 1]]])->assertRedirect();
     expect($this->repository->refresh()->pr_review_deep_overrides)->toBe(['specialists' => ['logic' => ['runs' => 1]]]);
+
+    // The request checks on its own too, without the check on the route.
+    $this->withoutMiddleware(Authorize::class)->actingAs($this->member)->put($url, ['large_change_lines' => 300])->assertForbidden();
 });
 
 it('sends the repository review settings page the global values, its overrides and whether the viewer may change them', function () {

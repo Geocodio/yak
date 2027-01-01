@@ -50,12 +50,13 @@ test.describe('the bar at the bottom of a phone', () => {
         expect(yak.sentTo('GET', '/')).toHaveLength(visits);
     });
 
-    test('the pull request of a row stands next to the face at the right, also in a wide list', async ({ yak, page }) => {
+    test('the pull request of a merged row stands next to the face at the right, also in a wide list', async ({ yak, page }) => {
         await page.setViewportSize({ width: 669, height: 951 });
         await yak.open('home/start', (props) => {
             withThreads(props);
             const { threads } = props.threadList;
-            props.threadList.threads = [{ ...threads[0], id: 'withpull', isUnclaimed: false, children: [], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null }, pullRequests: [{ number: 142, url: 'https://github.com/acme/app/pull/142', state: 'open', ciStatus: 'passing', review: null }] }];
+            props.threadList.collapsedGroups = [];
+            props.threadList.merged = [{ ...threads[0], id: 'withpull', viewerState: 'merged', stateLine: 'Merged', children: [], starter: { key: 'user:2', name: 'Priya Shah', avatarUrl: null }, pullRequests: [{ number: 142, url: 'https://github.com/acme/app/pull/142', state: 'merged', ciStatus: 'passing', review: null }] }];
         });
         const list = page.getByTestId('app-content').getByTestId('thread-list-panel');
         const [number, face] = [await boxOf(list.getByTestId('thread-pull-requests-withpull')), await boxOf(list.getByTestId('thread-starter-withpull'))];
@@ -100,7 +101,7 @@ test.describe('the bar at the bottom of a phone', () => {
         await yak.open('shell/repositories');
         let answer = (): void => {};
         const held = new Promise<void>((resolve) => (answer = resolve));
-        yak.answer('GET', '/repos', async () => {
+        yak.answer('GET', '/threads/new/form', async () => {
             await held;
             withForm(yak.props);
         });
@@ -114,12 +115,12 @@ test.describe('the bar at the bottom of a phone', () => {
 
     test('New thread says when its form did not load, and Retry loads it', async ({ yak, page }) => {
         await yak.open('shell/repositories');
-        yak.answer('GET', '/repos', { status: 500, body: 'Server Error' });
+        yak.answer('GET', '/threads/new/form', { status: 500, body: 'Server Error' });
         await page.getByTestId('tab-new-task').click();
         const sheet = page.getByTestId('new-thread-dialog');
         await expect(sheet).toContainText('Could not load the form');
 
-        yak.answer('GET', '/repos', () => withForm(yak.props));
+        yak.answer('GET', '/threads/new/form', () => withForm(yak.props));
         await sheet.getByRole('button', { name: 'Retry' }).click();
         await expect(page.getByTestId('start-thread-description')).toBeVisible();
     });

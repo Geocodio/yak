@@ -18,6 +18,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $call_id
  * @property string $tool
  * @property string $input
+ * @property bool $is_private From a person's private conversation, so the row does not say whose.
  * @property bool $is_error
  * @property string|null $error
  * @property int|null $duration_ms
@@ -54,6 +55,6 @@ class ConnectionCall extends Model
      */
     protected function casts(): array
     {
-        return ['is_error' => 'boolean', 'created_at' => 'immutable_datetime'];
+        return ['is_error' => 'boolean', 'is_private' => 'boolean', 'created_at' => 'immutable_datetime'];
     }
 }

@@ -80,7 +80,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -122,6 +122,10 @@
                 "state": "loading",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -148,7 +152,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -218,9 +222,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -229,7 +234,7 @@
         },
         "thread": {
             "id": "thread01",
-            "name": "at-quia",
+            "name": "neque-tempora-repellat",
             "title": "Export usage as CSV",
             "repo": "acme/app",
             "kind": "general",
@@ -258,11 +263,11 @@
             "startedOnDevice": false,
             "sharedWorkStartedAt": null,
             "preview": {
-                "state": "destroyed",
+                "state": "not_created",
                 "url": null,
                 "host": null,
                 "repoLabel": "acme/app",
-                "canRestore": true,
+                "canRestore": false,
                 "safariFallback": true,
                 "targets": [
                     {
@@ -270,8 +275,8 @@
                         "title": "Export usage as CSV",
                         "kind": "general",
                         "url": null,
-                        "state": "destroyed",
-                        "canRestore": true,
+                        "state": "not_created",
+                        "canRestore": false,
                         "apps": [
                             {
                                 "name": "default",
@@ -389,11 +394,11 @@
         "earlierWalkthroughs": [],
         "sharedFiles": [
             {
-                "id": "01MACZTT7XJZQA7JQJ9VQ3AV8X",
+                "id": "01MB3SPM7GTA49BDE1HMR5ZZXJ",
                 "name": "totals.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8X",
+                "url": "/files/01MB3SPM7GTA49BDE1HMR5ZZXJ",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -404,11 +409,11 @@
                 "versions": []
             },
             {
-                "id": "01MACZTT7XJZQA7JQJ9VQ3AV8Y",
+                "id": "01MB3SPM7HDPZR73SS5NQ1362S",
                 "name": "with.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8Y",
+                "url": "/files/01MB3SPM7HDPZR73SS5NQ1362S",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -419,11 +424,11 @@
                 "versions": []
             },
             {
-                "id": "01MACZTT7YFKR5SMBWEHZPY60T",
+                "id": "01MB3SPM7J5GVXSYHSABDQR64C",
                 "name": "without.png",
                 "kind": "image",
                 "sizeBytes": 2048,
-                "url": "/files/01MACZTT7YFKR5SMBWEHZPY60T",
+                "url": "/files/01MB3SPM7J5GVXSYHSABDQR64C",
                 "sharedWithTeam": false,
                 "anchorSequence": null,
                 "createdAt": "2026-03-02T09:30:00+00:00",
@@ -443,7 +448,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -515,7 +520,7 @@
                 "sonnet": 1000000,
                 "haiku": 1000000,
                 "claude-fable-5-2": 1000000,
-                "claude-opus-5-5": 1000000,
+                "claude-opus-5-6": 1000000,
                 "claude-sonnet-5-5": 1000000,
                 "claude-haiku-5-5": 1000000
             },
@@ -527,10 +532,10 @@
         "notice": null,
         "modelLabels": {
             "claude-fable-5-2": "Fable 5.2",
-            "claude-opus-5-5": "Opus 5.5",
+            "claude-opus-5-6": "Opus 5.6",
             "claude-sonnet-5-5": "Sonnet 5.5",
             "claude-haiku-5-5": "Haiku 5.5",
-            "opus": "Opus 5.5",
+            "opus": "Opus 5.6",
             "fable": "Fable 5.2",
             "sonnet": "Sonnet 5.5",
             "haiku": "Haiku 5.5"
@@ -610,10 +615,10 @@
         },
         "runDetails": {
             "runCount": 1,
-            "stepCount": 106,
+            "stepCount": 41,
             "attempts": null,
-            "durationSeconds": 736,
-            "costUsd": 0.4133,
+            "durationSeconds": 176,
+            "costUsd": 2.5616,
             "apiSpendUsd": 0,
             "sessionId": null,
             "startedAt": "2026-03-02T09:15:00+00:00",
@@ -635,6 +640,7 @@
             "canRetryRender": false
         },
         "card": null,
+        "claudeWait": null,
         "actionRuns": [],
         "accessRequests": null,
         "ciChecks": null,
@@ -677,6 +683,13 @@
         "closedInfo": null,
         "connectionRequests": [],
         "automationCard": null,
+        "project": {
+            "current": null,
+            "canMove": true,
+            "question": null,
+            "offer": null,
+            "lastMoveId": null
+        },
         "listTab": "mine",
         "lastReadSequence": null,
         "familyPullRequests": [
@@ -731,7 +744,7 @@
                         "reasons": [
                             {
                                 "code": "must_fix",
-                                "text": "A review raised a must-fix finding."
+                                "text": "A check raised a must-fix finding."
                             },
                             {
                                 "code": "changes_requested",
@@ -773,7 +786,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 2
+                            "round": 2,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -809,7 +824,7 @@
                     "verdict": "Changes needed",
                     "verdictTone": "fail",
                     "summaryHtml": "<p>Two things to fix.</p>\n",
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "totalFindings": 7,
                     "mustFix": 2,
                     "findings": [
@@ -1121,12 +1136,12 @@
                                     "recommended": true,
                                     "attachments": [
                                         {
-                                            "id": "01MACZTT7XJZQA7JQJ9VQ3AV8Y",
+                                            "id": "01MB3SPM7HDPZR73SS5NQ1362S",
                                             "name": "with.png",
                                             "alt": "With archived teams",
                                             "kind": "image",
-                                            "url": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8Y",
-                                            "rawUrl": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8Y/raw"
+                                            "url": "/files/01MB3SPM7HDPZR73SS5NQ1362S",
+                                            "rawUrl": "/files/01MB3SPM7HDPZR73SS5NQ1362S/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1138,12 +1153,12 @@
                                     "recommended": false,
                                     "attachments": [
                                         {
-                                            "id": "01MACZTT7YFKR5SMBWEHZPY60T",
+                                            "id": "01MB3SPM7J5GVXSYHSABDQR64C",
                                             "name": "without.png",
                                             "alt": "Active teams only",
                                             "kind": "image",
-                                            "url": "/files/01MACZTT7YFKR5SMBWEHZPY60T",
-                                            "rawUrl": "/files/01MACZTT7YFKR5SMBWEHZPY60T/raw"
+                                            "url": "/files/01MB3SPM7J5GVXSYHSABDQR64C",
+                                            "rawUrl": "/files/01MB3SPM7J5GVXSYHSABDQR64C/raw"
                                         }
                                     ],
                                     "previewHtml": null
@@ -1151,12 +1166,12 @@
                             ],
                             "context": [
                                 {
-                                    "id": "01MACZTT7XJZQA7JQJ9VQ3AV8X",
+                                    "id": "01MB3SPM7GTA49BDE1HMR5ZZXJ",
                                     "name": "totals.png",
                                     "alt": "Where the totals differ",
                                     "kind": "image",
-                                    "url": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8X",
-                                    "rawUrl": "/files/01MACZTT7XJZQA7JQJ9VQ3AV8X/raw"
+                                    "url": "/files/01MB3SPM7GTA49BDE1HMR5ZZXJ",
+                                    "rawUrl": "/files/01MB3SPM7GTA49BDE1HMR5ZZXJ/raw"
                                 }
                             ],
                             "isSent": false,
@@ -1653,7 +1668,7 @@
                                 "proved": 0,
                                 "withdrawn": 0
                             },
-                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775"
+                            "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607"
                         },
                         {
                             "key": "r2",
@@ -1708,7 +1723,9 @@
                             "replies": 0,
                             "toFix": 0,
                             "newCommits": 0,
-                            "round": 2
+                            "round": 2,
+                            "retries": 0,
+                            "asked": 0
                         },
                         "at": null,
                         "reason": null,
@@ -1724,6 +1741,184 @@
                         },
                         "hasOpenQuestion": true,
                         "stop": null
+                    },
+                    "feedback": {
+                        "load": "loading",
+                        "syncedAt": null,
+                        "isClosed": false,
+                        "canSendAsPerson": false,
+                        "connectGitHubUrl": "/settings/github/connect?return=%2Fthreads%2Fthread01",
+                        "reviewPageUrl": "/reviews/acme/app/214",
+                        "headline": {
+                            "kind": "status",
+                            "people": [],
+                            "itemKey": null,
+                            "count": 0,
+                            "fixed": 0,
+                            "answered": 0,
+                            "at": null
+                        },
+                        "people": [
+                            {
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "Priya",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "verdict": "changes_requested",
+                                "isAsked": true,
+                                "askedAt": null,
+                                "open": 0,
+                                "reviews": [
+                                    {
+                                        "key": "said:thread:1",
+                                        "verdict": "comment",
+                                        "at": "2026-03-02T09:30:00+00:00",
+                                        "url": "https://github.com/acme/widgets/pull/42#discussion_r193276549",
+                                        "itemKeys": [
+                                            "thread:1"
+                                        ]
+                                    },
+                                    {
+                                        "key": "review:1",
+                                        "verdict": "changes_requested",
+                                        "at": "2026-03-02T09:30:00+00:00",
+                                        "url": null,
+                                        "itemKeys": []
+                                    }
+                                ],
+                                "askAgain": null,
+                                "canAskAgain": false
+                            }
+                        ],
+                        "items": [
+                            {
+                                "key": "thread:1",
+                                "kind": "line",
+                                "state": "resolved",
+                                "isOpen": false,
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "Priya",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "file": "app/Exports/UsageCsv.php",
+                                "line": 12,
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r193276549",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "sentence": "Cum sed iusto velit.",
+                                "html": "<p>Cum sed iusto velit.</p>\n",
+                                "textHash": "678d6c2b43a5eea980d0609b7257401a9a06dcbb",
+                                "code": [
+                                    {
+                                        "number": 1,
+                                        "text": "ctx",
+                                        "change": null
+                                    },
+                                    {
+                                        "number": 2,
+                                        "text": "added",
+                                        "change": "added"
+                                    }
+                                ],
+                                "talk": [
+                                    {
+                                        "key": "reply-5",
+                                        "author": {
+                                            "login": "",
+                                            "name": "Yak",
+                                            "avatarUrl": null,
+                                            "isViewer": false
+                                        },
+                                        "isYak": true,
+                                        "isOutside": false,
+                                        "html": "<p>Fixed in b72d4f1: it uses the shared header list.</p>\n",
+                                        "at": "2026-03-02T09:30:00+00:00",
+                                        "url": null
+                                    }
+                                ],
+                                "reply": null,
+                                "clash": null,
+                                "reason": null,
+                                "isFixed": false,
+                                "sha": null,
+                                "commitUrl": null,
+                                "canUndo": false
+                            }
+                        ],
+                        "events": [
+                            {
+                                "key": "feedback-said:thread:1",
+                                "kind": "reviewed",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "Priya",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "verdict": "comment",
+                                "url": "https://github.com/acme/widgets/pull/42#discussion_r193276549",
+                                "html": "",
+                                "itemKeys": [
+                                    "thread:1"
+                                ],
+                                "more": 0,
+                                "count": 0,
+                                "total": 1,
+                                "sha": null,
+                                "commitUrl": null
+                            },
+                            {
+                                "key": "feedback-review:1",
+                                "kind": "reviewed",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "Priya",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "verdict": "changes_requested",
+                                "url": null,
+                                "html": "",
+                                "itemKeys": [],
+                                "more": 0,
+                                "count": 0,
+                                "total": 0,
+                                "sha": null,
+                                "commitUrl": null
+                            },
+                            {
+                                "key": "feedback-fixed-b72d4f1000000000000000000000000000000000|priya-shah",
+                                "kind": "fixed",
+                                "at": "2026-03-02T09:30:00+00:00",
+                                "author": {
+                                    "login": "priya-shah",
+                                    "name": "Priya",
+                                    "avatarUrl": "https://github.com/priya-shah.png?size=96",
+                                    "isViewer": false
+                                },
+                                "isOutside": false,
+                                "verdict": null,
+                                "url": null,
+                                "html": "",
+                                "itemKeys": [
+                                    "thread:1"
+                                ],
+                                "more": 0,
+                                "count": 1,
+                                "total": 1,
+                                "sha": "b72d4f1",
+                                "commitUrl": "https://github.com/acme/app/pull/214/commits/b72d4f1000000000000000000000000000000000"
+                            }
+                        ]
                     }
                 }
             ]
@@ -1735,10 +1930,13 @@
         },
         "linearIssueCheck": null,
         "isWithoutRepository": false,
-        "openLog": null
+        "openLog": null,
+        "reviewPages": {
+            "https://github.com/acme/app/pull/214": "/reviews/acme/app/214"
+        }
     },
     "url": "/threads/thread01",
-    "version": "f5280eb752be18e3ee3b48a70b1d37de",
+    "version": "c95234a9cf7a9e86f3a2fffbb36b57b8",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -1752,6 +1950,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",
@@ -1770,7 +1969,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "40e4559d2c76"
+                        "showKey": "560a0a85fe9f"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1784,7 +1983,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "ebf359e6aae6"
+                        "showKey": "9b9ce437ed49"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1798,7 +1997,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "eca459e0b0dc"
+                        "showKey": "9ca1ad14f0bc"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1812,7 +2011,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "cb775abc905f"
+                        "showKey": "797a6e04fbe8"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 },
@@ -1826,7 +2025,7 @@
                         "blockedReason": null,
                         "pullRequestOpening": null,
                         "ownerSide": "yak",
-                        "showKey": "d372197f91bb"
+                        "showKey": "e5966b2ac1bf"
                     },
                     "createdAt": "2026-03-02T09:30:00+00:00"
                 }
@@ -1847,6 +2046,8 @@
             },
             "deployment": null,
             "account": null,
+            "accountOptions": null,
+            "finishingAccount": null,
             "model": "sonnet",
             "effort": null,
             "startedBy": {
@@ -1892,7 +2093,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -1996,7 +2197,7 @@
                             "$rows = UsageDay::query()->lazy();"
                         ]
                     },
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2019,7 +2220,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2042,7 +2243,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2065,7 +2266,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2088,7 +2289,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2111,7 +2312,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,
@@ -2134,7 +2335,7 @@
                     "evidence": null,
                     "proofRun": null,
                     "change": null,
-                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-8497775",
+                    "githubUrl": "https://github.com/acme/app/pull/214#pullrequestreview-5505607",
                     "discussion": {
                         "thumbsUp": null,
                         "thumbsDown": null,

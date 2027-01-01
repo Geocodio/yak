@@ -19,6 +19,12 @@ async function openThread(yak: Yak, snoozedUntil?: string) {
     return new Date(saved.savedAt);
 }
 
+/** Opens the days from the menu of the thread. */
+async function openDays(page: Page) {
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId('thread-menu-snooze').click();
+}
+
 /** Nine in the morning so many days after the saved page, on the clock of the browser. */
 const nineIn = (page: Page, now: Date, days: number) => page.evaluate(([time, count]) => {
     const date = new Date(time);
@@ -30,12 +36,12 @@ test('typed days snooze the thread, the thread says so, and Wake now ends it', a
     const now = await openThread(yak);
     await expect(page.getByTestId('thread-snoozed')).toHaveCount(0);
 
-    await page.getByTestId('thread-snooze').click();
+    await openDays(page);
     await expect(page.getByTestId('snooze-text')).toBeFocused();
     await page.getByTestId('snooze-text').fill('when it rains');
-    await expect(page.getByTestId('snooze-problem')).toContainText('No day in that');
+    await expect(page.getByTestId('snooze-problem')).toContainText('No time in that');
     await page.getByTestId('snooze-text').fill('yesterday');
-    await expect(page.getByTestId('snooze-problem')).toContainText('Pick a day after today');
+    await expect(page.getByTestId('snooze-problem')).toContainText('Pick a later time');
     await page.keyboard.press('Enter');
     await page.getByTestId('snooze-text').fill('3 days');
     await page.keyboard.press('Enter');
@@ -48,10 +54,25 @@ test('typed days snooze the thread, the thread says so, and Wake now ends it', a
     await expect(page.getByTestId('thread-snoozed')).toHaveCount(0);
 });
 
+test('a typed hour snoozes for an hour, and the thread says the time', async ({ yak, page }) => {
+    await openThread(yak);
+    // Midday, so an hour later is still today.
+    await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(12, 0, 0, 0)));
+
+    await openDays(page);
+    await page.getByTestId('snooze-text').fill('1hr');
+    await expect(page.getByTestId('snooze-typed')).toContainText('1:00 PM');
+    const until = await page.evaluate(() => new Date(Date.now() + 3_600_000).toISOString());
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByTestId('thread-snoozed')).toContainText('Snoozed until 1:00 PM');
+    expect(yak.sentTo('POST', '/threads/thread01/snooze').map(({ body }) => body.until)).toEqual([until]);
+});
+
 test('the arrow keys pick one of the usual days, and Undo takes the snooze back', async ({ yak, page }) => {
     await openThread(yak);
 
-    await page.getByTestId('thread-snooze').click();
+    await openDays(page);
     await page.getByTestId('snooze-text').press('ArrowDown');
     await expect(page.getByRole('option', { selected: true })).toHaveCount(1);
     await expect(page.getByTestId('snooze-tomorrow')).toHaveAttribute('aria-selected', 'false');
@@ -67,10 +88,10 @@ test('a day from the calendar snoozes, and one that has passed cannot', async ({
     const now = await openThread(yak);
     const until = await nineIn(page, now, 10);
 
-    await page.getByTestId('thread-snooze').click();
+    await openDays(page);
     await page.getByTestId('snooze-pick-day').click();
     await page.getByTestId('snooze-date').fill('2020-01-01');
-    await expect(page.getByRole('alert').filter({ hasText: 'Pick a day after today' })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: 'Pick a later time' })).toBeVisible();
     await expect(page.getByTestId('snooze-day')).toBeDisabled();
     await page.getByTestId('snooze-date').fill(until.slice(0, 10));
     await page.getByTestId('snooze-day').click();
@@ -82,7 +103,7 @@ test('a save that fails keeps the menu open to try again', async ({ yak, page })
     await openThread(yak);
     yak.answer('POST', '/threads/thread01/snooze', { status: 500, json: {} });
 
-    await page.getByTestId('thread-snooze').click();
+    await openDays(page);
     await page.getByTestId('snooze-tomorrow').click();
     await yak.waitForSent('POST', '/threads/thread01/snooze');
 
@@ -128,7 +149,7 @@ test('a row goes to the folded Snoozed group at the bottom, and wakes from there
     await expect(page.locator('[data-testid^="thread-group-"][aria-label]').last()).toHaveAttribute('aria-label', 'Snoozed');
 
     await page.getByTestId('thread-group-toggle-snoozed').click();
-    await expect(page.getByTestId('thread-snoozed-until-unread01')).toContainText('Until ');
+    await expect(page.getByTestId('thread-state-line-unread01')).toContainText('Until ');
     expect((await yak.waitForSent('PATCH', '/settings/thread-list')).body.collapsed).toContain('open:snoozed');
 
     await page.getByTestId('thread-row-unread01').hover();
@@ -158,8 +179,7 @@ test.describe('on a phone', () => {
     test('the thread menu opens the days in a sheet', async ({ yak, page }) => {
         await openThread(yak);
 
-        await page.getByTestId('thread-menu').click();
-        await page.getByTestId('thread-menu-snooze').click();
+        await openDays(page);
         await page.getByTestId('snooze-sheet').getByTestId('snooze-tomorrow').click();
 
         await expect(page.getByTestId('snooze-sheet')).toHaveCount(0);

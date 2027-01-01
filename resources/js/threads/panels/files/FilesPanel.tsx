@@ -54,11 +54,11 @@ export default function FilesPanel(props: PanelProps & { isShown?: boolean }) {
     );
 }
 
-function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
+function FilesPanelBody({ thread, composerState, canDrive, diff = null, focusRequest = null, modeSwitch, onOpenChanges, notes, sharedFiles, onOpenSharedFile, onPersonNavigate, repo, repositoryTabs, isShown = true }: PanelProps & { repo: string | null; repositoryTabs: ReactNode; isShown?: boolean }) {
     const { isLayerOn } = useMultiplayer(thread);
     const [scope, setScope] = useState<FileScope>('repo');
     const [sourceShown, setSourceShown] = useState<Set<string>>(new Set());
-    const tree = useFileTree(thread.id, scope, repo);
+    const tree = useFileTree(thread.id, scope, repo, `${thread.sandboxState} ${thread.blockedReason} ${composerState}`);
     const files = useOpenFile(thread.id, repo);
     const repoName = repo ?? thread.repo;
     const active = files.openFiles.find((file) => file.path === files.activePath) ?? null;
@@ -172,6 +172,11 @@ function FilesPanelBody({ thread, canDrive, diff = null, focusRequest = null, mo
                     )}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
+                    {unavailable === null && files.error !== null && (
+                        <p className="border-b border-hair bg-warn-soft px-4 py-2 text-[12px] text-body" role="alert" data-testid="files-open-error">
+                            {files.error}
+                        </p>
+                    )}
                     {unavailable !== null ? (
                         <FileStates state={unavailable} canDrive={canDrive} thread={thread} canRestore={tree.detail?.canRestore} restoring={tree.detail?.restoring} waitingForSlot={tree.detail?.waitingForSlot} />
                     ) : active === null ? (

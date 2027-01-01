@@ -19,6 +19,19 @@ An Implement or Mockup sub-thread works on a branch named `yak/<parent branch>/<
 
 Claude can send shared files along with a brief, such as a mockup to follow. The sub-thread gets a copy of each with its first message, within the size and number limits of attachments. Claude names each file one by one. When a file cannot come along, the sub-thread is told which one.
 
+## A sub-thread or a separate thread
+
+A sub-thread does a piece of the work of its main thread, and its result comes back there. A **separate thread** is for independent work that has little to do with the thread you are in, such as a bug you notice on the way. It has its own sandbox, branch and pull request, it is not in the stack, and nothing comes back.
+
+Ask for one in your own words: "start a separate thread for the slow CSV export". It starts at once, and a card in the conversation links to it. Yak uses a sub-thread unless your words say that you want a separate thread. When it is in doubt, it asks whether the work is part of this thread. It never starts a separate thread that nobody asked for.
+
+- Yak writes the first message of the new thread for you, and that message says so and links back. It cannot approve anything in your name, so a push or merge still needs your own message there.
+- Shared files go along when Yak names them. The card says which file could not come along and why.
+- A separate thread that starts from a private thread is private too. You can share it from its own page.
+- From a thread with [public repo limits](public-repos.md), a separate thread can start in another repository, also a private one, that you can open on GitHub. Yak can suggest the repository.
+- A teammate who may not open the new thread sees only that Yak started one, without its title or a link.
+- A sub-thread, an idea and an automation run cannot start one.
+
 ## One job with several pull requests
 
 A thread can change several repositories itself (see [Multi-repo threads](multi-repo.md)). When the work is better done side by side, Yak splits it. The thread you wrote in becomes the **main thread**: it plans, answers you and tests the result, and writes no code. Each part gets a sub-thread with its own pull request, also the part in the main thread's own repository.
@@ -29,12 +42,12 @@ When the plan is clear, the parts start at once. Ask to see the plan first ("sho
 
 The plan is one card in the main thread's conversation, at the place where Yak made it. It stays there and updates while the parts run.
 
-![The board of a job in four repositories: one part is ready, one failed, one asks a question and one waits for its checks](screenshot-plan-board.png)
+![The board of a job in four repositories: one part is ready, one failed, one asks a question and one waits for its CI](screenshot-plan-board.png)
 
 | On the card | Meaning |
 |---|---|
 | Header | How many parts are ready, and how long the job has taken. |
-| Row | One part: its name, its repository, what it does now, its steps ("3 of 6 steps"), its time and its pull request with the state of the checks. "Merge first" marks the pull request that the others wait for. |
+| Row | One part: its name, its repository, what it does now, its steps ("3 of 6 steps"), its time and its pull request with the state of CI. "Merge first" marks the pull request that the others wait for. |
 | Moving dot | A message that went to a sub-thread or came back from it. There is no dot when your device asks for reduced motion. |
 | **Joint test** | Shows only when the plan has a joint test. See [The joint test](#the-joint-test). |
 | **Open all 4 in GitHub** | Opens every open pull request in its own tab. The line beside it says which one to merge first. |
@@ -49,7 +62,7 @@ Before the start, open a row to read its brief. Then you can edit the brief, pic
 
 ### The timeline
 
-**Timeline** on the card shows every part as a lane under one time axis: when it waited, worked, ran its checks and recorded its walkthrough. Select a bar to open that part. **Show as table** gives the same times as text.
+**Timeline** on the card shows every part as a lane under one time axis: when it waited, worked, ran its CI and recorded its walkthrough. Select a bar to open that part. **Show as table** gives the same times as text.
 
 ### The joint test
 
@@ -95,19 +108,19 @@ A stack can hold up to 12 sub-threads.
 
 Implement, Mockup and General sub-threads each hold a sandbox. By default the stack runs as many of them at once as fit (`YAK_THREADS_CHILD_AWAKE_LIMIT` is 0). A job in four repositories uses every free place. When another person waits for a place, with a thread or a sub-thread, the next free place goes to the person with the fewest awake sandboxes. Set a number to hold a stack to that many at once. More wait in a queue ("Starts when another sub-thread finishes") and start in order as places free up, however long that takes: waiting is never a failure. Research sub-threads do not count.
 
-The Stack panel shows "As many as fit can run at the same time", or the number you set. Use **Change** and the stepper ("Allow fewer at a time", "Allow more at a time") to change it. "As many as fit" comes after the largest number. A number goes from 1 up to every awake place of the host (`YAK_THREADS_AWAKE_CAP`). Only while a thread of another person waits for a place does one person's share count (`YAK_THREADS_PERSON_AWAKE_CAP`): then that share is the largest number you can set, and your threads with their sub-threads together get no new place above it. A sub-thread can wait for a place whatever the number says. See [Threads](threads.md) for sandbox capacity.
+The Stack panel shows "As many as fit can run at the same time", or the number you set. Use **Change** and the stepper ("Allow fewer at a time", "Allow more at a time") to change it. "As many as fit" comes after the largest number. A number goes from 1 up to every awake place of the servers that the main thread can use (`YAK_THREADS_AWAKE_CAP` on one server). Only while a thread of another person waits for a place does one person's share count (`YAK_THREADS_PERSON_AWAKE_CAP`): then that share is the largest number you can set, and your threads with their sub-threads together get no new place above it. A sub-thread can wait for a place whatever the number says. See [Threads](threads.md) for sandbox capacity. With [sandbox servers](operations.md#sandbox-servers), a sub-thread that starts from a copy of its parent's sandbox runs on the server of its parent.
 
 ## How results come back
 
 When a sub-thread finishes, Yak pushes its branch (Implement and Mockup), destroys its sandbox, and queues its result for the parent. Results are delivered to the parent as one message once every sub-thread is done, or after 10 minutes (`YAK_THREADS_CHILD_RESULT_WAIT_MINUTES`), whichever comes first. A failure or a question goes to the parent at once. A sub-thread with its own pull request (every part of a plan, and any sub-thread in another repository) keeps its branch to itself: the parent is told not to merge it.
 
-If a sub-thread fails because its runner crashed or a turn ended in an error, Yak starts it again by itself, twice by default (`YAK_THREADS_FAILURE_RETRIES`), and tells it the error text. After that the person whose request failed is told and decides: the one who wrote to the sub-thread, or else the one who asked for it. The same happens when the checks of its commits stay red after the corrections (`YAK_MAX_ATTEMPTS`): the parent hears the name of the check and the pull request, once. Account problems, usage limits, runaway guard stops and stops by a person never start again by themselves. The other sub-threads keep going. A sub-thread that runs again finishes like the first time: Yak pushes its branch, waits for CI, opens or updates its pull request and reports to the parent.
+If a sub-thread fails because its runner crashed or a turn ended in an error, Yak starts it again by itself, twice by default (`YAK_THREADS_FAILURE_RETRIES`), and tells it the error text. After that the person whose request failed is told and decides: the one who wrote to the sub-thread, or else the one who asked for it. The same happens when the CI of its commits stays red after the corrections (`YAK_MAX_ATTEMPTS`): the parent hears the name of the failed CI check and the pull request, once. Account problems, usage limits, runaway guard stops and stops by a person never start again by themselves. The other sub-threads keep going. A sub-thread that runs again finishes like the first time: Yak pushes its branch, waits for CI, opens or updates its pull request and reports to the parent.
 
 The parent's conversation shows what was said between the threads: the brief, messages, questions and answers, each with the sub-thread's name. Text that Yak writes for a thread of the stack never shows as a person's words. While it waits, the queue shows one line: "Results from sub-threads", "Message from website", "Note about a sub-thread", "New try of this sub-thread" or "Test of all parts together". Nobody can edit it, remove it or hold it for a decision, but its place in the queue can change.
 
 ## Waiting for a place
 
-A thread that waits for a free sandbox says so from the first second: "2nd in line of 3, waiting for 6m", and which threads run now (a thread you cannot open shows no title). **Run next** moves it to the front of the line and keeps the next free place for it. It never stops another thread. Anyone who can drive the thread may press it, and a second press changes nothing.
+A thread that waits for a free sandbox says so from the first second: "2nd in line for a sandbox". Below that it lists the awake sandboxes, the one that frees first on top. Select a row to open its thread (a thread you cannot open shows no title). **Run next** moves it to the front of the line and keeps the next free place for it. It never stops another thread. Anyone who can drive the thread may press it, and a second press changes nothing.
 
 ## Controls
 
@@ -123,7 +136,7 @@ Stop, limit, take over, split, drop, run next and run again are recorded with th
 
 ## Where sub-threads show up
 
-- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". A parent whose sub-thread waits for you says what it needs, for example "Website asks you", or "3 sub-threads need you".
+- In the thread list, sub-threads nest under their parent. Expand or collapse them with "Expand sub-threads" and "Collapse sub-threads". They start collapsed when nothing happens in them, for example when all are merged. A parent whose sub-thread waits for you says what it needs, for example "Website asks you: Which form?", or "3 sub-threads need you".
 - The parent's conversation shows the board, with one row per sub-thread. See [The board](#the-board).
 - The parent's conversation has one line for each message between the parent and a sub-thread. Select a line to read the whole text and to open the sub-thread.
 - A question a sub-thread asks at the end of a reply shows on the parent as a card at the end of the conversation, for example "Website asks". Answer it there. See [Questions](threads.md#questions).

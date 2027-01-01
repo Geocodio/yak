@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\FeedbackIntent;
 use Carbon\CarbonImmutable;
 use Database\Factories\PrTeammateReviewFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,9 @@ use Illuminate\Database\Eloquent\Model;
  * @property string|null $commit_sha
  * @property string|null $url
  * @property CarbonImmutable|null $submitted_at
+ * @property FeedbackIntent|null $intent null until Yak has read it
+ * @property string|null $clash the group of comments that want different things on one place
+ * @property string|null $read_hash the text the intent was read from
  */
 class PrTeammateReview extends Model
 {
@@ -35,6 +39,6 @@ class PrTeammateReview extends Model
      */
     protected function casts(): array
     {
-        return ['submitted_at' => 'datetime', 'author_permitted' => 'boolean'];
+        return ['submitted_at' => 'datetime', 'author_permitted' => 'boolean', 'intent' => FeedbackIntent::class];
     }
 }

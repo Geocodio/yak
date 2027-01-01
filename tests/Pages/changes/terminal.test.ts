@@ -1,4 +1,5 @@
 import type { Page, WebSocketRoute } from 'playwright/test';
+import { openFromMenu } from '../shell/helpers.ts';
 import { expect, test, type Yak } from '../support/yak.ts';
 
 /**
@@ -48,6 +49,20 @@ test.describe('on a desktop', () => {
         expect(yak.sentTo('POST', '/threads/thread01/terminal-sessions')).toHaveLength(1);
     });
 
+    test('opens the shell of a thread again after the host closed it unused', async ({ yak, page }) => {
+        const record = await bridge(yak, page);
+        await yak.open('thread/changes/terminal');
+        await page.getByTestId('thread-dock-toggle-terminal').click();
+        await expect(status(page)).toHaveAttribute('data-state', 'connected');
+
+        await record.sockets[0].close({ code: 4408 });
+        await expect(page.getByTestId('terminal-lost')).toContainText('lost its connection');
+        await page.clock.runFor(5_000);
+
+        await expect(status(page)).toHaveAttribute('data-state', 'connected');
+        expect(record.sockets).toHaveLength(2);
+    });
+
     test('keeps the shell and its history across a switch to another view and a closed dock', async ({ yak, page }) => {
         const record = await bridge(yak, page);
         await yak.open('thread/changes/terminal');
@@ -56,7 +71,7 @@ test.describe('on a desktop', () => {
         record.sockets[0].send(Buffer.from('kept-history-line\r\n'));
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
 
-        await page.getByTestId('thread-dock-toggle-files').click();
+        await openFromMenu(page, 'files');
         await expect(page.getByTestId('terminal-panel')).toHaveCount(0);
         await page.getByTestId('thread-dock-toggle-terminal').click();
         await expect(page.getByTestId('terminal-view')).toContainText('kept-history-line');
@@ -106,6 +121,8 @@ test.describe('on a desktop', () => {
         await expect(status(page)).toHaveAttribute('data-state', 'waiting');
         await expect(page.getByTestId('terminal-limit')).toContainText('You have reached your limit of');
         await expect(page.getByTestId('terminal-waiting')).toContainText('Waiting for a free slot');
+        await expect(page.getByTestId('terminal-waiting').getByText('Waiting for a free slot')).toBeVisible();
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-raised', '0');
     });
 
     test('shows a restore as restoring, not as a wait for a slot, however long it takes', async ({ yak, page }) => {

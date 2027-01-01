@@ -96,6 +96,74 @@ struct AppModelTests {
         #expect(!holdsNote(of: rig.other))
         #expect(model.shell?.notice == .signedOut)
         #expect(model.yaks.count == 2)
+        #expect(model.signedOut == [rig.home.id, rig.other.id])
+    }
+
+    @Test func theOfferOfNotificationsEndsWithEitherAnswer() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        #expect(model.notificationOffer == nil)
+        await model.offerNotifications(for: rig.home)
+        #expect(model.notificationOffer?.id == rig.home.id)
+        model.declineNotificationOffer()
+        #expect(model.notificationOffer == nil)
+        #expect(rig.permission.requests == 0)
+        await model.offerNotifications(for: rig.home)
+        await model.acceptNotificationOffer()
+        #expect(model.notificationOffer == nil)
+        #expect(rig.permission.requests == 1)
+        // iOS asks a person only one time, so there is nothing left to offer.
+        await model.offerNotifications(for: rig.other)
+        #expect(model.notificationOffer == nil)
+    }
+
+    @Test func aFinishedPairingOffersNotifications() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        await rig.transport.on(
+            "GET instance", status: 200,
+            body: #"{"yak":true,"name":"New Yak","api":{"current":1,"min":1},"pairing":{"qr":true,"address":true}}"#)
+        await rig.transport.on(
+            "POST device/pair", status: 200,
+            body: """
+                {"device":{"id":1,"kind":"phone","name":"Test phone"},"token":"paired",
+                 "user":{"email":"person@example.test","id":1,"name":"Test Person"}}
+                """)
+        await rig.transport.on(
+            "GET me", status: 200, body: PushRig.me.replacingOccurrences(of: "yak.example.com", with: "new.example.com")
+        )
+        await model.open(try #require(URL(string: "yak://pair?url=https://new.example.com&code=ABCD1234")))
+        #expect(model.notificationOffer == nil)
+        await model.confirmLinkPairing()
+        try await wait { model.notificationOffer?.url.host() == "new.example.com" }
+    }
+
+    @Test func aYakThatDidNotSayWhetherItCanPushIsAskedBeforeTheOffer() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        let new = try await rig.instances.add(
+            url: try #require(URL(string: "https://new.example.com")), name: "New Yak", userName: "Test person",
+            token: "new")
+        #expect(new.push == nil)
+        await model.offerNotifications(for: new)
+        #expect(model.notificationOffer == nil)
+        await rig.transport.on(
+            "GET me", status: 200, body: PushRig.me.replacingOccurrences(of: "yak.example.com", with: "new.example.com")
+        )
+        await model.offerNotifications(for: new)
+        #expect(model.notificationOffer?.id == new.id)
+    }
+
+    @Test func scanningAgainFromTheSettingsOpensNoSecondSheetBehindThem() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        model.showsSettings = true
+        model.scanAgain()
+        #expect(model.wantsScanner)
+        #expect(model.showsConnect == false)
+        model.showsSettings = false
+        model.scanAgain()
+        #expect(model.showsConnect)
     }
 
     @Test func aPreviewTappedBeforeTheYakNamedItsPreviewsOpensOverTheYak() async throws {

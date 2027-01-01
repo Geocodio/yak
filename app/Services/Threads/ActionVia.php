@@ -18,6 +18,10 @@ class ActionVia
      */
     public function forViewer(string $type, array $data, ?User $viewer): array
     {
+        if ($type === SeparateThreadCard::EVENT) {
+            return SeparateThreadCard::forViewer($data, $viewer);
+        }
+
         $via = $this->threadVia($type, $data);
 
         if ($via === null) {

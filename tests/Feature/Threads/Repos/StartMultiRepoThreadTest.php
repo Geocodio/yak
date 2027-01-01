@@ -1,19 +1,21 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\RepositoryRole;
 use App\Enums\RepositorySetupStatus;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Remote\RemoteAudience;
+use App\Services\Threads\Repos\RepositoryAccess;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
-    $keyPair = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-    openssl_pkey_export($keyPair, $privateKey);
+    $privateKey = testRsaKey();
     config()->set('yak.channels.github.app_id', '999');
     config()->set('yak.channels.github.private_key', $privateKey);
     config()->set('yak.channels.github.installation_id', 42);
@@ -110,13 +112,13 @@ it('keeps the redirect for a single repository', function () {
 
 it('answers the repository access check as JSON from what a job read, without asking GitHub', function () {
     Cache::flush();
-    Http::fake();
+
+    $sentBefore = count(Http::recorded());
 
     $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/web']))
         ->assertOk()->assertExactJson(['allowed' => false, 'reason' => 'Yak is still checking whether it can reach acme/web. Try again in a moment.', 'state' => 'loading']);
-    Http::assertNothingSent();
+    expect(Http::recorded())->toHaveCount($sentBefore);
 
-    Http::fake(['api.github.com/app/installations/42/access_tokens' => Http::response(['token' => 'ghs_x', 'expires_at' => now()->addHour()->toIso8601String()], 201), 'api.github.com/repos/acme/hidden' => Http::response([], 404), 'api.github.com/repos/*' => Http::response([])]);
     runRemoteReads();
 
     $this->actingAs($this->user)->getJson(route('threads.repository-access', ['repo' => 'acme/web']))
@@ -128,7 +130,6 @@ it('answers the repository access check as JSON from what a job read, without as
 
 it('lets a registered repository nobody has checked yet through, without asking GitHub, and still refuses one GitHub cannot reach', function () {
     Repository::factory()->create(['slug' => 'acme/fresh']);
-    Http::fake(['*' => Http::response(['message' => 'must not be called'], 500)]);
 
     $this->actingAs($this->user)->post(route('threads.store'), startPayload([
         'repositories' => [['repo' => 'acme/fresh', 'role' => 'changes']],
@@ -140,4 +141,21 @@ it('lets a registered repository nobody has checked yet through, without asking 
     $this->actingAs($this->user)->post(route('threads.store'), startPayload([
         'repositories' => [['repo' => 'acme/hidden', 'role' => 'changes']],
     ]))->assertSessionHasErrors('repositories.0.repo');
+});
+
+it('brings in no repository that the person cannot open on GitHub', function () {
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'acme/app')->firstOrFail(), RepositoryPermission::Write, $this->user);
+    letOpen(Repository::query()->where('slug', 'acme/web')->firstOrFail(), RepositoryPermission::Write, User::factory()->create());
+
+    // Also without a signed-in person, as in a job, where no query hides the repository.
+    expect(app(RepositoryAccess::class)->lookup('acme/web', RemoteAudience::forUser($this->user))['result']->allowed)->toBeFalse();
+
+    $this->actingAs($this->user)->post(route('threads.store'), startPayload([
+        'repositories' => [['repo' => 'acme/web', 'role' => 'context']],
+    ]))->assertSessionHasErrors(['repo' => 'You cannot open acme/web on GitHub, or it is not on Yak.']);
+    $this->post(route('threads.store'), startPayload(['repo' => 'acme/web']))->assertSessionHasErrors('repo');
+    $this->getJson(route('threads.repository-access', ['repo' => 'acme/web']))->assertOk()->assertJsonPath('allowed', false);
+
+    expect(Thread::query()->count())->toBe(0);
 });

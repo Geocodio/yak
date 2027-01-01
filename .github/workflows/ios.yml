@@ -3,9 +3,9 @@ name: iOS
 on:
   push:
     branches: [main]
-    paths: ['ios/**', '.github/workflows/ios*.yml']
+    paths: ['ios/**', 'resources/js/land/land.json', '.github/workflows/ios*.yml']
   pull_request:
-    paths: ['ios/**', '.github/workflows/ios*.yml', '.github/dependabot.yml']
+    paths: ['ios/**', 'resources/js/land/land.json', '.github/workflows/ios*.yml', '.github/dependabot.yml']
   workflow_dispatch:
 
 concurrency:

@@ -15,7 +15,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('request_follow_up_review')]
-#[Description('Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts "Fixed in <sha>" on Yak\'s review threads and on the teammates\' threads you fixed, starts the next review and asks the teammates who requested changes to look again. A won\'t-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.')]
+#[Description('Call it once at the end of an address turn, after you pushed, for each pull request this thread holds. It posts "Fixed in <sha>" on Yak\'s review threads and on the teammates\' threads you fixed, and starts the next check. It asks no teammate to look again: a person presses that button. A won\'t-fix reply to a teammate waits for a person. Give the pushed `sha` and whether the tests passed.')]
 class RequestFollowUpReview extends ReviewTool
 {
     /**
@@ -39,13 +39,13 @@ class RequestFollowUpReview extends ReviewTool
         $row = $this->items->pullRequests($thread, $number)[0] ?? throw new ToolRefused("This thread does not hold #{$number}.");
 
         if ($row['threadId'] !== $thread->id) {
-            throw new ToolRefused("A sub-thread holds #{$number}; it asks for its own follow-up review after it pushes.");
+            throw new ToolRefused("A sub-thread holds #{$number}; it asks for its own follow-up check after it pushes.");
         }
 
         $sha = $request->get('sha');
         $testsPassed = $request->get('tests_passed');
         $round = $this->rounds->finish($thread, ThreadTurns::activeTurn($thread), $caller->person, $row, is_string($sha) && $sha !== '' ? $sha : null, is_bool($testsPassed) ? $testsPassed : null);
 
-        return Response::text("The replies post and the next review round of #{$number} starts. End your turn.");
+        return Response::text("The replies post and the next check round of #{$number} starts. End your turn.");
     }
 }

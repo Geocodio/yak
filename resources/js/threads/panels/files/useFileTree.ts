@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { DIFF_UPDATED_EVENT } from '../changes/useThreadDiff';
 import type { FileEntryData, FileScope, FileState, FileTreeResponse } from '@/types/thread-files';
 
@@ -25,8 +25,8 @@ export type FileTree = {
 };
 
 /** Loads one directory per expansion. The scope root is the empty path. */
-/** `repo` names another repository of the thread; null reads the primary one. */
-export function useFileTree(threadId: string, scope: FileScope, repo: string | null = null): FileTree {
+/** `repo` names another repository of the thread; null reads the primary one. A new `situation` of the thread reads the root again while no files could be shown. */
+export function useFileTree(threadId: string, scope: FileScope, repo: string | null = null, situation = ''): FileTree {
     const [entriesByDirectory, setEntriesByDirectory] = useState<Record<string, FileEntryData[]>>({});
     const [root, setRoot] = useState('');
     const [changedPaths, setChangedPaths] = useState<string[]>([]);
@@ -59,7 +59,8 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
                         setState(body.state);
                         setDetail(body);
                     } else {
-                        setError(`Request failed (${status})`);
+                        setState('ready');
+                        setError(body.message || `Request failed (${status})`);
                     }
                 })
                 .catch(() => setError('Request failed'))
@@ -73,6 +74,15 @@ export function useFileTree(threadId: string, scope: FileScope, repo: string | n
         setState('ready');
         load('');
     }, [load]);
+
+    const isUnavailable = state !== 'ready' || error !== null;
+    const readFor = useRef(situation);
+    useEffect(() => {
+        if (readFor.current !== situation && isUnavailable) {
+            load('');
+        }
+        readFor.current = situation;
+    }, [situation, isUnavailable, load]);
 
     // The changed-file marks come with the root listing, so a fresh diff reads the root again.
     useEffect(() => {

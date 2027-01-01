@@ -4,8 +4,8 @@ test.describe('teleport', () => {
     test('shows the dialog with the command for a thread that Yak owns', async ({ yak, page }) => {
         await yak.open('thread/cards/teleport-from-yak');
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
 
         const dialog = page.getByTestId('teleport-dialog');
         await expect(dialog).toContainText('Only committed work travels');
@@ -22,8 +22,8 @@ test.describe('teleport', () => {
             setup!.hasDevice = false;
         });
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
 
         await expect(page.getByTestId('teleport-dialog')).toBeVisible();
         await expect(page.getByTestId('teleport-install-command')).toBeVisible();
@@ -35,8 +35,8 @@ test.describe('teleport', () => {
             props.publishWarning = true;
         });
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         await page.getByTestId('teleport-done').click();
 
         expect((await yak.waitForSent('POST', '/threads/thread01/teleport-request')).body).toMatchObject({ acknowledged_private_publish: true });
@@ -53,8 +53,9 @@ test.describe('teleport', () => {
         await expect(page.getByTestId('thread-group-teleported')).toContainText('On Work Mac');
         await expect(page.getByTestId('held-event-card')).toContainText('CI failed on the pull request');
 
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-up').click();
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveText('Teleport to Yak');
+        await page.getByTestId('thread-menu-teleport').click();
 
         await expect(page.getByTestId('teleport-dialog')).toBeVisible();
         await expect(page.getByTestId('teleport-command')).toContainText('/yak:yak teleport');
@@ -67,7 +68,7 @@ test.describe('teleport', () => {
             props.queuedMessages = savedPage('thread/queue/waiting').props.queuedMessages;
         });
 
-        await expect(page.getByTestId('teleport-card')).toContainText('They wait until the thread is back.');
+        await expect(page.getByTestId('thread-queued-messages')).toContainText('waits until the thread is back');
         await expect(page.getByTestId('thread-queued-messages')).toContainText('add docs afterwards');
         await page.getByTestId('queued-message-remove-1').click();
         await yak.waitForSent('DELETE', '/threads/thread01/queued-messages/1');
@@ -85,13 +86,17 @@ test.describe('teleport', () => {
         await page.getByTestId('overview-fold-summary').click();
         await expect(page.getByTestId('environment-sandbox-state')).toContainText("This thread is on Priya's computer");
         await expect(page.getByTestId('environment-sandbox-state')).not.toContainText('your computer');
+
+        await page.getByTestId('thread-menu').click();
+        await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+        await expect(page.getByTestId('thread-menu-teleport')).toHaveCount(0);
     });
 
     test('the open dialog follows the thread to the computer, says so and closes itself', async ({ yak, page, live }) => {
         await yak.open('thread/cards/teleport-from-yak');
         await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         const dialog = page.getByTestId('teleport-dialog');
         await expect(dialog.getByTestId('teleport-live-line')).toContainText('Waiting for your computer');
 
@@ -170,8 +175,8 @@ test.describe('teleport', () => {
     test('Cancel teleport in the dialog cancels a move that is under way, and closes the dialog', async ({ yak, page, live }) => {
         await yak.open('thread/cards/teleport-from-yak');
         await expect.poll(() => live.hasSubscriber('private-thread.thread01')).toBe(true);
-        await page.getByTestId('overview-fold-summary').click();
-        await page.getByTestId('teleport-button').click();
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-teleport').click();
         yak.props.teleport.state = 'teleporting';
         yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'move-1' });
         await expect(page.getByTestId('teleport-moving')).toBeVisible();
@@ -221,9 +226,58 @@ test.describe('the environment rows', () => {
     test('say whose Claude account a shared thread runs on', async ({ yak, page }) => {
         await yak.open('thread/cards/environment');
 
-        await page.getByTestId('overview-fold-summary').click();
-
         await expect(page.getByTestId('environment-account')).toContainText("Runs on Priya's Claude account.");
         await expect(page.getByTestId('environment-account')).toContainText('Requests from everyone use it.');
+    });
+
+    test('switch the Claude account from the side panel, and back while the turn still runs on the earlier one', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', (props) => {
+            props.notice = null;
+        });
+        const environment = yak.answers['/threads/thread01/environment'];
+        const personal = environment.accountOptions.find((option: { name: string }) => option.name === 'Personal');
+        const side = environment.accountOptions.find((option: { name: string }) => option.name === 'Side projects');
+        Object.assign(personal, { state: 'ready', fiveHour: 92, resetsAt: null });
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'nearly-out' });
+        yak.props.thread.title = 'Add rate limit headers to the API';
+        const account = page.getByTestId('environment-account');
+        const finish = (id: number): void => {
+            yak.props.actionRuns = { 'thread.switch-account': { id, kind: 'thread.switch-account', status: 'done', message: null, result: null, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:02+00:00' } };
+        };
+        yak.answer('PUT', '/threads/thread01/account', (sent) => {
+            const isBack = sent.body.claude_account_id === personal.id;
+            environment.account.name = isBack ? 'Personal' : 'Side projects';
+            environment.finishingAccount = isBack ? null : { id: personal.id, name: 'Personal' };
+            personal.isCurrent = isBack;
+            side.isCurrent = !isBack;
+            finish(isBack ? 32 : 31);
+        });
+
+        await expect(account).toContainText('92% of the 5-hour limit used');
+        await account.getByTestId('switch-account').click();
+        await page.getByRole('menuitem', { name: 'Side projects' }).click();
+
+        await expect(account).toContainText('Side projects');
+        await expect(account).toContainText('Next turn');
+        await expect(account).toContainText('This turn ends on Personal.');
+        await account.getByTestId('switch-account-undo').click();
+
+        await expect(account).not.toContainText('Next turn');
+        expect(yak.sentTo('PUT', '/threads/thread01/account').map((sent) => sent.body.claude_account_id)).toEqual([side.id, personal.id]);
+    });
+
+    test('says how to get a second account, and shows no switch to a person who cannot use it', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', undefined, undefined, (saved) => {
+            const environment = saved.answers!['/threads/thread01/environment'];
+            environment.accountOptions = environment.accountOptions.filter((option: { isCurrent: boolean }) => option.isCurrent);
+        });
+        await page.getByTestId('environment-account').getByTestId('switch-account').click();
+        await expect(page.getByTestId('switch-account-menu')).toContainText('You have no other account to switch to.');
+        await expect(page.getByRole('link', { name: 'Add a Claude account' })).toHaveAttribute('href', /claude-accounts/);
+
+        yak.answers['/threads/thread01/environment'].accountOptions = null;
+        await page.reload();
+        await expect(page.getByTestId('environment-account')).toContainText('Personal');
+        await expect(page.getByTestId('environment-account').getByTestId('switch-account')).toHaveCount(0);
     });
 });

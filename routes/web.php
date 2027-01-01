@@ -25,8 +25,13 @@ use App\Http\Controllers\Api\Cli\SshLookupController;
 use App\Http\Controllers\Api\Cli\StackMessageController;
 use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
+use App\Http\Controllers\Api\Mac\MacReportController;
+use App\Http\Controllers\Api\Mac\MacRunController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
+use App\Http\Controllers\AskController;
+use App\Http\Controllers\AskPictureController;
+use App\Http\Controllers\AskThreadController;
 use App\Http\Controllers\Auth\GoogleAuthController;
 use App\Http\Controllers\Auth\LinearOAuthController;
 use App\Http\Controllers\Automations\AutomationController;
@@ -46,6 +51,8 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\DrainServerController;
+use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
 use App\Http\Controllers\Ideas\IdeaController;
@@ -65,6 +72,13 @@ use App\Http\Controllers\Internal\ThreadPreviewWakeController;
 use App\Http\Controllers\MarketplaceController;
 use App\Http\Controllers\ObservationController;
 use App\Http\Controllers\PaletteSearchController;
+use App\Http\Controllers\Projects\ProjectController;
+use App\Http\Controllers\Projects\ProjectDecisionController;
+use App\Http\Controllers\Projects\ProjectFileController;
+use App\Http\Controllers\Projects\ProjectLinearController;
+use App\Http\Controllers\Projects\ProjectRoadmapController;
+use App\Http\Controllers\Projects\ProjectStateController;
+use App\Http\Controllers\Projects\ThreadProjectController;
 use App\Http\Controllers\PromptController;
 use App\Http\Controllers\PromptPreviewController;
 use App\Http\Controllers\PromptVersionController;
@@ -86,7 +100,21 @@ use App\Http\Controllers\Repositories\RepositoryDatasetController;
 use App\Http\Controllers\Repositories\RepositoryRunController;
 use App\Http\Controllers\Repositories\RepositorySettingsController;
 use App\Http\Controllers\Repositories\SentryAlertController;
+use App\Http\Controllers\RetryTemplateCopyController;
+use App\Http\Controllers\ReviewAppController;
 use App\Http\Controllers\ReviewPillController;
+use App\Http\Controllers\ReviewQuestionController;
+use App\Http\Controllers\Reviews\ReviewActionController;
+use App\Http\Controllers\Reviews\ReviewCodeController;
+use App\Http\Controllers\Reviews\ReviewController;
+use App\Http\Controllers\Reviews\ReviewDraftController;
+use App\Http\Controllers\Reviews\ReviewImageController;
+use App\Http\Controllers\Reviews\ReviewIssueSearchController;
+use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewTerminalController;
+use App\Http\Controllers\Reviews\ReviewViewController;
+use App\Http\Controllers\ServersController;
+use App\Http\Controllers\ServerSettingsController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -99,8 +127,10 @@ use App\Http\Controllers\Tasks\PullRequestImageController;
 use App\Http\Controllers\Tasks\TaskRedirectController;
 use App\Http\Controllers\Threads\ContinueTurnController;
 use App\Http\Controllers\Threads\ExistingWorkController;
+use App\Http\Controllers\Threads\LinearTicketController;
 use App\Http\Controllers\Threads\LocalTurnsController;
 use App\Http\Controllers\Threads\NewThreadController;
+use App\Http\Controllers\Threads\NewThreadFormController;
 use App\Http\Controllers\Threads\OpenQuestionsController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewHeartbeatController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewRestoreController;
@@ -108,10 +138,10 @@ use App\Http\Controllers\Threads\Preview\ThreadPreviewStatusController;
 use App\Http\Controllers\Threads\Preview\ThreadPreviewWarmController;
 use App\Http\Controllers\Threads\PullRequests\ArmedMergeController;
 use App\Http\Controllers\Threads\PullRequests\AskToFixController;
-use App\Http\Controllers\Threads\PullRequests\MarkReviewedController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
+use App\Http\Controllers\Threads\RebuildElsewhereController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
@@ -128,6 +158,7 @@ use App\Http\Controllers\Threads\StepHoldAnswerController;
 use App\Http\Controllers\Threads\StoreThreadController;
 use App\Http\Controllers\Threads\TerminalSessionController;
 use App\Http\Controllers\Threads\ThreadAccessRequestController;
+use App\Http\Controllers\Threads\ThreadAccountController;
 use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadAllowanceController;
 use App\Http\Controllers\Threads\ThreadApiRequestController;
@@ -148,6 +179,7 @@ use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
+use App\Http\Controllers\Threads\ThreadFeedbackController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
@@ -182,6 +214,7 @@ use App\Http\Controllers\Threads\ThreadTaskActionController;
 use App\Http\Controllers\Threads\ThreadTeleportRequestController;
 use App\Http\Controllers\Threads\ThreadTitleController;
 use App\Http\Controllers\Threads\ThreadUsageLimitCheckController;
+use App\Http\Controllers\Threads\TryClaudeNowController;
 use App\Http\Controllers\Threads\WipRescueDismissController;
 use App\Http\Controllers\UsageCoverController;
 use App\Http\Controllers\UsageLimitsController;
@@ -190,6 +223,8 @@ use App\Http\Controllers\WalkthroughController;
 use App\Http\Controllers\YakUpdateController;
 use App\Http\Middleware\BindDeviceToolCaller;
 use App\Http\Middleware\ClientProtocol;
+use App\Http\Middleware\EnsureAskPerson;
+use App\Http\Middleware\OpenFileInFull;
 use App\Mcp\Servers\YakServer;
 use App\Models\User;
 use App\Services\E2e\E2eMode;
@@ -317,7 +352,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('repos/{repository}/settings/{section}', [RepositorySettingsController::class, 'show'])
         ->name('repos.settings.show')
         ->where('repository', '.+')
-        ->whereIn('section', ['review', 'previews', 'sandbox', 'accounts', 'danger']);
+        ->whereIn('section', ['review', 'previews', 'sandbox', 'dataset', 'accounts', 'danger']);
     Route::put('repos/{repository}/review-deep-settings', [PrReviewSettingsController::class, 'updateRepository'])
         ->name('repos.review-deep.update')
         ->middleware('can:manageRepository,repository')
@@ -364,6 +399,8 @@ Route::middleware(['auth'])->group(function () {
         ->where('repository', '.+');
 
     Route::get('observations', ObservationController::class)->name('observations');
+    Route::get('observations/open', [ErrorFixController::class, 'index'])->name('observations.open');
+    Route::post('observations/open/close', [ErrorFixController::class, 'close'])->name('observations.close');
     Route::get('ideas', IdeaController::class)->name('ideas');
 
     Route::get('yak-update', YakUpdateController::class)->name('yak-update');
@@ -372,6 +409,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('changelog/dismiss', [ChangelogController::class, 'dismiss'])->name('changelog.dismiss');
 
     Route::get('health', [HealthController::class, 'index'])->name('health');
+    Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
+    Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
+    Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::put('system/servers/{server}/settings', ServerSettingsController::class)->name('servers.settings.update');
+        Route::post('system/servers/{server}/drain', [DrainServerController::class, 'store'])->name('servers.drain.store');
+        Route::delete('system/servers/{server}/drain', [DrainServerController::class, 'destroy'])->name('servers.drain.destroy');
+    });
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
@@ -390,22 +435,24 @@ Route::middleware(['auth'])->group(function () {
     require __DIR__ . '/automations.php';
 
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
-    Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
-    Route::patch('skills/{name}', [SkillController::class, 'update'])
-        ->name('skills.update')
-        ->where('name', '.+');
-    Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
-        ->name('skills.upgrade')
-        ->where('name', '.+');
-    Route::delete('skills/{name}', [SkillController::class, 'destroy'])
-        ->name('skills.destroy')
-        ->where('name', '.+');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
+        Route::patch('skills/{name}', [SkillController::class, 'update'])
+            ->name('skills.update')
+            ->where('name', '.+');
+        Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
+            ->name('skills.upgrade')
+            ->where('name', '.+');
+        Route::delete('skills/{name}', [SkillController::class, 'destroy'])
+            ->name('skills.destroy')
+            ->where('name', '.+');
 
-    Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
-    Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
-    Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
-        ->name('marketplaces.destroy')
-        ->where('name', '.+');
+        Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
+        Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
+        Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
+            ->name('marketplaces.destroy')
+            ->where('name', '.+');
+    });
 
     Route::get('mcp', [McpServerController::class, 'index'])->name('mcp');
 
@@ -417,7 +464,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/connections/{connection}/check', [ConnectionController::class, 'check'])->name('connections.check');
     Route::get('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'start'])->name('connections.sign-in');
     Route::delete('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'destroy'])->name('connections.sign-out');
-    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->where('name', '.+')->name('mcp.destroy');
+    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->middleware('can:manageYak')->where('name', '.+')->name('mcp.destroy');
 
     Route::get('prompts', [PromptController::class, 'index'])->name('prompts');
     Route::get('prompts/{slug}', [PromptController::class, 'show'])->name('prompts.show');
@@ -428,7 +475,53 @@ Route::middleware(['auth'])->group(function () {
         ->name('prompts.versions.show')
         ->where('version', '[0-9]+');
     Route::get('palette/search', PaletteSearchController::class)->name('palette.search');
+
+    Route::middleware(EnsureAskPerson::class)->prefix('ask')->name('ask.')->group(function (): void {
+        Route::get('messages', [AskController::class, 'index'])->name('index');
+        Route::post('messages', [AskController::class, 'store'])->middleware('throttle:30,1')->name('store');
+        Route::get('pictures/{picture}', AskPictureController::class)->whereNumber('picture')->name('pictures.show');
+        Route::post('seen', [AskController::class, 'seen'])->name('seen');
+        Route::post('threads', AskThreadController::class)->middleware('throttle:30,1')->name('threads.store');
+        Route::post('messages/{message}/stop', [AskController::class, 'stop'])->whereNumber('message')->name('stop');
+    });
+    Route::get('reviews', [ReviewListController::class, 'index'])->name('reviews');
+    Route::post('reviews/sync', [ReviewListController::class, 'retry'])->middleware('throttle:6,1')->name('reviews.sync');
+    Route::post('reviews/views', [ReviewViewController::class, 'store'])->name('reviews.views.store');
+    Route::delete('reviews/views/{view}', [ReviewViewController::class, 'destroy'])->name('reviews.views.destroy');
+    Route::middleware(EnsureAskPerson::class)->prefix('reviews/{repoSlug}/{number}')->name('reviews.')->where(['repoSlug' => '.+', 'number' => '[0-9]{1,10}'])->group(function (): void {
+        Route::get('/', [ReviewController::class, 'show'])->name('show');
+        Route::get('files', [ReviewCodeController::class, 'files'])->name('files');
+        Route::get('tree', [ReviewCodeController::class, 'tree'])->name('tree');
+        Route::get('content', [ReviewCodeController::class, 'content'])->name('content');
+        Route::get('images/{asset}', ReviewImageController::class)->name('images.show')->whereUuid('asset');
+        Route::get('linear-issues', ReviewIssueSearchController::class)->name('linear-issues');
+        Route::put('viewed', [ReviewDraftController::class, 'markViewed'])->name('viewed');
+        Route::put('comments/{comment}', [ReviewDraftController::class, 'saveComment'])->name('comments.save');
+        Route::delete('comments/{comment}', [ReviewDraftController::class, 'deleteComment'])->name('comments.delete');
+        Route::post('submit', [ReviewActionController::class, 'submit'])->name('submit');
+        Route::post('reviewers', [ReviewActionController::class, 'askForReview'])->name('ask');
+        Route::post('merge', [ReviewActionController::class, 'merge'])->name('merge');
+        Route::post('issue', [ReviewActionController::class, 'linkIssue'])->name('link-issue');
+        Route::delete('issue', [ReviewActionController::class, 'unlinkIssue'])->name('unlink-issue');
+        Route::post('self-review', [ReviewActionController::class, 'approveOwn'])->name('self-review');
+        Route::post('fixes', [ReviewActionController::class, 'askForFixes'])->name('fixes');
+        Route::get('questions', [ReviewQuestionController::class, 'index'])->name('questions.index');
+        Route::post('questions', [ReviewQuestionController::class, 'store'])->middleware('throttle:30,1')->name('questions.store');
+        Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
+        Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
+        Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::post('app/terminal-sessions', ReviewTerminalController::class)->name('app.terminal-sessions.store');
+        Route::get('app/output', [ReviewAppController::class, 'output'])->name('app.output');
+        Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
+        Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
+        Route::post('app/cases', [ReviewAppController::class, 'request'])->middleware('throttle:10,1')->name('app.cases.store');
+        Route::delete('app/cases/{set}', [ReviewAppController::class, 'forget'])->whereNumber('set')->name('app.cases.destroy');
+        Route::post('app/fix', [ReviewAppController::class, 'fix'])->middleware('throttle:10,1')->name('app.fix');
+        Route::post('video', [ReviewAppController::class, 'record'])->middleware('throttle:10,1')->name('video.record');
+    });
+
     Route::get('pr-reviews', PrReviewFeedbackController::class)->name('pr-reviews');
+    Route::post('pr-reviews/suggestions/apply-prompts', [ReviewTuningSuggestionController::class, 'applyAllPrompts'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply-prompts');
     Route::post('pr-reviews/suggestions/{suggestion}/apply', [ReviewTuningSuggestionController::class, 'apply'])->middleware('can:manageYak')->name('pr-reviews.suggestions.apply');
     Route::post('pr-reviews/suggestions/{suggestion}/dismiss', [ReviewTuningSuggestionController::class, 'dismiss'])->middleware('can:manageYak')->name('pr-reviews.suggestions.dismiss');
     Route::post('pr-reviews/suggestions/{suggestion}/open-pull-request', [ReviewTuningSuggestionController::class, 'openPullRequest'])->middleware('can:manageYak')->name('pr-reviews.suggestions.open-pull-request');
@@ -484,6 +577,7 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('thread.drive')
         ->name('threads.stop');
     Route::middleware('thread.drive')->group(function (): void {
+        Route::post('threads/{thread}/claude/try-now', TryClaudeNowController::class)->name('threads.claude.try-now');
         Route::get('threads/{thread}/people', ThreadPeopleController::class)->name('threads.people.index');
         Route::post('threads/{thread}/comments', [ThreadCommentController::class, 'store'])->name('threads.comments.store');
         Route::get('threads/{thread}/notes', [ThreadNoteController::class, 'index'])->name('threads.notes.index');
@@ -533,6 +627,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
         Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
+        Route::put('threads/{thread}/account', [ThreadAccountController::class, 'update'])->name('threads.account.update');
         Route::post('threads/{thread}/ci/refresh', ThreadCiRefreshController::class)->name('threads.ci.refresh');
         Route::post('threads/{thread}/run-next', ThreadRunNextController::class)->name('threads.run-next');
         Route::post('threads/{thread}/cancel', [ThreadTaskActionController::class, 'cancel'])->name('threads.cancel');
@@ -564,13 +659,50 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
+    Route::post('threads/{thread}/rebuild-elsewhere', RebuildElsewhereController::class)
+        ->name('threads.rebuild-elsewhere');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
+    Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');
     Route::post('threads', StoreThreadController::class)->name('threads.store');
     Route::post('sandbox-warmups', [SandboxWarmupController::class, 'store'])->middleware('throttle:60,1')->name('sandbox-warmups.store');
     Route::post('sandbox-warmups/release', [SandboxWarmupController::class, 'release'])->middleware('throttle:60,1')->name('sandbox-warmups.release');
     Route::get('threads/{thread}', [ThreadController::class, 'show'])
         ->name('threads.show');
+
+    // Projects: threads that belong together.
+    Route::get('projects', [ProjectController::class, 'index'])->name('projects.index');
+    Route::get('projects/list', [ProjectController::class, 'list'])->name('projects.list');
+    Route::post('projects', [ProjectController::class, 'store'])->name('projects.store');
+    Route::post('projects/linear', [ProjectLinearController::class, 'use'])->name('projects.linear.use');
+    Route::post('projects/linear/retry', [ProjectLinearController::class, 'retry'])->middleware('throttle:10,1')->name('projects.linear.retry');
+    Route::post('projects/moves/{move}/undo', [ThreadProjectController::class, 'undo'])->name('projects.moves.undo');
+    Route::post('projects/moves/{move}/answer', [ThreadProjectController::class, 'answer'])->name('projects.moves.answer');
+    Route::post('projects/move-batches/{batch}/undo', [ThreadProjectController::class, 'undoBatch'])->whereUuid('batch')->name('projects.moves.undo-batch');
+    Route::get('projects/{project}', [ProjectController::class, 'show'])->name('projects.show');
+    Route::patch('projects/{project}', [ProjectController::class, 'update'])->name('projects.update');
+    Route::post('projects/{project}/close', [ProjectStateController::class, 'close'])->name('projects.close');
+    Route::post('projects/{project}/open', [ProjectStateController::class, 'open'])->name('projects.open');
+    Route::post('projects/{project}/open/undo', [ProjectStateController::class, 'undoOpen'])->name('projects.open.undo');
+    Route::put('projects/{project}/pin', [ProjectStateController::class, 'pin'])->name('projects.pin');
+    Route::delete('projects/{project}/pin', [ProjectStateController::class, 'unpin'])->name('projects.unpin');
+    Route::put('projects/{project}/linear', [ProjectLinearController::class, 'link'])->name('projects.linear.link');
+    Route::delete('projects/{project}/linear', [ProjectLinearController::class, 'unlink'])->name('projects.linear.unlink');
+    Route::post('projects/{project}/roadmap', ProjectRoadmapController::class)->name('projects.roadmap');
+    Route::post('projects/{project}/files', [ProjectFileController::class, 'store'])->name('projects.files.store');
+    Route::post('projects/{project}/decisions', [ProjectDecisionController::class, 'store'])->name('projects.decisions.store');
+    Route::get('projects/{project}/files/{file}', [ProjectFileController::class, 'show'])->name('projects.files.show');
+    Route::delete('projects/{project}/files/{file}', [ProjectFileController::class, 'destroy'])->name('projects.files.destroy');
+    Route::post('projects/{project}/files/{file}/restore', [ProjectFileController::class, 'restore'])->name('projects.files.restore');
+    Route::delete('projects/{project}/decisions/{decision}', [ProjectDecisionController::class, 'destroy'])->name('projects.decisions.destroy');
+    Route::post('projects/{project}/decisions/{decision}/undo', [ProjectDecisionController::class, 'undo'])->name('projects.decisions.undo');
+    Route::post('projects/{project}/decisions/{decision}/restore', [ProjectDecisionController::class, 'restore'])->name('projects.decisions.restore');
+    Route::middleware('thread.drive')->group(function (): void {
+        Route::put('threads/{thread}/project', [ThreadProjectController::class, 'update'])->name('threads.project.update');
+        Route::post('threads/{thread}/project', [ThreadProjectController::class, 'make'])->name('threads.project.make');
+        Route::post('threads/{thread}/project/linear', [ThreadProjectController::class, 'useLinear'])->name('threads.project.linear');
+        Route::post('threads/{thread}/project/files/retry', [ThreadProjectController::class, 'deliverFiles'])->name('threads.project.files.retry');
+    });
 
     // Claude accounts.
     Route::put('repos/{repository}/claude-account', [RepositoryClaudeAccountController::class, 'updateMine'])->name('repos.claude-account.update');
@@ -610,6 +742,7 @@ Route::middleware(['auth'])->group(function () {
 
     Route::get('files/{publicId}', [SharedFileController::class, 'show'])
         ->where('publicId', '[0-9A-Za-z]{26}')
+        ->middleware(OpenFileInFull::class)
         ->name('shared-files.show');
     Route::get('files/{publicId}/raw', [SharedFileController::class, 'raw'])
         ->where('publicId', '[0-9A-Za-z]{26}')
@@ -642,6 +775,14 @@ Route::middleware(['auth'])->group(function () {
         ->where(['card' => '[0-9]+']);
     Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
         ->name('threads.review-items');
+    Route::post('threads/{thread}/feedback/reply', [ThreadFeedbackController::class, 'reply'])
+        ->name('threads.feedback.reply');
+    Route::post('threads/{thread}/feedback/choose', [ThreadFeedbackController::class, 'choose'])
+        ->name('threads.feedback.choose');
+    Route::post('threads/{thread}/feedback/ask-again', [ThreadFeedbackController::class, 'askAgain'])
+        ->name('threads.feedback.ask-again');
+    Route::post('threads/{thread}/feedback/sync', [ThreadFeedbackController::class, 'sync'])
+        ->name('threads.feedback.sync');
     Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
         ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
@@ -773,6 +914,28 @@ Route::middleware(['auth'])->group(function () {
         ->middleware('throttle:60,1')
         ->name('threads.my-pull-requests');
 
+    Route::get('threads/new/linear-tickets', [LinearTicketController::class, 'index'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-tickets');
+
+    Route::get('threads/new/linear-tickets/{identifier}', [LinearTicketController::class, 'show'])
+        ->where('identifier', '[A-Z][A-Z0-9]*-\d+')
+        ->middleware('throttle:120,1')
+        ->name('threads.linear-tickets.show');
+
+    Route::get('threads/new/linear-tickets/{identifier}/images/{name}', [LinearTicketController::class, 'image'])
+        ->where(['identifier' => '[A-Z][A-Z0-9]*-\d+', 'name' => '[0-9a-f]{20}'])
+        ->middleware('throttle:240,1,linear-ticket-image')
+        ->name('threads.linear-tickets.image');
+
+    Route::get('threads/new/linear-people', [LinearTicketController::class, 'people'])
+        ->middleware('throttle:60,1')
+        ->name('threads.linear-people');
+
+    Route::put('threads/new/linear-people', [LinearTicketController::class, 'pickPerson'])
+        ->middleware('throttle:10,1')
+        ->name('threads.linear-people.pick');
+
     Route::get('threads/new/repository-setup', RepositorySetupStatusController::class)
         ->middleware('throttle:60,1')
         ->name('threads.repository-setup');
@@ -799,9 +962,6 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.pull-requests.show');
     Route::put('threads/{thread}/pull-requests/order', MergeOrderController::class)
         ->name('threads.pull-requests.order');
-    Route::post('threads/{thread}/pull-requests/{number}/mark-reviewed', MarkReviewedController::class)
-        ->name('threads.pull-requests.mark-reviewed')
-        ->whereNumber('number');
     Route::post('threads/{thread}/pull-requests/{repository}/fix', AskToFixController::class)
         ->name('threads.pull-requests.fix')
         ->where(['repository' => '[0-9]+']);
@@ -831,6 +991,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('threads/{thread}/pull-requests/{row}/armed-merge/address', [ArmedMergeController::class, 'address'])
         ->name('threads.pull-requests.armed-merge.address')
         ->whereNumber('row');
+    Route::delete('threads/{thread}/armed-merges/{armedMerge}', [ArmedMergeController::class, 'destroyOutside'])
+        ->name('threads.armed-merges.destroy')
+        ->whereNumber('armedMerge');
+    Route::post('threads/{thread}/armed-merges/{armedMerge}/again', [ArmedMergeController::class, 'rearmOutside'])
+        ->name('threads.armed-merges.again')
+        ->whereNumber('armedMerge');
 
     // A thread link that lost part of its id. Stays last, so every real address under threads/ wins.
     Route::get('threads/{unknownThread}', fn () => abort(404))->name('threads.unknown');
@@ -852,6 +1018,15 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 Mcp::web('api/cli/v1/mcp', YakServer::class)
     ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
     ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
+// What a build Mac calls: no session, authenticated by the token of the Mac. It sends no protocol version.
+Route::prefix('api/mac/v1')->middleware('auth.mac')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
+    Route::post('report', MacReportController::class)->name('mac.report');
+    Route::get('runs/{run}/files', [MacRunController::class, 'files'])->whereNumber('run')->name('mac.runs.files');
+    Route::post('runs/{run}/log', [MacRunController::class, 'log'])->whereNumber('run')->name('mac.runs.log');
+    Route::post('runs/{run}/results', [MacRunController::class, 'results'])->whereNumber('run')->name('mac.runs.results');
+    Route::post('runs/{run}/finish', [MacRunController::class, 'finish'])->whereNumber('run')->name('mac.runs.finish');
+});
 
 // The telemetry of this Yak, for a connection in Settings. The caller is a connection and not the yak command, so it
 // sends no protocol version.
@@ -979,11 +1154,12 @@ Route::get('video-theme/sample', [VideoThemeAssetController::class, 'sample'])
 
 Route::get('artifacts/{task}/viewer/{filename}', [ArtifactController::class, 'viewer'])
     ->name('artifacts.viewer')
-    ->middleware('auth')
+    ->middleware(['auth', OpenFileInFull::class])
     ->where('filename', '.*');
 
 Route::get('artifacts/{task}/{filename}', [ArtifactController::class, 'show'])
     ->name('artifacts.show')
+    ->middleware(OpenFileInFull::class)
     ->where('filename', '.*');
 
 // Wake allows anonymous access with a valid share token OR cookie;
@@ -994,7 +1170,10 @@ Route::middleware(['restrict-to-ingress'])
 
 // Ticket exchange for a preview host. Caddy rewrites
 // https://<preview>/_yak/auth here; it sets the host-only preview cookie.
+// It runs without the web group, whose session and XSRF cookies would replace
+// the ones of the app under review.
 Route::middleware(['restrict-to-ingress'])
+    ->withoutMiddleware('web')
     ->get('/internal/deployments/preview-auth', PreviewAuthController::class)
     ->name('deployments.preview-auth');
 
@@ -1025,3 +1204,9 @@ Route::middleware('signed')->group(function (): void {
         ->whereUuid('asset')
         ->name('app.media.pr-images');
 });
+
+// An address that no route knows gets the session, so a signed-in person sees Yak's own not-found page. The client APIs,
+// webhooks and internal endpoints keep the plain answer. It takes writes too, or a write to an unknown address would answer 405.
+Route::match(['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], '{unknownAddress}', fn () => abort(404))
+    ->where('unknownAddress', '(?!(?:api|app/embed|build|internal|webhooks)(?:/|$)).*')
+    ->fallback();

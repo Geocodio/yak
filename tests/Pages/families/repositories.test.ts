@@ -413,7 +413,7 @@ test('the settings name the shared account that a person put their threads on', 
 
 test('an idea only reads repositories, so it offers no change of one', async ({ yak, page }) => {
     await yak.open(repositories, (props) => {
-        props.idea = { rest: null, tickets: {}, isLimited: false };
+        props.idea = { rest: null, tickets: {}, isLimited: false, builds: [] };
     }, '/threads/thread01#panel=files');
     await page.getByTestId('changes-tab-acme/docs').click();
 

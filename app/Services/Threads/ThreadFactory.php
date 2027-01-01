@@ -6,6 +6,7 @@ use App\DataTransferObjects\ResolvedAccount;
 use App\Enums\AutomationRunState;
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSessionKind;
+use App\Mcp\ThreadReadAccess;
 use App\Models\AutomationRun;
 use App\Models\Thread;
 use App\Models\ThreadShare;
@@ -111,7 +112,12 @@ class ThreadFactory
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
             ])->save();
             $this->carryOver($previous, $thread);
+            $takesRequest = ! YakTask::query()->withoutGlobalScopes()->where('thread_id', $previous->id)->where('id', '<', $task->id)->exists();
             $task->forceFill(['thread_id' => $thread->id])->save();
+
+            if ($takesRequest) {
+                $this->linkRequest($previous->id, $thread->id);
+            }
 
             return $thread;
         });
@@ -141,6 +147,7 @@ class ThreadFactory
                 ->each(fn (YakTask $member) => $member->withoutTimestamps(fn () => $member->forceFill(['thread_id' => $thread->id])->save()));
 
             $lockedFrom->forceFill(['close_reason' => 'moved'])->save();
+            $this->linkRequest($lockedFrom->id, $thread->id);
 
             return $thread;
         });
@@ -167,6 +174,9 @@ class ThreadFactory
             ->each(fn (int $userId) => ThreadShare::query()->create(['thread_id' => $to->id, 'user_id' => $userId]));
 
         app(ConnectionSensitivity::class)->copyUses($from, $to);
+
+        // The conversation stays in its project. That opens no closed project, because this is not new work.
+        $to->forceFill(['project_id' => $from->rootThread()->project_id])->save();
 
         // The files go on in the new thread, so the Ideas page does not list the old one too.
         if ($from->is_idea) {
@@ -235,8 +245,22 @@ class ThreadFactory
 
             $locked->withoutTimestamps(fn () => $locked->forceFill(['thread_id' => $thread->id])->save());
 
+            if ($current !== null) {
+                $this->linkRequest($current->id, $thread->id);
+            }
+
             return $thread->id;
         });
+    }
+
+    /**
+     * Says where the request of a thread went when the task that holds it left. The first link stays: it took the
+     * oldest request along.
+     */
+    private function linkRequest(int $fromId, int $toId): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($fromId)->whereNull('moved_to_thread_id')
+            ->toBase()->update(['moved_to_thread_id' => $toId]);
     }
 
     private function resolve(?YakTask $root, ?User $starter, string $repo): ResolvedAccount
@@ -273,6 +297,8 @@ class ThreadFactory
             'branch' => $branch,
             // An idea that moves to a repository becomes a change of that repository.
             'is_idea' => $earlier !== null && $earlier->is_idea && $earlier->repo === $repo,
+            // Its title and its request go on here.
+            'holds_text_of_another_thread' => $earlier !== null && ThreadReadAccess::passesOnPrivateText($earlier),
             ...$settings,
             ...$this->origin->forRequest($root),
         ]);

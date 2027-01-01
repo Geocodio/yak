@@ -65,6 +65,7 @@ it('splits each visible account into the four kinds of work for every period', f
                 'fast' => ['runs' => 1, 'costUsd' => 0.5],
                 'thread' => ['runs' => 1, 'costUsd' => 2.5],
                 'setup' => ['runs' => 0, 'costUsd' => 0],
+                'ask' => ['runs' => 0, 'costUsd' => 0],
             ]])
             ->where('breakdown.1.groups.deep', ['runs' => 2, 'costUsd' => 7])
             ->where('breakdown.2.days', 35)
@@ -128,4 +129,16 @@ it('refuses the detail of an account the person cannot see', function (): void {
     usageRun($other, TaskRunKind::Review, 1, 3.0);
 
     usageDetail($other, 'fast')->assertRedirect();
+});
+
+it('lists only the own questions of the person, a row per day, while the total counts everyone', function (): void {
+    usageRun($this->shared, TaskRunKind::Ask, 1, 0, ['recorded_cost_usd' => 1.0, 'driver_user_id' => $this->user->id]);
+    usageRun($this->shared, TaskRunKind::Ask, 1, 0, ['recorded_cost_usd' => 5.0, 'driver_user_id' => User::factory()->create()->id]);
+
+    usageDetail($this->shared, 'ask')
+        ->assertJsonPath('props.usageDetail.byModel', [['name' => 'Other', 'costUsd' => 6]])
+        ->assertJsonPath('props.usageDetail.itemCount', 1)
+        ->assertJsonPath('props.usageDetail.items.0.title', 'Your questions of December 16')
+        ->assertJsonPath('props.usageDetail.items.0.detail', '1 question')
+        ->assertJsonPath('props.usageDetail.items.0.costUsd', 1);
 });

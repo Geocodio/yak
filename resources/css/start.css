@@ -13,108 +13,6 @@
 }
 
 /*
- * The start screen's contour field. The rings breathe and drift with CSS
- * transforms only, so nothing runs per frame in script while the screen is
- * idle. The field is decoration: it never takes pointer events and never
- * affects layout.
- */
-.contour-field {
-    position: absolute;
-    z-index: 1;
-    pointer-events: none;
-    color: var(--accent-text);
-}
-
-.contour-layer {
-    position: absolute;
-    inset: 0;
-}
-
-.contour-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentColor;
-    will-change: transform;
-}
-
-.contour-even {
-    animation: contour-breathe var(--contour-period) ease-in-out infinite alternate;
-}
-
-.contour-odd {
-    animation: contour-breathe var(--contour-period) ease-in-out var(--contour-phase) infinite alternate;
-}
-
-.contour-drift {
-    animation: contour-drift var(--contour-drift) linear infinite;
-}
-
-.contour-wave {
-    opacity: 0;
-    -webkit-mask-position: center;
-    mask-position: center;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-size: 0 0;
-    mask-size: 0 0;
-}
-
-.contour-field.is-waving .contour-wave {
-    opacity: var(--contour-wave-intensity);
-    animation: contour-wave var(--contour-wave-time) cubic-bezier(0.25, 0.6, 0.4, 1);
-}
-
-.contour-halo {
-    position: absolute;
-    border-radius: 50%;
-    background: radial-gradient(closest-side, var(--bg) 0, var(--bg) 40%, transparent 100%);
-    opacity: 0.9;
-}
-
-@keyframes contour-breathe {
-    from {
-        transform: scale(1);
-    }
-    to {
-        transform: scale(calc(1 + var(--contour-depth)));
-    }
-}
-
-@keyframes contour-drift {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@keyframes contour-wave {
-    from {
-        -webkit-mask-size: 160px 160px;
-        mask-size: 160px 160px;
-    }
-    to {
-        -webkit-mask-size: calc(var(--contour-radius) * 2.8) calc(var(--contour-radius) * 2.8);
-        mask-size: calc(var(--contour-radius) * 2.8) calc(var(--contour-radius) * 2.8);
-    }
-}
-
-/* A hidden tab keeps its place in the animation and costs nothing. */
-.contour-field.is-paused,
-.contour-field.is-paused * {
-    animation-play-state: paused !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .contour-field,
-    .contour-field * {
-        animation: none !important;
-    }
-}
-
-/* The headline and subline sit on a soft glow of the page colour so the rings never cut through the words. */
-/*
  * The pull requests under the prompt box. The placeholders shine one after the other while GitHub is asked, and the
  * section fades when there is nothing to list. The fade always runs, because its end unmounts the section.
  */
@@ -165,9 +63,194 @@
     }
 }
 
+/* Words in front of the land sit on a soft glow of the page colour, so the ridges never cut through them. */
 .start-glow {
     text-shadow:
         0 0 14px var(--bg),
         0 0 5px var(--bg),
         0 0 2px var(--bg);
+}
+
+/*
+ * The state of a Linear ticket: a ring in the colour it has in Linear that fills as the work gets on. The server writes it
+ * into rendered text too, so it is plain CSS.
+ */
+.linear-state {
+    display: inline-block;
+    flex: none;
+    width: 14px;
+    height: 14px;
+    padding: 1.5px;
+    border: 1.5px solid var(--state-color);
+    border-radius: 50%;
+    background: conic-gradient(var(--state-color) calc(var(--state-progress) * 1turn), transparent 0) content-box;
+}
+
+/* Linear's own colour for work that has not started is a very pale grey, which disappears on a light panel. */
+.linear-state:is([data-type='unstarted'], [data-type='backlog'], [data-type='triage']) {
+    border-color: color-mix(in srgb, var(--state-color) 55%, var(--text));
+}
+
+.linear-state[data-type='backlog'] {
+    border-style: dashed;
+}
+
+.linear-state[data-type='completed'] {
+    border: 0;
+    background: var(--state-color) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='white' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 7.2 2.1 2.1L10.2 5'/%3E%3C/svg%3E") center / 14px no-repeat;
+}
+
+/* The text of a ticket: the look of Linear on top of the usual prose. */
+.linear-text {
+    font-size: 15px;
+    line-height: 1.6;
+}
+
+.linear-text :where(h1, h2) {
+    font-size: 17px;
+}
+
+.linear-text :where(code):not(:where(pre code)) {
+    padding: 1.5px 5px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    background: var(--panel-2);
+    font-weight: 400;
+}
+
+.linear-text :where(pre) {
+    border: 1px solid var(--border);
+}
+
+.linear-text blockquote[data-callout] {
+    --callout: var(--info);
+    margin: 0 0 1.1em;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--callout) 10%, var(--panel));
+    font-style: normal;
+    font-weight: 400;
+}
+
+.linear-text blockquote[data-callout='tip'] {
+    --callout: var(--ok);
+}
+
+.linear-text blockquote:is([data-callout='warning'], [data-callout='important']) {
+    --callout: var(--warn);
+}
+
+.linear-text blockquote[data-callout='caution'] {
+    --callout: var(--fail);
+}
+
+.linear-text blockquote[data-icon] {
+    position: relative;
+    padding-left: 44px;
+}
+
+.linear-text blockquote[data-icon]::before {
+    content: attr(data-icon) / '';
+    position: absolute;
+    top: 12px;
+    left: 14px;
+}
+
+.linear-text blockquote[data-callout] > :last-child {
+    margin-bottom: 0;
+}
+
+.linear-text blockquote[data-callout] p {
+    margin: 0;
+}
+
+.linear-text blockquote[data-callout] p + p {
+    margin-top: 0.6em;
+}
+
+.linear-text blockquote[data-callout] p::before,
+.linear-text blockquote[data-callout] p::after {
+    content: none;
+}
+
+.linear-text li:has(> input[type='checkbox'], > p > input[type='checkbox']) {
+    margin-left: -1.4em;
+    list-style: none;
+}
+
+.linear-text input[type='checkbox'] {
+    width: 15px;
+    height: 15px;
+    margin: 0 6px 0 0;
+    vertical-align: -2px;
+    accent-color: var(--info);
+}
+
+.linear-text a.linear-mention {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    max-width: 100%;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    color: var(--text);
+    font-size: 13.5px;
+    font-weight: 400;
+    text-decoration: none;
+    vertical-align: -3px;
+}
+
+.linear-text a.linear-mention:hover {
+    background: var(--border);
+}
+
+.linear-mention b {
+    flex: none;
+    color: var(--text-2);
+    font-weight: 500;
+}
+
+.linear-mention > span:last-child:not(.linear-state) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.linear-text img {
+    margin: 0;
+    max-height: 560px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+/* An image that is on its way keeps a place, so the text under it moves little. */
+.linear-text img[data-linear-image]:not([src]) {
+    width: 100%;
+    height: 180px;
+    background: var(--panel-2);
+    color: transparent;
+}
+
+.linear-image-failed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--panel-2);
+    color: var(--text-2);
+    font-size: 13px;
+}
+
+.linear-image-failed button {
+    cursor: pointer;
+    color: var(--text);
+    font-weight: 500;
+    text-decoration: underline;
+    text-underline-offset: 2px;
 }

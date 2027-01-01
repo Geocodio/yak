@@ -39,6 +39,7 @@ final class AppThreadData
         $data['thread']['hasRepository'] = $thread->hasRepository();
         $data['thread']['isPublicRepo'] = $thread->hasPublicRepoLimits();
         $hasNoSandbox = $thread->sandbox_state === ThreadSandboxState::None;
+        $data['thread']['preview'] = self::preview($data['thread']['preview'], $thread, $data['canDrive']);
 
         return $data + [
             'panes' => [
@@ -56,6 +57,26 @@ final class AppThreadData
             'slashCommands' => app(SlashCommands::class)->forThread($thread),
             'agents' => ThreadAgentsData::running($thread),
         ];
+    }
+
+    /**
+     * The installed apps read a sandbox that is still to come as `destroyed` and tell it apart by `sandboxState`.
+     *
+     * @param  ThreadShow['thread']['preview']  $preview
+     * @return ThreadShow['thread']['preview']
+     */
+    private static function preview(array $preview, Thread $thread, bool $canDrive): array
+    {
+        if ($thread->sandbox_state !== ThreadSandboxState::None || ! in_array($preview['state'], ['not_created', 'not_started', 'create_failed', 'waiting_for_slot'], true)) {
+            return $preview;
+        }
+
+        $canRestore = $thread->hasRepository() && $canDrive;
+        $targets = array_map(fn (array $target): array => $target['threadId'] === $thread->public_id
+            ? [...$target, 'state' => 'destroyed', 'canRestore' => $canRestore]
+            : $target, $preview['targets']);
+
+        return [...$preview, 'state' => 'destroyed', 'canRestore' => $canRestore, 'targets' => $targets];
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\TestKeyUnavailable;
 use App\Jobs\Threads\StartThreadPreviewJob;
 use App\Models\Thread;
+use App\Prompts\ApiRequestRules;
 use App\Services\Threads\Api\ApiRequests;
 use App\Services\Threads\Api\ApiTestKey;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -61,6 +62,8 @@ class ThreadPreviewDevServer
         }
 
         if ($result->manifest === null) {
+            $this->recordApp($thread, false);
+
             return $this->remember($thread, $result->status === 'invalid' ? 'invalid_manifest' : 'no_manifest', $result->error);
         }
 
@@ -94,12 +97,13 @@ class ThreadPreviewDevServer
 
     /**
      * Starts the dev server in the background after a turn left changes in the tree, so the first
-     * Preview open finds it running. Never throws: a failure here must not touch the turn's finish.
+     * Preview open finds it running. The files of an idea never count as changes, so an idea is read after every
+     * turn: that is how its page learns of an app. Never throws: a failure here must not touch the turn's finish.
      */
     public function warmAfterTurn(Thread $thread): void
     {
         try {
-            if (ThreadChangeTotals::forThread($thread)['changedFiles'] > 0) {
+            if ($thread->is_idea || ThreadChangeTotals::forThread($thread)['changedFiles'] > 0) {
                 $this->ensureStarted($thread);
             }
         } catch (Throwable $exception) {
@@ -122,6 +126,23 @@ class ThreadPreviewDevServer
     public function cacheManifest(Thread $thread, PreviewManifest $manifest): void
     {
         Cache::put($this->key('manifest', $thread), ['port' => $manifest->defaultPort(), 'coldStart' => $manifest->coldStart, 'manifest' => $manifest->toArray()], self::STATE_TTL_SECONDS);
+        $this->recordApp($thread, true);
+    }
+
+    /** Whether the thread's own checkout has an app to preview, also while its sandbox sleeps. Before the first read the settings of its repository answer. */
+    public function hasApp(Thread $thread): bool
+    {
+        return $thread->has_preview_app ?? ($this->cachedManifest($thread) ?? ApiRequestRules::storedManifest($thread)) !== null;
+    }
+
+    private function recordApp(Thread $thread, bool $hasApp): void
+    {
+        if ($thread->has_preview_app === $hasApp) {
+            return;
+        }
+
+        Thread::withoutGlobalScopes()->whereKey($thread->getKey())->toBase()->update(['has_preview_app' => $hasApp]);
+        $thread->setAttribute('has_preview_app', $hasApp)->syncOriginalAttribute('has_preview_app');
     }
 
     /**
@@ -134,6 +155,7 @@ class ThreadPreviewDevServer
 
         if ($manifest === null) {
             Cache::forget($this->key('manifest', $thread));
+            $this->recordApp($thread, false);
 
             return;
         }
@@ -338,13 +360,31 @@ class ThreadPreviewDevServer
      */
     public function readyPort(Thread $thread): ?int
     {
+        $ready = $this->lastReady($thread);
+
+        return $ready !== null && $ready['at'] > now()->getTimestamp() - self::READY_SECONDS ? $ready['port'] : null;
+    }
+
+    /**
+     * The port of a dev server that answered its last probe, however long ago, and has not been stopped or paused since.
+     * A request is served from it while a new probe runs: a page that loads across the expiry would otherwise get the
+     * waking page in place of its scripts, and stay blank. The caller checks that the state is still ready.
+     */
+    public function lastReadyPort(Thread $thread): ?int
+    {
+        return $this->lastReady($thread)['port'] ?? null;
+    }
+
+    /** @return array{port: int, at: int}|null */
+    private function lastReady(Thread $thread): ?array
+    {
         $ready = Cache::get($this->key('ready', $thread));
 
         if (! is_array($ready) || ($thread->sandbox_state_changed_at !== null && $ready['at'] < $thread->sandbox_state_changed_at->getTimestamp())) {
             return null;
         }
 
-        return $ready['port'];
+        return ['port' => (int) $ready['port'], 'at' => (int) $ready['at']];
     }
 
     private function remember(Thread $thread, string $state, ?string $error = null, ?int $port = null): string
@@ -352,7 +392,7 @@ class ThreadPreviewDevServer
         Cache::put($this->key('state', $thread), $state, self::STATE_TTL_SECONDS);
 
         if ($port !== null) {
-            Cache::put($this->key('ready', $thread), ['port' => $port, 'at' => now()->getTimestamp()], self::READY_SECONDS);
+            Cache::put($this->key('ready', $thread), ['port' => $port, 'at' => now()->getTimestamp()], self::STATE_TTL_SECONDS);
         }
 
         $error === null ? Cache::forget($this->key('error', $thread)) : Cache::put($this->key('error', $thread), SecretRedactor::redact($error), self::STATE_TTL_SECONDS);

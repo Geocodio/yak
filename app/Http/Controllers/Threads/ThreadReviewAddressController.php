@@ -24,6 +24,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
+use App\Services\Threads\Reviews\FeedbackActions;
 use App\Services\Threads\Reviews\ReviewAddressFlow;
 use App\Services\Threads\Reviews\ReviewAddressItems;
 use App\Services\Threads\Reviews\ReviewLoop;
@@ -32,8 +33,10 @@ use App\Services\Threads\Reviews\ReviewQuestionCards;
 use App\Services\Threads\ThreadPageRevision;
 use App\Services\Threads\ThreadReviews;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\DB;
 
 /**
  * The buttons of addressing review feedback in a thread: Address, Apply, the review question card, taking an item off
@@ -47,7 +50,7 @@ class ThreadReviewAddressController extends Controller
     {
         $number = $request->validated('number');
 
-        return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is addressing the review feedback.');
+        return $this->attempt(fn (): string => $flow->address($thread, $this->person(), $number === null ? null : (int) $number, $request->validated('repo'))->notice ?? 'Yak is fixing the feedback.');
     }
 
     /**
@@ -98,7 +101,7 @@ class ThreadReviewAddressController extends Controller
                 'option' => 'option:' . $request->validated('option'),
                 'revert' => 'revert',
                 default => 'fix',
-            }),
+            }, $request->validated('hash')),
         };
 
         match ($action) {
@@ -107,7 +110,11 @@ class ThreadReviewAddressController extends Controller
             default => $loop->personActed($url),
         };
 
-        return back()->with('success', $action === 'undo' ? 'Request taken back.' : 'Yak will take it up.');
+        return back()->with('success', match ($action) {
+            'undo' => 'Request taken back.',
+            'dismiss' => 'Yak will not fix it.',
+            default => 'Yak will take it up.',
+        });
     }
 
     /**
@@ -161,9 +168,10 @@ class ThreadReviewAddressController extends Controller
     public function updateReply(UpdateReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
     {
         $this->guard($thread, $item->thread_id);
-        abort_if($item->reply_status === 'posted' || $item->reply_status === 'posting', 422, 'The reply is already posted.');
-
-        $item->update(['reply_body' => (string) $request->validated('body'), 'reply_status' => 'ready', 'reply_error' => null]);
+        $changed = ReviewAddressItem::query()->whereKey($item->id)
+            ->where(fn (Builder $query) => $query->whereNull('reply_status')->orWhereNotIn('reply_status', ['posting', 'posted']))
+            ->update(['reply_body' => (string) $request->validated('body'), 'reply_status' => 'ready', 'reply_error' => null, 'reply_decided_by_user_id' => $this->person()->id]);
+        abort_if($changed === 0, 422, 'The reply is already posted.');
         ThreadPageRevision::bump($thread->id);
 
         return back();
@@ -172,11 +180,28 @@ class ThreadReviewAddressController extends Controller
     public function postReply(PostReviewReplyRequest $request, Thread $thread, ReviewAddressItem $item): RedirectResponse
     {
         $this->guard($thread, $item->thread_id);
-        abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
-
         $person = $this->person();
+        $body = $request->validated('body');
         $asComment = $request->boolean('as_comment');
-        ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment));
+        $seen = $item->reply_body;
+
+        // One press at a time: the check, the text that goes out and the run belong together.
+        DB::transaction(function () use ($thread, $item, $person, $body, $asComment, $seen): void {
+            Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->lockForUpdate()->first();
+            // An edit of the text takes only the row of the item, so it waits here too.
+            ReviewAddressItem::query()->whereKey($item->id)->lockForUpdate()->first();
+            $item->refresh();
+            abort_unless($item->isFromTeammate() && $item->reply_body !== null && $item->reply_status !== 'posted', 422, 'There is no reply to post.');
+
+            if (FeedbackActions::isSameOnItsWay($thread, $item, $person, $body)) {
+                return;
+            }
+
+            // An older page sends no text; then the stored one must be the one the request found.
+            abort_if($body === null && $item->reply_body !== $seen, 422, 'The reply changed. Read it again before you send it.');
+            $item->update(['reply_body' => $body ?? $item->reply_body, 'reply_status' => 'posting', 'reply_error' => null, 'reply_decided_by_user_id' => $person->id]);
+            ActionRuns::startAndDispatch($thread, PostReviewReplyJob::kind($item->id), $person, fn (ActionRun $run) => PostReviewReplyJob::dispatch($run->id, $item->id, $person->id, $asComment)->afterCommit());
+        });
 
         return back();
     }

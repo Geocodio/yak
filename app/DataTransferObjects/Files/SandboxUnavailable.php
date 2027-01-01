@@ -20,12 +20,16 @@ final readonly class SandboxUnavailable
         public bool $canRestore = false,
         public bool $waitingForSlot = false,
         public bool $restoring = false,
+        /** The thread has no sandbox yet. Its state stays `destroyed` for the installed apps; the web and the sentence tell the two apart. */
+        public bool $isNotCreated = false,
+        public bool $isAboutToBeCreated = false,
     ) {}
 
     public function message(): string
     {
         return match (true) {
             $this->state === self::ASLEEP => 'The sandbox is asleep. It wakes when someone who can drive this thread opens it.',
+            $this->isNotCreated => 'The sandbox is not created yet.',
             $this->state === self::DESTROYED => 'The sandbox was removed.',
             $this->state === self::CLOSED_DESTROYED => 'This thread is closed, so its sandbox is gone.',
             $this->state === self::ON_DEVICE => 'This thread runs on a computer, so its files are there.',
@@ -55,6 +59,10 @@ final readonly class SandboxUnavailable
      */
     public function webBody(): array
     {
+        if ($this->isNotCreated) {
+            return ['state' => $this->isAboutToBeCreated || $this->waitingForSlot ? 'not_created' : 'not_started', 'waitingForSlot' => $this->waitingForSlot];
+        }
+
         return match ($this->state) {
             self::ASLEEP => ['state' => self::WAKING, 'waitingForSlot' => false, 'restoring' => false],
             self::WAKING => ['state' => self::WAKING, 'waitingForSlot' => $this->waitingForSlot, 'restoring' => $this->restoring],

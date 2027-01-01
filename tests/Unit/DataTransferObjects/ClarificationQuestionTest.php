@@ -74,3 +74,24 @@ it('keeps an option preview and defaults it to empty', function () {
         ->and($question->options[1]['preview'])->toBe('')
         ->and($question->toArray()['options'][0]['preview'])->toBe('![Inline mockup](inline.png)');
 });
+
+it('does not take ordinary text and code for a drawing', function (string $preview) {
+    $question = ClarificationQuestion::fromArray(['id' => 'q1', 'question' => 'Which?', 'options' => [['label' => 'A', 'preview' => $preview], ['label' => 'B']]]);
+
+    expect($question->hasTextDrawing())->toBeFalse();
+})->with([
+    'markdown table' => ["| Plan | Price |\n|------|-------|\n| Pro | 10 |"],
+    'diff' => ["```diff\n--- a/app.php\n+++ b/app.php\n+\$total = \$a + \$b;\n```"],
+    'file tree' => ["```\napp\n├── Models\n└── Jobs\n```"],
+    'shared file' => ['![Wide chat](wide-chat.html)'],
+]);
+
+it('finds a picture drawn with characters in the question, a description or a preview', function (string $question, string $description, string $preview) {
+    $question = ClarificationQuestion::fromArray(['id' => 'q1', 'question' => $question, 'options' => [['label' => 'A', 'description' => $description, 'preview' => $preview], ['label' => 'B']]]);
+
+    expect($question->hasTextDrawing())->toBeTrue();
+})->with([
+    'ascii box in the question' => ['+-----+', '', ''],
+    'frame in a description' => ['Which?', '┌─┐', ''],
+    'bar in a preview' => ['Which?', '', '████'],
+]);

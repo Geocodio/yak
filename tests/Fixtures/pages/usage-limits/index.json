@@ -43,13 +43,28 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
             "activeTaskCount": 77,
             "needsYouCount": 0
         },
-        "operationsPanel": null,
+        "operationsPanel": {
+            "counts": {
+                "repositories": 0,
+                "deployments": 0,
+                "prReviews": 0,
+                "observations": 0
+            },
+            "deploymentsRunning": 0,
+            "prReviewsOpen": 0,
+            "observationsNew": 0,
+            "tuningSuggestions": 0
+        },
         "setup": {
             "hasOwnAccount": true,
             "brokenAccount": null,
@@ -101,7 +116,7 @@
                     "family": "sonnet",
                     "latest": {
                         "value": "sonnet",
-                        "label": "Sonnet 5.6",
+                        "label": "Sonnet 5.5",
                         "description": "Most efficient for simpler tasks",
                         "efforts": [
                             "low",
@@ -139,9 +154,10 @@
             "canConnect": false
         },
         "version": null,
+        "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -2348,6 +2364,10 @@
                     "setup": {
                         "runs": 4,
                         "costUsd": 1.6
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2370,6 +2390,10 @@
                     "setup": {
                         "runs": 4,
                         "costUsd": 1.6
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2392,6 +2416,10 @@
                     "setup": {
                         "runs": 4,
                         "costUsd": 1.6
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2412,6 +2440,10 @@
                         "costUsd": 0
                     },
                     "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "ask": {
                         "runs": 0,
                         "costUsd": 0
                     }
@@ -2436,6 +2468,10 @@
                     "setup": {
                         "runs": 0,
                         "costUsd": 0
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2456,6 +2492,10 @@
                         "costUsd": 0
                     },
                     "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "ask": {
                         "runs": 0,
                         "costUsd": 0
                     }
@@ -2480,6 +2520,10 @@
                     "setup": {
                         "runs": 0,
                         "costUsd": 0
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2502,6 +2546,10 @@
                     "setup": {
                         "runs": 0,
                         "costUsd": 0
+                    },
+                    "ask": {
+                        "runs": 0,
+                        "costUsd": 0
                     }
                 }
             },
@@ -2522,6 +2570,10 @@
                         "costUsd": 9
                     },
                     "setup": {
+                        "runs": 0,
+                        "costUsd": 0
+                    },
+                    "ask": {
                         "runs": 0,
                         "costUsd": 0
                     }
@@ -2560,70 +2612,70 @@
                 {
                     "title": "Pull request 12",
                     "detail": "acme/api #812",
-                    "url": "/pr-reviews/for/acme/api/812#run-5vjws387",
+                    "url": "/pr-reviews/for/acme/api/812#run-xysjwcdb",
                     "costUsd": 7,
                     "lastAt": "2026-02-28T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 11",
                     "detail": "acme/api #811",
-                    "url": "/pr-reviews/for/acme/api/811#run-93kmnyjb",
+                    "url": "/pr-reviews/for/acme/api/811#run-zbt4advt",
                     "costUsd": 6.5,
                     "lastAt": "2026-03-01T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 10",
                     "detail": "acme/api #810",
-                    "url": "/pr-reviews/for/acme/api/810#run-62tv44k0",
+                    "url": "/pr-reviews/for/acme/api/810#run-5z38gm7m",
                     "costUsd": 6,
                     "lastAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 9",
                     "detail": "acme/api #809",
-                    "url": "/pr-reviews/for/acme/api/809#run-wazc9thv",
+                    "url": "/pr-reviews/for/acme/api/809#run-daerdbxx",
                     "costUsd": 5.5,
                     "lastAt": "2026-02-21T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 8",
                     "detail": "acme/api #808",
-                    "url": "/pr-reviews/for/acme/api/808#run-2dpv0xgz",
+                    "url": "/pr-reviews/for/acme/api/808#run-fkr2fpkr",
                     "costUsd": 5,
                     "lastAt": "2026-02-22T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 7",
                     "detail": "acme/api #807",
-                    "url": "/pr-reviews/for/acme/api/807#run-dg82f733",
+                    "url": "/pr-reviews/for/acme/api/807#run-j3n0s6jc",
                     "costUsd": 4.5,
                     "lastAt": "2026-02-23T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 6",
                     "detail": "acme/api #806",
-                    "url": "/pr-reviews/for/acme/api/806#run-5tfhydkn",
+                    "url": "/pr-reviews/for/acme/api/806#run-f1g01gb4",
                     "costUsd": 4,
                     "lastAt": "2026-02-24T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 5",
                     "detail": "acme/api #805",
-                    "url": "/pr-reviews/for/acme/api/805#run-xz08g2z6",
+                    "url": "/pr-reviews/for/acme/api/805#run-1x60x9m4",
                     "costUsd": 3.5,
                     "lastAt": "2026-02-25T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 4",
                     "detail": "acme/api #804",
-                    "url": "/pr-reviews/for/acme/api/804#run-mqxd3t0w",
+                    "url": "/pr-reviews/for/acme/api/804#run-gjdd5bfk",
                     "costUsd": 3,
                     "lastAt": "2026-02-26T09:30:00+00:00"
                 },
                 {
                     "title": "Pull request 3",
                     "detail": "acme/api #803",
-                    "url": "/pr-reviews/for/acme/api/803#run-9nhtpqhv",
+                    "url": "/pr-reviews/for/acme/api/803#run-8y41y0ce",
                     "costUsd": 2.5,
                     "lastAt": "2026-02-27T09:30:00+00:00"
                 }
@@ -2632,7 +2684,7 @@
         }
     },
     "url": "/usage",
-    "version": "53cb65aee78c236c751b3858159d2fd2",
+    "version": "84432b61d101f371748b83bf0c664223",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -2646,6 +2698,7 @@
         "setup",
         "repositoryAccess",
         "version",
+        "hasAsk",
         "yakUpdate",
         "docs",
         "emailToYakAddress",

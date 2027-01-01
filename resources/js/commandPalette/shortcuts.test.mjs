@@ -3,11 +3,29 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
-import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, SHORTCUTS } from './shortcuts.ts';
+import { createSequenceMatcher, isTypingTarget, keycapsFor, modifierShortcut, reviewModifierShortcut, SHORTCUTS } from './shortcuts.ts';
 
-test('no two entries share the same keys', () => {
+test('only keys that mean another thing on another page stand in the list twice', () => {
     const joined = Object.values(SHORTCUTS).map((shortcut) => shortcut.keys.join('+'));
-    assert.equal(new Set(joined).size, joined.length);
+    assert.deepEqual(joined.filter((keys, index) => joined.indexOf(keys) !== index), ['G+R', 'N']);
+});
+
+test('keys with two meanings do what the open page has', () => {
+    const inThread = createSequenceMatcher(1000, (id) => ['openPullRequest', 'openReviews', 'addNote'].includes(id));
+    const inReview = createSequenceMatcher(1000, (id) => ['openReviews', 'nextFile'].includes(id));
+    assert.deepEqual([inThread('g', 0), inThread('r', 1), inThread('n', 2)], [null, 'openPullRequest', 'addNote']);
+    assert.deepEqual([inReview('g', 0), inReview('r', 1), inReview('n', 2)], [null, 'openReviews', 'nextFile']);
+});
+
+test('reviewModifierShortcut', () => {
+    const press = (key, code, held) => reviewModifierShortcut({ key, code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
+    assert.equal(press('p', 'KeyP', { metaKey: true }), 'findChangedFile');
+    assert.equal(press('b', 'KeyB', { ctrlKey: true }), 'toggleSplitDiff');
+    assert.equal(press('´', 'KeyE', { altKey: true }), 'toggleUnchangedCode');
+    assert.equal(press('Enter', 'Enter', { metaKey: true, shiftKey: true }), 'sendReview');
+    assert.equal(press('Enter', 'Enter', { metaKey: true }), null);
+    assert.equal(press('P', 'KeyP', { metaKey: true, shiftKey: true }), null);
+    assert.equal(press('p', 'KeyP', {}), null);
 });
 
 test('a single key never equals the first key of a sequence', () => {
@@ -50,6 +68,8 @@ test('keycapsFor swaps mod per platform', () => {
 test('modifierShortcut', () => {
     const press = (key, held) => modifierShortcut({ key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...held });
     assert.equal(press('k', { metaKey: true }), 'openPalette');
+    assert.equal(press('j', { metaKey: true }), 'askYak');
+    assert.equal(press('J', { metaKey: true, shiftKey: true }), null);
     assert.equal(press('O', { ctrlKey: true, shiftKey: true }), 'newThread');
     assert.equal(press('o', { metaKey: true, shiftKey: true }), 'newThread');
     assert.equal(press('o', { metaKey: true }), null);
@@ -72,18 +92,22 @@ function sourceFiles(directory) {
     });
 }
 
-test('every shortcut except openPalette is bound by an action', () => {
+// `ShortcutListener` itself handles these two.
+const BOUND_BY_LISTENER = ['openPalette', 'askYak'];
+
+test('every other shortcut is bound by an action', () => {
     const sources = sourceFiles(fileURLToPath(new URL('..', import.meta.url))).filter((path) => !path.endsWith('commandPalette/shortcuts.ts')).map((path) => readFileSync(path, 'utf8'));
-    for (const id of Object.keys(SHORTCUTS).filter((key) => key !== 'openPalette')) {
+    for (const id of Object.keys(SHORTCUTS).filter((key) => !BOUND_BY_LISTENER.includes(key))) {
         assert.ok(
-            sources.some((source) => new RegExp(`shortcut:\\s*['"]${id}['"]`).test(source)),
+            sources.some((source) => new RegExp(`[sS]hortcut:\\s*['"]${id}['"]`).test(source)),
             `${id} has no action`,
         );
     }
 });
 
-/** Listeners that read keys no shortcut can carry: Escape to dismiss, and the scroll keys a reader uses. */
+/** Listeners that read keys no shortcut can carry: Escape to dismiss, the scroll keys a reader uses, the keys that move the focus, and keys inside a dialog, where shortcuts are off. */
 const KEYDOWN_LISTENER_ALLOWLIST = [
+    'ask/AskConversation.tsx',
     'commandPalette/ShortcutListener.tsx',
     'components/automations/board/Inspector.tsx',
     'components/settings/FontPicker.tsx',
@@ -91,10 +115,14 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/shell/WhatsNewCard.tsx',
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
+    'lib/pointerFocus.ts',
+    'pages/Reviews/Show.tsx',
+    'threads/dock/ConversationResizeHandle.tsx',
     'threads/dock/PanelFrameBridge.tsx',
     'threads/notes/NotesTray.tsx',
     'threads/output/useNoteModeKeys.ts',
     'threads/panels/changes/DiffViewer.tsx',
+    'threads/panels/preview/VariantsView.tsx',
     'threads/panels/review/ReviewPanel.tsx',
 ];
 

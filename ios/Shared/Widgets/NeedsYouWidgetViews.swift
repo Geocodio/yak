@@ -3,7 +3,7 @@ import WidgetKit
 import YakKit
 
 /// The home screen and lock screen views of both widgets. They read a finished `WidgetDisplay`; every rule about what
-/// shows, and every private title, is decided in YakKit before they run.
+/// shows is decided in YakKit before they run.
 
 extension WidgetDisplay {
     fileprivate var headerColor: Color { kind == .running ? WidgetChrome.success : WidgetChrome.accent }
@@ -40,33 +40,104 @@ extension WidgetDisplay {
     }
 }
 
+/// The yak's head and the name of the list.
+private struct WidgetHeader: View {
+    let title: LocalizedStringResource
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(.yakHead).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit().frame(height: 24)
+                .accessibilityHidden(true)
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(color).widgetLines(1)
+        }
+    }
+}
+
+extension WidgetDisplay {
+    /// The small list of what needs the person stands on the land. Everything with more to read has a plain ground.
+    func standsOnLand(_ size: WidgetFamilySize) -> Bool {
+        kind == .needsYou && size == .small && state == .content
+    }
+}
+
+/// What is behind a widget.
+struct WidgetGround: View {
+    let display: WidgetDisplay
+    let size: WidgetFamilySize
+    let now: Date
+
+    var body: some View {
+        if display.standsOnLand(size) {
+            GeometryReader { tile in
+                let place = place(in: tile.size)
+                StillLand(time: .at(now)) { _ in place }
+                    .overlay {
+                        if !display.isQuiet {
+                            // The words start above the front of the land, where the sky can be light.
+                            let front = LandPalette.of(.at(now)).front
+                            LinearGradient(
+                                colors: [front.color(0.8), front.color(0)], startPoint: .leading, endPoint: .trailing)
+                        }
+                    }
+                    .overlay(alignment: .topLeading) { if display.isQuiet { YakOnSummit(place: place) } }
+            }
+        } else {
+            WidgetChrome.background
+        }
+    }
+
+    private func place(in size: CGSize) -> LandPlace {
+        display.isQuiet
+            ? LandPlace(summit: CGPoint(x: size.width / 2, y: size.height * 0.6), scale: 0.5)
+            : LandPlace(summit: CGPoint(x: size.width, y: size.height * 0.34), scale: 0.36)
+    }
+}
+
 // MARK: Small
 
 struct WidgetSmallView: View {
     let display: WidgetDisplay
     let now: Date
-    @ScaledMetric(relativeTo: .largeTitle) private var countSize = 54
+    @ScaledMetric(relativeTo: .largeTitle) private var countSize = 44
+    /// The tinted and clear home screens take the land away.
+    @Environment(\.showsWidgetContainerBackground) private var hasGround
+
+    private var isOnLand: Bool { hasGround && display.standsOnLand(.small) }
 
     var body: some View {
         if display.state != .content {
             WidgetStateView(state: display.state, family: .small)
+        } else if display.isQuiet, display.kind == .needsYou {
+            Text(display.emptySentence).font(.footnote.weight(.semibold)).widgetLines(2)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(isOnLand ? AnyShapeStyle(Color.onLand) : AnyShapeStyle(.primary))
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: hasGround ? .bottom : .center)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(display.summaryLabel))
+                .accessibilityHint(Text(WidgetStrings.opensYak))
         } else {
             VStack(alignment: .leading, spacing: 2) {
-                Text(display.smallHeader).font(.footnote.weight(.semibold)).foregroundStyle(display.headerColor)
-                    .widgetLines(1)
+                WidgetHeader(
+                    title: display.smallHeader, color: isOnLand ? Color.onLand : display.headerColor)
                 Text(verbatim: display.countLabel).font(.system(size: countSize, weight: .bold).monospacedDigit())
                     .kerning(-1).widgetLines(1).minimumScaleFactor(0.5)
                 Spacer(minLength: 0)
                 if let row = display.rows.first {
                     WidgetRowTitleText(title: row.title).font(.footnote.weight(.medium)).widgetLines(2)
                         .privacySensitive()
-                    display.detail(of: row, isLast: true, now: now).font(.caption.weight(.medium)).foregroundStyle(
-                        display.isStale ? .tertiary : .secondary
-                    ).widgetLines(2)
-                } else {
+                    display.detail(of: row, isLast: true, now: now).font(.caption.weight(.medium))
+                        .foregroundStyle(
+                            isOnLand
+                                ? AnyShapeStyle(Color.onLandMuted)
+                                : display.isStale ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary)
+                        )
+                        .widgetLines(2)
+                } else if display.isQuiet {
                     Text(display.emptySentence).font(.footnote).foregroundStyle(.secondary).widgetLines(2)
                 }
             }
+            .foregroundStyle(isOnLand ? AnyShapeStyle(Color.onLand) : AnyShapeStyle(.primary))
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(display.summaryLabel))
@@ -96,12 +167,11 @@ struct WidgetMediumView: View {
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text(display.mediumHeader).font(.footnote.weight(.semibold)).foregroundStyle(display.headerColor)
-                        .widgetLines(1)
+                    WidgetHeader(title: display.mediumHeader, color: display.headerColor)
                     Spacer(minLength: 8)
                     Text(verbatim: display.countLabel).font(.footnote).foregroundStyle(.secondary)
                 }
-                if display.rows.isEmpty {
+                if display.isQuiet {
                     Text(display.emptySentence).font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -124,6 +194,10 @@ struct WidgetMediumView: View {
                             detailLine(row: row, isLast: row.id == rows.last?.id)
                         }
                         Spacer(minLength: 0)
+                        if let date = row.lastActivityAt {
+                            Text(WidgetStrings.age(from: date, to: now)).font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     .frame(minHeight: 34, alignment: .leading)
                     .foregroundStyle(.primary)
@@ -138,7 +212,7 @@ struct WidgetMediumView: View {
     }
 
     private func detailLine(row: WidgetRowContent, isLast: Bool) -> some View {
-        Text(verbatim: display.detailText(of: row, isLast: isLast, now: now, withAge: true))
+        Text(verbatim: display.detailText(of: row, isLast: isLast, now: now))
             .font(.caption.weight(.medium)).foregroundStyle(display.isStale && isLast ? .tertiary : .secondary)
             .widgetLines(1)
     }
@@ -220,8 +294,9 @@ struct WidgetStateView: View {
                 ZStack {
                     Color.clear
                     VStack(spacing: 8) {
-                        Image(systemName: "bubble.left.and.text.bubble.right").font(.title2).foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
+                        Image(.yakHead).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit().frame(
+                            height: 44
+                        ).accessibilityHidden(true)
                         Text(WidgetStrings.stateText(state)).font(.footnote).multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                     }

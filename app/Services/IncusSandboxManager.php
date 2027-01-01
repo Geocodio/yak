@@ -9,13 +9,17 @@ use App\DataTransferObjects\TemplateSnapshotRef;
 use App\Enums\DeploymentStatus;
 use App\Enums\TaskStatus;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
 use App\Jobs\Deployments\RebuildRepositoryDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Models\YakTask;
 use App\Services\Plugins\SandboxPluginBundle;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\TemplateCopies;
+use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\Threads\PublicRepos\RepositoryReach;
+use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\ProcessResult as ProcessResultOf;
@@ -44,6 +48,17 @@ class IncusSandboxManager implements SandboxShell
     private const EXEC_TIMEOUT = 600;
 
     /**
+     * Removes what injectGitCredentials writes for the `yak` user (the git helper and the gh token file), then
+     * proves both are gone: `git config --get-all` must answer 1 (no such key); any other status is an error.
+     */
+    public const string CLEAR_CREDENTIALS = <<<'SH'
+        git config --global --unset-all credential.https://github.com.helper
+        rm -f /home/yak/.config/yak/gh-token
+        git config --global --get-all credential.https://github.com.helper >/dev/null 2>&1
+        [ "$?" -eq 1 ] && [ ! -e /home/yak/.config/yak/gh-token ]
+        SH;
+
+    /**
      * How long to let a container shut down cleanly before killing it.
      * `incus stop` defaults to `--timeout -1` (wait forever), so this has
      * to be bounded on our side or the shutdown of a container holding a
@@ -54,11 +69,16 @@ class IncusSandboxManager implements SandboxShell
     /** Ceiling for `incus delete`, which unwinds ZFS datasets. */
     private const DELETE_TIMEOUT = 300;
 
+    private const PAUSED_DELETE_TIMEOUT = 10;
+
     /** Ceiling for a single readiness probe inside a booting container. */
     private const PROBE_TIMEOUT = 10;
 
     /** Ceiling for cheap metadata reads — `list`, `info`, `config`, `file push`. */
     private const QUERY_TIMEOUT = 30;
+
+    /** Another server decides how much Incus writes back. */
+    private const ERROR_MAX_LENGTH = 10_000;
 
     /**
      * Create a sandbox container for a task, cloned from the repo's snapshot.
@@ -83,38 +103,42 @@ class IncusSandboxManager implements SandboxShell
     /**
      * Clones the repository's snapshot into a running container of the given name, for work that has no task of its
      * own (the script step of an automation). A limited container never holds the shared variables and files.
+     * On a server other than the main one it clones from that server's template copy.
      *
      * @param  array<string, mixed>  $logContext
+     *
+     * @throws SandboxCommandFailed when such a server has no usable copy, or the sandbox cannot be made there
      */
     public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
     {
-        app(SandboxServers::class)->assertReachable(SandboxReference::parse($containerName)->server);
+        $server = SandboxReference::parse($containerName)->server;
+        app(SandboxServers::class)->assertReachable($server);
 
-        // Self-heal: reclaim any stale container left behind by a prior
-        // attempt. Without this, a retry after a worker hard-kill hits
-        // `incus copy` with an "already exists" error.
-        if ($this->containerExists($containerName)) {
-            Log::channel('yak')->warning('Reclaiming stale sandbox before create', [
-                'container' => $containerName,
-                ...$logContext,
-            ]);
-            $this->destroy($containerName);
+        try {
+            // Self-heal: reclaim any stale container left behind by a prior
+            // attempt. Without this, a retry after a worker hard-kill hits
+            // `incus copy` with an "already exists" error.
+            if ($this->containerExists($containerName)) {
+                Log::channel('yak')->warning('Reclaiming stale sandbox before create', [
+                    'container' => $containerName,
+                    ...$logContext,
+                ]);
+                $this->destroy($containerName);
+            }
+        } catch (Throwable $exception) {
+            throw $this->creationFailure($server, $containerName, $exception);
         }
 
-        $source = $this->resolveSource($repository);
+        $this->cloneTemplate($containerName, $repository, $isLimited, function (string $source) use ($containerName, $logContext): void {
+            Log::channel('yak')->info('Creating sandbox container', [
+                'container' => $containerName,
+                'source' => $source,
+                ...$logContext,
+            ]);
 
-        Log::channel('yak')->info('Creating sandbox container', [
-            'container' => $containerName,
-            'source' => $source,
-            ...$logContext,
-        ]);
-
-        // Clone from snapshot (instant with ZFS CoW)
-        $this->exec("incus copy {$source} {$containerName}");
-
-        // A container this call just copied is destroyed when anything after the copy fails, so a failed
-        // removal never leaves a copy that holds private access.
-        try {
+            // Clone from snapshot (instant with ZFS CoW)
+            $this->exec("incus copy {$source} {$containerName}");
+        }, function () use ($containerName, $isLimited): void {
             // Apply resource limits
             $this->configureResources($containerName);
 
@@ -162,16 +186,116 @@ class IncusSandboxManager implements SandboxShell
             );
 
             $this->installGlobalGitIgnore($containerName);
-        } catch (Throwable $exception) {
-            $this->destroy($containerName);
-
-            throw $exception;
-        }
+        });
 
         Log::channel('yak')->info('Sandbox container ready', [
             'container' => $containerName,
             ...$logContext,
         ]);
+    }
+
+    /**
+     * Clones the repository's template with `$clone`, then lets `$prepare` work on the new container. On a server other
+     * than the main one the template is that server's copy, and a container of a copy that changed during the clone is
+     * deleted before anything starts in it.
+     *
+     * @param  Closure(string): void  $clone  Gets the source. When it throws SandboxNotCreated it made nothing, and whatever has the name stays.
+     * @param  (Closure(): void)|null  $prepare
+     * @return string the source of the clone
+     */
+    public function cloneTemplate(string $containerName, Repository $repository, bool $isLimited, Closure $clone, ?Closure $prepare = null): string
+    {
+        $server = SandboxReference::parse($containerName)->server;
+
+        try {
+            $source = $this->sourceOn($server, $repository, $isLimited);
+
+            try {
+                $clone($source);
+            } catch (Throwable $exception) {
+                // A server that hangs gets no second command; the sweep removes the half copy later.
+                if ($server !== SandboxReference::LOCAL && ! $exception instanceof SandboxNotCreated && ! $this->isTimeout($exception)) {
+                    rescue(fn () => $this->destroy($containerName));
+                }
+
+                throw $exception;
+            }
+        } catch (Throwable $exception) {
+            throw $this->creationFailure($server, $containerName, $exception);
+        }
+
+        // A container this call just copied is destroyed when anything after the copy fails, so a failed
+        // removal never leaves a copy that holds private access.
+        try {
+            // The copy can be revoked while Incus clones it, for example when the repository becomes public,
+            // so ask again before anything starts or gets a secret.
+            if ($server !== SandboxReference::LOCAL && $this->sourceOn($server, $repository, $isLimited) !== $source) {
+                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false, isCopyGone: true);
+            }
+
+            if ($prepare !== null) {
+                $prepare();
+            }
+        } catch (Throwable $exception) {
+            // Guarded on another server, where a failed delete would replace the real error. One that hangs gets
+            // no delete, which would hang as well: the sweep removes the sandbox later.
+            if ($server === SandboxReference::LOCAL) {
+                $this->destroy($containerName);
+            } elseif (! $this->isTimeout($exception)) {
+                rescue(fn () => $this->destroy($containerName));
+            }
+
+            throw $this->creationFailure($server, $containerName, $exception);
+        }
+
+        return $source;
+    }
+
+    /**
+     * What a sandbox of the repository clones from on the server.
+     *
+     * @throws SandboxNotCreated when another server has no usable copy, or may not hold a sandbox with private access
+     */
+    public function sourceOn(string $server, Repository $repository, bool $isLimited): string
+    {
+        return $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server, $isLimited);
+    }
+
+    /** @throws SandboxNotCreated */
+    private function copySource(Repository $repository, string $server, bool $isLimited): string
+    {
+        // The caller decided from a model that can be stale, and the shared variables never follow a public repo.
+        if (! $isLimited && Repository::query()->withoutVisibilityScope()->find($repository->id)?->isPublicOnGitHub()) {
+            throw new SandboxNotCreated("{$repository->slug} is public now, so it gets no sandbox with private access.", isServerFault: false);
+        }
+
+        // Resolved here, because TemplateCopies takes this manager in its constructor.
+        return app(TemplateCopies::class)->sourceFor($repository, $server)
+            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false, isCopyGone: true);
+    }
+
+    /** A person can read the message, so what Incus wrote on another server stays in the log and the previous exception. */
+    private function creationFailure(string $server, string $containerName, Throwable $exception): Throwable
+    {
+        if ($server === SandboxReference::LOCAL || ($exception instanceof SandboxNotCreated && ! $exception->isServerFault)) {
+            return $exception;
+        }
+
+        Log::channel('yak')->warning('Could not make a sandbox', [
+            'container' => $containerName,
+            'error' => mb_substr(($exception->getPrevious() ?? $exception)->getMessage(), 0, self::ERROR_MAX_LENGTH),
+        ]);
+
+        return new SandboxNotCreated(
+            "The sandbox could not be made on {$server}.",
+            isTimeout: $this->isTimeout($exception),
+            previous: $exception,
+        );
+    }
+
+    private function isTimeout(Throwable $exception): bool
+    {
+        return $exception instanceof ProcessTimedOutException || ($exception instanceof SandboxNotCreated && $exception->isTimeout);
     }
 
     /**
@@ -327,9 +451,10 @@ class IncusSandboxManager implements SandboxShell
 
             $this->run(
                 $containerName,
-                'git config --global --replace-all credential.https://github.com.helper '
-                . escapeshellarg("!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f"),
+                // From standard input: an error of a command holds its command line, never its input.
+                'git config --global --replace-all credential.https://github.com.helper "$(cat)"',
                 timeout: 10,
+                input: "!f() { echo \"protocol=https\nhost=github.com\nusername=x-access-token\npassword={$token}\"; }; f",
             );
         }
 
@@ -356,7 +481,8 @@ class IncusSandboxManager implements SandboxShell
             return;
         }
 
-        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames);
+        // Root on a runner can read this file, and a runner is trusted less than the main server.
+        $token = app(GitHubAppService::class)->getAgentInstallationToken($installationId, $repositoryNames, isReadOnly: ! SandboxReference::parse($containerName)->isLocal());
 
         $this->run($containerName, 'mkdir -p /home/yak/.config/yak && umask 077 && cat > /home/yak/.config/yak/gh-token', timeout: 10, input: $token);
         $this->installGhWrapper($containerName);
@@ -607,6 +733,13 @@ SH;
         $newVersion = max((int) ($repository->current_template_version ?? 0), 0) + 1;
         $snapshotName = "ready-v{$newVersion}";
 
+        // A copy of the template goes to every sandbox server, and these tokens live for an hour.
+        $cleared = $this->run($containerName, self::CLEAR_CREDENTIALS, timeout: self::QUERY_TIMEOUT);
+
+        if ($cleared->failed()) {
+            throw new RuntimeException("Could not remove the GitHub credentials from {$containerName}: {$cleared->errorOutput()}");
+        }
+
         // Delete old template if it exists
         Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$templateName} --force 2>/dev/null");
 
@@ -683,8 +816,10 @@ SH;
 
         $server = SandboxReference::parse($containerName)->server;
 
+        $servers = app(SandboxServers::class);
+
         // Best effort: a server that does not answer keeps its sandbox until cleanupStale() finds it again.
-        if (! app(SandboxServers::class)->isReachable($server)) {
+        if (! $servers->isReachable($server)) {
             Log::channel('yak')->warning('Skipped destroying a sandbox on a server that does not answer', [
                 'container' => $containerName,
                 'server' => $server,
@@ -693,8 +828,9 @@ SH;
             return;
         }
 
-        // Force stop + delete in one shot (ignore errors for already-stopped containers)
-        Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$containerName} --force 2>/dev/null");
+        // Force stop + delete in one shot (ignore errors for already-stopped containers). Incus on a paused server can
+        // hang, and a person who cancels waits for this. A delete that Incus took goes on after the time limit.
+        Process::timeout($servers->isPaused($server) ? self::PAUSED_DELETE_TIMEOUT : self::DELETE_TIMEOUT)->run("incus delete {$containerName} --force 2>/dev/null");
     }
 
     /**
@@ -730,11 +866,16 @@ SH;
 
     /**
      * Deletes the repository's template container, if one exists, without touching the
-     * repository row.
+     * repository row. Its copies on other servers go too.
      */
     public function destroyTemplate(Repository $repository): void
     {
+        // First, so no copy counts as ready while or after the template goes.
+        app(TemplateCopies::class)->revoke($repository);
+
         Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$this->templateName($repository)} --force 2>/dev/null");
+
+        rescue(fn () => app(TemplateCopyQueue::class)->deletesEverywhere());
     }
 
     /**
@@ -763,11 +904,10 @@ SH;
     /**
      * Delete leftover task and deployment sandbox containers.
      *
-     * Covers five cases:
-     *  - STOPPED task-* containers (normal leftovers from completed jobs)
-     *  - RUNNING task-* containers whose YakTask is in a terminal state
-     *    (orphans from worker hard-kills on timeout — the `finally` block
-     *    never got a chance to destroy the container)
+     * Covers these cases:
+     *  - stopped or running task-N containers whose YakTask is over, is
+     *    gone, or names another server (a worker was killed, or the task
+     *    moved on while its server did not answer)
      *  - deploy-* containers with no matching branch_deployments row
      *    (the row was deleted but DestroyDeploymentJob never ran or
      *    failed mid-way)
@@ -792,14 +932,7 @@ SH;
             $status = trim($parts[1] ?? '');
 
             if (str_starts_with($name, 'task-')) {
-                if ($status === 'STOPPED') {
-                    Process::timeout(self::DELETE_TIMEOUT)->run("incus delete {$name} --force");
-                    $deleted++;
-
-                    continue;
-                }
-
-                if ($status === 'RUNNING' && $this->isOrphaned($name)) {
+                if (($status === 'STOPPED' || $status === 'RUNNING') && $this->isOrphaned($name, SandboxReference::LOCAL)) {
                     Log::channel('yak')->warning('Cleaning up orphaned sandbox', [
                         'container' => $name,
                     ]);
@@ -840,7 +973,7 @@ SH;
     }
 
     /**
-     * Deletes the stopped and the orphaned task-* containers of a runner server. A runner is less
+     * Deletes the orphaned task-* containers of a runner server. A runner is less
      * trusted than the main server: only exact task names pass, and no shell runs. A failed listing
      * or delete does not end the pass of the other servers.
      */
@@ -865,7 +998,7 @@ SH;
             $name = $fields[0];
             $status = $fields[1] ?? '';
 
-            if (preg_match('/^task-\d+$/D', $name) !== 1 || ! ($status === 'STOPPED' || ($status === 'RUNNING' && $this->isOrphaned($name)))) {
+            if (! ($status === 'STOPPED' || $status === 'RUNNING') || ! $this->isOrphaned($name, $server)) {
                 continue;
             }
 
@@ -954,18 +1087,20 @@ SH;
     }
 
     /**
-     * True when a task-* container's YakTask no longer exists or has
-     * reached a state where no sandbox should legitimately be running.
+     * True when the YakTask of a task-N container on a server is gone, is
+     * over, or names another server. A stopped container of a live task on its
+     * own server may still be in use (being made, or stopped for a template).
+     * Any other name is false.
      */
-    private function isOrphaned(string $containerName): bool
+    private function isOrphaned(string $containerName, string $server): bool
     {
-        if (! preg_match('/^task-(\d+)$/', $containerName, $matches)) {
+        if (! preg_match('/^task-(\d+)$/D', $containerName, $matches)) {
             return false;
         }
 
-        $task = YakTask::find((int) $matches[1]);
+        $task = YakTask::query()->withoutGlobalScopes()->find((int) $matches[1]);
 
-        if ($task === null) {
+        if ($task === null || ($task->sandbox_host ?: SandboxReference::LOCAL) !== $server) {
             return true;
         }
 
@@ -993,7 +1128,7 @@ SH;
      */
     private function isDeploymentOrphan(string $containerName): bool
     {
-        $deployment = BranchDeployment::where('container_name', $containerName)->first();
+        $deployment = BranchDeployment::withoutGlobalScopes()->where('container_name', $containerName)->first();
 
         if ($deployment === null) {
             return true;
@@ -1089,12 +1224,36 @@ SH;
                 continue;
             }
 
-            $this->exec(sprintf(
+            $this->setVariable($containerName, $name, $value);
+        }
+    }
+
+    /**
+     * Not through exec(): the command holds the value, so no error of it may carry the command, the
+     * output or the exception that has them.
+     *
+     * @throws SandboxNotCreated
+     */
+    private function setVariable(string $containerName, string $name, #[\SensitiveParameter] string $value): void
+    {
+        $isTimeout = false;
+
+        try {
+            $isSet = Process::timeout(self::EXEC_TIMEOUT)->run(sprintf(
                 'incus config set %s %s=%s',
                 escapeshellarg($containerName),
                 escapeshellarg("environment.{$name}"),
                 escapeshellarg($value),
-            ));
+            ))->successful();
+        } catch (Throwable $exception) {
+            $isSet = false;
+            $isTimeout = $exception instanceof ProcessTimedOutException;
+        }
+
+        if (! $isSet) {
+            $reason = $isTimeout ? 'reached its time limit' : 'failed';
+
+            throw new SandboxNotCreated("Setting the variable {$name} on {$containerName} {$reason}.", isTimeout: $isTimeout);
         }
     }
 
@@ -1263,7 +1422,7 @@ SH;
             ]), timeout: 120, asRoot: true);
 
             if ($result->failed()) {
-                throw new RuntimeException(trim($result->errorOutput()));
+                throw new RuntimeException(mb_substr(trim($result->errorOutput()), 0, self::ERROR_MAX_LENGTH));
             }
 
             return true;
@@ -1427,7 +1586,9 @@ SH;
         $result = Process::timeout($timeout ?? self::EXEC_TIMEOUT)->run($command);
 
         if ($result->exitCode() !== 0) {
-            throw new RuntimeException("Incus command failed: {$command}\n{$result->errorOutput()}");
+            $error = mb_substr($result->errorOutput(), 0, self::ERROR_MAX_LENGTH);
+
+            throw new RuntimeException("Incus command failed: {$command}\n{$error}");
         }
     }
 

@@ -4,6 +4,8 @@ namespace App\Console\Commands;
 
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\TurnState;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\YakTask;
@@ -13,6 +15,7 @@ use App\Services\TaskLogger;
 use App\Services\Tasks\StopNotifier;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
@@ -74,6 +77,11 @@ class ReapOrphanedTasksCommand extends Command
                 continue;
             }
 
+            // Its sandbox is on a server that gives no answer, so nothing can log. LostServers moves the thread on.
+            if ($task->thread?->blocked_reason === ThreadBlockReason::ServerUnreachable || $task->thread?->sandboxParent()?->blocked_reason === ThreadBlockReason::ServerUnreachable) {
+                continue;
+            }
+
             $latestLog = $task->logs()->latest('created_at')->first();
 
             if ($latestLog !== null && $latestLog->created_at >= $threshold) {
@@ -88,6 +96,13 @@ class ReapOrphanedTasksCommand extends Command
                 $task->update(['status' => TaskStatus::Failed, 'completed_at' => now()]);
                 $task->recordStop(TaskStop::byPerson($lastTurn->stoppedBy->name ?? 'A person'));
 
+                continue;
+            }
+
+            $claudeRetryAt = $lastTurn?->turn_state === TurnState::Running ? ($lastTurn->claude_wait['retryAt'] ?? null) : null;
+
+            if ($claudeRetryAt !== null && CarbonImmutable::parse($claudeRetryAt)->gte($threshold)) {
+                // Silent on purpose: the turn goes on once Claude's API has had time to come back.
                 continue;
             }
 

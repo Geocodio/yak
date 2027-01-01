@@ -19,7 +19,7 @@ function ReplyReady({ reply, name, canPost, isDecline, onChangeInstead }: { repl
     const [text, setText] = useState(reply.body);
     const [isCopied, setIsCopied] = useState(false);
 
-    const post = (asComment: boolean) => router.post(postReply.url([reply.threadId, reply.id]), asComment ? { as_comment: true } : {}, { preserveScroll: true });
+    const post = (asComment: boolean) => router.post(postReply.url([reply.threadId, reply.id]), { body: text, ...(asComment ? { as_comment: true } : {}) }, { preserveScroll: true });
 
     return (
         <div className="mt-4 rounded-card border border-hair-strong p-3" data-testid={`review-reply-${reply.id}`} data-status={reply.status}>
@@ -57,7 +57,7 @@ function ReplyReady({ reply, name, canPost, isDecline, onChangeInstead }: { repl
 
 /** Who found the item, and where in the code. */
 export function ItemMeta({ item, review }: { item: ReviewTabItem; review: Pick<PullRequestReview, 'teammates'> }) {
-    const who = item.source === 'teammate' ? `${item.authorLogin === null ? 'A teammate' : nameOf(review, item.authorLogin)} asked for this` : item.source === 'deep' ? 'Found by deep review' : 'Found by Yak';
+    const who = item.source === 'teammate' ? `${item.authorLogin === null ? 'A teammate' : nameOf(review, item.authorLogin)} asked for this` : item.source === 'deep' ? 'Found by deep check' : 'Found by Yak';
 
     return (
         <div className="flex min-h-5 items-center gap-2 text-[12.5px] text-muted" data-testid="review-detail-meta">
@@ -111,7 +111,7 @@ function Tries({ tries }: { tries: ReviewTabTry[] }) {
                         <div className="min-w-0 [overflow-wrap:anywhere]">
                             <Sentence text={entry.what ?? OUTCOMES[entry.outcome]} />
                             {entry.sha !== null && entry.commitUrl !== null && <>{' '}<a href={entry.commitUrl} target="_blank" rel="noreferrer" className="font-mono text-[11.5px] text-muted hover:underline">{entry.sha}</a></>}
-                            {entry.review !== null && <p className="m-0 text-muted">Review: <Sentence text={entry.review} /></p>}
+                            {entry.review !== null && <p className="m-0 text-muted">Check: <Sentence text={entry.review} /></p>}
                         </div>
                     </li>
                 ))}

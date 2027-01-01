@@ -1,5 +1,5 @@
 export type CostSummary = {
-    claudeCode: { amount: number; tasks: number };
+    claudeCode: { amount: number; tasks: number; questions: number };
     apiSpend: { amount: number; calls: number };
     taskCount: number;
     avgCost: number;

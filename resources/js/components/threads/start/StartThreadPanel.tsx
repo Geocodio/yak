@@ -4,14 +4,16 @@ import { Loader2, TriangleAlert } from 'lucide-react';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AccountDialog } from '@/components/accounts/AccountDialog';
 import { YakMark } from '@/components/brand/YakMark';
-import type { StartExample, StartWork } from '@/components/start/StartFieldContext';
+import type { StartExample, StartWork } from '@/components/start/startPicks';
 import { useDocsUrl } from '@/lib/docsUrl';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import { edit as editRepository } from '@/routes/repos';
 import { repositorySetup } from '@/routes/threads';
+import type { PickedTicket } from '@/types/linear';
+import type { ProjectRef } from '@/types/projects';
 import type { SharedProps } from '@/types/shared';
-import type { NewThreadPageData, RepositorySetupState, SharedFile } from '@/types/threads';
+import type { IdeaStart, NewThreadPageData, RepositorySetupState } from '@/types/threads';
 import { NO_REPOSITORY } from './RepositoryPicker';
 import type { StartMode } from './startDraft';
 import { StartThreadForm } from './StartThreadForm';
@@ -31,16 +33,21 @@ type Props = Omit<NewThreadPageData, 'emailToYakAddress'> & {
     example?: StartExample;
     /** A pull request picked outside the composer, which the thread continues. */
     startWork?: StartWork;
+    /** The Linear ticket the thread starts from, picked outside the composer. */
+    pickedTicket?: PickedTicket | null;
+    onTicketDrop?: () => void;
     /** Text the description starts with. */
     initialDescription?: string;
     /** The mode the composer opens with; it wins over the saved draft's mode. */
     initialMode?: StartMode;
     /** A pull request the thread continues, picked where the composer opened from. */
     initialPullRequest?: { repo: string; number: number };
+    /** The project the composer opened for. */
+    initialProject?: ProjectRef;
     /** The repository the composer opened for; it wins over the saved draft's repository. */
     initialRepository?: string;
-    /** The description is the text of an idea, which names these files. */
-    ideaFiles?: SharedFile[];
+    /** The description is the text of this idea. */
+    idea?: IdeaStart;
 };
 
 type SetupSnapshot = { status: RepositorySetupState; step: string | null; failure: string | null };

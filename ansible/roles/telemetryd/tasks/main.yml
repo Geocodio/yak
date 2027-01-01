@@ -29,11 +29,26 @@
     # a limit it assumes the whole host, which it shares with MariaDB and
     # the sandboxes.
     memory: "{{ telemetryd_memory_limit }}"
+    # Docker's own default, but set here: without it Docker refuses to raise the memory limit of an existing
+    # container above its old swap limit.
+    memory_swap: "{{ (telemetryd_memory_limit | human_to_bytes) * 2 }}"
     volumes:
       - "{{ telemetryd_data_path }}:/var/lib/telemetryd"
     env:
-      TELEMETRYD_AUTH_INGEST_TOKEN: "{{ telemetryd_ingest_token }}"
+      # With runners a list: the app's token and theirs. The last filter keeps Ansible from making it a real list.
+      TELEMETRYD_AUTH_INGEST_TOKEN: >-
+        {{ ([telemetryd_ingest_token, yak_runner_ingest_token] | to_json
+           if yak_runner_names | length > 0 else telemetryd_ingest_token) | string }}
       TELEMETRYD_AUTH_QUERY_TOKEN: "{{ telemetryd_query_token }}"
       TELEMETRYD_STORAGE_DISK_BUDGET: "{{ telemetryd_disk_budget }}"
+    # Loopback only, for the link proxy below: Docker's iptables rules bypass UFW.
+    published_ports: "{{ ['127.0.0.1:4319:4319'] if yak_runner_names | length > 0 else [] }}"
+    comparisons:
+      # Closes the port again when the last runner leaves.
+      published_ports: strict
     networks:
       - name: yak
+
+- name: Offer telemetryd to the runners over the link
+  ansible.builtin.include_tasks: runners.yml
+  when: yak_runner_names | length > 0

@@ -40,8 +40,11 @@ class ThreadDraft extends Model
         self::query()->upsert([['user_id' => $user->id, 'thread_id' => $thread->id, 'body' => $body, 'created_at' => now(), 'updated_at' => now()]], ['user_id', 'thread_id'], ['body', 'updated_at']);
     }
 
-    public static function forget(User $user, Thread $thread): void
+    /**
+     * With a body, only a draft that still holds that text goes.
+     */
+    public static function forget(User $user, Thread $thread, ?string $body = null): void
     {
-        self::query()->where('user_id', $user->id)->where('thread_id', $thread->id)->delete();
+        self::query()->where('user_id', $user->id)->where('thread_id', $thread->id)->when($body !== null, fn ($draft) => $draft->where('body', $body))->delete();
     }
 }
