@@ -6,9 +6,11 @@ use App\DataTransferObjects\Files\SandboxUnavailable;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\WakeThreadSandboxJob;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadRecovery;
 
@@ -18,8 +20,9 @@ use App\Services\Threads\ThreadRecovery;
  */
 class SandboxFileAvailability
 {
-    public function __construct(private readonly ThreadAccess $access) {}
+    public function __construct(private readonly ThreadAccess $access, private readonly SandboxServers $servers) {}
 
+    /** @throws SandboxServerUnreachable when the sandbox is on a server that does not answer, since no wake can help then */
     public function check(Thread $thread, User $user): ?SandboxUnavailable
     {
         if ($thread->owner_side === ThreadOwnerSide::Device) {
@@ -28,6 +31,11 @@ class SandboxFileAvailability
 
         if ($thread->sandbox_state === ThreadSandboxState::Running) {
             return null;
+        }
+
+        // A sandbox in another state is not there yet or not any more, so the silence of its server says nothing about it.
+        if (in_array($thread->sandbox_state, [ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true)) {
+            $this->servers->assertReachable($thread->sandboxServer());
         }
 
         $canDrive = $this->access->canDrive($user, $thread);

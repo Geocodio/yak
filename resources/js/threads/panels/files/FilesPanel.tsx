@@ -172,6 +172,11 @@ function FilesPanelBody({ thread, composerState, canDrive, diff = null, focusReq
                     )}
                 </div>
                 <div className="flex min-w-0 flex-1 flex-col">
+                    {unavailable === null && files.error !== null && (
+                        <p className="border-b border-hair bg-warn-soft px-4 py-2 text-[12px] text-body" role="alert" data-testid="files-open-error">
+                            {files.error}
+                        </p>
+                    )}
                     {unavailable !== null ? (
                         <FileStates state={unavailable} canDrive={canDrive} thread={thread} canRestore={tree.detail?.canRestore} restoring={tree.detail?.restoring} waitingForSlot={tree.detail?.waitingForSlot} />
                     ) : active === null ? (

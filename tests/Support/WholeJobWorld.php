@@ -54,13 +54,9 @@ class WholeJobSandboxes extends FakeSandboxManager
     public function seed(string $slug): void
     {
         $this->host(['git', 'init', '--quiet', '--bare', '--initial-branch=main', $this->remote($slug)]);
-        $checkout = "{$this->root}/seed-" . str_replace('/', '-', $slug);
-        $this->host(['git', 'clone', '--quiet', $this->remote($slug), $checkout]);
-        $this->host(['git', 'checkout', '--quiet', '-B', 'main'], $checkout);
-        File::put("{$checkout}/README.md", "{$slug}\n");
-        $this->host(['git', 'add', '-A'], $checkout);
-        $this->host(['git', 'commit', '--quiet', '-m', 'Start'], $checkout);
-        $this->host(['git', 'push', '--quiet', 'origin', 'main'], $checkout);
+        // A first commit of the empty tree, without the clone and the push that a checkout would need.
+        $start = trim($this->host(['git', 'commit-tree', '-m', 'Start', '4b825dc642cb6eb9a060e54bf8d69288fbee4904'], $this->remote($slug))->output());
+        $this->host(['git', 'update-ref', 'refs/heads/main', $start], $this->remote($slug));
     }
 
     public function directory(Thread $thread): string
@@ -109,6 +105,11 @@ class WholeJobSandboxes extends FakeSandboxManager
         }
 
         $line = implode(' ', $command) . ' ' . $stdin;
+        // The memory of the machine that runs the tests says nothing about this sandbox: one process it stopped would end the turn.
+        if (str_contains($line, '/sys/fs/cgroup/memory.events')) {
+            return Process::result("oom_kill 0\n---\nmax\n---\n0\n---\n");
+        }
+
         $isShell = in_array($command[0], ['bash', 'sh'], true)
             && preg_match('#\bgit\b|^bash -lc (test -e|tar |dd if=|if \[ -f|mkdir -p|rm -f .?/tmp/yak-)|^sh -c (mkdir -p|cat) #', $line) === 1
             && preg_match('/\b(pkill|kill|killall|sudo|systemctl|docker|chown|shutdown|curl|wget|npm|npx|node|composer|python3?|crontab)\b/', $line) !== 1;
@@ -432,8 +433,6 @@ class WholeJobWorld
 
     private int $sequence = 0;
 
-    private int $minutesPassed = 0;
-
     /** @var array<int, list<array{uuid: string, text: string}>> turns Claude has not begun */
     private array $waiting = [];
 
@@ -610,20 +609,13 @@ class WholeJobWorld
         }
     }
 
-    /** Minutes pass with the commands of the schedule that touch threads and tasks, then everything settles. */
-    public function minutes(int $count): void
+    /** The clock jumps, the named commands of the schedule run once, then everything settles. */
+    public function later(int $minutes, string ...$commands): void
     {
-        for ($minute = 0; $minute < $count; $minute++) {
-            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinute());
-            Carbon::setTestNow(CarbonImmutable::now());
-            $this->minutesPassed++;
-            $due = ['yak:thread-sandboxes', 'yak:deliver-stack-results', 'yak:reap-account-slots'];
-            $this->minutesPassed % 5 === 0 && array_push($due, 'yak:reap-orphaned-tasks', 'yak:reap-lost-pending', 'yak:check-stack-usage');
-            $this->minutesPassed % 15 === 0 && array_push($due, 'yak:timeout-ci', 'yak:recover-stopped-tasks');
-            $this->minutesPassed % 60 === 0 && array_push($due, 'yak:reconcile-pr-state', 'yak:co-owner:sweep');
-            array_map(Artisan::call(...), $due);
-            $this->settle();
-        }
+        CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinutes($minutes));
+        Carbon::setTestNow(CarbonImmutable::now());
+        array_map(Artisan::call(...), $commands);
+        $this->settle();
     }
 
     private function playClaude(): bool

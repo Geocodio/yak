@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:25
 * @route '/projects/{project}/decisions'
 */
-export const store = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const store = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: store.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ store.definition = {
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:25
 * @route '/projects/{project}/decisions'
 */
-store.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+store.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -52,7 +52,7 @@ store.url = (args: { project: string | { public_id: string } } | [project: strin
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:25
 * @route '/projects/{project}/decisions'
 */
-store.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+store.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: store.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ store.post = (args: { project: string | { public_id: string } } | [project: stri
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:60
 * @route '/projects/{project}/decisions/{decision}'
 */
-export const destroy = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+export const destroy = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -77,7 +77,7 @@ destroy.definition = {
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:60
 * @route '/projects/{project}/decisions/{decision}'
 */
-destroy.url = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions) => {
+destroy.url = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             project: args[0],
@@ -107,7 +107,7 @@ destroy.url = (args: { project: string | { public_id: string }, decision: string
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:60
 * @route '/projects/{project}/decisions/{decision}'
 */
-destroy.delete = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
+destroy.delete = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'delete'> => ({
     url: destroy.url(args, options),
     method: 'delete',
 })
@@ -117,7 +117,7 @@ destroy.delete = (args: { project: string | { public_id: string }, decision: str
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:68
 * @route '/projects/{project}/decisions/{decision}/undo'
 */
-export const undo = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const undo = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -132,7 +132,7 @@ undo.definition = {
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:68
 * @route '/projects/{project}/decisions/{decision}/undo'
 */
-undo.url = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions) => {
+undo.url = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             project: args[0],
@@ -162,7 +162,7 @@ undo.url = (args: { project: string | { public_id: string }, decision: string | 
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:68
 * @route '/projects/{project}/decisions/{decision}/undo'
 */
-undo.post = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+undo.post = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -172,7 +172,7 @@ undo.post = (args: { project: string | { public_id: string }, decision: string |
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:75
 * @route '/projects/{project}/decisions/{decision}/restore'
 */
-export const restore = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const restore = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: restore.url(args, options),
     method: 'post',
 })
@@ -187,7 +187,7 @@ restore.definition = {
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:75
 * @route '/projects/{project}/decisions/{decision}/restore'
 */
-restore.url = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions) => {
+restore.url = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions) => {
     if (Array.isArray(args)) {
         args = {
             project: args[0],
@@ -217,7 +217,7 @@ restore.url = (args: { project: string | { public_id: string }, decision: string
 * @see app/Http/Controllers/Projects/ProjectDecisionController.php:75
 * @route '/projects/{project}/decisions/{decision}/restore'
 */
-restore.post = (args: { project: string | { public_id: string }, decision: string | { public_id: string } } | [project: string | { public_id: string }, decision: string | { public_id: string } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+restore.post = (args: { project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number }, decision: string | number | { public_id: string | number } ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: restore.url(args, options),
     method: 'post',
 })

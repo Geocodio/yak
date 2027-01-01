@@ -9,6 +9,7 @@ use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\PreviewCommandFailed;
 use App\Exceptions\PreviewStartTooSlow;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TemplateUnavailable;
 use App\Models\BranchDeployment;
@@ -313,8 +314,15 @@ class DeploymentContainerManager
         // app spins up its own Docker daemon. Those inner-bridge IPs
         // (172.17.x.x, 172.18.x.x) happen to sort first in the CSV and
         // are unreachable from the Yak container's network.
-        if (preg_match('/\b(\d{1,3}(?:\.\d{1,3}){3})\s*\(eth0\)/', $line, $m)) {
-            return $m[1];
+        //
+        // Incus lists every container whose name starts with the given one, so only the row of this container counts.
+        if (preg_match('/^' . preg_quote($reference->container, '/') . ',("[^"]*"|.*)/m', $line, $row)
+            && preg_match('/\b(\d{1,3}(?:\.\d{1,3}){3})\s*\(eth0\)/', $row[1], $m)) {
+            try {
+                return $this->servers->ownAddress($reference->server, $m[1]);
+            } catch (SandboxCommandFailed $refused) {
+                throw new DeploymentStartTimeoutException('ip_resolution', $refused->getMessage());
+            }
         }
 
         throw new DeploymentStartTimeoutException('ip_resolution', "No eth0 IPv4 for container {$containerName}");

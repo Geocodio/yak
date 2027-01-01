@@ -2,6 +2,7 @@
 
 use App\Channels\Drone\PollCommand;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TeleportError;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
@@ -150,6 +151,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 'message' => 'The request is not valid.',
                 'details' => ['errors' => ['path' => [$e->getMessage()]]],
             ], 422);
+        });
+        // The client APIs answer it like every failed sandbox command, below.
+        $exceptions->render(function (SandboxServerUnreachable $e, Request $request) {
+            if (ClientApi::for($request) !== null || ! $request->expectsJson()) {
+                return null;
+            }
+
+            return response()->json(['error' => SandboxServerUnreachable::CODE, 'message' => SandboxServerUnreachable::SENTENCE], 503);
         });
         $exceptions->render(function (SandboxCommandFailed $e, Request $request) {
             if (ClientApi::for($request) === null) {

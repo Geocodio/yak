@@ -8,9 +8,11 @@ use App\DataTransferObjects\PreviewWakeOutcome;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Models\Thread;
 use App\Services\DeploymentContainerManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\ThreadSandbox;
 
 /**
@@ -27,6 +29,7 @@ class ThreadPreviewWaker
         private DeploymentContainerManager $containers,
         private ThreadPreviewManifestReader $reader,
         private ThreadPreviewStatus $status,
+        private SandboxServers $servers,
     ) {}
 
     /**
@@ -45,6 +48,11 @@ class ThreadPreviewWaker
 
         if ($unwakeable !== null) {
             return $unwakeable;
+        }
+
+        // Its address leads nowhere, and a queued wake would only fail: the next visit asks again.
+        if (! $this->servers->isReachable($thread->sandboxServer())) {
+            return PreviewWakeOutcome::failing(SandboxServerUnreachable::SENTENCE);
         }
 
         if ($thread->sandbox_state === ThreadSandboxState::Running && $thread->sandbox_ip !== null && ($port = $this->devServer->readyPort($thread)) !== null) {

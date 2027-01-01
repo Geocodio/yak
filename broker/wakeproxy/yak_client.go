@@ -27,10 +27,12 @@ type Listener struct {
 	Port    int    `json:"port"`
 }
 
-// WakeReply is Yak's answer to a wake request: ready, waiting, destroyed, closed or no_sandbox.
+// WakeReply is Yak's answer to a wake request: ready, waiting, destroyed, closed, server_unreachable or no_sandbox.
+// An older Yak sends no address.
 type WakeReply struct {
 	State     string  `json:"state"`
 	Container *string `json:"container"`
+	Address   *string `json:"address"`
 	Message   *string `json:"message"`
 }
 

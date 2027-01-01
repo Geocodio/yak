@@ -7,6 +7,7 @@ use App\Enums\RunnerState;
 use App\Enums\TurnMessageKind;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
 use App\Exceptions\TurnStuck;
 use App\Jobs\RestartSandboxAfterOutOfMemoryJob;
@@ -16,6 +17,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Services\ClaudeAccounts\ClaudeApiError;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Holds\EndedAllowances;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\YakPromptBuilder;
@@ -60,6 +62,8 @@ class RunnerRecovery
 
     private const SANDBOX_STOPPED_TEXT = 'The sandbox stopped while you were working, which ended every process in it. Yak started it again and resumed your session. ' . self::START_SERVICES_AGAIN . ' Then continue the task from where you left off.';
 
+    private const SILENT_SERVER_RETRY_SECONDS = 5;
+
     public function __construct(
         private readonly ThreadCommands $commands,
         private readonly TurnFinisher $finisher,
@@ -93,6 +97,15 @@ class RunnerRecovery
 
         // The restart of the sandbox is under way outside this lock.
         if ($thread->oom_restart !== null) {
+            return;
+        }
+
+        // Nothing can start there now, and that is no failure of the runner: the turn waits for the server.
+        // A wait for Claude that is still running keeps its end.
+        if (! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
+            $claudeRetryAt = CarbonImmutable::parse($run->claude_wait['retryAt'] ?? 'now');
+            $thread->forceFill(['runner_restart_at' => $claudeRetryAt->max(now()->addSeconds(self::SILENT_SERVER_RETRY_SECONDS))]);
+
             return;
         }
 
@@ -380,7 +393,11 @@ class RunnerRecovery
             $restarted = false;
 
             try {
+                app(SandboxServers::class)->assertReachable($thread->sandboxServer());
                 $restarted = $this->sandbox->restart($thread, $pending['memory_limit']);
+            } catch (SandboxServerUnreachable) {
+                // The marker stays, so recoverDue() tries again, also when the server stopped answering half way.
+                return;
             } catch (Throwable $exception) {
                 report($exception);
             }
@@ -517,7 +534,10 @@ class RunnerRecovery
 
         $this->commands->kill($thread);
         $this->commands->startRunner($thread, $account, $startsOver ? null : $thread->activeSession()?->session_id, YakPromptBuilder::refreshThreadSystemPrompt($thread));
-        $thread->forceFill(['fresh_session_pending' => false]);
+
+        // No runner started on a server that does not answer. The messages stay sent and a new session stays due, and the recovery that starts a runner sends them again.
+        $isServerReachable = app(SandboxServers::class)->isReachable($thread->sandboxServer());
+        $thread->forceFill(['fresh_session_pending' => $startsOver && ! $isServerReachable]);
 
         $messages
             ->filter(fn (ThreadTurnMessage $message): bool => $message->state === TurnMessageState::Started)
@@ -526,7 +546,7 @@ class RunnerRecovery
         foreach ($messages as $message) {
             $steer = $message->pendingSteeringMessage;
 
-            if ($message->kind === TurnMessageKind::Steer && in_array($message->state, [TurnMessageState::Sent, TurnMessageState::Queued], true) && $steer !== null) {
+            if ($isServerReachable && $message->kind === TurnMessageKind::Steer && in_array($message->state, [TurnMessageState::Sent, TurnMessageState::Queued], true) && $steer !== null) {
                 $this->commands->steer($thread, $message->uuid, SteeringText::for($thread, $steer));
             }
         }
@@ -632,6 +652,8 @@ class RunnerRecovery
     private function startTimedOut(Thread $thread): bool
     {
         return $thread->runner_state === RunnerState::Starting
-            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($this->startDeadline()));
+            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($this->startDeadline()))
+            // A silent server cannot pass on what the runner said.
+            && app(SandboxServers::class)->isReachable($thread->sandboxServer());
     }
 }

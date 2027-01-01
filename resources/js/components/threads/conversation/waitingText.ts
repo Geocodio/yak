@@ -98,9 +98,11 @@ export function waitingText(waiting: ThreadWaiting, kind: string, place: Place |
     const awake = waiting.slots.length;
     const others = place !== null && !place.isNext && place.total > 1 ? `${place.total} threads wait. ` : '';
 
+    const servers = waiting.servers === undefined ? '' : ` on ${waiting.servers} servers`;
+
     return {
         title,
         detail: `${others}${startEstimate(waiting, place?.isNext ?? true)} ${SAVED}`,
-        count: `${awake} of ${Math.max(waiting.awakeCap, awake)} sandboxes awake`,
+        count: `${awake} of ${Math.max(waiting.awakeCap, awake)} sandboxes awake${servers}`,
     };
 }

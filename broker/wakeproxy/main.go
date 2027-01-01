@@ -36,7 +36,7 @@ func main() {
 		maxSession = parsed
 	}
 
-	gateway, bridge, err := net.ParseCIDR(os.Getenv("YAK_INCUS_BRIDGE"))
+	networks, err := parseNetworks(os.Getenv("YAK_INCUS_BRIDGE"))
 	if err != nil {
 		log.Fatalf("wakeproxy: bad or missing YAK_INCUS_BRIDGE: %v", err)
 	}
@@ -44,7 +44,8 @@ func main() {
 	client := &HTTPYakClient{BaseURL: os.Getenv("YAK_SSH_URL"), Token: strings.TrimSpace(string(token))}
 	handler := &Handler{
 		Client:        client,
-		Resolver:      IncusResolver{Bridge: bridge, Gateway: gateway},
+		Resolver:      IncusResolver{Bridge: networks[0].Net, Gateway: networks[0].Gateway},
+		Networks:      networks,
 		Dial:          func(address string) (net.Conn, error) { return net.DialTimeout("tcp", address, 2*time.Second) },
 		WaitTimeout:   waitTimeout,
 		PollEvery:     2 * time.Second,

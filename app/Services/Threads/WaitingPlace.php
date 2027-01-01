@@ -31,8 +31,7 @@ class WaitingPlace
     {
         $released = [];
 
-        while (($thread = $this->line()->first(fn (Thread $waiting): bool => $this->capacity->takePlace($waiting) === true)) !== null) {
-            $thread->update(['blocked_reason' => null]);
+        while (($thread = $this->line()->first($this->capacity->givePlace(...))) !== null) {
             $released[] = $thread;
         }
 

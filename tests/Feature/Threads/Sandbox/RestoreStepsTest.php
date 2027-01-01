@@ -211,7 +211,7 @@ test('nothing restores while another operation holds the sandbox', function () {
         ->and(app(ThreadSandbox::class)->restoreIfNeeded($thread))->toBeNull()
         ->and($this->sandbox->calls)->toBe([]);
 
-    expect(app(ThreadSandbox::class)->build($thread))->toBeFalse()
+    expect(app(ThreadSandbox::class)->build($thread)->ready)->toBeFalse()
         ->and($this->sandbox->calls)->toBe([]);
 
     $lock->release();

@@ -36,16 +36,17 @@ it('caps the limit at 50 and caps the text at 20000 characters', function () {
     expect(mb_strlen($response->json('messages.0.text')))->toBe(20000)->and($response->json('has_more'))->toBeFalse();
 });
 
-it('answers not_owner for another device and for a Yak-owned thread', function () {
+it('answers not_owner to anyone but the owning computer', function () {
     [, $otherToken] = makeDevice($this->device->user);
-    $yakOwned = Thread::factory()->create();
+    $url = "/api/cli/v1/threads/{$this->thread->public_id}/stack-messages";
+    $yakOwned = Thread::factory()->create(['owner_device_id' => $this->device->id]);
 
-    $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/stack-messages", cliHeaders($otherToken))->assertStatus(409)->assertJsonPath('error', 'not_owner');
+    $this->getJson($url, cliHeaders($otherToken))->assertStatus(409)->assertJsonPath('error', 'not_owner');
     $this->getJson("/api/cli/v1/threads/{$yakOwned->public_id}/stack-messages", cliHeaders($this->token))->assertStatus(409)->assertJsonPath('error', 'not_owner');
-    $this->postJson("/api/cli/v1/threads/{$this->thread->public_id}/stack-messages/ack", ['through_id' => 1], cliHeaders($otherToken))->assertStatus(409);
+    $this->postJson("{$url}/ack", ['through_id' => 1], cliHeaders($otherToken))->assertStatus(409);
 });
 
-it('acks monotonically and idempotently', function () {
+it('acks up to an id once and requires that id', function () {
     $first = $this->inbox->record($this->thread, StackMessageKind::Note, null, 'one');
     $second = $this->inbox->record($this->thread, StackMessageKind::Note, null, 'two');
     $third = $this->inbox->record($this->thread, StackMessageKind::Note, null, 'three');
@@ -57,8 +58,6 @@ it('acks monotonically and idempotently', function () {
 
     $remaining = $this->getJson("/api/cli/v1/threads/{$this->thread->public_id}/stack-messages", cliHeaders($this->token))->json('messages');
     expect(collect($remaining)->pluck('id')->all())->toBe([$third->id]);
-});
 
-it('requires a through_id to ack', function () {
-    $this->postJson("/api/cli/v1/threads/{$this->thread->public_id}/stack-messages/ack", [], cliHeaders($this->token))->assertStatus(422);
+    $this->postJson($url, [], cliHeaders($this->token))->assertStatus(422);
 });

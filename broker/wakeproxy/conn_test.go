@@ -130,10 +130,11 @@ func TestWaitTimeoutWritesMessageAndCloses(t *testing.T) {
 
 func TestTerminalStatesWriteMessageAndClose(t *testing.T) {
 	cases := map[string]string{
-		"destroyed":       "yak: this sandbox was destroyed, restore it from the thread page\r\n",
-		"closed":          "yak: this thread is closed\r\n",
-		"push_right_held": "yak: Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute.\r\n",
-		"no_sandbox":      "yak: no sandbox here\r\n",
+		"destroyed":          "yak: this sandbox was destroyed, restore it from the thread page\r\n",
+		"closed":             "yak: this thread is closed\r\n",
+		"server_unreachable": "yak: the server of this sandbox does not answer, try again shortly\r\n",
+		"push_right_held":    "yak: Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute.\r\n",
+		"no_sandbox":         "yak: no sandbox here\r\n",
 	}
 
 	for state, want := range cases {
