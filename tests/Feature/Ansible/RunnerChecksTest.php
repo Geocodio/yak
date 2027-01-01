@@ -265,7 +265,7 @@ it('turns off injected facts and reads none', function () {
     }
 
     // Every other name with this prefix would be a fact read the old way.
-    $allowed = ['ansible_connection', 'ansible_facts', 'ansible_failed_task', 'ansible_host', 'ansible_pipelining', 'ansible_playbook_python', 'ansible_python_interpreter', 'ansible_user'];
+    $allowed = ['ansible_check_mode', 'ansible_connection', 'ansible_facts', 'ansible_failed_result', 'ansible_failed_task', 'ansible_host', 'ansible_pipelining', 'ansible_playbook_python', 'ansible_python_interpreter', 'ansible_user'];
 
     foreach (File::allFiles(base_path('ansible')) as $file) {
         if (! in_array($file->getExtension(), ['yml', 'yaml', 'j2'], true)) {
