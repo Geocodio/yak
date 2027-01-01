@@ -106,19 +106,30 @@ class ThreadRoutingData
     }
 
     /**
-     * The comparison says it when no server has room. Only a thread that a server has room for needs the full question, which
-     * takes many queries, and its answer is the same for threads that are alike.
+     * A share goes before the servers. Then the comparison says it when no server has room. Only a thread that a server has
+     * room for needs the full question, which takes many queries. Threads that are alike get one answer.
      *
      * @param  list<string>  $results
      * @param  array<string, EvictionReason|null>  $reasons
      */
     private function whyItWaits(Thread $thread, array $results, array &$reasons): ?EvictionReason
     {
+        $owner = [$thread->effectiveOwnerUserId(), $thread->isOfAutomation()];
+        $ofShare = json_encode($owner, JSON_THROW_ON_ERROR);
+
+        if (! array_key_exists($ofShare, $reasons)) {
+            $reasons[$ofShare] = $this->capacity->shareInTheWay($thread);
+        }
+
+        if ($reasons[$ofShare] !== null) {
+            return $reasons[$ofShare];
+        }
+
         if ($results !== [] && ! in_array(SandboxPlacement::HAS_ROOM, $results, true)) {
             return in_array(SandboxCapacity::NO_FREE_PLACE, $results, true) ? EvictionReason::GlobalCap : EvictionReason::MemoryFloor;
         }
 
-        $alike = json_encode([$thread->effectiveOwnerUserId(), $thread->isOfAutomation(), $thread->waiting_priority_at !== null, $thread->repo, $thread->parent_thread_id], JSON_THROW_ON_ERROR);
+        $alike = json_encode([...$owner, $thread->waiting_priority_at !== null, $thread->repo, $thread->parent_thread_id], JSON_THROW_ON_ERROR);
 
         if (! array_key_exists($alike, $reasons)) {
             $reasons[$alike] = $this->capacity->needsEviction($thread);

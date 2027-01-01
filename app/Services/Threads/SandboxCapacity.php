@@ -303,6 +303,16 @@ class SandboxCapacity
         return $this->serverWithRoom($thread, $thread->sandboxServer()) instanceof EvictionReason;
     }
 
+    /** The share that keeps the thread waiting, whatever room the servers have. The same for threads of one owner and kind. */
+    public function shareInTheWay(Thread $thread, int $ownPlaces = 0): ?EvictionReason
+    {
+        return match (true) {
+            $this->isOverShare($thread->effectiveOwnerUserId(), $ownPlaces) => EvictionReason::PersonShare,
+            $thread->isOfAutomation() && $this->automationAwakeCount() - $ownPlaces >= $this->automationAwakeCap() => EvictionReason::AutomationShare,
+            default => null,
+        };
+    }
+
     /**
      * The first server that may take the thread's sandbox now, or the reason why none does.
      *
@@ -312,14 +322,10 @@ class SandboxCapacity
     private function serverWithRoom(Thread $thread, ?string $ownServer = null, ?SandboxPlacement $placement = null, array &$passed = []): EvictionReason|string
     {
         $ownServer ??= $this->placeServer($thread);
-        $own = $ownServer === null ? 0 : 1;
+        $share = $this->shareInTheWay($thread, $ownServer === null ? 0 : 1);
 
-        if ($this->isOverShare($thread->effectiveOwnerUserId(), $own)) {
-            return EvictionReason::PersonShare;
-        }
-
-        if ($thread->isOfAutomation() && $this->automationAwakeCount() - $own >= $this->automationAwakeCap()) {
-            return EvictionReason::AutomationShare;
+        if ($share !== null) {
+            return $share;
         }
 
         $kept = $this->serversOfPrioritised($thread);

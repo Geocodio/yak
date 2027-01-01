@@ -1060,6 +1060,28 @@ test('a waiting thread says whether its servers or the share of its owner hold i
         ->where('routing.threads.1.compared.1.result', 'Has room'));
 });
 
+test('a share that holds a thread back is named also while every server is full', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 2, 'yak.threads.awake_cap_automation' => 1]);
+    threadRunner('runner-1');
+    threadRunner('runner-2');
+    $owner = User::factory()->create();
+    runningOn(null, ['owner_user_id' => $owner->id]);
+    runningOn('runner-1', ['owner_user_id' => $owner->id]);
+    runningOn('runner-2', ['source' => ThreadSource::Automation]);
+    $waits = ['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()];
+    newThread(['title' => 'Of the owner', 'owner_user_id' => $owner->id, ...$waits]);
+    newThread(['title' => 'Of an automation', 'source' => ThreadSource::Automation, ...$waits]);
+    newThread(['title' => 'Of somebody else', 'owner_user_id' => User::factory()->create()->id, ...$waits]);
+
+    $response = $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'));
+
+    expect(array_column($response->inertiaProps('routing.threads'), 'why', 'title'))->toEqual([
+        'Of the owner' => 'Its owner has as many awake sandboxes as one person may have while somebody else waits.',
+        'Of an automation' => 'Automations have as many awake sandboxes as they may have.',
+        'Of somebody else' => 'Every server that may take it is full. It takes the next free place.',
+    ]);
+});
+
 test('more waiting threads and routes add few queries to the page', function (): void {
     config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
 
