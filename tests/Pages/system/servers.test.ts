@@ -616,7 +616,7 @@ test('thread routing shows the spread, and on a click why a thread went to its s
 
     // A sub-thread follows its parent, so there is nothing to compare.
     await rows.nth(2).getByRole('button').click();
-    await expect(rows.nth(2)).toContainText('holds the sandbox of the parent thread');
+    await expect(rows.nth(2)).toContainText('was the server for the parent thread');
     await expect(rows.nth(2).getByRole('table')).toHaveCount(0);
 });
 

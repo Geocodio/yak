@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "extzqtvt",
+                    "id": "wj5nt97m",
                     "title": "Translate the checkout",
                     "repo": "acme/shop",
                     "workType": "change",
@@ -68,7 +68,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "0ptgx9a1",
+                    "id": "e6sphw3z",
                     "title": "Add CSV export to the orders page",
                     "repo": "acme/shop",
                     "workType": "change",
@@ -111,7 +111,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "ermtte73",
+                    "id": "qmhbhce7",
                     "title": "Update the invoice template",
                     "repo": "acme/shop",
                     "workType": "change",
@@ -154,7 +154,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "yb0p86tp",
+                    "id": "150wqpah",
                     "title": "Et consequatur earum aut consectetur.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -197,7 +197,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "xd87sjs4",
+                    "id": "sxgqy3qd",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -556,7 +556,7 @@
                     "title": "Translate the checkout",
                     "repo": "acme/shop",
                     "isSubThread": false,
-                    "url": "/threads/extzqtvt",
+                    "url": "/threads/wj5nt97m",
                     "server": null,
                     "label": "Waiting",
                     "why": "Every server that may take it is full. It takes the next free place.",
@@ -599,7 +599,7 @@
                     "title": "Add CSV export to the orders page",
                     "repo": "acme/shop",
                     "isSubThread": false,
-                    "url": "/threads/0ptgx9a1",
+                    "url": "/threads/e6sphw3z",
                     "server": "runner-1",
                     "label": "Least full",
                     "why": "runner-1 was the least full server.",
@@ -632,10 +632,10 @@
                     "title": "Write the export tests",
                     "repo": "acme/shop",
                     "isSubThread": true,
-                    "url": "/threads/6n2qgx0h",
+                    "url": "/threads/7dqw903k",
                     "server": "runner-1",
-                    "label": "Parent is there",
-                    "why": "runner-1 holds the sandbox of the parent thread, so the sub-thread started there.",
+                    "label": "Follows parent",
+                    "why": "runner-1 was the server for the parent thread, and a sub-thread starts as a copy of its parent.",
                     "compared": []
                 },
                 {
@@ -644,7 +644,7 @@
                     "title": "Update the invoice template",
                     "repo": "acme/shop",
                     "isSubThread": false,
-                    "url": "/threads/ermtte73",
+                    "url": "/threads/qmhbhce7",
                     "server": "Main server",
                     "label": "Only option",
                     "why": "The main server was the only server that could take it.",
@@ -686,7 +686,7 @@
         }
     },
     "url": "/system/servers",
-    "version": "d7998c119990ea61b67c3912d7dcfe3a",
+    "version": "04915b0b3436e887e4e4212a7baa5d94",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -5,6 +5,7 @@ namespace App\Enums;
 /** The rule that chose the server of a new thread sandbox. */
 enum PlacementReason: string
 {
+    /** The parent may have no sandbox yet: then it is a server that the parent could get one on. */
     case Parent = 'parent';
     case WarmSandbox = 'warm_sandbox';
     case LeastFull = 'least_full';
@@ -15,7 +16,7 @@ enum PlacementReason: string
     public function label(): string
     {
         return match ($this) {
-            self::Parent => 'Parent is there',
+            self::Parent => 'Follows parent',
             self::WarmSandbox => 'Warm sandbox',
             self::LeastFull => 'Least full',
             self::NextBest => 'Next best',
@@ -27,7 +28,7 @@ enum PlacementReason: string
     public function sentence(string $server): string
     {
         return match ($this) {
-            self::Parent => "{$server} holds the sandbox of the parent thread, so the sub-thread started there.",
+            self::Parent => "{$server} was the server for the parent thread, and a sub-thread starts as a copy of its parent.",
             self::WarmSandbox => "{$server} had a sandbox ready for this thread, so it started there.",
             self::LeastFull => "{$server} was the least full server.",
             self::NextBest => "{$server} was the least full server with room.",
