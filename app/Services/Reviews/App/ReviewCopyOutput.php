@@ -36,7 +36,7 @@ class ReviewCopyOutput
 
     /**
      * The steps of the current start, and the busy one. A failed start keeps the step that it failed in. `seconds` is the
-     * time that the commands of a finished step took.
+     * time that a finished step took: its commands, or the whole step when it runs none in the sandbox.
      *
      * @return array{steps: list<Step>, step: string, since: int|null}
      */
@@ -82,14 +82,17 @@ class ReviewCopyOutput
             'copy' => 'copy',
             default => self::STEP_OF_PHASE[$last->phase ?? ''] ?? 'copy',
         };
-        $since = match ($step) {
-            'data', 'save' => $state['step_at'] ?? null,
+        $ofSteps = $logs->filter(fn (DeploymentLog $log): bool => isset(self::STEP_OF_PHASE[$log->phase ?? '']))->groupBy(fn (DeploymentLog $log): string => self::STEP_OF_PHASE[$log->phase ?? '']);
+        $starts = array_filter([
             'copy' => $state['started_at'] ?? null,
-            default => $logs->first(fn (DeploymentLog $log): bool => (self::STEP_OF_PHASE[$log->phase ?? ''] ?? null) === $step)?->created_at?->getTimestamp(),
-        };
-        $milliseconds = $logs->groupBy(fn (DeploymentLog $log): string => self::STEP_OF_PHASE[$log->phase ?? ''] ?? '')->map(fn ($ofStep): int => (int) $ofStep->sum(fn (DeploymentLog $log): int => (int) ($log->metadata['duration_ms'] ?? 0)));
+            ...$ofSteps->map(fn ($ofStep): ?int => $ofStep->first()?->created_at?->getTimestamp())->all(),
+            ...(in_array($step, ['data', 'save'], true) ? [$step => $state['step_at'] ?? null] : []),
+            // The end of a build.
+            'saved' => $state['saved_at'] ?? null,
+        ]);
+        $ran = $ofSteps->map(fn ($ofStep): int => (int) $ofStep->sum(fn (DeploymentLog $log): int => (int) ($log->metadata['duration_ms'] ?? 0)));
 
-        return ['steps' => self::steps($labels, $milliseconds->all()), 'step' => $step, 'since' => $since];
+        return ['steps' => self::steps($labels, [...self::between($starts), ...array_filter($ran->all())]), 'step' => $step, 'since' => $starts[$step] ?? null];
     }
 
     /**
@@ -101,15 +104,37 @@ class ReviewCopyOutput
     {
         $state = $copy->review_state ?? [];
         $ofBuild = self::progress($build);
-        $steps = [...$ofBuild['steps'], ...self::steps(['open' => 'Start your copy', 'data' => 'Set up the case'], [])];
+        $isSettingUp = $isBuilt && ($state['step'] ?? null) === 'data';
+        $opened = $isSettingUp ? self::between(['open' => (int) ($state['started_at'] ?? 0), 'data' => (int) ($state['step_at'] ?? 0)]) : [];
+        $steps = [...$ofBuild['steps'], ...self::steps(['open' => 'Start your copy', 'data' => 'Set up the case'], $opened)];
 
         if (! $isBuilt) {
             return ['steps' => $steps, 'step' => $ofBuild['step'], 'since' => $ofBuild['since'] ?? $state['started_at'] ?? null];
         }
 
-        $isSettingUp = ($state['step'] ?? null) === 'data';
-
         return ['steps' => $steps, 'step' => $isSettingUp ? 'data' : 'open', 'since' => $state[$isSettingUp ? 'step_at' : 'started_at'] ?? null];
+    }
+
+    /**
+     * The time from the start of each step to the start of the next one, for a step that runs no command in the sandbox.
+     *
+     * @param  array<string, int>  $starts  in the order of the steps
+     * @return array<string, int>
+     */
+    private static function between(array $starts): array
+    {
+        $milliseconds = [];
+        $last = null;
+
+        foreach ($starts as $step => $start) {
+            if ($last !== null) {
+                $milliseconds[$last] = ($start - $starts[$last]) * 1000;
+            }
+
+            $last = $step;
+        }
+
+        return $milliseconds;
     }
 
     /**

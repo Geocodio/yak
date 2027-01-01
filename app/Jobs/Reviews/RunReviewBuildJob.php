@@ -94,6 +94,7 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $containers->start($build, $build->current_commit_sha, $deadline);
             $build->putState(['step' => 'save', 'step_at' => now()->getTimestamp()]);
             $containers->stopForCloning($build);
+            $build->putState(['saved_at' => now()->getTimestamp()]);
             $copies->move($build, DeploymentStatus::Hibernated);
             Log::channel('yak')->info('Saved the build of a commit', ['build' => $build->id, 'repository' => $build->repository->slug, 'pr_number' => $build->pr_number, 'seconds' => array_column(ReviewCopyOutput::progress($build)['steps'], 'seconds', 'key')]);
         } catch (ReviewCopyRefused $refused) {

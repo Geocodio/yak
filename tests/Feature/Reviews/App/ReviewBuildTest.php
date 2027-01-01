@@ -117,6 +117,23 @@ test('a copy whose build is ready shows no build steps, and a finished step has 
         ->and(collect(ReviewCopyOutput::progress($copy)['steps'])->firstWhere('key', 'build')['seconds'])->toBe(92.4);
 });
 
+test('a finished step that runs no command in the sandbox has its time too', function (): void {
+    foreach (['incus copy' => 40, 'incus stop' => 20] as $command => $seconds) {
+        $this->commandAnswers[$command] = function () use ($seconds) {
+            $this->travel($seconds)->seconds();
+
+            return Process::result('');
+        };
+    }
+
+    $this->freezeSecond();
+    $copy = runReviewCopyJob(reviewCopyFor($this), 'start');
+    $build = ReviewBuild::query()->withoutGlobalScopes()->find($copy->review_state['build']);
+
+    expect(array_column(ReviewCopyOutput::progress($build)['steps'], 'seconds', 'key'))->toMatchArray(['copy' => 40.0, 'save' => 20.0])
+        ->and(array_column(ReviewCopyOutput::progress($copy)['steps'], 'seconds', 'key'))->toMatchArray(['copy' => 40.0, 'save' => 20.0, 'open' => 40.0, 'data' => null]);
+});
+
 test('a build that fails tells every copy that waited why, and a new try builds again', function (): void {
     $this->commandFailures += ['make build' => 'no space left'];
     $copy = runReviewCopyJob(reviewCopyFor($this), 'start');
