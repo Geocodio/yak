@@ -213,7 +213,7 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(card(page)).toContainText('You and Priya');
         await expect(page.getByTestId('thread-automation-error')).toBeVisible();
 
-        // The revision leaves the proposal out, so it stays the same here.
+        yak.props.automationCard!.revision = 'other-steps';
         yak.props.automationCard!.proposal!.steps = { value: [{ step: 'read_the_logs', settings: {}, reason: null }], reason: null };
         yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'other-steps' });
         await expect(card(page)).toContainText('Read the logs');

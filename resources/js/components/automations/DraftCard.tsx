@@ -70,12 +70,10 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
     };
 
     // The reason was about the draft before. One that arrives together with a new draft is set after this, so it stays.
-    // The revision leaves out what the setup run proposed. Text, because every reload makes new objects of the same draft.
-    const draftText = JSON.stringify([card.revision, proposal]);
     useEffect(() => {
         setFailure(null);
         setDismissFailure(null);
-    }, [draftText]);
+    }, [card.revision]);
 
     const hasFailed = failure !== null;
     useEffect(() => onFailedChange(hasFailed), [hasFailed, onFailedChange]);

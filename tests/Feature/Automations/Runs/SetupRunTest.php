@@ -292,6 +292,18 @@ it('turns a proposal on only after checking it again', function (): void {
 
             expect($draft->fresh()->prompt)->toBe('Find the slowest test.');
         },
+        'does not dismiss or turn on a draft when only what it proposes was drawn again' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 1, 'reason' => 'One at a time.']]);
+            $draft = Automation::query()->sole();
+            $seen = $draft->revision();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 2, 'reason' => 'Two at a time.']]);
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $seen])->assertSessionHasErrors('revision');
+            ($this->turnOn)($draft, ['revision' => $seen])->assertSessionHasErrors('revision');
+
+            expect($draft->fresh()->is_draft)->toBeTrue();
+        },
         'does not dismiss an automation that somebody turned on' => function (): void {
             ($this->propose)(($this->setup)());
             $draft = Automation::query()->sole();
