@@ -62,3 +62,22 @@ test('what moves while Yak works moves without drawing the page again', async ({
 
     expect(costly).toEqual([]);
 });
+
+test('a slow reload in the background does not start the progress bar, which would style the whole page again', async ({ yak, page }) => {
+    await yak.open('thread/conversation/agents');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await page.clock.runFor(1_000);
+    await yak.waitForSent('GET', '/threads/thread01', 2);
+
+    yak.answer('GET', '/threads/thread01', () => new Promise<undefined>(() => {}));
+    const reads = yak.sentTo('GET', '/threads/thread01').length;
+    yak.append('turn', { turnId: 99, state: 'completed' });
+    await expect(async () => {
+        await page.clock.runFor(500);
+        expect(yak.sentTo('GET', '/threads/thread01').length).toBeGreaterThan(reads);
+    }).toPass();
+    await page.clock.runFor(2_000);
+
+    await expect(page.locator('#nprogress')).toHaveCount(0);
+    await expect(page.locator('html')).not.toHaveClass(/nprogress-busy/);
+});
