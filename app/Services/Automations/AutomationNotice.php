@@ -2,6 +2,7 @@
 
 namespace App\Services\Automations;
 
+use App\Channels\Slack\SlackText;
 use App\Channels\Slack\UserLookup;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -163,7 +164,7 @@ class AutomationNotice
             $slackUserId = ! $isEmailOnly && $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
 
             if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $slackText]);
+                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => SlackText::escape($slackText)]);
 
                 return;
             }

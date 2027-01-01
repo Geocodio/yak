@@ -149,6 +149,8 @@ If a run writes too much, Yak keeps the old notes and tells the person who set t
 | **After you say so** | The run writes a draft. You press **Start** or **Skip**. A draft that nobody answers expires after 7 days. |
 | **Never** | The run only reports. |
 
+When a run only wrote drafts, its own thread closes, because the drafts wait on the Automations page. The thread stays open when somebody wrote in it or starred it, when it changed code, or when it shared a file.
+
 A run does not start work that already has an open thread or a waiting draft. It also does not repeat work whose PR was closed without merging in the last 30 days. A run in a public repository starts threads only in that repository. A run in a private repository never starts one in a public repository.
 
 **Questions.** A run can ask you something in its thread. You get a message, and the next run waits for your answer. After 7 days Yak takes the sensible choice and writes it in memory.

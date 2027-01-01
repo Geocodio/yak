@@ -1,14 +1,21 @@
 <?php
 
+use App\Enums\AutomationDraftState;
+use App\Enums\AutomationRunState;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Models\Artifact;
+use App\Models\AutomationDraft;
+use App\Models\AutomationRun;
 use App\Models\FlakyTestClaim;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
+use App\Models\ThreadStar;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Threads\ThreadList;
@@ -141,3 +148,51 @@ it('asks for the verdict in the prompts of the jobs that Yak starts, in words it
     expect(preg_match('/^Yak-Outcome:.*$/m', $prompt, $line))->toBe(1)
         ->and(ReplyTrailers::saysNothingToDo("Already fixed.\n\n{$line[0]}\n"))->toBeTrue();
 })->with(['flaky-test', 'sentry']);
+
+/**
+ * The ended turn of an automation run that wrote a draft.
+ *
+ * @return array{0: YakTask, 1: TaskRun, 2: Thread, 3: AutomationRun}
+ */
+function turnsEndedDraftingRun(): array
+{
+    [$task, $turn, $thread] = endedTurn(resultEvent('Three drafts wait.'), ['source' => 'automation']);
+    $turn->update(['source' => 'automation']);
+    $run = AutomationRun::factory()->result()->create(['thread_id' => $thread->id]);
+    $thread->forceFill(['automation_run_id' => $run->id])->save();
+    AutomationDraft::factory()->create(['automation_id' => $run->automation_id, 'automation_run_id' => $run->id]);
+
+    return [$task, $turn, $thread, $run];
+}
+
+it('closes the thread of an automation run that only wrote drafts, which keep waiting', function () {
+    $this->collaborators['sandbox']->shouldReceive('destroy')->once();
+    [, $turn, $thread, $run] = turnsEndedDraftingRun();
+
+    runFinisher($turn);
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Closed)
+        ->and($thread->close_reason)->toBe('automation_drafted')
+        ->and($run->refresh()->state)->toBe(AutomationRunState::Result)
+        ->and($run->drafts()->sole()->state)->toBe(AutomationDraftState::Waiting);
+});
+
+it('keeps the thread of a drafting run open when there is something else in it', function (Closure $leave) {
+    $this->collaborators['sandbox']->shouldNotReceive('destroy');
+    [$task, $turn, $thread, $run] = turnsEndedDraftingRun();
+    $leave($thread, $turn, $run, $task);
+
+    runFinisher($turn);
+
+    expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
+})->with([
+    'no draft, only a report' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run) => $run->drafts()->delete()],
+    'a run that failed' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run) => $run->update(['state' => AutomationRunState::Failed])],
+    'a message of a person' => [fn (Thread $thread, TaskRun $turn) => ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'source' => 'thread', 'text' => 'Look again'])],
+    'a star' => [fn (Thread $thread) => ThreadStar::factory()->create(['thread_id' => $thread->id])],
+    'a shared file' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run, YakTask $task) => Artifact::factory()->create(['yak_task_id' => $task->id, 'role' => Artifact::SHARED_ROLE])],
+    'changed code' => [function (Thread $thread, TaskRun $turn): void {
+        $thread->update(['sandbox_state' => 'paused']);
+        ThreadDiff::factory()->create(['thread_id' => $thread->id, 'task_run_id' => $turn->id, 'files_count' => 1]);
+    }],
+]);
