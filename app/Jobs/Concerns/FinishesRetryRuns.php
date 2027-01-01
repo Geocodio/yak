@@ -168,6 +168,13 @@ trait FinishesRetryRuns
      */
     private function rerunCiOnUnchangedBranch(Repository $repository, AgentRunResult $result): void
     {
+        // CI results of an ended pull request are ignored, so nothing would finish the task later.
+        if ($this->task->pr_url !== null && ! $this->task->prIsOpen()) {
+            $this->finishWithoutChanges($result, 'No new changes and the pull request has ended');
+
+            return;
+        }
+
         // A failure the default branch shares is not this branch's to fix, and a rerun would fail the same way.
         if (app(DefaultBranchCi::class)->failingChecksAlsoFailOnDefaultBranch($this->task, $repository)) {
             $this->finishWithoutChanges($result, 'No new changes and all failing CI also fails on the default branch -- finished without a CI rerun');
@@ -175,12 +182,12 @@ trait FinishesRetryRuns
             return;
         }
 
-        $this->task->update($this->postAgentUpdate($repository, $result));
+        $this->task->update([...$this->postAgentUpdate($repository, $result), 'pushed_nothing' => true]);
 
-        // A branch whose newest commit already passed CI and has no pull
-        // request gets one now: no CI event is coming for an unchanged head.
-        if ($this->task->pr_url === null && $this->hasOnlyPassingCiRuns($repository)) {
-            TaskLogger::info($this->task, 'No new changes and CI already passed -- opening the pull request', ['branch' => $this->task->branch_name]);
+        // A branch whose newest commit already passed CI goes on as passed:
+        // no CI event is coming for an unchanged head.
+        if ($this->hasOnlyPassingCiRuns($repository)) {
+            TaskLogger::info($this->task, 'No new changes and CI already passed', ['branch' => $this->task->branch_name]);
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
 
             return;
@@ -277,6 +284,7 @@ trait FinishesRetryRuns
             // follow-up's commits and only rebases, so the replies still
             // answer the reviewer's comments correctly.
             'pr_body_update' => null,
+            'pushed_nothing' => false,
             'model_used' => config('yak.default_model'),
         ];
 
