@@ -387,10 +387,17 @@ test('an earlier commit that is built again replaces nothing of the newest one',
         ->and($base->fresh()->status)->toBe(DeploymentStatus::Hibernated);
 })->with(['the newest is ready' => true, 'the newest waits in the line' => false]);
 
-test('a copy starts at the commit it waited for, also when a newer one is pushed and built meanwhile', function (): void {
+test('a copy starts at the commit it waited for, also when a newer one is pushed and built meanwhile', function (bool $waitsForPlace): void {
     $copy = reviewCopyFor($this);
     app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);
     $build = runReviewBuild(ReviewBuild::query()->withoutGlobalScopes()->findOrFail($copy->refresh()->review_state['build']));
+
+    if ($waitsForPlace) {
+        $others = ReviewCopy::factory()->count(ReviewStartLimit::STARTS_AT_ONCE)->create(['status' => DeploymentStatus::Starting, 'repository_id' => $this->repository->id]);
+        app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);
+        expect($copy->refresh()->review_state['code'])->toBe('waiting');
+        $others->each->delete();
+    }
 
     $this->pullRequest['head']['sha'] = str_repeat('f', 40);
     runReviewBuild(requestReviewBuild($this, commit: str_repeat('f', 40)));
@@ -402,7 +409,7 @@ test('a copy starts at the commit it waited for, also when a newer one is pushed
         ->and($copy->current_commit_sha)->toBe(REVIEW_HEAD)
         ->and($copy->review_state['latest_sha'])->toBe(str_repeat('f', 40))
         ->and(implode("\n", $this->ran))->toContain("incus copy {$build->container_name} {$copy->container_name}");
-});
+})->with(['the build was just ready' => false, 'it waited for a place too' => true]);
 
 test('a copy shows why its build failed, also when a newer commit is built before it reads that', function (): void {
     $copy = reviewCopyFor($this);
