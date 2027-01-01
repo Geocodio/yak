@@ -60,6 +60,10 @@ export function drawLand(context: CanvasRenderingContext2D, { width, height, pla
     };
 
     context.clearRect(0, 0, width, height);
+    // A hidden pane measures 0, and a pane lower than the land has no room for it.
+    if (width <= 0 || height <= 0 || scale <= 0) {
+        return;
+    }
     land.ridges.forEach(({ base }, ridge) => {
         const color = tint ?? palette.ridges[ridge];
         const strength = STRENGTHS[ridge] * (tint === null ? 1 : TINT_STRENGTH);

@@ -51,3 +51,12 @@ test('one light becomes the next', () => {
     assert.deepEqual(blendPalettes(PALETTES.day, PALETTES.evening, 1), PALETTES.evening);
     assert.equal(blendPalettes(PALETTES.day, PALETTES.evening, 0.5).front[0], (PALETTES.day.front[0] + PALETTES.evening.front[0]) / 2);
 });
+
+test('a pane without a size gets no drawing', () => {
+    for (const [width, height, scale] of [[0, 0, 0], [0, 600, 0], [600, 0, 0], [600, 20, 0]]) {
+        const { context, fills } = paper();
+        drawLand(context, { ...frame, width, height, place: { summitX: width / 2, summitY: height - 50, scale } });
+
+        assert.deepEqual(fills, [], `${width}x${height}`);
+    }
+});
