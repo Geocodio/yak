@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\HeldEventKind;
 use App\Enums\NotificationType;
+use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
 use App\Jobs\Threads\RetryRepositoryCiJob;
@@ -17,6 +18,7 @@ use App\Models\YakTask;
 use App\Services\CiFailure\KnownCiFixes;
 use App\Services\DefaultBranchCi;
 use App\Services\Stacks\ChildOutcomeRecorder;
+use App\Services\TaskLogger;
 use App\Services\Teleport\HeldEvents;
 use Illuminate\Support\Str;
 
@@ -82,6 +84,8 @@ class RepositoryCiRetry
 
             if ($row->pull_request_url === null) {
                 OpenRepositoryPullRequestJob::dispatch($row->id);
+            } elseif ($row->isPrimary() && $headTask !== null) {
+                $this->settleCiFailure($headTask);
             }
 
             return;
@@ -136,6 +140,21 @@ class RepositoryCiRetry
         }
 
         $this->giveUp($row, $headTask, 'after the retry limit');
+    }
+
+    /**
+     * A later push made CI pass, which answers a task that failed on CI. Failed can only move to Retrying, so this takes both steps.
+     */
+    private function settleCiFailure(YakTask $task): void
+    {
+        if ($task->status !== TaskStatus::Failed || ! TaskStop::isCiStop($task->stop_summary, $task->error_log)) {
+            return;
+        }
+
+        $task->update(['status' => TaskStatus::Retrying]);
+        $task->update(['status' => TaskStatus::Success, 'completed_at' => now(), 'error_log' => null]);
+
+        TaskLogger::info($task, 'CI passes now -- the earlier CI failure is settled');
     }
 
     private function onlyOptionalChecksFailed(ThreadRepository $row): bool

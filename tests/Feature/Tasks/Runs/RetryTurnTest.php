@@ -130,8 +130,8 @@ test('a retry that leaves the branch unchanged finishes when every failing check
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'rerun-failed-jobs'));
 });
 
-test('a retry that leaves a green branch without a pull request opens one', function () {
-    $task = tasksG4RetryTask();
+test('a retry that leaves a green branch unchanged goes on as passed, with and without a pull request', function (?string $pullRequestUrl) {
+    $task = tasksG4RetryTask(['pr_url' => $pullRequestUrl]);
     tasksG4FakeCi('success');
 
     $task = tasksG4FinishRetry($task, (new FakeSandboxManager)->setBranchDiffCount(0), 'The work is already on the branch.');
@@ -139,7 +139,10 @@ test('a retry that leaves a green branch without a pull request opens one', func
     expect($task->status)->toBe(TaskStatus::AwaitingCi);
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'rerun-failed-jobs'));
-});
+})->with([
+    'no pull request' => [null],
+    'a pull request' => ['https://github.com/org/flaky/pull/7'],
+]);
 
 test('a task on a pull request a person opened is not retried', function () {
     $task = tasksG4RetryTask(['targets_external_pr' => true]);

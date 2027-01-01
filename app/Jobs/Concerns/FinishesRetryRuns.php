@@ -177,10 +177,10 @@ trait FinishesRetryRuns
 
         $this->task->update($this->postAgentUpdate($repository, $result));
 
-        // A branch whose newest commit already passed CI and has no pull
-        // request gets one now: no CI event is coming for an unchanged head.
-        if ($this->task->pr_url === null && $this->hasOnlyPassingCiRuns($repository)) {
-            TaskLogger::info($this->task, 'No new changes and CI already passed -- opening the pull request', ['branch' => $this->task->branch_name]);
+        // A branch whose newest commit already passed CI goes on as passed:
+        // no CI event is coming for an unchanged head.
+        if ($this->hasOnlyPassingCiRuns($repository)) {
+            TaskLogger::info($this->task, 'No new changes and CI already passed', ['branch' => $this->task->branch_name]);
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
 
             return;
