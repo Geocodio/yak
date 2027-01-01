@@ -35,7 +35,7 @@
                     --front: color-mix(in srgb, {{ $palette['front'] }} 38%, var(--yak-cream));
                 }
             @endforeach
-            .land { position: fixed; z-index: 0; left: 0; bottom: 0; width: 100%; height: min(42vh, 37vw); pointer-events: none; }
+            .land { position: fixed; z-index: -1; left: 0; bottom: 0; width: 100%; height: min(42vh, 37vw); pointer-events: none; }
             .land-peak { transform: scaleY(0.05); transform-origin: 0 6px; opacity: 0; transition: transform 1s cubic-bezier(0.2, 1.3, 0.4, 1), opacity 0.5s ease-out; }
             .land-peak.is-raised { transform: none; opacity: 1; }
             .land-steps { text-shadow: 0 0 14px var(--yak-cream), 0 0 5px var(--yak-cream), 0 0 2px var(--yak-cream); }
