@@ -5,7 +5,7 @@ import { useMemo } from 'react';
 import { AgentConversation } from './AgentConversation';
 import { agentFeedStatus, entriesOfAgent, NO_AGENT_FEED } from './buildAgentConversation';
 import { AgentMessageBox, sentMessages } from './AgentMessages';
-import { useAgents } from './AgentsContext';
+import { useAgents, useAgentsNow } from './AgentsContext';
 import { agentTitle, detailLine, isRunning, type AgentRowData } from './agentsState';
 import { AgentStatusDot } from './AgentStatusDot';
 import { StopAgentButton } from './StopControls';
@@ -13,7 +13,7 @@ import { StopAgentButton } from './StopControls';
 /** The selected agent: how it is going, its work as a conversation, and a box to message it. */
 export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent, onBack, onOpenChanges }: { agent: AgentRowData; parent: AgentRowData | null; modelLabels: Record<string, string>; localMessages: ThreadAgentMessage[]; onSent: (message: ThreadAgentMessage) => void; onBack: () => void; onOpenChanges?: (path?: string) => void }) {
     const agents = useAgents();
-    // The context changes every second with its clock; the feed only when an agent writes.
+    const now = useAgentsNow();
     const feed = agents?.feed ?? NO_AGENT_FEED;
     const entries = useMemo(() => entriesOfAgent(feed, agent), [feed, agent]);
     const messages = useMemo(() => sentMessages(agent, localMessages), [agent, localMessages]);
@@ -34,7 +34,7 @@ export function AgentDetail({ agent, parent, modelLabels, localMessages, onSent,
                     </h2>
                     <p className="flex items-start gap-1.5 text-[12px] text-muted">
                         <AgentStatusDot status={agent.status} className="mt-[5px]" />
-                        <span className="tnum">{detailLine(agent, agents.now, modelLabels)}</span>
+                        <span className="tnum">{detailLine(agent, now, modelLabels)}</span>
                     </p>
                 </div>
                 {agents.canDrive && <StopAgentButton threadId={agents.threadId} agent={agent} label={agent.kind === 'workflow' ? 'Stop workflow' : 'Stop subagent'} />}

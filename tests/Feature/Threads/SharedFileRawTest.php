@@ -53,7 +53,15 @@ function servedBytes(TestResponse $response): string
         : (string) file_get_contents($base->getFile()->getPathname());
 }
 
-const SHARED_RAW_VARIANTS = ['', 'notes=1', 'version=1', 'notes=1&version=1', 'download=1', 'download=1&notes=1'];
+const SHARED_RAW_VARIANTS = ['', 'notes=1', 'version=1', 'notes=1&version=1', 'still=1', 'download=1', 'download=1&notes=1'];
+
+it('ends the animations of a page for its small picture and leaves the file itself as it is', function () {
+    $file = rawStoredSharedFile($this->task, 'board.html', ['<p>Board</p>']);
+    $url = "/files/{$file->public_id}/raw?version=1";
+
+    expect(servedBytes($this->actingAs($this->owner)->get("{$url}&still=1")))->toStartWith('<p>Board</p>')->toContain('animation-iteration-count:1!important')
+        ->and(servedBytes($this->actingAs($this->owner)->get($url)))->toBe('<p>Board</p>');
+});
 
 it('serves the collected page with the notes script first in head and its scripts and styles as written', function () {
     Storage::disk('artifacts')->put("{$this->task->id}/.yak-artifacts/shared/board.html", (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html')));

@@ -3,6 +3,7 @@ import { ChevronRight, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatStepDuration } from '@/components/tasks/groupActivity';
 import { Elapsed } from './Elapsed';
+import { Sheen } from './Sheen';
 import { useOpenKey } from './openKeys';
 import { useStepDetailSource } from './StepDetailContext';
 import { StepDetail, stepPrefix } from './StepDetail';
@@ -50,9 +51,9 @@ export function StepRow({ step, current = false, fresh = false }: { step: StepVi
         >
             <summary className={cn('relative flex min-w-0 cursor-pointer items-center gap-[9px] rounded-lg py-1 pr-1.5 pl-[3px] hover:bg-panel-2', current && 'bg-accent-soft hover:bg-accent-soft')}>
                 <StepTile category={step.category} failed={step.failed} current={current} />
-                <span className={cn('min-w-0 flex-1 overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-body', isThinking ? 'text-muted' : 'font-mono text-[12px]')}>
-                    {prefix && <span className={cn('text-faint select-none', prefix !== '$' && 'font-sans text-[12px]')}>{prefix} </span>}
-                    <span className={cn(current && 'activity-sheen')}>{step.label}</span>
+                <span className={cn('min-w-0 flex-1 overflow-hidden text-[13px] text-ellipsis whitespace-nowrap text-body', current && 'flex items-baseline', isThinking ? 'text-muted' : 'font-mono text-[12px]')}>
+                    {prefix && <span className={cn('shrink-0 whitespace-pre text-faint select-none', prefix !== '$' && 'font-sans text-[12px]')}>{prefix} </span>}
+                    {current ? <Sheen words={step.label} /> : <span>{step.label}</span>}
                 </span>
                 <span className="inline-flex flex-none items-center gap-2">
                     {current ? (

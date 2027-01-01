@@ -932,10 +932,10 @@ html #nprogress .bar {
 
 @keyframes activity-sheen {
     from {
-        background-position: 100% 0;
+        transform: translateX(-100%);
     }
     to {
-        background-position: 0 0;
+        transform: translateX(100%);
     }
 }
 
@@ -957,12 +957,33 @@ html #nprogress .bar {
     animation: activity-pulse 1.6s ease-in-out infinite;
 }
 
+/*
+ * An accent copy of the words behind a soft window that slides across them. The copy slides the other way, so it stands
+ * still. Only transforms move: an animated background would draw the whole conversation again in every frame.
+ */
 .activity-sheen {
-    background: linear-gradient(90deg, var(--text) 0 42%, var(--accent) 50%, var(--text) 58% 100%);
-    background-size: 300% 100%;
-    background-clip: text;
-    color: transparent;
+    position: relative;
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.activity-sheen-window {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    color: var(--accent);
+    mask-image: linear-gradient(90deg, transparent 26%, black 50%, transparent 74%);
     animation: activity-sheen 2.6s linear infinite;
+}
+
+.activity-sheen-window::before {
+    content: attr(data-words);
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    animation: activity-sheen 2.6s linear infinite reverse;
 }
 
 .activity-details > summary {
@@ -1021,10 +1042,10 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* On the whole svg: the browser turns that without drawing the page again, which it cannot do for a shape inside it. */
 .state-icon-spin,
 .state-icon-crawl,
 .state-icon-orbit {
-    transform-origin: 7px 7px;
     animation: state-icon-turn 0.9s linear infinite;
 }
 
@@ -1133,10 +1154,8 @@ details[open] > summary > .activity-chevron {
         animation: none;
     }
 
-    .activity-sheen {
-        animation: none;
-        background: none;
-        color: var(--text);
+    .activity-sheen-window {
+        display: none;
     }
 
     .activity-chevron {
@@ -1278,7 +1297,7 @@ details[open] > summary > .activity-chevron {
 
 @keyframes ci-stripes {
     to {
-        background-position: 20px 0;
+        transform: translateX(20px);
     }
 }
 
@@ -1292,12 +1311,21 @@ details[open] > summary > .activity-chevron {
         animation: ci-pulse-ring 1.6s ease-out infinite;
     }
 
-    .ci-stripes {
+    .ci-stripes::before {
         animation: ci-stripes 0.9s linear infinite;
     }
 }
 
 .ci-stripes {
+    position: relative;
+    overflow: hidden;
+}
+
+/* One tile wider than the bar, so it can slide by a tile: a moving background would draw the page again in every frame. */
+.ci-stripes::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 0 -20px;
     background-image: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.35) 0 5px, transparent 5px 10px);
     background-size: 20px 20px;
 }
