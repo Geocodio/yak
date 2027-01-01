@@ -124,7 +124,7 @@ class FakeSandboxManager extends IncusSandboxManager
         ));
     }
 
-    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL, ?string $source = null): string
     {
         $name = $this->containerName($task);
         $this->createdContainers[] = $name;

@@ -194,6 +194,8 @@ UPDATE threads SET blocked_reason = NULL, blocked_at = NULL WHERE blocked_reason
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
 | `review-copies:sweep` | every minute | Put idle running copies of reviewers to sleep, remove unused ones, start the ones that wait for a place, and fail starts whose job was lost. |
+| `review-builds:sweep` | every minute | Start the saved builds that wait for a place, remove old ones, and fail builds whose job was lost. |
+| `review-builds:nightly` | daily at 03:00 | Build the default branch of every repository that had a review in the last 7 days. See [Saved builds](previews.md#saved-builds). |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). Look again at branches that wait for the default branch to pass, and end a wait after 24 hours. |
 | `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |

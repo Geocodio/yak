@@ -6,7 +6,7 @@ import { RidgeMark } from '@/components/brand/RidgeMark';
 import { setupSeconds } from '@/components/threads/conversation/threadStart';
 import { TerrainField, useTerrainFieldHost } from './TerrainField';
 
-export type TerrainStep = { key: string; label: string; state: 'done' | 'current' | 'upcoming' | 'failed' };
+export type TerrainStep = { key: string; label: string; state: 'done' | 'current' | 'upcoming' | 'failed'; seconds?: number | null };
 
 export function Clock({ since, className }: { since: number; className?: string }) {
     const now = useNow(100);

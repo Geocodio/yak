@@ -36,8 +36,8 @@ export type ShownCase = {
 
 export type ReviewCopy = {
     state: 'asleep' | 'failed' | 'running' | 'starting' | 'waiting';
-    /** The steps of the current start, and the busy one. A failed start keeps the step that it failed in. */
-    steps: { key: string; label: string }[];
+    /** The steps of the current start, and the busy one. A failed start keeps the step that it failed in. `seconds` is what a finished step took. */
+    steps: { key: string; label: string; seconds: number | null }[];
     step: string;
     stepSince: number | null;
     /** Yak's own sentence about a failure. */
