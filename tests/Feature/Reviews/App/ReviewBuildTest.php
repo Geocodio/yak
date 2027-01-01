@@ -193,6 +193,15 @@ test('a build counts only for its template and its commands, and never for anoth
     }, false],
 ]);
 
+test('a build that waited in the line while setup made a new template starts from the new one', function (): void {
+    $build = requestReviewBuild($this);
+    $this->repository->update(['current_template_version' => 5, 'sandbox_snapshot' => 'yak-tpl-widgets/ready-v5']);
+
+    expect(runReviewBuild($build)->template_version)->toBe(5)
+        ->and(implode("\n", $this->ran))->toContain("incus copy yak-tpl-acme-widgets/ready-v5 {$build->container_name}")
+        ->and($this->builds->find($this->repository, 7, REVIEW_HEAD, $this->recipe)?->id)->toBe($build->id);
+});
+
 test('a repository whose recipe builds nothing starts its copies from the template', function (): void {
     $this->repository->update(['preview_manifest' => [...$this->recipe, 'checkout_refresh' => '']]);
 

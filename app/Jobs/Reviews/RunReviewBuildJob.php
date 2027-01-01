@@ -78,6 +78,8 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             return;
         }
 
+        // Setup can have made a new template while the build waited, and the earlier one is deleted then.
+        $build->update(['template_version' => (int) ($build->repository->fresh()->current_template_version ?? $build->template_version)]);
         $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($build->preview_manifest), isWake: false);
         $deadline = now()->getTimestamp() + min($allowed, ReviewStartLimit::MAX_SECONDS);
 
