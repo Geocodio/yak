@@ -5,6 +5,7 @@ import type { AvailableSkillRow, BundledSkillRow, InstalledSkillRow } from '@/ty
 type InstalledCardProps = {
     variant: 'installed';
     skill: InstalledSkillRow;
+    canManage: boolean;
     onToggle: (enabled: boolean) => void;
     onUpdate: () => void;
     onUninstall: () => void;
@@ -21,6 +22,7 @@ type BundledCardProps = {
 type AvailableCardProps = {
     variant: 'available';
     skill: AvailableSkillRow;
+    canManage: boolean;
     onInstall: () => void;
     installing: boolean;
 };
@@ -57,36 +59,40 @@ export function SkillCard(props: SkillCardProps) {
                     <span className="text-[11px] text-faint">{skill.marketplace}</span>
                     <div className="flex items-center gap-2.5">
                         <Badge tone={skill.enabled ? 'ok' : 'neutral'}>{skill.enabled ? 'Enabled' : 'Disabled'}</Badge>
-                        <Toggle
-                            checked={skill.enabled}
-                            onCheckedChange={props.onToggle}
-                            label={`Toggle ${skill.name}`}
-                            disabled={props.toggling}
-                            data-testid={`toggle-${skill.key}`}
-                        />
+                        {props.canManage && (
+                            <Toggle
+                                checked={skill.enabled}
+                                onCheckedChange={props.onToggle}
+                                label={`Toggle ${skill.name}`}
+                                disabled={props.toggling}
+                                data-testid={`toggle-${skill.key}`}
+                            />
+                        )}
                     </div>
                 </div>
-                <div className="flex items-center justify-end gap-2">
-                    <Button
-                        variant="tertiary"
-                        pending={props.updating}
-                        pendingLabel="Updating…"
-                        onClick={props.onUpdate}
-                        data-testid={`update-${skill.key}`}
-                    >
-                        Update
-                    </Button>
-                    <Button
-                        variant="tertiary"
-                        className="text-fail"
-                        pending={props.uninstalling}
-                        pendingLabel="Removing…"
-                        onClick={props.onUninstall}
-                        data-testid={`uninstall-${skill.key}`}
-                    >
-                        Uninstall
-                    </Button>
-                </div>
+                {props.canManage && (
+                    <div className="flex items-center justify-end gap-2">
+                        <Button
+                            variant="tertiary"
+                            pending={props.updating}
+                            pendingLabel="Updating…"
+                            onClick={props.onUpdate}
+                            data-testid={`update-${skill.key}`}
+                        >
+                            Update
+                        </Button>
+                        <Button
+                            variant="tertiary"
+                            className="text-fail"
+                            pending={props.uninstalling}
+                            pendingLabel="Removing…"
+                            onClick={props.onUninstall}
+                            data-testid={`uninstall-${skill.key}`}
+                        >
+                            Uninstall
+                        </Button>
+                    </div>
+                )}
             </div>
         );
     }
@@ -109,9 +115,11 @@ export function SkillCard(props: SkillCardProps) {
             <p className="line-clamp-3 flex-1 text-[12.5px] leading-snug text-muted">{skill.description}</p>
             <div className="flex items-center justify-between border-t border-dashed border-hair pt-2.5">
                 <span className="text-[11px] text-faint">{skill.marketplace}</span>
-                <Button variant="secondary" pending={props.installing} pendingLabel="Installing…" onClick={props.onInstall} data-testid={`install-${skill.key}`}>
-                    Install
-                </Button>
+                {props.canManage && (
+                    <Button variant="secondary" pending={props.installing} pendingLabel="Installing…" onClick={props.onInstall} data-testid={`install-${skill.key}`}>
+                        Install
+                    </Button>
+                )}
             </div>
         </div>
     );
