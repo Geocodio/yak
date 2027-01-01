@@ -342,7 +342,8 @@ test('a lost build fails, and a copy whose wake-up was lost goes on', function (
 
     $this->travel(ReviewStartLimit::LOST_SECONDS + 1)->seconds();
     $this->builds->sweep();
-    expect($build->fresh()->failure_reason)->toBe('The build was interrupted.');
+    expect($build->fresh()->failure_reason)->toBe('The build was interrupted.')
+        ->and(implode("\n", $this->ran))->toContain("incus delete --force {$build->container_name}");
 
     Queue::fake();
     app(ReviewCopies::class)->sweep();

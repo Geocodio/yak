@@ -246,6 +246,8 @@ class ReviewCopies
                 RunReviewCopyJob::dispatch($copy->id, 'start');
             } elseif ($copy->status === DeploymentStatus::Starting && $copy->updated_at?->lt($isLostAfter) === true) {
                 $this->fail($copy, 'The start of your copy was interrupted.');
+                // Its worker was killed, so nothing stopped the sandbox.
+                rescue(fn () => $this->containers->stop($copy));
             }
         }
 

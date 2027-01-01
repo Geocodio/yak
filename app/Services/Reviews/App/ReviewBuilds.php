@@ -12,6 +12,7 @@ use App\Models\Repository;
 use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Models\YakTask;
+use App\Services\DeploymentContainerManager;
 use App\Services\SandboxPoolUsage;
 use App\Services\Threads\SandboxCapacity;
 use Illuminate\Database\Eloquent\Builder;
@@ -224,6 +225,8 @@ class ReviewBuilds
                 RunReviewBuildJob::dispatch($build->id, 'remove');
             } elseif ($build->status === DeploymentStatus::Starting && $changedAt->lt(now()->subSeconds(ReviewStartLimit::LOST_SECONDS))) {
                 app(ReviewCopies::class)->fail($build, 'The build was interrupted.');
+                // Its worker was killed, so nothing stopped the sandbox. The row stays for its output.
+                rescue(fn () => app(DeploymentContainerManager::class)->destroy($build));
                 $this->finished($build);
             } elseif ($isIdle && (
                 $build->template_version < (int) $build->repository->current_template_version
