@@ -85,6 +85,19 @@ test.describe('the CI checks card', () => {
         await expect(page.getByTestId('ci-sync')).toHaveCount(0);
     });
 
+    test('says that a slow sync is still working', async ({ yak, page }) => {
+        await yak.open('thread/cards/ci-behind', (props) => {
+            props.actionRuns = { 'ci.sync-branch': { id: 41, kind: 'ci.sync-branch', status: 'pending', message: null, result: null, startedAt: '2026-03-02T09:30:00Z', finishedAt: null } };
+        });
+        const row = page.getByTestId('ci-sync');
+
+        await expect(row).toContainText('Merging main into this branch');
+        await expect(row).not.toContainText('Still working');
+        await page.clock.runFor(21_000);
+
+        await expect(row).toContainText('Still working');
+    });
+
     test('hands the conflicts of a sync to Yak, and says why another sync failed', async ({ yak, page }) => {
         const failed = (reason: string, message: string) => ({ 'ci.sync-branch': { id: 41, kind: 'ci.sync-branch', status: 'failed' as const, message, result: { reason }, startedAt: '2026-03-11T09:00:00Z', finishedAt: '2026-03-11T09:00:04Z' } });
         await yak.open('thread/cards/ci-behind', (props) => {

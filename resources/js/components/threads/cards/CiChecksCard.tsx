@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Fold } from '@/components/Fold';
 import { FetchedSection } from '@/components/async/FetchedSection';
 import { JobFailure } from '@/components/async/JobFailure';
+import { isStillWorking } from '@/components/async/asyncState';
 import { PendingAction } from '@/components/async/PendingAction';
 import { RUN_KIND, useRunOutcome, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { BranchGraph } from '@/components/threads/cards/BranchGraph';
@@ -219,11 +220,11 @@ function RunningCard({ ciChecks, isUnreachable = false }: { ciChecks: ThreadCiCh
 }
 
 /** The row that says how far the branch is behind, with the next step of a sync in the same place through every state. */
-function SyncRow({ state, ciChecks, message, isBusy, isStarting, isAsking, onSync, onResolve }: { state: Exclude<SyncState, null>; ciChecks: ThreadCiChecks; message: string | null; isBusy: boolean; isStarting: boolean; isAsking: boolean; onSync: () => void; onResolve: () => void }) {
+function SyncRow({ state, ciChecks, message, isSlow, isBusy, isStarting, isAsking, onSync, onResolve }: { state: Exclude<SyncState, null>; ciChecks: ThreadCiChecks; message: string | null; isSlow: boolean; isBusy: boolean; isStarting: boolean; isAsking: boolean; onSync: () => void; onResolve: () => void }) {
     const { baseBranch, behindBy, conflictFix } = ciChecks;
     const [title, detail] = {
         behind: [commitsBehind(behindBy ?? 0, baseBranch), `The fix may already be on ${baseBranch}. Syncing merges it in and runs CI again.`],
-        syncing: [`Merging ${baseBranch} into this branch`, 'GitHub makes one merge commit. Your commits stay as they are.'],
+        syncing: [`Merging ${baseBranch} into this branch`, `${isSlow ? 'Still working. ' : ''}GitHub makes one merge commit. Your commits stay as they are.`],
         synced: [`Synced with ${baseBranch}`, 'CI starts on the new commit in a moment.'],
         conflict: [`This branch conflicts with ${baseBranch}`, conflictFix !== null ? 'Nothing changed. Yak can resolve the conflicts in this thread.' : `Nothing changed. Merge ${baseBranch} into the branch yourself, or ask Yak to do it below.`],
         resolving: ['Yak resolves the conflicts', 'It starts here in the thread as soon as the branch is free.'],
@@ -258,6 +259,7 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
     const retryRun = useThreadRun(RUN_KIND.retry);
     const syncRun = useThreadRun(RUN_KIND.syncBranch);
     const sync = syncState(ciChecks, syncRun);
+    const now = useNow(sync === 'syncing');
     const isRerunning = rerunRun?.status === 'pending';
     const isRetrying = retryRun?.status === 'pending';
     const [error, setError] = useCardDraft<string | null>(cardDraftKey(threadId, 'ci_checks', 'error'), null);
@@ -359,6 +361,7 @@ function FinishedCard({ threadId, ciChecks, actions, onShowLog }: { threadId: st
                     state={sync}
                     ciChecks={ciChecks}
                     message={syncRun?.message ?? null}
+                    isSlow={syncRun !== null && isStillWorking(syncRun, now)}
                     isBusy={isBusy}
                     isStarting={action.isPending('sync')}
                     isAsking={isAsking}
