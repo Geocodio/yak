@@ -4,9 +4,14 @@ import type { ThreadCiChecks } from '@/types/threads';
 /** Where the sync row of the CI card stands; null shows no row. */
 export type SyncState = 'behind' | 'syncing' | 'synced' | 'conflict' | 'resolving' | 'failed' | null;
 
-type SyncFacts = Pick<ThreadCiChecks, 'behindBy' | 'isSynced' | 'canRerun' | 'sharedWithDefaultBranch' | 'fix' | 'conflictFix'>;
+type SyncFacts = Pick<ThreadCiChecks, 'checks' | 'behindBy' | 'isSynced' | 'canRerun' | 'sharedWithDefaultBranch' | 'fix' | 'conflictFix'>;
 
-export function syncState(checks: SyncFacts, run: Pick<ActionRun, 'status' | 'result'> | null): SyncState {
+/** Whether CI ran since the sync failed: the branch may have moved on, so that failure says nothing about it any more. */
+function hasNewerCi({ checks }: Pick<ThreadCiChecks, 'checks'>, finishedAt: string | null): boolean {
+    return finishedAt !== null && checks.some(({ startedAt }) => startedAt !== null && Date.parse(startedAt) > Date.parse(finishedAt));
+}
+
+export function syncState(checks: SyncFacts, run: Pick<ActionRun, 'status' | 'result' | 'finishedAt'> | null): SyncState {
     if (run?.status === 'pending') {
         return 'syncing';
     }
@@ -20,7 +25,7 @@ export function syncState(checks: SyncFacts, run: Pick<ActionRun, 'status' | 're
     if (checks.conflictFix?.isUnderWay) {
         return 'resolving';
     }
-    if (run?.status === 'failed') {
+    if (run?.status === 'failed' && !hasNewerCi(checks, run.finishedAt)) {
         return run.result?.reason === 'ci_sync_conflict' ? 'conflict' : 'failed';
     }
 

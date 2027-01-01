@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { causeOf, commitsBehind, syncState } from './ciCard.ts';
 
-const behind = { behindBy: 12, isSynced: false, canRerun: true, sharedWithDefaultBranch: false, fix: null, conflictFix: null };
-const failed = (reason) => ({ status: 'failed', result: { reason } });
+const behind = { checks: [{ startedAt: '2026-03-11T09:00:00Z' }, { startedAt: null }], behindBy: 12, isSynced: false, canRerun: true, sharedWithDefaultBranch: false, fix: null, conflictFix: null };
+const failed = (reason) => ({ status: 'failed', result: { reason }, finishedAt: '2026-03-11T09:05:00Z' });
 
 test('the sync row shows only where a sync can help', () => {
     assert.equal(syncState(behind, null), 'behind');
@@ -21,6 +21,15 @@ test('the sync row follows the run', () => {
     assert.equal(syncState({ ...behind, conflictFix: { rowId: 1, isUnderWay: true } }, failed('ci_sync_conflict')), 'resolving');
     // An old failure says nothing once the branch has every commit.
     assert.equal(syncState({ ...behind, behindBy: 0 }, failed('ci_sync_conflict')), null);
+});
+
+test('a failed sync is forgotten once CI ran after it', () => {
+    const newer = { ...behind, checks: [...behind.checks, { startedAt: '2026-03-11T10:00:00Z' }] };
+
+    assert.equal(syncState(newer, failed('ci_sync_conflict')), 'behind');
+    assert.equal(syncState(newer, failed('ci_sync_refused')), 'behind');
+    // A run that went silent has no end, so it still shows.
+    assert.equal(syncState(newer, { ...failed('ci_sync_refused'), finishedAt: null }), 'failed');
 });
 
 test('the card blames the change only when the branch has every commit of its base', () => {
