@@ -91,7 +91,9 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             }
 
             $build->putState(['step' => 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed]);
-            $containers->createFromTemplate($build, $builds->startingPointOf($build)?->container_name);
+            $nightly = $builds->startingPointOf($build);
+            $build->putState(['started_from' => $nightly?->id]);
+            $containers->createFromTemplate($build, $nightly?->container_name);
             $this->limit($build);
             $build->putState(['step' => 'start']);
             $containers->start($build, $build->current_commit_sha, $deadline);

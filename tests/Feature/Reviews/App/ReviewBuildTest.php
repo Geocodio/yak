@@ -644,3 +644,37 @@ test('the case picker waits for the build and then uses it', function (bool $has
         ->and(timesRan($this, 'make build'))->toBe($refreshes)
         ->and($task->refresh()->status)->not->toBe(TaskStatus::Pending);
 })->with(['no dataset' => [false, 0], 'the build lost its data' => [true, 1]]);
+
+test('the old code of a case starts from the same nightly build as the branch', function (bool $hasNightly, bool $isNightlyInBase, ?string $baseBuild, string $source, bool $buildsAgain): void {
+    app(AppService::class)->shouldReceive('commitsBehind')->andReturnUsing(function (int $installation, string $slug, string $base, string $head) use ($isNightlyInBase): int {
+        return $head === REVIEW_BASE && ! $isNightlyInBase ? 3 : 0;
+    });
+    $earlierBase = $baseBuild === 'from the template' ? runReviewBuild($this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base')) : null;
+    $nightly = $hasNightly ? runReviewBuild(requestReviewBuild($this, number: null, commit: str_repeat('c', 40))) : null;
+    $base = $baseBuild === 'from the nightly build' ? runReviewBuild($this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base')) : $earlierBase;
+    $build = runReviewBuild(requestReviewBuild($this));
+    $agent = new FakeAgentRunner;
+    app()->instance(AgentRunner::class, $agent);
+    $agent->queueResult(new AgentRunResult(sessionId: 's', resultSummary: 'Done.', costUsd: 1.0, numTurns: 3, durationMs: 10, isError: false, rawOutput: ''));
+    $this->plan = ['save' => 'cp db saved', 'restore' => 'cp saved db', 'cases' => [['name' => 'Totals', 'kind' => 'command', 'command' => 'php artisan totals', 'expect' => ['done']]]];
+    $this->caseAnswers['Totals'] = ['output' => 'done', 'exitCode' => 0];
+    $this->ran = [];
+
+    $set = app(ReviewCasePicking::class)->pick($this->repository, 7, REVIEW_HEAD, REVIEW_BASE);
+    app()->call([new PickReviewCasesJob(YakTask::query()->withoutGlobalScopes()->findOrFail($set->yak_task_id)), 'handle']);
+
+    $sources = ['nightly' => $nightly?->container_name, 'base' => $base?->container_name, 'template' => 'yak-tpl-widgets/ready-v4'];
+    expect($set->refresh()->plan['cases'][0]['before']['output'])->toBe('done')
+        ->and(array_values(array_filter($this->ran, fn (string $command): bool => str_starts_with($command, 'incus copy'))))->toBe([
+            "incus copy {$build->container_name} task-{$set->yak_task_id}",
+            "incus copy {$sources[$source]} task-{$set->yak_task_id}",
+        ])
+        ->and(timesRan($this, 'make build'))->toBe($buildsAgain ? 1 : 0);
+})->with([
+    'no build of the base branch' => [true, true, null, 'nightly', true],
+    'a build of the base branch from the same nightly build' => [true, true, 'from the nightly build', 'base', false],
+    'a build of the base branch from other data' => [true, true, 'from the template', 'nightly', true],
+    'a base branch without the nightly build' => [true, false, null, 'template', true],
+    'no nightly build' => [false, true, null, 'template', true],
+    'no nightly build, and a build of the base branch' => [false, true, 'from the template', 'base', false],
+]);

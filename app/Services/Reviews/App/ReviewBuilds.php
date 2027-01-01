@@ -88,6 +88,16 @@ class ReviewBuilds
     }
 
     /**
+     * @param  array<string, mixed>  $recipe
+     */
+    public function findReady(Repository $repository, int $number, string $commit, array $recipe): ?ReviewBuild
+    {
+        $build = $this->find($repository, $number, $commit, $recipe);
+
+        return $build?->status === DeploymentStatus::Hibernated ? $build : null;
+    }
+
+    /**
      * The build of a commit, asked for when there is none. One that failed is tried again.
      *
      * @param  array<string, mixed>  $recipe
@@ -179,12 +189,38 @@ class ReviewBuilds
         }
 
         return $nightly->where('status', DeploymentStatus::Hibernated->value)->latest('id')->limit(self::NIGHTLY_KEPT)->get()
-            ->first(fn (ReviewBuild $candidate): bool => $candidate->current_commit_sha === $build->current_commit_sha || rescue(fn (): bool => $this->github->commitsBehind(
-                (int) config('yak.channels.github.installation_id'),
-                Repository::githubNameFor($build->repository->slug),
-                (string) $candidate->current_commit_sha,
-                (string) $build->current_commit_sha,
-            ) === 0, false));
+            ->first(fn (ReviewBuild $candidate): bool => $this->isIn($candidate, $build->repository, (string) $build->current_commit_sha));
+    }
+
+    /**
+     * What the code of the base branch starts from, so that it has the data of the build that it is compared with: a build
+     * that has the same start, or that nightly build itself. Null for the template of the repository.
+     *
+     * @param  array<string, mixed>  $recipe
+     */
+    public function comparableTo(?ReviewBuild $compared, Repository $repository, int $number, string $commit, array $recipe): ?ReviewBuild
+    {
+        $nightlyId = $compared->review_state['started_from'] ?? null;
+        $ready = $this->findReady($repository, $number, $commit, $recipe);
+
+        if ($ready !== null && ($ready->id === $nightlyId || ($ready->review_state['started_from'] ?? null) === $nightlyId)) {
+            return $ready;
+        }
+
+        $nightly = $nightlyId === null ? null : $this->of($repository)->whereKey($nightlyId)->where('status', DeploymentStatus::Hibernated->value)->first();
+
+        return $nightly !== null && $this->isIn($nightly, $repository, $commit) ? $nightly : null;
+    }
+
+    /** Whether the branch of a commit has all commits of a nightly build. */
+    private function isIn(ReviewBuild $nightly, Repository $repository, string $commit): bool
+    {
+        return $nightly->current_commit_sha === $commit || rescue(fn (): bool => $this->github->commitsBehind(
+            (int) config('yak.channels.github.installation_id'),
+            Repository::githubNameFor($repository->slug),
+            (string) $nightly->current_commit_sha,
+            $commit,
+        ) === 0, false);
     }
 
     /** False when other builds hold the places or the server has no room. The sweep asks again. */

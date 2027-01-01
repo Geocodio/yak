@@ -7,7 +7,6 @@ use App\DataTransferObjects\AgentRunRequest;
 use App\DataTransferObjects\AgentRunResult;
 use App\DataTransferObjects\PreviewManifest;
 use App\DataTransferObjects\SandboxReference;
-use App\Enums\DeploymentStatus;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
@@ -20,6 +19,7 @@ use App\Jobs\Middleware\PausesDuringDrain;
 use App\Jobs\Middleware\WaitsForReviewPlace;
 use App\Models\DailyCost;
 use App\Models\Repository;
+use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Models\YakTask;
 use App\Services\DeploymentContainerManager;
@@ -71,6 +71,9 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
     protected string $container = '';
 
     private string $server = '';
+
+    /** The saved build that the code of the branch started from. */
+    private ?ReviewBuild $build = null;
 
     private int $startedAt = 0;
 
@@ -202,9 +205,15 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         $number = (int) $this->context()['pr_number'];
         $manifestData = $this->recipe($repository, $commit);
         // Saved builds are on the main server only.
-        $build = $this->server === SandboxReference::LOCAL && ReviewBuilds::saves($repository, $manifestData) ? app(ReviewBuilds::class)->find($repository, $number, $commit, $manifestData) : null;
-        $isBuilt = $build?->status === DeploymentStatus::Hibernated;
-        $this->container = $sandbox->create($this->task, $repository, $repository->isPublicOnGitHub(), $this->server, $isBuilt ? $build->container_name : null);
+        $hasBuilds = $this->server === SandboxReference::LOCAL && ReviewBuilds::saves($repository, $manifestData);
+        $build = match (true) {
+            ! $hasBuilds => null,
+            $this->container === '' => $this->build = app(ReviewBuilds::class)->findReady($repository, $number, $commit, $manifestData),
+            default => app(ReviewBuilds::class)->comparableTo($this->build, $repository, $number, $commit, $manifestData),
+        };
+        // The nightly build of an earlier commit does not have this commit yet.
+        $isBuilt = $build?->current_commit_sha === $commit;
+        $this->container = $sandbox->create($this->task, $repository, $repository->isPublicOnGitHub(), $this->server, $build?->container_name);
         $sandbox->injectGitCredentials($this->container, $repository, needsWrite: false);
 
         $manifest = $manifestData === [] ? null : PreviewManifest::fromArray($manifestData);
