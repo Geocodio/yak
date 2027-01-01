@@ -34,9 +34,10 @@ export function useClickThrough(ref: RefObject<Element | null>, options: ClickTh
         };
         const onClick = (event: PointerEvent) => isTouch && isOn(event) && latest.current.onHit(event);
         let isNear = false;
+        // The yak and the yeti share the cursor of the page, so only the one that the pointer leaves clears it.
         const setNear = (next: boolean) => {
             const page = pageOf();
-            if (page == null) {
+            if (page == null || (!next && !isNear)) {
                 return;
             }
             if (next !== isNear) {

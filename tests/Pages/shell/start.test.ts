@@ -350,6 +350,9 @@ test.describe('the secrets of the mountains', () => {
         await yak.open('home/start', undefined, undefined, on('2026-03-02T23:06:00Z'));
         const yeti = page.getByTestId('land-yeti');
         await expect(yeti).toHaveAttribute('data-state', 'walking');
+        const box = (await yeti.boundingBox())!;
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(page.getByTestId('start-land').locator('..')).toHaveCSS('cursor', 'pointer');
 
         await clickOn(page, yeti);
 
