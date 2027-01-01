@@ -36,6 +36,8 @@ export type SharedProps = {
     threadList: ThreadListData | null;
     /** How many pull requests wait for the person's review; 0 in the phone's web view. */
     reviewCount?: number;
+    /** How many things wait for the person in their own automations; absent while there are none. */
+    automationCount?: number;
     /** Present only while the person's look is not the default. */
     look?: LookView;
     newThread?: Omit<NewThreadPageData, 'emailToYakAddress'> & { /** Whether the start screen has Linear tickets to start from. */ hasLinear?: boolean };

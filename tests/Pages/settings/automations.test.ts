@@ -56,6 +56,7 @@ test.describe('the settings of automations', () => {
         yak.answer('PUT', '/settings/digest', () => undefined);
 
         await expect(page.getByTestId('digest-time')).toHaveValue('08:30');
+        await expect(page.getByRole('button', { name: 'In Yak' })).toHaveCount(0);
         await page.getByTestId('digest-time').fill('17:00');
         await page.getByRole('button', { name: 'Email' }).click();
         await expect(page.getByText('To the address you sign in with.')).toBeVisible();

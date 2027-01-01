@@ -32,7 +32,7 @@ class AutomationTeamSettingsController extends Controller
             'repositories' => $isAdmin
                 ? Repository::query()->where('is_active', true)->selectable()->orderBy('slug')->get(['slug', 'automation_pr_budget'])->map(fn (Repository $repository): array => ['slug' => $repository->slug, 'prBudget' => $repository->automation_pr_budget])->all()
                 : [],
-            'digest' => ['isEnabled' => $digest->is_enabled, 'sendAt' => $digest->send_at, 'channel' => $digest->channel, 'timezone' => $digest->timezone],
+            'digest' => ['isEnabled' => $digest->isSent(), 'sendAt' => $digest->send_at, 'channel' => $digest->channel === 'email' ? 'email' : 'slack', 'timezone' => $digest->timezone],
         ]);
     }
 

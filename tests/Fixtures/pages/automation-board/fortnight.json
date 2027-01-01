@@ -53,6 +53,7 @@
             "activeTaskCount": 0,
             "needsYouCount": 0
         },
+        "automationCount": 2,
         "operationsPanel": {
             "counts": {
                 "repositories": 2,
@@ -84,7 +85,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -165,7 +166,7 @@
             "maxFileBytes": 10485760
         },
         "automation": {
-            "id": "xejf9hhz",
+            "id": "25vfgav6",
             "revision": "805c35da1d371446aa48495435f1c1562513a5c1",
             "name": "Trim CI run-time",
             "prompt": "Find the slowest part of CI and make it faster. One idea per thread. Measure before and after.",
@@ -253,7 +254,7 @@
                 "event_batch": "day"
             },
             "ceilings": {
-                "runs_per_day": 12,
+                "runs_per_day": 48,
                 "threads_per_run": 10,
                 "open_at_once": 15
             },
@@ -312,7 +313,7 @@
                 "threads": [],
                 "drafts": [
                     {
-                        "id": "5616es7g",
+                        "id": "80fx1hgq",
                         "kind": "fix",
                         "title": "Skip browser tests for docs-only changes",
                         "state": "waiting",
@@ -333,7 +334,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "4x6zm4pz",
+                        "id": "zc8j6gt9",
                         "title": "Run lint and tsc in their own job",
                         "key": "lint-tsc",
                         "kind": "fix",
@@ -345,7 +346,7 @@
                         }
                     },
                     {
-                        "id": "jdazssdd",
+                        "id": "75j28a4p",
                         "title": "Would a larger runner pay off for phpstan?",
                         "key": "phpstan-runner",
                         "kind": "research",
@@ -355,7 +356,7 @@
                 ],
                 "drafts": [
                     {
-                        "id": "g7q6mhj1",
+                        "id": "ek8ts6ek",
                         "kind": "fix",
                         "title": "Try a larger runner",
                         "state": "skipped",
@@ -418,7 +419,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "3g2e0vwk",
+                        "id": "jd09096a",
                         "title": "Shard browser tests 3 ways",
                         "key": "shard-browser",
                         "kind": "fix",
@@ -459,7 +460,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "bptdzt5b",
+                        "id": "sg5n89ys",
                         "title": "Build the test bundle once",
                         "key": "test-bundle",
                         "kind": "fix",
@@ -486,7 +487,7 @@
                 "threadId": null,
                 "threads": [
                     {
-                        "id": "b1qxah9e",
+                        "id": "kzzy4q8t",
                         "title": "Cache vendor/ by composer.lock hash",
                         "key": "cache-vendor",
                         "kind": "fix",
@@ -540,7 +541,7 @@
         ],
         "drafts": [
             {
-                "id": "5616es7g",
+                "id": "80fx1hgq",
                 "kind": "fix",
                 "title": "Skip browser tests for docs-only changes",
                 "why": "About a third of pull requests touch neither code nor tests.",
@@ -551,7 +552,7 @@
         ],
         "suggestions": [
             {
-                "id": "db5swc57",
+                "id": "p8a8p9pa",
                 "setting": "runs_per_day",
                 "from": 4,
                 "to": 6,
@@ -566,7 +567,7 @@
                 "id": 2,
                 "kind": "thread_started",
                 "label": "Started a thread",
-                "subject": "b1qxah9e",
+                "subject": "kzzy4q8t",
                 "subjectType": "thread",
                 "summary": null,
                 "at": "2026-02-18T09:30:00+00:00",
@@ -783,8 +784,8 @@
             }
         }
     },
-    "url": "/automations/xejf9hhz",
-    "version": "f68971bcbd783e3c1ceb247101db3037",
+    "url": "/automations/25vfgav6",
+    "version": "788f606f95a9a931da4edd3eace6c7a1",
     "sharedProps": [
         "errors",
         "userActionRuns",
@@ -794,6 +795,7 @@
         "threadList",
         "newThread",
         "nav",
+        "automationCount",
         "operationsPanel",
         "setup",
         "repositoryAccess",

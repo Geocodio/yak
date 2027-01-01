@@ -2,6 +2,7 @@
 
 namespace App\Services\Automations;
 
+use App\Channels\Slack\SlackText;
 use App\Channels\Slack\UserLookup;
 use App\Models\Automation;
 use App\Models\AutomationDraft;
@@ -109,18 +110,11 @@ class AutomationNotice
     }
 
     /**
-     * The daily digest: a push to its thread, then, by the person's choice, Slack with email as the fallback, or email.
-     * The summary carries counts only, so it is safe to send also when the thread is private.
+     * The daily digest: by the person's choice Slack, with email as the fallback, or email.
      */
-    public function deliverDigest(User $person, string $summary, ?Thread $thread, string $channel): void
+    public function deliverDigest(User $person, string $text, string $channel): void
     {
-        if ($thread !== null && $this->guard->mayNotify($person, $thread)) {
-            $this->push->send(PushEvent::NeedsYou, $thread, [$person], $summary);
-        }
-
-        if ($channel !== 'yak') {
-            $this->sendByChat($person, $summary, $summary, $channel === 'email');
-        }
+        $this->sendByChat($person, $text, $text, $channel === 'email');
     }
 
     /**
@@ -170,7 +164,7 @@ class AutomationNotice
             $slackUserId = ! $isEmailOnly && $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
 
             if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $slackText]);
+                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => SlackText::escape($slackText)]);
 
                 return;
             }

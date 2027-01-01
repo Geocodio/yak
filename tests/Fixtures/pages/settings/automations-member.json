@@ -84,7 +84,7 @@
                     "family": "opus",
                     "latest": {
                         "value": "opus",
-                        "label": "Opus 5.5",
+                        "label": "Opus 5.6",
                         "description": "For complex work and everyday tasks",
                         "efforts": [
                             "low",
@@ -178,7 +178,7 @@
                 "event_batch": "day"
             },
             "ceilings": {
-                "runs_per_day": 12,
+                "runs_per_day": 48,
                 "threads_per_run": 10,
                 "open_at_once": 15
             },
@@ -195,7 +195,7 @@
                     "event_batch": "day"
                 },
                 "ceilings": {
-                    "runs_per_day": 12,
+                    "runs_per_day": 48,
                     "threads_per_run": 10,
                     "open_at_once": 15
                 }
@@ -203,14 +203,14 @@
         },
         "repositories": [],
         "digest": {
-            "isEnabled": true,
+            "isEnabled": false,
             "sendAt": "08:00",
-            "channel": "yak",
+            "channel": "slack",
             "timezone": null
         }
     },
     "url": "/settings/automations",
-    "version": "fa5d0b2c3db87a2afb327c9c89bc5b15",
+    "version": "b56d2483c984b966b336775d157b319f",
     "sharedProps": [
         "errors",
         "userActionRuns",

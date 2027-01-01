@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Enums\BuiltInAutomation;
 use App\Enums\RepositoryMode;
@@ -140,6 +141,15 @@ class Automation extends Model
     public function readingColumns(?float $reading): array
     {
         return ['reading' => $reading, 'connection_id' => $reading === null ? null : (int) ($this->check['connectionId'] ?? 0), 'check_key' => $reading === null ? null : $this->checkKey()];
+    }
+
+    /**
+     * Whether a run turned it off because its work is done, with its headline as the reason. Nobody has to act on that.
+     */
+    public function hasFinishedItself(): bool
+    {
+        return ! $this->is_active && $this->paused_reason !== null
+            && $this->runs()->where('state', AutomationRunState::Result)->where('headline', $this->paused_reason)->exists();
     }
 
     /**
