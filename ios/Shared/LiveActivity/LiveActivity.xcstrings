@@ -1,16 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "liveActivity.brand" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Yak"
-          }
-        }
-      }
-    },
     "liveActivity.detail.failed" : {
       "localizations" : {
         "en" : {
@@ -186,7 +176,7 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "You"
+            "value" : "Needs you"
           }
         }
       }
