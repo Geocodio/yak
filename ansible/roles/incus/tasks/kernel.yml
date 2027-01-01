@@ -1,0 +1,120 @@
+---
+# ZFS is built for the running kernel, so that kernel needs headers. Debian drops the headers of old
+# kernels from its package lists. Only a runner that holds nothing yet is upgraded and rebooted here.
+
+# Facts from the cache can name the kernel that ran before a reboot.
+- name: Read the running kernel
+  ansible.builtin.setup:
+    filter: ansible_kernel
+
+# Fresh lists decide, also in a check run.
+- name: Refresh the package lists
+  ansible.builtin.apt:
+    update_cache: true
+  changed_when: false
+  check_mode: false
+
+# For an installed package apt names a candidate, also when its lists no longer have it.
+- name: Ask apt for the ZFS module and the headers of the running kernel
+  ansible.builtin.command: apt-cache policy {{ item }}
+  environment:
+    LC_ALL: C
+  loop:
+    - zfs-dkms
+    - "linux-headers-{{ ansible_facts['kernel'] }}"
+  register: incus_kernel_packages
+  changed_when: false
+  check_mode: false
+
+- name: Check that apt offers the ZFS module
+  ansible.builtin.assert:
+    that: incus_kernel_packages.results[0].stdout is search('Candidate. (?!\(none\))')
+    fail_msg: "apt offers no zfs-dkms on {{ inventory_hostname }}. Enable the contrib section of the Debian package sources and run again."
+    quiet: true
+
+- name: Get a kernel with headers
+  when: incus_kernel_packages.results[1].stdout is not search('Candidate. (?!\(none\))')
+  block:
+    # "empty" only when every question got an answer and neither Incus nor the pool is there.
+    - name: Check if the runner is still empty
+      ansible.builtin.shell: |
+        set -eu
+        PATH="$PATH:/usr/sbin:/sbin"
+        packages=$(dpkg-query -W -f='${binary:Package} ${db:Status-Status}\n')
+        if printf '%s\n' "$packages" | grep -E '^incus(-base)?[ :]' | grep -qv ' not-installed$'; then
+          echo used
+          exit
+        fi
+        if command -v zpool >/dev/null; then
+          pools=$(zpool list -H -o name)
+          if printf '%s\n' "$pools" | grep -qx incus-pool; then
+            echo used
+            exit
+          fi
+        fi
+        echo empty
+      register: incus_runner_state
+      changed_when: false
+      failed_when: false
+      check_mode: false
+      when: inventory_hostname in yak_runner_names
+
+    - name: Stop when the server must not be rebooted
+      ansible.builtin.fail:
+        msg: >-
+          The headers of the running kernel {{ ansible_facts['kernel'] }} of {{ inventory_hostname }} are not
+          installed and apt no longer offers them. Install the current kernel and headers on it
+          (apt update && apt install linux-image-amd64 linux-headers-amd64),
+          {{ 'Drain it under System > Servers, reboot it' if inventory_hostname in yak_runner_names else 'then reboot' }}
+          and run the playbook again.
+      when: inventory_hostname not in yak_runner_names or incus_runner_state.stdout != 'empty'
+
+    # latest, since an installed linux-image-amd64 still names the old kernel.
+    - name: Install the current kernel and its headers
+      ansible.builtin.apt:
+        name:
+          - linux-image-amd64
+          - linux-headers-amd64
+        state: latest
+
+    - name: Reboot the new runner into the current kernel
+      block:
+        - name: Reboot the runner
+          ansible.builtin.reboot:
+            reboot_timeout: 900
+      rescue:
+        - name: Report a runner that did not come back
+          ansible.builtin.fail:
+            msg: "{{ inventory_hostname }} did not come back from its reboot: {{ ansible_failed_result.msg | default('no reason given') }}"
+
+    - name: End the check run of a runner that would be rebooted
+      when: ansible_check_mode
+      block:
+        - name: Report the reboot
+          ansible.builtin.debug:
+            msg: "{{ inventory_hostname }} would be rebooted. A check run ends here for it."
+
+        - name: Leave the runner out of the rest of the check run
+          ansible.builtin.meta: end_host
+
+    # SSH answers before every service runs, and later tasks need the link.
+    - name: Wait for the boot to finish
+      ansible.builtin.command: systemctl is-system-running --wait
+      changed_when: false
+      failed_when: false
+
+    - name: Read the facts of the rebooted runner
+      ansible.builtin.setup:
+
+    - name: Ask apt for the headers of the new kernel
+      ansible.builtin.command: apt-cache policy linux-headers-{{ ansible_facts['kernel'] }}
+      environment:
+        LC_ALL: C
+      register: incus_new_headers
+      changed_when: false
+
+    - name: Check that the new kernel has headers
+      ansible.builtin.assert:
+        that: incus_new_headers.stdout is search('Candidate. (?!\(none\))')
+        fail_msg: "{{ inventory_hostname }} still runs {{ ansible_facts['kernel'] }} after the reboot, and apt has no headers for it. Check which kernel it boots, then run again."
+        quiet: true
