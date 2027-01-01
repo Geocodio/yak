@@ -2,43 +2,40 @@
 
 use App\Services\SessionStore\SegmentCipher;
 
-beforeEach(function () {
-    config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
+beforeEach(function (): void {
+    config(['yak.threads.session_store_key' => base64_encode(sodium_crypto_secretbox_keygen())]);
 });
 
-it('round trips bytes including binary and empty input', function (string $plaintext) {
+it('round trips bytes under a fresh nonce each time', function (string $plaintext): void {
     $cipher = new SegmentCipher;
+    $blob = $cipher->encrypt($plaintext);
 
-    expect($cipher->decrypt($cipher->encrypt($plaintext)))->toBe($plaintext);
+    expect($cipher->decrypt($blob))->toBe($plaintext)
+        ->and($cipher->encrypt($plaintext))->not->toBe($blob);
 })->with(['', "line\n", "\x00\xff\xfe binary"]);
 
-it('produces different ciphertext for the same plaintext', function () {
+it('rejects a blob that is tampered with, cut short or sealed with another key', function (Closure $damage): void {
     $cipher = new SegmentCipher;
-
-    expect($cipher->encrypt('same'))->not->toBe($cipher->encrypt('same'));
-});
-
-it('rejects a tampered blob', function () {
-    $cipher = new SegmentCipher;
-    $blob = $cipher->encrypt('secret');
-    $blob[strlen($blob) - 1] = $blob[strlen($blob) - 1] ^ "\x01";
+    $blob = $damage($cipher->encrypt('secret'));
 
     expect(fn () => $cipher->decrypt($blob))->toThrow(RuntimeException::class);
-});
+})->with([
+    'tampered' => [fn (string $blob): string => substr($blob, 0, -1) . ($blob[-1] ^ "\x01")],
+    'too short' => [fn (string $blob): string => 'short'],
+    'another key' => [function (string $blob): string {
+        config(['yak.threads.session_store_key' => base64_encode(sodium_crypto_secretbox_keygen())]);
 
-it('rejects a truncated blob', function () {
-    expect(fn () => (new SegmentCipher)->decrypt('short'))->toThrow(RuntimeException::class);
-});
+        return $blob;
+    }],
+]);
 
-it('rejects a blob encrypted with another key', function () {
-    $blob = (new SegmentCipher)->encrypt('secret');
-    config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
-
-    expect(fn () => (new SegmentCipher)->decrypt($blob))->toThrow(RuntimeException::class);
-});
-
-it('refuses to run without a valid key', function (?string $key) {
-    config()->set('yak.threads.session_store_key', $key);
+it('refuses to run without a valid key', function (?string $key): void {
+    config(['yak.threads.session_store_key' => $key]);
 
     expect(fn () => (new SegmentCipher)->encrypt('x'))->toThrow(RuntimeException::class, 'YAK_SESSION_STORE_KEY');
-})->with([null, '', fn () => base64_encode(random_bytes(16))]);
+})->with([
+    'none' => [null],
+    'empty' => [''],
+    'too short' => [base64_encode(str_repeat('k', 16))],
+    'not base64' => ['!!!!' . base64_encode(str_repeat('k', 32))],
+]);

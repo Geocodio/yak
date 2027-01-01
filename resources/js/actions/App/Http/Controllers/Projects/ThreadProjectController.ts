@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
-export const undo = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const undo = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ undo.definition = {
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
-undo.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+undo.url = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { move: args }
     }
@@ -52,7 +52,7 @@ undo.url = (args: { move: string | { public_id: string } } | [move: string | { p
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:112
 * @route '/projects/moves/{move}/undo'
 */
-undo.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+undo.post = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -62,7 +62,7 @@ undo.post = (args: { move: string | { public_id: string } } | [move: string | { 
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
-export const answer = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const answer = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: answer.url(args, options),
     method: 'post',
 })
@@ -77,7 +77,7 @@ answer.definition = {
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
-answer.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+answer.url = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { move: args }
     }
@@ -110,7 +110,7 @@ answer.url = (args: { move: string | { public_id: string } } | [move: string | {
 * @see app/Http/Controllers/Projects/ThreadProjectController.php:101
 * @route '/projects/moves/{move}/answer'
 */
-answer.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+answer.post = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: answer.url(args, options),
     method: 'post',
 })

@@ -49,6 +49,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\DrainServerController;
 use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
@@ -110,6 +111,7 @@ use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\Reviews\ReviewListController;
 use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
+use App\Http\Controllers\ServerSettingsController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -136,6 +138,7 @@ use App\Http\Controllers\Threads\PullRequests\AskToFixController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
+use App\Http\Controllers\Threads\RebuildElsewhereController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
@@ -406,6 +409,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
     Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
     Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::put('system/servers/{server}/settings', ServerSettingsController::class)->name('servers.settings.update');
+        Route::post('system/servers/{server}/drain', [DrainServerController::class, 'store'])->name('servers.drain.store');
+        Route::delete('system/servers/{server}/drain', [DrainServerController::class, 'destroy'])->name('servers.drain.destroy');
+    });
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
@@ -645,6 +653,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
+    Route::post('threads/{thread}/rebuild-elsewhere', RebuildElsewhereController::class)
+        ->name('threads.rebuild-elsewhere');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');

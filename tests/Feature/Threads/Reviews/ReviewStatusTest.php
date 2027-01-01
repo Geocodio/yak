@@ -84,6 +84,7 @@ it('names why a fix that is due does not start', function (): void {
         ->and($status($thread(['owner_side' => ThreadOwnerSide::Device])))->toBe(['blocked', 'The thread runs on a computer'])
         ->and($status($thread(['queue_paused_reason' => 'stopped'])))->toBe(['blocked', 'The queue is paused'])
         ->and($status($thread(['blocked_reason' => ThreadBlockReason::AccountExpired])))->toBe(['blocked', 'Waits for a Claude account'])
+        ->and($status($thread(['blocked_reason' => ThreadBlockReason::ServerUnreachable])))->toBe(['blocked', 'The server of its sandbox does not answer'])
         ->and($status($thread(['blocked_reason' => ThreadBlockReason::CredentialExposure])))->toBe(['blocked', 'Yak cannot push'])
         ->and($status($thread(['open_questions' => ['Which format?']])))->toBe(['blocked', 'The thread waits for an answer'])
         ->and($status(function (): void {

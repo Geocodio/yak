@@ -105,6 +105,9 @@ it('decides each state for the viewer', function (array $facts, ThreadState $sta
     'approved by the owner, a teammate still has to review' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'requestedReviewers' => ['ana']])]]), ThreadState::WaitingOnOthers, 'Review by ana'],
     'approved by the owner, a teammate still has to review one of two' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true]), statePullRequest(['isReviewedByViewer' => true, 'requestedReviewers' => ['ana']])]]), ThreadState::WaitingOnOthers, 'Review by ana'],
     'a teammate is asked, but the owner did not review yet' => [stateFacts(['pullRequests' => [statePullRequest(['requestedReviewers' => ['ana']])]]), ThreadState::ReviewForYou, 'CI passed · your review'],
+    'mergeable, with hooks' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'mergeableState' => 'has_hooks'])]]), ThreadState::ReadyToMerge, 'You approved'],
+    'GitHub answers unknown' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'mergeableState' => 'unknown'])]]), ThreadState::ChecksRunning, 'Checking with GitHub'],
+    'two reviewers asked on two pull requests, one of them twice' => [stateFacts(['pullRequests' => [statePullRequest(['isReviewedByViewer' => true, 'requestedReviewers' => ['ana']]), statePullRequest(['isReviewedByViewer' => true, 'requestedReviewers' => ['ana', 'bo']])]]), ThreadState::WaitingOnOthers, 'Review by ana and 1 more'],
     'a question for someone else' => [stateFacts(['waitForOthersText' => 'Asks Sam: which curve?']), ThreadState::WaitingOnOthers, 'Asks Sam: which curve?'],
     'another person\'s turn' => [stateFacts(['isOwner' => false]), ThreadState::WaitingOnOthers, 'Waiting on Sam'],
     'another person\'s ready pull request' => [stateFacts(['isOwner' => false, 'pullRequests' => [statePullRequest(['isReviewedByViewer' => true])]]), ThreadState::WaitingOnOthers, 'Waiting on Sam'],
@@ -182,6 +185,7 @@ it('lets a thread collect dust only in the quiet states', function () {
 
     expect(decideState(stateFacts(['lastActivityAt' => $old]))['isDusty'])->toBeTrue()
         ->and(decideState(stateFacts(['lastActivityAt' => $old]))['idleDays'])->toBe(10)
+        ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 10]))['isDusty'])->toBeTrue()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 14]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'dustAfterDays' => 0]))['isDusty'])->toBeFalse()
         ->and(decideState(stateFacts(['lastActivityAt' => $old, 'pullRequests' => [statePullRequest(['state' => 'merged'])]]))['isDusty'])->toBeTrue()

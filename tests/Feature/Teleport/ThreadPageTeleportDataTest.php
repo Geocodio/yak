@@ -6,19 +6,12 @@ use App\Models\HeldThreadEvent;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Teleport\TeleportPageState;
 use Inertia\Testing\AssertableInertia as Assert;
-
-beforeEach(fn () => $this->withoutVite());
 
 function teleportProp(User $viewer, Thread $thread): array
 {
-    $teleport = [];
-    test()->actingAs($viewer)->get(route('threads.show', $thread))
-        ->assertInertia(function (Assert $page) use (&$teleport): void {
-            $teleport = $page->toArray()['props']['teleport'];
-        });
-
-    return $teleport;
+    return app(TeleportPageState::class)->for($thread->fresh(), $viewer);
 }
 
 it('is none for a plain Yak thread', function () {
@@ -125,11 +118,19 @@ it('lists every completed teleport as an environment switch, oldest first', func
         ->and(teleportProp(User::factory()->create(), $thread)['environmentSwitch'])->toMatchArray(['from' => 'Yak', 'to' => "Priya's computer"]);
 });
 
-it('exposes the teleport block as an Inertia prop', function () {
-    $thread = Thread::factory()->create();
+it('puts the teleport block on the thread page', function () {
+    $this->withoutVite();
+    $user = User::factory()->create();
+    $thread = Thread::factory()->ownedByDevice(Device::factory()->create(['user_id' => $user->id])->id)->create();
+    HeldThreadEvent::factory()->create(['thread_id' => $thread->id]);
 
-    $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))
-        ->assertInertia(fn (Assert $page) => $page->has('teleport.state')->has('teleport.canTeleport'));
+    $this->actingAs($user)->get(route('threads.show', $thread))->assertInertia(fn (Assert $page) => $page
+        ->component('Threads/Show')
+        ->where('teleport.state', 'on_device')
+        ->where('teleport.link', "yak://teleport/{$thread->public_id}")
+        ->where('teleport.canTeleport', true)
+        ->has('teleport.heldEvents', 1)
+        ->where('thread.ownerSide', 'device'));
 });
 
 it('does not count a phone or a Mac as a computer', function () {

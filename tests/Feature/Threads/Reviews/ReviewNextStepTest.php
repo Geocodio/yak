@@ -200,6 +200,7 @@ it('starts no fix on a thread that cannot take one, and says why', function (): 
         'account invalid' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountInvalid])],
         'account expired' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::AccountExpired])],
         'waiting for an account' => ['account', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::WaitingForAccount])],
+        'the server is silent' => ['server_unreachable', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::ServerUnreachable])],
         'another block' => ['no_push_access', fn ($test) => $test->thread->update(['blocked_reason' => ThreadBlockReason::CredentialExposure])],
         // A repository of unknown visibility counts as public, and this thread has no limits for one.
         'private access lost' => ['no_push_access', fn () => Repository::query()->where('slug', 'acme/app')->update(['github_visibility' => GitHubVisibility::Public])],

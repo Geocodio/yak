@@ -61,6 +61,7 @@ final class LiveActivitySteps
             ThreadBlockReason::UsageLimit,
             ThreadBlockReason::CredentialExposure,
             ThreadBlockReason::RestoreFailed,
+            ThreadBlockReason::ServerUnreachable,
             ThreadBlockReason::AccountInvalid,
             ThreadBlockReason::AccountExpired,
             ThreadBlockReason::RepositorySetupFailed,

@@ -2,6 +2,7 @@
 
 namespace App\Jobs\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -14,12 +15,18 @@ class DeleteWarmSandboxJob implements ShouldQueue
 
     public int $timeout = 120;
 
-    public function __construct(public string $container) {}
+    /** Null is the main server. Not promoted: a job that an earlier release queued has no value for it. */
+    public ?string $server = null;
+
+    public function __construct(public string $container, ?string $server = null)
+    {
+        $this->server = $server;
+    }
 
     public function handle(SandboxManager $sandboxes): void
     {
         if ($sandboxes instanceof IncusThreadSandboxManager) {
-            $sandboxes->deleteContainer($this->container);
+            $sandboxes->deleteContainer((string) new SandboxReference($this->server ?? SandboxReference::LOCAL, $this->container));
         }
     }
 }

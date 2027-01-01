@@ -30,3 +30,7 @@ it('throws when the expansion exceeds the cap', function () {
 
     expect(fn () => GlobExpander::expand($glob))->toThrow(InvalidArgumentException::class);
 });
+
+it('allows an expansion of exactly fifty entries', function () {
+    expect(GlobExpander::expand('{a,b,c,d,e}{a,b,c,d,e,f,g,h,i,j}'))->toHaveCount(GlobExpander::MAX_EXPANSIONS);
+});

@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "pw2eqbjg",
+                    "id": "g686hdcg",
                     "title": "Dicta accusamus non.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -68,7 +68,7 @@
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
-                    "id": "aq0r6zwd",
+                    "id": "2qeezf5t",
                     "title": "Nihil quam quaerat ipsum earum.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -358,10 +358,11 @@
         ],
         "selected": "runner-1",
         "awakeSlots": null,
-        "copies": null
+        "copies": null,
+        "controls": null
     },
     "url": "/system/servers/runner-1",
-    "version": "e1648f45ff42e7894103e7a28ab7fa55",
+    "version": "57678265f49b9e1c038d7fb28bd33233",
     "sharedProps": [
         "errors",
         "userActionRuns",

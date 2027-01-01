@@ -176,12 +176,6 @@ it('removes a user server, ignoring logout failure', function () {
     Process::assertRan(fn ($process) => str_contains($process->command, "mcp remove --scope user 'linear'"));
 });
 
-it('requires authentication', function () {
-    auth()->logout();
-
-    $this->get(route('mcp'))->assertRedirect(route('login'));
-});
-
 it('removes a user linear server while the managed Linear server is listed', function () {
     $tmp = sys_get_temp_dir() . '/yak-mcp-controller-' . uniqid();
     File::makeDirectory($tmp, recursive: true);

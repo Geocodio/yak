@@ -19,6 +19,7 @@ use App\Models\ThreadSnooze;
 use App\Models\ThreadStar;
 use App\Models\User;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Teleport\TeleportPageState;
 use App\Services\Threads\Preview\ThreadPreviewPanelState;
 use App\Services\Threads\PullRequests\HeldWork;
@@ -164,18 +165,23 @@ final class ThreadPageData
     {
         $account = $thread->claudeAccount;
         $ownerId = $thread->effectiveOwnerUserId();
-        $sandboxLimit = (int) config('yak.threads.awake_cap');
         $shareLimit = (int) config('yak.threads.person_awake_cap');
 
-        if ($account === null || $ownerId === null || $account->max_concurrent_turns < 1 || $sandboxLimit < 1 || $shareLimit < 1) {
+        if ($account === null || $ownerId === null || $account->max_concurrent_turns < 1 || $shareLimit < 1) {
             return null;
         }
 
         $sandboxes = app(SandboxCapacity::class);
+        $servers = app(SandboxPlacement::class)->serversFor($thread);
+        $sandboxLimit = $sandboxes->awakeCapFor($thread);
+
+        if ($sandboxLimit < 1) {
+            return null;
+        }
 
         return [
             'turns' => ['used' => app(AccountConcurrency::class)->heldCount($account), 'limit' => $account->max_concurrent_turns],
-            'sandboxes' => ['used' => $sandboxes->awakeCount(), 'limit' => $sandboxLimit],
+            'sandboxes' => ['used' => array_sum(array_map($sandboxes->awakeCount(...), $servers)), 'limit' => $sandboxLimit],
             'share' => ['used' => $sandboxes->awakeCountFor($ownerId), 'limit' => $shareLimit],
         ];
     }

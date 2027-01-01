@@ -4,6 +4,9 @@ use App\Enums\CoOwnerRequestStatus;
 use App\Enums\DecisionState;
 use App\Enums\NeedsYouReason;
 use App\Enums\TaskStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadLockHolder;
+use App\Enums\TurnState;
 use App\Http\Resources\ThreadCardsData;
 use App\Models\Artifact;
 use App\Models\Connection;
@@ -263,6 +266,17 @@ it('leaves out the question of a sub-thread that is merged', function () {
     ThreadRepository::factory()->create(['thread_id' => $child->id, 'pull_request_number' => 7, 'pull_request_url' => 'https://github.com/acme/widgets/pull/7', 'pull_request_state' => 'merged']);
 
     expect(listsRowOf($parent, $this->requester)['children'][0])->toMatchArray(['state' => 'merged', 'needsYouReason' => null, 'needsYouLabel' => null, 'needsYouDetail' => null]);
+});
+
+it('says that a sub-thread waits for its server, and not that it failed', function () {
+    // Its first task is done, and a message to it waits for the server.
+    [$child, , $task] = threadWithRunningTurn();
+    $child->runs()->update(['turn_state' => TurnState::Completed, 'finished_at' => now()]);
+    $child->update(['lock_holder' => ThreadLockHolder::None, 'lock_turn_id' => null]);
+    $task->update(['status' => TaskStatus::Success]);
+    $child->update(['parent_thread_id' => listsWaitThread($this->requester)->id, 'blocked_reason' => ThreadBlockReason::ServerUnreachable, 'blocked_at' => now()]);
+
+    expect(SubThreadState::for(collect([$child->fresh()]), $this->requester)[$child->id])->toMatchArray(['state' => 'waiting', 'text' => 'Waits for its server']);
 });
 
 it('shows the question that a later turn of a finished sub-thread holds open, until it is answered', function () {

@@ -102,6 +102,15 @@ it('waits three times without using a restart, is no orphan meanwhile, and then 
         ->and($this->thread->refresh()->runner_state)->toBe(RunnerState::None);
 });
 
+it('keeps the end of the wait when the server of the sandbox stops answering', function () {
+    threadDriverOverload($this->thread, 1);
+    $thread = $this->thread->refresh()->forceFill(['sandbox_host' => 'runner-1']);
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($thread->runner_restart_at->toIso8601String())->toBe(now()->addMinutes(5)->toIso8601String());
+});
+
 it('tries again at once when a person asks, only while it waits, and without using an automatic wait', function (): void {
     $this->actingAs($this->owner)->post("/threads/{$this->thread->public_id}/claude/try-now")->assertRedirect();
 

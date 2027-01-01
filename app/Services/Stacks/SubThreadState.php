@@ -154,7 +154,8 @@ final class SubThreadState
             $child->rootThread()->stack_stopped_at !== null && in_array($stackState, ['closed', 'waiting', 'queued', 'starting'], true) => ['stopped', 'Stopped'],
             $stackState === 'closed' => ['closed', 'Closed'],
             $wait !== null && $wait['isForViewer'] => ['needs_you', $wait['text']],
-            $isQueued, $stackState === 'queued' => ['waiting', 'Waits for a free place'],
+            $isQueued => ['waiting', 'Waits for a free place'],
+            $stackState === 'queued' => ['waiting', $child->current_step ?: 'Waits for a free place'],
             // The turn stands still until somebody answers the question that it holds open.
             $wait !== null && $headTask?->hasOpenQuestion() === true => ['waiting', $wait['text']],
             $isWorking && $waitsForClaude => ['working', 'Waits for Claude'],
@@ -170,6 +171,7 @@ final class SubThreadState
                 default => 'Failed',
             }],
             $child->blocked_reason === ThreadBlockReason::WaitingForRepository => ['waiting', 'Waits for the repository setup'],
+            $child->blocked_reason === ThreadBlockReason::ServerUnreachable => ['waiting', 'Waits for its server'],
             $child->blocked_reason !== null => ['failed', $child->blocked_reason === ThreadBlockReason::RepositorySetupFailed ? 'Repository setup failed' : 'Blocked'],
             $wait !== null => ['waiting', $wait['text']],
             $live->contains('ciStatus', 'failing') => ['failed', 'CI failed'],

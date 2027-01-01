@@ -11,13 +11,17 @@ dataset('secret paths', [
     'secrets.yml', 'secrets.yaml', 'secrets.json', 'secrets.prod.yml', 'vault-password-file', '.vault_pass',
     '.vault_pass.txt', 'home/.aws/credentials', '.ssh/config', '.gnupg/pubring.kbx', 'a.bak', 'a.bak-2026',
     'a.orig', 'a.sqlite', 'a.sql.gz', 'my_token', 'db-password.txt', 'apikey.json', 'api_key.yml', 'api-key.env',
-    'secret.csv', 'credential.bak', 'ID_RSA', 'src/../.ENV', '/home/me/.ssh/id_ed25519',
+    'secret.csv', 'credential.bak', 'ID_RSA', 'src/../.ENV', '/home/me/.ssh/id_ed25519', 'passwd', 'x-api-key', 'x.tfstate',
+    'secret.ini', 'token.conf', 'token.cfg', 'secret.toml', 'secret.xml', 'secret.properties', 'secret.tsv', 'secret.yaml',
+    'credential.yml', 'C:\\Users\\me\\.ssh\\config', '.ssh/./config',
 ]);
 
 dataset('harmless paths', [
     'CredentialsPolicy.php', 'TokenBucket.ts', 'password.php', '.env.example', 'credentials.json.example',
     'secrets.sample.yml', '.env.template', '.env.dist', 'token.d.ts', 'secrets.md', 'a.mdx', 'id_rsa.pub',
-    'secret.crt', 'secret.cer', 'secrets/a.php', 'src/a.php', '', 'aws/credentials.php',
+    'secret.crt', 'secret.cer', 'secrets/a.php', 'src/a.php', '', 'aws/credentials.php', 'prod.env.sample',
+    'credentials.example.json', '.env.md', '.env.mdx', '.env.d.ts', '.env.pub', '.env.crt', '.env.cer',
+    'my.ssh/config', 'src/.ssh/../a.php',
 ]);
 
 it('flags secret-looking paths', function (string $path) {
