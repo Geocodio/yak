@@ -7,7 +7,7 @@ test.describe('the CI checks card', () => {
 
         await expect(card).toHaveAttribute('data-state', 'failed');
         await expect(card).toContainText('CI is red, but not because of this change');
-        await expect(page.getByTestId('ci-summary')).toHaveText('1 failing · 2 passed · 1 skipped');
+        await expect(page.getByTestId('ci-summary')).toHaveText('1 failed, 2 passed, 1 skipped');
         await expect(card).toContainText('Also fails on main');
         await expect(page.getByTestId('ci-diagnosis')).toContainText('two advisories');
         await expect(page.getByTestId('ci-rerun')).toBeVisible();
@@ -24,7 +24,7 @@ test.describe('the CI checks card', () => {
         const toggle = page.getByTestId('ci-checks-toggle');
 
         await expect(page.getByTestId('card-ci-checks')).toHaveAttribute('data-state', 'running');
-        await expect(page.getByTestId('ci-summary')).toContainText('1 of 3 passed · 2 running');
+        await expect(page.getByTestId('ci-summary')).toContainText('1 of 3 passed, 2 running');
         await expect(toggle).toHaveAttribute('aria-expanded', 'false');
         await expect(page.locator('#ci-checks-list')).toHaveCount(0);
 
@@ -46,6 +46,56 @@ test.describe('the CI checks card', () => {
 
         await expect(page.getByTestId('ci-checks-toggle')).toHaveAttribute('aria-expanded', 'true');
         await expect(page.locator('#ci-checks-list')).toBeVisible();
+    });
+
+    test('offers to sync a branch that is behind, and follows the sync in the same row', async ({ yak, page }) => {
+        await yak.open('thread/cards/ci-behind');
+        const row = page.getByTestId('ci-sync');
+        const run = (status: string, rest = {}) => ({ id: 41, kind: 'ci.sync-branch', status, message: null, result: null, startedAt: new Date().toISOString(), finishedAt: null, ...rest });
+
+        await expect(page.getByTestId('ci-subtitle')).toHaveText('It passes on main, which has newer commits than this branch.');
+        await expect(row).toContainText('12 commits behind main');
+        yak.answer('POST', '/threads/thread01/ci/sync-branch', () => {
+            yak.props.actionRuns = { 'ci.sync-branch': run('pending') };
+        });
+        await page.getByTestId('ci-sync-branch').click();
+
+        await expect(row).toHaveAttribute('data-state', 'syncing');
+        await expect(page.getByTestId('ci-sync-branch')).toBeDisabled();
+        await expect(page.getByTestId('ci-rerun')).toBeDisabled();
+
+        yak.props.actionRuns = { 'ci.sync-branch': run('done', { finishedAt: new Date().toISOString() }) };
+        Object.assign(yak.props.ciChecks.data, { behindBy: 0, isSynced: true });
+        yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'synced' });
+
+        await expect(row).toContainText('Synced with main');
+        await expect(page.getByTestId('ci-rerun')).toHaveCount(0);
+    });
+
+    test('hands the conflicts of a sync to Yak, and says why another sync failed', async ({ yak, page }) => {
+        const failed = (reason: string, message: string) => ({ 'ci.sync-branch': { id: 41, kind: 'ci.sync-branch', status: 'failed' as const, message, result: { reason }, startedAt: '2026-03-11T09:00:00Z', finishedAt: '2026-03-11T09:00:04Z' } });
+        await yak.open('thread/cards/ci-behind', (props) => {
+            props.actionRuns = failed('ci_sync_conflict', 'This branch conflicts with main. Nothing changed.');
+            props.ciChecks!.data!.conflictFix = { rowId: 7, isUnderWay: false };
+        });
+        const row = page.getByTestId('ci-sync');
+
+        await expect(row).toContainText('This branch conflicts with main');
+        yak.answer('POST', '/threads/thread01/pull-requests/7/fix', () => {
+            yak.props.ciChecks.data.conflictFix.isUnderWay = true;
+
+            return { status: 202, json: { ok: true } };
+        });
+        await page.getByTestId('ci-resolve-conflicts').click();
+
+        await expect(row).toContainText('Yak resolves the conflicts');
+
+        await yak.open('thread/cards/ci-behind', (props) => {
+            props.actionRuns = failed('ci_sync_refused', 'GitHub did not answer. Nothing changed.');
+        });
+
+        await expect(row).toContainText('GitHub did not answer. Nothing changed.');
+        await expect(page.getByTestId('ci-sync-branch')).toHaveText('Try again');
     });
 });
 

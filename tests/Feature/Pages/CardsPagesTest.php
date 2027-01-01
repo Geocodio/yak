@@ -255,7 +255,7 @@ it('saves connection requests that wait on a person', function (): void {
 });
 
 /** The GitHub checks of the branch, as the CI card reads them. */
-function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = []): void
+function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = [], int $behindBy = 0): void
 {
     config()->set('yak.channels.github.installation_id', 99999);
     GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);
@@ -263,6 +263,7 @@ function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = []): void
     Http::fake([
         'api.github.com/repos/acme/app/commits/yak*' => Http::response(['check_runs' => $branchRuns]),
         'api.github.com/repos/acme/app/commits/main/check-runs*' => Http::response(['check_runs' => $defaultBranchRuns]),
+        'api.github.com/repos/acme/app/compare/main...*' => Http::response(['behind_by' => $behindBy]),
     ]);
 }
 
@@ -297,6 +298,24 @@ it('saves a check that fails on the default branch too', function (): void {
     ThreadCiChecks::sync($thread);
 
     SavedPage::thread('thread/cards/ci-failed', $thread);
+});
+
+it('saves a check that fails on a branch behind its base', function (): void {
+    fakeSavedChecks([
+        savedCheckRun('CI / Security Audit', 'completed', 'failure'),
+        savedCheckRun('tests / tests'),
+        savedCheckRun('linter / linter'),
+        savedCheckRun('Deploy staging', 'completed', 'skipped'),
+    ], [savedCheckRun('CI / Security Audit')], 12);
+    [$thread] = savedCardsThread([], 'failed', [
+        'branch_name' => 'yak/ci-card',
+        'pr_url' => 'https://github.com/acme/app/pull/1234',
+        'stop_summary' => TaskStop::ciStillFailing(2, ['Security Audit'], 'detail')->summary,
+    ]);
+
+    ThreadCiChecks::sync($thread);
+
+    SavedPage::thread('thread/cards/ci-behind', $thread);
 });
 
 it('saves checks that run', function (): void {
