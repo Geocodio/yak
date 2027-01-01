@@ -49,9 +49,10 @@ export function turnOnFromCard(card: { id: string; hasProposal: boolean }, extra
     }
 }
 
-/** Deletes a draft that a thread proposed. The card leaves the page with the answer. */
-export function dismissProposal(id: string, { onDone, onFailed }: Pick<TurnOnCallbacks, 'onDone' | 'onFailed'>): void {
+/** Deletes a draft that a thread proposed, unless it changed since the person looked at it. The card leaves the page with the answer. */
+export function dismissProposal(id: string, revision: string, { onDone, onFailed }: Pick<TurnOnCallbacks, 'onDone' | 'onFailed'>): void {
     router.delete(dismiss.url(id), {
+        data: { revision },
         preserveScroll: true,
         preserveState: true,
         onError: (errors) => onFailed(firstError(errors)),

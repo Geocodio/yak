@@ -108,12 +108,17 @@ class AutomationProposalController extends Controller
     {
         abort_unless($access->canChange($automation, $this->automationUser($request)), 403);
         abort_if($automation->thread_id === null, 404);
+        $validated = $request->validate(['revision' => ['required', 'string', 'max:40']]);
 
-        DB::transaction(function () use ($automation): void {
+        DB::transaction(function () use ($automation, $validated): void {
             $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
 
             if (! $locked->is_draft) {
                 throw ValidationException::withMessages(['proposal' => 'This automation is on already. Change it on its page.']);
+            }
+
+            if ($validated['revision'] !== $locked->revision()) {
+                throw ValidationException::withMessages(['revision' => 'This draft changed. Look at it again.']);
             }
 
             // The thread shows only its newest draft, so an older one would come up in the place of this one.

@@ -64,7 +64,7 @@ test.describe('the automation that a setup run proposed', () => {
 
     test('Dismiss takes the card away', async ({ yak, page }) => {
         await yak.open('thread/automation-proposed-v2');
-        const { id } = yak.props.automationCard!;
+        const { id, revision } = yak.props.automationCard!;
         let release = () => {};
         const held = new Promise<void>((resolve) => { release = resolve; });
         yak.answer('DELETE', `/automations/${id}/proposal`, async () => {
@@ -77,6 +77,7 @@ test.describe('the automation that a setup run proposed', () => {
         await expect(page.getByTestId('thread-automation-ask')).toBeDisabled();
         release();
         await expect(page.getByTestId('thread-automation-card')).toHaveCount(0);
+        expect((await yak.waitForSent('DELETE', `/automations/${id}/proposal`)).body).toEqual({ revision });
     });
 
     test('shows an old draft as it always did, and turns it on the old way', async ({ yak, page }) => {

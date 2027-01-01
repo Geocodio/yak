@@ -66,7 +66,7 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
         setIsDismissing(true);
         setFailure(null);
         setDismissFailure(null);
-        dismissProposal(card.id, { onDone: () => setIsDismissing(false), onFailed: setDismissFailure });
+        dismissProposal(card.id, card.revision, { onDone: () => setIsDismissing(false), onFailed: setDismissFailure });
     };
 
     // The reason was about the draft before. One that arrives together with a new draft is set after this, so it stays.
