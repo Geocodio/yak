@@ -138,3 +138,13 @@ it('marks only the rows that were fetched with a login, also after a half run', 
         ->and(Schema::hasColumns('dataset_clones', ['settled_at', 'mount_path']))->toBeTrue()
         ->and(Schema::hasColumns('dataset_updates', ['fingerprint', 'snapshot_name']))->toBeTrue();
 });
+
+it('settles every live copy again at its next start, and leaves removed copies alone', function (): void {
+    $live = DatasetClone::factory()->create(['settled_at' => now()]);
+    $removed = DatasetClone::factory()->create(['settled_at' => now(), 'destroyed_at' => now()]);
+
+    (require database_path('migrations/2027_02_01_000004_settle_live_dataset_clones_again.php'))->up();
+
+    expect($live->refresh()->settled_at)->toBeNull()
+        ->and($removed->refresh()->settled_at)->not->toBeNull();
+});

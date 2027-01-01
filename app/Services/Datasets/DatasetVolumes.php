@@ -112,12 +112,13 @@ class DatasetVolumes
     }
 
     /**
-     * Makes the sandbox user the owner of the mount folder itself. Nothing below it is touched, and
-     * nothing at all when the owner is right already: the data can be hundreds of gigabytes.
+     * Makes the sandbox user the owner of the mount folder itself, and lets every user list it: Incus creates a
+     * volume with mode 711, which also cuts the ACL of the shell users down to `--x`. Nothing below the folder is
+     * touched, and nothing at all when it is right already: the data can be hundreds of gigabytes.
      */
     public function claimMountForSandboxUser(string $container, string $path): void
     {
-        $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'sh', '-c', '[ "$(stat -c %U "$1")" = yak ] || chown yak:yak "$1"', 'sh', $path]);
+        $this->run('give volume to sandbox user', ['incus', 'exec', $container, '--', 'sh', '-c', '[ "$(stat -c %U:%a "$1")" = yak:775 ] || { chown yak:yak "$1" && chmod 775 "$1"; }', 'sh', $path]);
     }
 
     /**
