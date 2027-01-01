@@ -64,6 +64,7 @@ function desktopCoverageAllowed(): array
             'threads.linear-issues.answer',
         ],
         'A single-use terminal token, valid for a minute' => [
+            'reviews.app.terminal-sessions.store',
             'threads.terminal-sessions.store',
         ],
         'Allowed by decision: a public link to one preview, with an end date, visible and revocable; it signs nobody in' => [

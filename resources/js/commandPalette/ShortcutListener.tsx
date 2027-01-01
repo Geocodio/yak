@@ -27,6 +27,10 @@ export function ShortcutListener({ hasAsk }: { hasAsk: boolean }) {
         const match = createSequenceMatcher(SEQUENCE_TIMEOUT_MILLISECONDS, (id) => findActionByShortcut(id) !== null);
 
         const onKeyDown = (event: KeyboardEvent) => {
+            // A shell uses Ctrl+K, Ctrl+P and most other keys itself.
+            if ((event.target as HTMLElement | null)?.closest?.('[data-keeps-keys]') != null) {
+                return;
+            }
             const modified = modifierShortcut(event);
             // On a page without Ask Yak the key stays with the browser.
             if (modified !== null && (modified !== 'askYak' || hasAsk)) {

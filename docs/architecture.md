@@ -19,7 +19,7 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |
 | MariaDB | Docker container `yak-mariadb` | All durable state |
 | Incus | Host | Sandboxes, template snapshots, ZFS volumes, the sandbox network ACL |
-| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal |
+| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal, for threads and for the running copies of a review |
 
 The wire protocol between app and broker is in `broker/PROTOCOL.md`. Operator tasks for each component are in [Operations](operations.md).
 

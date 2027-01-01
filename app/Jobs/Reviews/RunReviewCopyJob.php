@@ -14,6 +14,7 @@ use App\Services\PreviewManifestResolver;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyCases;
 use App\Services\Reviews\App\ReviewCopyOutput;
+use App\Services\Reviews\App\ReviewCopyShells;
 use App\Services\Reviews\App\ReviewPullRequest;
 use App\Services\Reviews\App\ReviewStartLimit;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -36,7 +37,7 @@ class RunReviewCopyJob implements ShouldQueue
     public int $maxExceptions = 1;
 
     /**
-     * @param  'case'|'remove'|'restart'|'sleep'|'start'|'wake'  $action
+     * @param  'case'|'remove'|'restart'|'shell'|'sleep'|'start'|'variables'|'wake'  $action
      * @param  string|null  $caseRun  the setup that a `case` job was made for
      */
     public function __construct(public int $copyId, public string $action, public ?string $caseRun = null)
@@ -63,9 +64,9 @@ class RunReviewCopyJob implements ShouldQueue
         return [(new WithoutOverlapping("review-copy:{$this->copyId}"))->releaseAfter(3)->expireAfter($this->timeout + 60)];
     }
 
-    public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests): void
+    public function handle(ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewCopyShells $shells): void
     {
-        $copy = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->find($this->copyId);
+        $copy = ReviewCopy::findAnyones($this->copyId);
 
         if ($copy === null) {
             return;
@@ -74,15 +75,17 @@ class RunReviewCopyJob implements ShouldQueue
         match ($this->action) {
             'remove' => $copies->remove($copy),
             // The person can have come back since the sweep asked for the sleep.
-            'sleep' => $copy->status === DeploymentStatus::Running && $copy->lastUsedAt()->lt(now()->subMinutes((int) config('yak.review_app.idle_minutes'))) ? $copies->sleep($copy) : null,
+            'sleep' => $copies->isIdle($copy) ? $copies->sleep($copy) : null,
+            'shell' => $shells->startSandbox($copy),
+            'variables' => $shells->restartWithoutVariables($copy),
             'case' => $copy->status === DeploymentStatus::Running ? $cases->prepare($copy) : null,
-            default => $this->bringUp($copy, $copies, $cases, $pullRequests, $containers, $manifests),
+            default => $this->bringUp($copy, $copies, $cases, $pullRequests, $containers, $manifests, $shells),
         };
     }
 
     public function failed(?Throwable $exception): void
     {
-        $copy = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->find($this->copyId);
+        $copy = ReviewCopy::findAnyones($this->copyId);
 
         if ($copy !== null && $this->action === 'case') {
             app(ReviewCopyCases::class)->giveUp($copy, $this->caseRun);
@@ -92,8 +95,7 @@ class RunReviewCopyJob implements ShouldQueue
             $startedAt = $copy->review_state['started_at'] ?? null;
             $reason = $startedAt === null ? 'The start of your copy took too long.' : sprintf('Yak stopped waiting after %s. “%s” was still busy.', self::minutes(now()->getTimestamp() - $startedAt), $this->busyStep($copy));
             $copy->putState(['code' => 'too_slow', 'note' => $reason]);
-            app(ReviewCopies::class)->fail($copy, $reason);
-            $this->stopFailed($copy);
+            $this->failStart($copy, $reason, app(ReviewCopies::class), app(ReviewCopyShells::class));
         }
     }
 
@@ -102,7 +104,7 @@ class RunReviewCopyJob implements ShouldQueue
         return in_array($this->action, ['restart', 'start', 'wake'], true);
     }
 
-    private function bringUp(ReviewCopy $copy, ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests): void
+    private function bringUp(ReviewCopy $copy, ReviewCopies $copies, ReviewCopyCases $cases, ReviewPullRequest $pullRequests, DeploymentContainerManager $containers, PreviewManifestResolver $manifests, ReviewCopyShells $shells): void
     {
         if ($copy->status !== DeploymentStatus::Pending) {
             return;
@@ -145,15 +147,16 @@ class RunReviewCopyJob implements ShouldQueue
             $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null);
             $deadline = min($lastMoment, now()->getTimestamp() + $allowed);
             $copy->forceFill(['preview_manifest' => $recipe])->saveQuietly();
-            $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null]);
+            $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null, 'builds' => $commit !== null]);
 
             if ($commit !== null) {
+                $copy->putState(['variables_out' => null]);
                 $containers->createFromTemplate($copy);
                 $this->limit($copy);
                 $copy->putState(['step' => 'start']);
             }
 
-            $containers->start($copy, $commit, $deadline);
+            $containers->start($copy, $commit, $deadline, fn () => $copy->putState(['builds' => false]));
             $copy->putState(['step' => 'data', 'step_at' => now()->getTimestamp()]);
             $cases->afterStart($copy, isNew: $commit !== null);
 
@@ -179,8 +182,7 @@ class RunReviewCopyJob implements ShouldQueue
             // Read before the stop, which forgets what was killed.
             [$code, $note] = $this->explain($copy, $exception, $deadline);
             $copy->putState(['code' => $code, 'note' => $note]);
-            $copies->fail($copy, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))));
-            $this->stopFailed($copy);
+            $this->failStart($copy, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))), $copies, $shells);
         }
     }
 
@@ -239,10 +241,19 @@ class RunReviewCopyJob implements ShouldQueue
         return $minutes === 1 ? '1 minute' : "{$minutes} minutes";
     }
 
-    /** A copy that failed is in no place, so it may use no memory either. */
-    private function stopFailed(ReviewCopy $copy): void
+    /**
+     * A copy that failed is in no place, so it may use no memory either. But a person with a terminal in it looks for the
+     * cause right now, so their sandbox runs on and keeps its place until nobody uses it.
+     */
+    private function failStart(ReviewCopy $copy, string $reason, ReviewCopies $copies, ReviewCopyShells $shells): void
     {
-        Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
+        $isKept = $shells->hasOpenShell($copy);
+        $copy->putState(['awake' => $isKept ? now()->getTimestamp() : null, 'builds' => false]);
+        $copies->fail($copy, $reason);
+
+        if (! $isKept) {
+            Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
+        }
     }
 
     private function commit(ReviewCopy $copy, ReviewPullRequest $pullRequests): string

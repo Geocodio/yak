@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\GithubKeySync;
+use App\Services\Reviews\App\ReviewCopyShells;
 use App\Services\Ssh\GitHubKeyDirectory;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use Illuminate\Console\Attributes\Description;
@@ -16,7 +17,7 @@ class SshSweepCommand extends Command
 {
     private const BATCH_SIZE = 50;
 
-    public function handle(GitHubKeyDirectory $github, SandboxAuthorizedKeys $authorizedKeys): int
+    public function handle(GitHubKeyDirectory $github, SandboxAuthorizedKeys $authorizedKeys, ReviewCopyShells $shells): int
     {
         $positiveCutoff = now()->subSeconds((int) config('yak.ssh.github_ttl_seconds'));
         $negativeCutoff = now()->subSeconds((int) config('yak.ssh.github_negative_ttl_seconds'));
@@ -38,6 +39,7 @@ class SshSweepCommand extends Command
         }
 
         $authorizedKeys->sweep();
+        $shells->sweepKeys();
 
         $this->components->info("Refreshed GitHub keys for {$due->count()} user(s).");
 

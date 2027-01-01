@@ -6,6 +6,7 @@ import ReviewImageController from './ReviewImageController'
 import ReviewIssueSearchController from './ReviewIssueSearchController'
 import ReviewDraftController from './ReviewDraftController'
 import ReviewActionController from './ReviewActionController'
+import ReviewTerminalController from './ReviewTerminalController'
 
 const Reviews = {
     ReviewListController: Object.assign(ReviewListController, ReviewListController),
@@ -16,6 +17,7 @@ const Reviews = {
     ReviewIssueSearchController: Object.assign(ReviewIssueSearchController, ReviewIssueSearchController),
     ReviewDraftController: Object.assign(ReviewDraftController, ReviewDraftController),
     ReviewActionController: Object.assign(ReviewActionController, ReviewActionController),
+    ReviewTerminalController: Object.assign(ReviewTerminalController, ReviewTerminalController),
 }
 
 export default Reviews

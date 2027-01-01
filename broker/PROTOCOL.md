@@ -172,7 +172,7 @@ Environment (both programs): `YAK_SSH_URL` (Yak base URL), `YAK_SSH_TOKEN_FILE` 
 
 Internal endpoints (all JSON):
 
-- `GET /internal/ssh/listeners` returns `{"listeners": [{"address": "127.18.4.17", "port": 22}]}`, one per sandbox that may be reached. The wake proxy polls it every 5 s and binds one listener per address. Addresses outside `127.0.0.0/8` are ignored.
+- `GET /internal/ssh/listeners` returns `{"listeners": [{"address": "127.18.4.17", "port": 22}]}`, one per sandbox that may be reached. The wake proxy polls it every 5 s and binds one listener per address. Addresses outside `127.0.0.0/8` are ignored. `127.16.0.0` to `127.79.255.255` are threads, `127.80.0.0` to `127.143.255.255` are the running copies of a review; the host treats both the same.
 - `POST /internal/ssh/wake {"address"}` returns `{"state", "container", "message"}`. `state` is `ready` (with the container name), `waiting` (no free sandbox slot yet), `destroyed`, `closed` or `no_sandbox`. The sandbox is chosen by the listener's address, never by anything the client sends.
 - `POST /internal/ssh/activity {"address"}` returns `{"state": "ok"}` and keeps the sandbox from being paused. The proxy sends it every 60 s while a connection is spliced.
 - `POST /internal/ssh/authorized-keys {"fingerprint"}` returns `{"lines": ["restrict,port-forwarding,permitopen=\"127.18.4.17:22\" ssh-ed25519 AAAA..."]}`. `yak-ssh-lookup` (the jump sshd's `AuthorizedKeysCommand`) takes the fingerprint as `%f`, accepts only `^SHA256:[A-Za-z0-9+/]{43}$`, prints the lines, and prints nothing and exits 0 on any error, which means no login. It gives up after 3 s.
@@ -187,7 +187,7 @@ When the state is `ready`, the proxy checks the container name against `^[a-z0-9
 
 Environment: `YAK_SSH_URL`, `YAK_SSH_TOKEN_FILE` (as in section 8), `YAK_TERMBRIDGE_LISTEN` (default `127.0.0.1:8765`), `YAK_TERMBRIDGE_ORIGINS` (comma list, exact match against the `Origin` header), `SSH_BIN` (ssh binary, default `ssh` from `PATH`).
 
-Gates, all before the upgrade and before any Yak call: method must be GET; the token must be 1 to 128 characters (400); `Origin` must be present and in the allowlist (403). After the upgrade the bridge generates the key and calls `POST /internal/ssh/terminal/redeem {token, public_key, origin}` with the bearer token; any non-200 closes with 4403.
+Gates, all before the upgrade and before any Yak call: method must be GET; the token must be 1 to 128 characters (400); `Origin` must be present and in the allowlist (403). After the upgrade the bridge generates the key and calls `POST /internal/ssh/terminal/redeem {token, public_key, origin}` with the bearer token; any non-200 closes with 4403. The answer names what the shell belongs to in `thread_id`: a positive number is a thread, a negative one is a running copy of a review. The bridge counts shells by this number and sends it back unchanged to `POST /internal/ssh/terminal/check` every 30 s; a 403 there ends the shell with 4403.
 
 Frames: binary frames carry raw terminal bytes in both directions. Text frames from the browser are JSON control messages: `{"type":"resize","cols":N,"rows":M}` (1 to 500 each) and `{"type":"ping"}`. When ssh exits the bridge sends the text frame `{"type":"exit","code":N}` and then closes with 1000. Client frames must be masked and are capped at 64 KiB.
 

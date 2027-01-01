@@ -22,12 +22,15 @@ export type ReviewApp = {
     /** The side the person looks at. Only that copy, and the one of the branch, stay awake. */
     side: Side;
     setSide: (side: Side) => void;
+    /** How many shells are connected in the terminal. They end when the copy starts over. */
+    openShells: number;
+    setOpenShells: (side: Side, count: number) => void;
     /** What the person asked for last and has no answer yet. */
     pending: string | null;
     /** Why the last thing a person asked for did not work. */
     error: string | null;
-    /** Starts or wakes the copy. */
-    openCopy: () => void;
+    /** Starts or wakes the copy, by default the one the person looks at. */
+    openCopy: (on?: Side) => void;
     /** Lets Yak pick the cases again after it found none. */
     pickAgain: () => void;
     /** Takes the new commits, or tries again. */
@@ -49,6 +52,8 @@ export function useReviewApp({ repoSlug, number, userId, isOn }: { repoSlug: str
     const [pending, setPending] = useState<string | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [side, setSide] = useState<Side>('head');
+    const [shells, setShells] = useState<Record<Side, number>>({ head: 0, base: 0 });
+    const setOpenShells = useCallback((on: Side, count: number) => setShells((now) => (now[on] === count ? now : { ...now, [on]: count })), []);
     const isOnline = useSyncExternalStore(watchOnline, () => navigator.onLine);
     const place = { repoSlug, number };
     // Another person can log in beside this page in the same browser; the server then refuses what it still sends.
@@ -141,11 +146,13 @@ export function useReviewApp({ repoSlug, number, userId, isOn }: { repoSlug: str
         isOnline,
         side,
         setSide,
+        openShells: shells.head + shells.base,
+        setOpenShells,
         pending,
         error,
-        openCopy: () => {
+        openCopy: (on = side) => {
             setLoad((was) => (was === 'failed' ? 'loading' : was));
-            void openCopy(side);
+            void openCopy(on);
         },
         pickAgain: () => void change('open', open.url(place), { again: true }),
         restart: () => void change('restart', restart.url(place)),
