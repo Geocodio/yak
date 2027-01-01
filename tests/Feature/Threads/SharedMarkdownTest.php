@@ -45,15 +45,13 @@ function renderedIdOf(string $html, string $tag, string $text): string
     throw new LogicException("No {$tag} with {$text}.");
 }
 
-it('treats a Markdown file as a page and a text file as text', function () {
-    expect((new Artifact(['filename' => 'plan.MD']))->sharedKind())->toBe('report')
-        ->and((new Artifact(['filename' => 'notes.txt']))->sharedKind())->toBe('text');
-});
-
 it('serves a Markdown file rendered into a sandboxed page with element ids and no script of its own', function () {
     [$thread, $priya] = notesWorldWithRunner();
     Storage::fake('artifacts');
-    $file = collectSharedHtml($thread, PLAN_MARKDOWN, 'plan.md');
+    $file = collectSharedHtml($thread, PLAN_MARKDOWN, 'plan.MD');
+
+    expect($file->sharedKind())->toBe('report')
+        ->and((new Artifact(['filename' => 'notes.txt']))->sharedKind())->toBe('text');
 
     $response = $this->actingAs($priya)->get(route('shared-files.raw', ['publicId' => $file->public_id, 'notes' => 1]))->assertOk();
     $body = markdownBody($response);

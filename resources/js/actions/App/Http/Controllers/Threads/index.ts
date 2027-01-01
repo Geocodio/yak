@@ -22,6 +22,7 @@ import ThreadCiRerunController from './ThreadCiRerunController'
 import ThreadSettingsResetController from './ThreadSettingsResetController'
 import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadUsageLimitCheckController from './ThreadUsageLimitCheckController'
+import ThreadAccountController from './ThreadAccountController'
 import ThreadCiRefreshController from './ThreadCiRefreshController'
 import ThreadRunNextController from './ThreadRunNextController'
 import StepHoldAnswerController from './StepHoldAnswerController'
@@ -33,6 +34,7 @@ import ThreadIdeaController from './ThreadIdeaController'
 import ContinueTurnController from './ContinueTurnController'
 import WipRescueDismissController from './WipRescueDismissController'
 import RestoreRetryController from './RestoreRetryController'
+import RebuildElsewhereController from './RebuildElsewhereController'
 import ThreadLogController from './ThreadLogController'
 import NewThreadController from './NewThreadController'
 import NewThreadFormController from './NewThreadFormController'
@@ -100,6 +102,7 @@ const Threads = {
     ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
     ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadUsageLimitCheckController: Object.assign(ThreadUsageLimitCheckController, ThreadUsageLimitCheckController),
+    ThreadAccountController: Object.assign(ThreadAccountController, ThreadAccountController),
     ThreadCiRefreshController: Object.assign(ThreadCiRefreshController, ThreadCiRefreshController),
     ThreadRunNextController: Object.assign(ThreadRunNextController, ThreadRunNextController),
     StepHoldAnswerController: Object.assign(StepHoldAnswerController, StepHoldAnswerController),
@@ -111,6 +114,7 @@ const Threads = {
     ContinueTurnController: Object.assign(ContinueTurnController, ContinueTurnController),
     WipRescueDismissController: Object.assign(WipRescueDismissController, WipRescueDismissController),
     RestoreRetryController: Object.assign(RestoreRetryController, RestoreRetryController),
+    RebuildElsewhereController: Object.assign(RebuildElsewhereController, RebuildElsewhereController),
     ThreadLogController: Object.assign(ThreadLogController, ThreadLogController),
     NewThreadController: Object.assign(NewThreadController, NewThreadController),
     NewThreadFormController: Object.assign(NewThreadFormController, NewThreadFormController),

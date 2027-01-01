@@ -43,6 +43,7 @@ use App\Services\Threads\ThreadFactory;
 use App\Services\Threads\ThreadMessageSender;
 use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadTurns;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -454,6 +455,7 @@ it('saves the start page of a person with several repositories', function (): vo
 
 it('saves a thread with Linear tickets, and one that holds a ticket for an answer', function (): void {
     LinearOauthConnection::factory()->create();
+    Http::fake(['api.linear.app/graphql' => Http::response(['data' => []])]);
     $thread = named(Thread::factory()->create(['title' => 'Add team invites', 'owner_user_id' => test()->jane->id, 'created_by_user_id' => test()->jane->id]), 'thread01');
     YakTask::factory()->create(['thread_id' => $thread->id]);
     ThreadLinearIssue::factory()->create(['thread_id' => $thread->id, 'identifier' => 'ENG-101', 'title' => 'Invite teammates by email', 'state_name' => 'In Progress', 'state_type' => 'started', 'assignee_name' => 'Jane Cooper', 'refreshed_at' => now()]);

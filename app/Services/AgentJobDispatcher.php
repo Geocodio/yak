@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Jobs\ResearchFollowUpJob;
 use App\Jobs\ResearchYakJob;
+use App\Jobs\Reviews\PickReviewCasesJob;
+use App\Jobs\Reviews\RecordReviewVideoJob;
 use App\Jobs\RunYakJob;
 use App\Jobs\RunYakReviewJob;
 use App\Jobs\SetupYakJob;
@@ -14,9 +16,9 @@ use InvalidArgumentException;
 use SplObjectStorage;
 
 /**
- * Single choke point for dispatching the five "claiming" agent jobs —
+ * Single choke point for dispatching the "claiming" agent jobs —
  * RunYakJob, ResearchYakJob, ResearchFollowUpJob, RunYakReviewJob,
- * SetupYakJob — the only jobs
+ * PickReviewCasesJob, RecordReviewVideoJob, SetupYakJob — the only jobs
  * that atomically claim a Pending task via App\Jobs\Concerns\ClaimsTask
  * (change 0). That atomicity is what makes it safe for
  * `yak:reap-lost-pending` to re-dispatch one of these against a task that
@@ -58,6 +60,8 @@ class AgentJobDispatcher
         ResearchYakJob::class => true,
         ResearchFollowUpJob::class => true,
         RunYakReviewJob::class => true,
+        PickReviewCasesJob::class => true,
+        RecordReviewVideoJob::class => true,
         SetupYakJob::class => true,
     ];
 
@@ -69,7 +73,7 @@ class AgentJobDispatcher
      * straggler message) and yak:resume-interrupted-tasks (deciding what to
      * resume).
      *
-     * @return array<int, class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|SetupYakJob>>
+     * @return array<int, class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|PickReviewCasesJob|RecordReviewVideoJob|SetupYakJob>>
      */
     public static function claimableJobClasses(): array
     {
@@ -94,7 +98,7 @@ class AgentJobDispatcher
     private static ?string $lastQueuedUuid = null;
 
     /**
-     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|SetupYakJob>  $jobClass
+     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|PickReviewCasesJob|RecordReviewVideoJob|SetupYakJob>  $jobClass
      */
     public function dispatch(YakTask $task, string $jobClass): void
     {
@@ -108,7 +112,7 @@ class AgentJobDispatcher
      * so a stale `dispatched_at`/null `queue_job_uuid` afterwards can't
      * make the sweep re-dispatch it.
      *
-     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|SetupYakJob>  $jobClass
+     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|PickReviewCasesJob|RecordReviewVideoJob|SetupYakJob>  $jobClass
      */
     public function dispatchSync(YakTask $task, string $jobClass): void
     {
@@ -116,7 +120,7 @@ class AgentJobDispatcher
     }
 
     /**
-     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|SetupYakJob>  $jobClass
+     * @param  class-string<RunYakJob|ResearchYakJob|ResearchFollowUpJob|RunYakReviewJob|PickReviewCasesJob|RecordReviewVideoJob|SetupYakJob>  $jobClass
      */
     private function send(YakTask $task, string $jobClass, bool $sync): void
     {

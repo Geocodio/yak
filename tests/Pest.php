@@ -25,6 +25,7 @@ use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\Repos\RepositoryAccess;
 use Carbon\CarbonImmutable;
+use Illuminate\Cache\ArrayStore;
 use Illuminate\Filesystem\LocalFilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -67,6 +68,9 @@ pest()->extend(TestCase::class)
         // Thread tests never reach Incus or the pipe broker. Tests that need
         // the real Redis streams construct RedisBrokerStreams themselves.
         app()->singleton(SandboxManager::class, FakeSandboxManager::class);
+
+        // Wide enough for the addresses that the tests give their sandboxes. The tests of the check set their own.
+        config(['yak.sandbox.networks' => implode(',', array_map(fn (int $number): string => "runner-{$number}=10.0.0.0/8", range(1, 10)))]);
 
         // tests/Harness/diagnose.php runs the tests again at moments where dates go wrong.
         if (getenv('YAK_TEST_NOW') !== false) {
@@ -389,6 +393,13 @@ function bindConfigSnapshot(ConfigSnapshot $snapshot): void
             return $this->fixedSnapshot;
         }
     });
+}
+
+/** From here on only the stored config answers. A read from GitHub fails the test. */
+function allowOnlyStoredConfig(): void
+{
+    $stored = app(RepositoryConfig::class)->fromStorage(new Repository);
+    test()->mock(RepositoryConfig::class)->shouldReceive('fromStorage')->andReturn($stored);
 }
 
 /**
@@ -811,4 +822,19 @@ function reachableServer(string $server, array $reading = []): void
 function withoutPageAddress(string|false $body): string
 {
     return (string) preg_replace('/"url":"(?:[^"\\\\]|\\\\.)*","version"/', '"url":"","version"', (string) $body);
+}
+
+/** The Redis cache gives a number back as a string, and the array cache of the tests does not. */
+function cacheNumbersAsRedisDoes(): void
+{
+    Cache::extend('numbers-as-strings', fn () => Cache::repository(new class extends ArrayStore
+    {
+        public function get($key)
+        {
+            $value = parent::get($key);
+
+            return is_int($value) || is_float($value) ? (string) $value : $value;
+        }
+    }));
+    config()->set(['cache.stores.numbers-as-strings' => ['driver' => 'numbers-as-strings'], 'cache.default' => 'numbers-as-strings']);
 }

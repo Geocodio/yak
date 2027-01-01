@@ -36,6 +36,10 @@ class VisibilityRoutes
         'threads.claim' => ['POST', '/threads/{thread}/claim', [], 302],
         'threads.draft.update' => ['PUT', '/threads/{thread}/draft', ['body' => 'A reply'], 204],
         'threads.title.update' => ['PATCH', '/threads/{thread}/title', ['title' => 'Renamed'], 302],
+        'threads.project.update' => ['PUT', '/threads/{thread}/project', [], 302],
+        'threads.project.make' => ['POST', '/threads/{thread}/project', ['name' => 'A project'], 302],
+        'threads.project.linear' => ['POST', '/threads/{thread}/project/linear', [], 302],
+        'threads.project.files.retry' => ['POST', '/threads/{thread}/project/files/retry', [], 302],
         'threads.close' => ['POST', '/threads/{thread}/close', [], 302],
         'threads.reopen' => ['POST', '/threads/{thread}/reopen', [], 302],
         'threads.destroy' => ['DELETE', '/threads/{thread}', [], 302],
@@ -90,6 +94,7 @@ class VisibilityRoutes
         'threads.claude.try-now' => ['POST', '/threads/{thread}/claude/try-now'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
+        'threads.rebuild-elsewhere' => ['POST', '/threads/{thread}/rebuild-elsewhere'],
         'threads.repositories.update' => ['PATCH', '/threads/{thread}/repositories/{repository}', ['role' => 'context'], 302],
         'threads.repositories.retry' => ['POST', '/threads/{thread}/repositories/{repository}/retry', [], 302],
         'threads.repository-access.ask' => ['POST', '/threads/{thread}/repository-access/ask', ['repo' => 'acme/docs'], 302],
@@ -116,7 +121,6 @@ class VisibilityRoutes
         'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
         'threads.review-items.reply.post' => ['POST', '/threads/{thread}/review-items/999999/reply', [], 404],
         'threads.pull-requests.order' => ['PUT', '/threads/{thread}/pull-requests/order', ['order' => [999999]], 302],
-        'threads.pull-requests.mark-reviewed' => ['POST', '/threads/{thread}/pull-requests/7/mark-reviewed', [], 422],
         'threads.pull-requests.fix' => ['POST', '/threads/{thread}/pull-requests/{row}/fix', [], 202],
         'threads.pull-requests.merge' => ['POST', '/threads/{thread}/pull-requests/{row}/merge', ['head_sha' => 'abc1234'], 202],
         'threads.pull-requests.merge-all' => ['POST', '/threads/{thread}/pull-requests/merge-all', ['heads' => ['1' => 'abc1234']], 422],
@@ -152,6 +156,7 @@ class VisibilityRoutes
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
         'threads.usage-limit.check' => ['POST', '/threads/{thread}/usage-limit/check'],
+        'threads.account.update' => ['PUT', '/threads/{thread}/account', ['claude_account_id' => 1]],
         'threads.cancel' => ['POST', '/threads/{thread}/cancel'],
         'threads.move' => ['POST', '/threads/{thread}/move', ['repo' => 'nope']],
         'threads.setup-and-continue' => ['POST', '/threads/{thread}/setup-and-continue'],
@@ -265,6 +270,8 @@ class VisibilityRoutes
         return [
             // Sign-in and OAuth hand-offs: no thread data.
             'auth.google', 'auth.google.callback', 'auth.linear.redirect', 'auth.linear.callback',
+            // Closes only threads that the list of the page shows the person, and answers with a number. ErrorFixesTest covers which ones.
+            'observations.close',
             // Deploy-wide configuration screens: repositories, skills, MCP, prompts, channels, health, settings.
             'channels', 'health', 'health.refresh', 'health.check.refresh',
             // The answer comes from GitHub and says nothing about a thread. RepositoryAccessSweepTest covers who sees which repository.
@@ -285,11 +292,14 @@ class VisibilityRoutes
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
             // One server and its template copies, with the totals that the swept servers.index shows; ServersPageTest covers that members see no repository name.
-            'servers.show', 'servers.copies.retry',
+            'servers.show', 'servers.copies.retry', 'servers.settings.update', 'servers.drain.store', 'servers.drain.destroy',
             // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
             'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.apply-prompts', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
             'review-findings.rating',
+            // One pull request as GitHub shows it to this person, with their own draft. ReviewPageTest covers who sees which repository, and only a thread the person can open is linked.
+            'reviews.show', 'reviews.files', 'reviews.tree', 'reviews.content', 'reviews.images.show', 'reviews.linear-issues',
+            'reviews.viewed', 'reviews.comments.save', 'reviews.comments.delete', 'reviews.submit', 'reviews.ask', 'reviews.merge', 'reviews.link-issue', 'reviews.unlink-issue', 'reviews.self-review', 'reviews.fixes',
             // Account usage readings, no thread data; UsageLimitsPageTest covers that a person sees only their own and the shared accounts.
             'usage',
             // Covering a shared account with one's own, no thread data; the controller checks who may start and stop a cover.
@@ -349,6 +359,8 @@ class VisibilityRoutes
             'shared-files.mermaid',
             // Admin-only people list and role change; user records only, no thread data.
             'settings.people', 'settings.people.update',
+            // Admin-only dataset logins: names and who asks for them, never a value; no thread data.
+            'settings.dataset-logins', 'settings.dataset-logins.store', 'settings.dataset-logins.update', 'settings.dataset-logins.destroy',
             // Creates a task; reads nothing of another person's thread.
             // Token-only public image roles for PR bodies; the route lists nothing and resolves by a 26 character token.
             'artifacts.public',
@@ -557,7 +569,7 @@ class VisibilityRoutes
      */
     public static function lists(): array
     {
-        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas'];
+        return ['tasks', 'threads.list', 'threads.log', 'deployments', 'costs', 'analytics', 'system', 'servers.index', 'pr-reviews', 'observations', 'palette.search', 'ideas', 'observations.open'];
     }
 
     /**

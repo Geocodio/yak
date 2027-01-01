@@ -22,26 +22,16 @@ function fakeSandboxReturningPorcelain(string $stdout, int $exit = 0): IncusSand
     };
 }
 
-test('returns false when git status is clean', function () {
-    $sandbox = fakeSandboxReturningPorcelain('');
+test('reads any line of git status as an uncommitted change', function (string $porcelain, bool $isDirty) {
+    $sandbox = fakeSandboxReturningPorcelain($porcelain);
 
-    $dirty = GitOperations::hasUncommittedChanges($sandbox, 'task-1', '/workspace');
-
-    expect($dirty)->toBeFalse();
-    expect($sandbox->lastCommand)->toContain('git status --porcelain');
-});
-
-test('returns true when git status shows modifications', function () {
-    $sandbox = fakeSandboxReturningPorcelain(" M app/Foo.php\n?? new-file.txt\n");
-
-    expect(GitOperations::hasUncommittedChanges($sandbox, 'task-1', '/workspace'))->toBeTrue();
-});
-
-test('returns true when only untracked files are present', function () {
-    $sandbox = fakeSandboxReturningPorcelain("?? unstaged.txt\n");
-
-    expect(GitOperations::hasUncommittedChanges($sandbox, 'task-1', '/workspace'))->toBeTrue();
-});
+    expect(GitOperations::hasUncommittedChanges($sandbox, 'task-1', '/workspace'))->toBe($isDirty)
+        ->and($sandbox->lastCommand)->toContain('git status --porcelain');
+})->with([
+    'clean' => ['', false],
+    'modifications' => [" M app/Foo.php\n?? new-file.txt\n", true],
+    'only untracked files' => ["?? unstaged.txt\n", true],
+]);
 
 test('throws when the git command exits non-zero', function () {
     $sandbox = fakeSandboxReturningPorcelain('fatal: not a git repository', exit: 128);

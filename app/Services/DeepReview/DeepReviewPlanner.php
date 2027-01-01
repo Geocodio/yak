@@ -41,14 +41,14 @@ class DeepReviewPlanner
         $excludes = $repository->settings()->reviewPathExcludes() ?? (array) config('yak.pr_review.default_path_excludes', []);
         foreach ($fastReview->findings as $finding) {
             if ($finding->severity === 'must_fix' && ! PathMatcher::matches($finding->file, $excludes)) {
-                $reasons[] = ['code' => 'must_fix', 'text' => 'the first review found a problem that blocks the merge'];
+                $reasons[] = ['code' => 'must_fix', 'text' => 'the first check found a problem that blocks the merge'];
                 break;
             }
         }
 
         $request = DeepReviewRequest::fromAgentOutput($agentOutput);
         if ($request->requested) {
-            $reasons[] = ['code' => 'fast_pass_asked', 'text' => 'the first review asked for a closer look'];
+            $reasons[] = ['code' => 'fast_pass_asked', 'text' => 'the first check asked for a closer look'];
         }
 
         $lines = $diffStats['code_lines'] ?? $diffStats['lines_added'] + $diffStats['lines_removed'];

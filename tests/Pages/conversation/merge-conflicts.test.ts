@@ -26,7 +26,7 @@ test.describe('merge conflicts of the pull request', () => {
         await yak.open('thread/conversation/conflicts-resolved');
         await expect(page.getByTestId('milestone-conflicts_resolved')).toHaveText('Conflicts resolved');
         await expect(page.getByTestId('milestone-pushed').last()).toHaveText('Pushed a41c9e2');
-        await expect(page.getByTestId('milestone-checks_running')).toHaveText('Checks running');
+        await expect(page.getByTestId('milestone-checks_running')).toHaveText('CI is running');
         await expect(page.getByTestId('thread-working-bar')).toHaveCount(0);
     });
 

@@ -4,6 +4,7 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $role = fn (string $path): string => base_path("ansible/roles/{$path}");
 
@@ -60,18 +61,15 @@ it('tells the app about the runners that have a certificate, and about no others
     $tasks = $unprivileged(Yaml::parseFile($role('yak-container/tasks/incus-client.yml')));
     foreach ($tasks as &$task) {
         if (isset($task['ansible.builtin.template'])) {
-            $task['ansible.builtin.template']['src'] = $role('yak-container/templates/incus-config.yml.j2');
+            $task = AnsibleRender::template($task['ansible.builtin.template']['dest'], $role('yak-container/templates/incus-config.yml.j2')) + ['when' => $task['when']];
         }
     }
     unset($task);
 
     // The env file block and the volumes, as the role's env file and containers read them.
     preg_match('/{% if yak_incus_servers.*?{% endif %}\n/s', File::get($role('yak-container/templates/env.j2')), $block);
-    $tasks[] = ['name' => 'Render', 'ansible.builtin.copy' => [
-        'content' => $block[0] . '{% for volume in yak_container_base_volumes %}{{ volume }}' . "\n" . '{% endfor %}',
-        'dest' => '{{ out }}/rendered',
-    ]];
-    $vars = ['yak_servers' => ['runner-1' => ['link' => '10.90.0.2'], 'true' => ['link' => '10.90.0.3']]];
+    $tasks[] = AnsibleRender::content('rendered', $block[0] . '{% for volume in yak_container_base_volumes %}{{ volume }}' . "\n" . '{% endfor %}');
+    $vars = ['yak_servers' => ['runner-1' => ['link' => '10.90.0.2', 'subnet' => '10.101.0.0/24'], 'true' => ['link' => '10.90.0.3', 'subnet' => '10.102.0.0/24']]];
     // Play variables, since extra variables would beat what the tasks set.
     $role = ['yak_container_base_volumes' => ['/data:/data']] + Arr::only($defaults, ['yak_incus_servers', 'yak_container_incus_volumes']);
 
@@ -83,15 +81,17 @@ it('tells the app about the runners that have a certificate, and about no others
         $result = $run();
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
 
-        $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached) . "\n";
+        $env = $reached === [] ? '' : "INCUS_CONF={$dir}/client\nYAK_SANDBOX_SERVERS=" . implode(',', $reached)
+            . "\nYAK_SANDBOX_NETWORKS=" . implode(',', array_intersect_key(['runner-1' => 'runner-1=10.101.0.0/24', 'true' => 'true=10.102.0.0/24'], array_flip($reached))) . "\n";
         $mount = $reached === [] ? '' : "{$dir}/client:{$dir}/client:ro\n";
-        expect(File::get("{$dir}/rendered"))->toBe("{$env}/data:/data\n{$mount}")
+        $rendered = AnsibleRender::files($result->output());
+        expect($rendered['rendered'])->toBe("{$env}/data:/data\n{$mount}")
             ->and(collect(File::files("{$dir}/client/servercerts"))->map->getFilename()->sort()->values()->all())
             ->toBe(collect(array_intersect($stored, ['runner-1', 'true']))->map(fn ($name) => "{$name}.crt")->sort()->values()->all())
-            ->and(File::exists("{$dir}/client/config.yml"))->toBe($reached !== []);
+            ->and(array_key_exists("{$dir}/client/config.yml", $rendered))->toBe($reached !== []);
 
         if ($reached !== []) {
-            $config = Yaml::parseFile("{$dir}/client/config.yml");
+            $config = Yaml::parse($rendered["{$dir}/client/config.yml"]);
             expect($config['default-remote'])->toBe('local')
                 ->and($config['remotes']['local']['addr'])->toBe('unix://')
                 ->and(array_keys($config['remotes']))->toBe(['local', ...$reached])
@@ -109,37 +109,49 @@ it('tells the app about the runners that have a certificate, and about no others
     'none with a certificate' => [['runner-1', 'true'], [], []],
 ])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
-it('stores only one certificate of what a runner returns', function (Closure $content, bool $isStored) use ($role, $ansible, $unprivileged, $certificate) {
+it('stores only one certificate of what a runner returns', function () use ($role, $ansible, $unprivileged, $certificate) {
     $tasks = collect($unprivileged(Yaml::parseFile($role('incus/tasks/runner.yml'))))->keyBy('name')->only([
         'Check the Incus certificate of the runner',
         'Encode the Incus certificate of the runner again',
         'Store the Incus certificate of the runner on the main server',
-    ])->values()->all();
+    ])->map(fn (array $task): array => isset($task['ansible.builtin.copy'])
+        ? AnsibleRender::content($task['ansible.builtin.copy']['dest'], $task['ansible.builtin.copy']['content'])
+        : $task)->values()->all();
     $pem = $certificate();
+    // A certificate that OpenSSL reads and that is too large only for its many names.
+    $names = implode(',', array_map(fn (int $number): string => "DNS:host-{$number}.example", range(1, 500)));
+    $oversized = Process::run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '1', '-subj', '/CN=runner', '-addext', "subjectAltName={$names}", '-keyout', '/dev/null'])->output();
+    expect($oversized)->toStartWith('-----BEGIN CERTIFICATE-----');
 
-    $vars = ['incus_server_certificate' => ['content' => base64_encode($content($pem))]];
+    // One host of one run for each answer of a runner: a refused answer stops only its own host.
+    $answers = [
+        'good' => $pem,
+        'two-certificates' => $pem . $pem,
+        'key-behind-it' => "{$pem}-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n",
+        'text-before-it' => "remotes:\n{$pem}",
+        'no-certificate-inside' => "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n",
+        'too-large' => $oversized,
+    ];
+    $hosts = array_map(fn (string $answer): array => ['incus_server_certificate' => ['content' => base64_encode($answer)]], $answers);
 
-    $ansible([], $tasks, $vars, function (string $dir, Closure $run) use ($pem, $isStored) {
+    $ansible([], $tasks, [], function (string $dir, Closure $run) use ($pem, $hosts) {
+        $inventory = Yaml::parseFile("{$dir}/hosts.yml");
+        $inventory['all']['hosts'] = $hosts;
+        File::put("{$dir}/hosts.yml", Yaml::dump($inventory, 8));
+        File::put("{$dir}/play.yml", str_replace('hosts: yak', 'hosts: all', File::get("{$dir}/play.yml")));
+
         $result = $run();
-        $stored = "{$dir}/client/servercerts/yak.crt";
 
-        expect($result->successful())->toBe($isStored, $result->output())
-            ->and(File::exists($stored))->toBe($isStored);
-        if ($isStored) {
-            expect(File::get($stored))->toBe($pem);
+        expect($result->successful())->toBeFalse($result->output())
+            ->and(AnsibleRender::files($result->output()))->toBe(["{$dir}/client/servercerts/good.crt" => $pem]);
+        foreach (array_keys($hosts) as $host) {
+            expect($result->output())->toMatch('/^' . $host . ' +:.* failed=' . ($host === 'good' ? 0 : 1) . ' /m');
         }
     });
-})->with([
-    'the certificate' => [fn (string $pem) => $pem, true],
-    'two certificates' => [fn (string $pem) => $pem . $pem, false],
-    'a key behind it' => [fn (string $pem) => "{$pem}-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n", false],
-    'text before it' => [fn (string $pem) => "remotes:\n{$pem}", false],
-    'no certificate inside' => [fn () => "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n", false],
-    'too large' => [fn () => "-----BEGIN CERTIFICATE-----\n" . str_repeat('A', 9000) . "\n-----END CERTIFICATE-----\n", false],
-])->skip($withoutAnsible, 'ansible-playbook is not installed');
+})->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('leaves a deploy without runners as it was', function () use ($role, $ansible) {
-    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')));
+    $tasks = collect(Yaml::parseFile($role('yak-container/tasks/main.yml')))->flatMap(fn (array $task): array => [$task, ...($task['block'] ?? [])]);
     $import = $tasks->first(fn (array $task) => ($task['ansible.builtin.import_tasks'] ?? null) === 'incus-client.yml');
     $import['ansible.builtin.import_tasks'] = $role('yak-container/tasks/incus-client.yml');
     $volumes = $tasks->firstWhere('name', 'Run Yak container')['community.docker.docker_container']['volumes'];
@@ -157,19 +169,20 @@ it('leaves a deploy without runners as it was', function () use ($role, $ansible
 
     $ansible([], [
         $import,
-        ['name' => 'Env file', 'ansible.builtin.template' => ['src' => $role('yak-container/templates/env.j2'), 'dest' => '{{ out }}/env']],
-        ['name' => 'Env file of today', 'ansible.builtin.template' => ['src' => '{{ out }}/today.j2', 'dest' => '{{ out }}/today']],
-        ['name' => 'Volumes', 'ansible.builtin.copy' => ['content' => '{{ (' . trim($volumes, '{} ') . ') | to_json }}', 'dest' => '{{ out }}/volumes']],
+        AnsibleRender::template('env', $role('yak-container/templates/env.j2')),
+        AnsibleRender::content('today', "{{ lookup('ansible.builtin.template', out ~ '/today.j2') }}"),
+        AnsibleRender::content('volumes', '{{ (' . trim($volumes, '{} ') . ') | to_json }}'),
     ], $stubs, function (string $dir, Closure $run) use ($today) {
         File::put("{$dir}/today.j2", $today);
         // A certificate that an earlier runner left behind changes nothing either.
         File::put("{$dir}/client/servercerts/runner-1.crt", 'certificate');
 
         $result = $run();
+        $rendered = AnsibleRender::files($result->output());
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput())
-            ->and(File::get("{$dir}/env"))->toBe(File::get("{$dir}/today"))->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')
+            ->and($rendered['env'])->toBe($rendered['today'])->not->toContain('INCUS_CONF')->not->toContain('YAK_SANDBOX_SERVERS')->not->toContain('YAK_SANDBOX_NETWORKS')
             ->and(File::exists("{$dir}/client/config.yml"))->toBeFalse()
-            ->and(json_decode(File::get("{$dir}/volumes"), true))->toBe([
+            ->and(json_decode($rendered['volumes'], true))->toBe([
                 '/home/yak/data:/data',
                 '/home/yak/.claude:/home/yak/.claude',
                 '/home/yak/logs:/app/storage/logs',

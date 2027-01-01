@@ -3,6 +3,7 @@
 namespace App\Services\Threads;
 
 use App\Channels\GitHub\PullRequestAuthor;
+use App\DataTransferObjects\SandboxReference;
 use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\ThreadBlockReason;
@@ -90,30 +91,64 @@ class ThreadRecovery
      * request Claude never read goes along with its files, because the session does not hold it. A turn for an event on
      * a pull request stays one, so the same work follows it, and pinned notes go out as notes again.
      *
+     * Without a `$user` nobody pressed a button and Yak goes on by itself: the new turn keeps the driver and the
+     * requester of the failed one.
+     *
      * @throws ThreadActionRefused
      */
-    public function retryFailedRequest(Thread $thread, TaskRun $failedRun, User $user): TaskRun
+    public function retryFailedRequest(Thread $thread, TaskRun $failedRun, ?User $user): TaskRun
     {
+        $driver = $user ?? $failedRun->driver;
         $head = $thread->headTask() ?? throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_CONTINUE, 'There is nothing to continue.');
         $recordingIntent = app(WalkthroughTurn::class)->recordingIntent($failedRun);
 
-        if ($recordingIntent === 'record_walkthrough_and_open_pr') {
+        if ($recordingIntent === 'record_walkthrough_and_open_pr' && $user !== null) {
             app(OpenPullRequest::class)->assertMayPublish($thread, $user);
         }
 
+        // Whoever presses Retry vouches for no text of others, so the request stays that of its author: that decides whose
+        // accounts the turn may use, and whether connections are on.
+        $speaker = TurnRequester::of($failedRun);
+        // Text that Yak wrote has nobody, also when the turn stored where it came from.
+        $speaker = $speaker->user === null && in_array($speaker->source, PendingSteeringMessage::YAK_SOURCES, true) ? TurnSpeaker::nobody() : $speaker;
+
+        // Yak's own text goes on with the work of the author of the brief, or of who started a main thread. When somebody
+        // else wrote into the failed turn, Claude still knows their words, so the new turn works for nobody.
+        $workFor = $speaker->isNobody() ? ($thread->isChild() ? ActiveRequester::ofSubThread($thread) : PullRequestAuthor::forThread($thread)) : null;
+
+        $writer = $speaker->isNobody() ? ActiveRequester::writerOf($failedRun, $workFor) : null;
+
+        // A reply to background agents has a writer too: the person whose turn started them.
+        if ($speaker->isNobody() && $writer?->id !== $workFor?->id) {
+            $speaker = TurnSpeaker::betweenThreads($writer);
+        }
+
+        // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
+        // a comment. Only in a sub-thread does Yak's own text use somebody's accounts.
+        $accountsOf = $speaker->user ?? ($thread->isChild() ? $workFor : null);
+        $takesCommentsOnlyOf = $accountsOf?->is($driver) === true ? null : $accountsOf;
+
+        // What happens after a turn follows from its kind, so a turn that goes on by itself keeps it, and so does the first
+        // turn of a sub-thread, whose work ends in another way than that of a later message.
+        $kind = match (true) {
+            $failedRun->kind === TaskRunKind::AgentFollowUp => null,
+            $user === null, $thread->isChild() && $failedRun->kind === TaskRunKind::Initial, $failedRun->kind === TaskRunKind::RepositoryEvent => $failedRun->kind,
+            default => null,
+        };
+
         if ($recordingIntent !== null) {
-            return $this->startAfter($thread, $failedRun, $head, $user, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true);
+            return $this->startAfter($thread, $failedRun, $head, $driver, YakPromptBuilder::recordWalkthroughPrompt(skipsFilming: $thread->walkthrough_filming_skipped_at !== null), 'Record a walkthrough', $recordingIntent, queuesAdvance: true, speaker: $user === null ? $speaker : null, kind: $kind, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
         }
 
         $noteIds = $this->notes->readyIdsOf($thread, $failedRun);
 
         // The failed turn gave its notes back, so they go out as a set again: only then does Claude report on each of them.
-        if ($noteIds !== []) {
+        if ($noteIds !== [] && $driver !== null) {
             if ((int) $failedRun->getAttribute('assistant_turns') === 0) {
                 $this->giveBackWhatWentInFront($thread, $head, $failedRun);
             }
 
-            $this->notes->send($thread, $user, (string) Str::uuid(), $noteIds);
+            $this->notes->send($thread, $driver, (string) Str::uuid(), $noteIds);
 
             return TaskRun::query()->where('thread_id', $thread->id)->latest('id')->firstOrFail();
         }
@@ -131,26 +166,8 @@ class ThreadRecovery
         // An event on a pull request goes along with its text also when Claude read it: that text says what the end of
         // the turn has to do, such as the notice that CI still fails.
         if (blank($failedRun->prompt) || ($wasRead && ! $isRepositoryEvent)) {
-            return $this->startAfter($thread, $failedRun, $head, $user, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true);
+            return $this->startAfter($thread, $failedRun, $head, $driver, 'Continue.', 'Continue.', $intent, $movePlan, queuesAdvance: true, speaker: $user === null ? $speaker : null, kind: $kind, takesCommentsOnlyOf: $user === null ? $takesCommentsOnlyOf : null);
         }
-
-        // Whoever presses Retry vouches for no text of others, so the request stays that of its author: that decides whose
-        // accounts the turn may use, and whether connections are on.
-        $speaker = TurnRequester::of($failedRun);
-        // Text that Yak wrote has nobody, also when the turn stored where it came from.
-        $speaker = $speaker->user === null && in_array($speaker->source, PendingSteeringMessage::YAK_SOURCES, true) ? TurnSpeaker::nobody() : $speaker;
-
-        // Yak's own text goes on with the work of the author of the brief, or of who started a main thread. When somebody
-        // else wrote into the failed turn, Claude still knows their words, so the new turn works for nobody.
-        $workFor = $speaker->isNobody() ? ($thread->isChild() ? ActiveRequester::ofSubThread($thread) : PullRequestAuthor::forThread($thread)) : null;
-
-        if ($workFor !== null && ActiveRequester::writerOf($failedRun, $workFor) === null) {
-            $speaker = TurnSpeaker::betweenThreads(null);
-        }
-
-        // Who presses Retry on the request of somebody else must not put words into a turn with that person's accounts by
-        // a comment. Only in a sub-thread does Yak's own text use somebody's accounts.
-        $accountsOf = $speaker->user ?? ($thread->isChild() ? $workFor : null);
 
         $prompt = ThreadTurnMessage::query()->where('task_run_id', $failedRun->id)->where('kind', TurnMessageKind::Prompt)->oldest('id')->first();
         $isConnectionReady = $prompt !== null && ConnectionReadyTurn::isFor($prompt);
@@ -162,9 +179,9 @@ class ThreadRecovery
             $thread,
             $failedRun,
             $head,
-            $user,
+            $driver,
             'Continue. The last turn ended before you ' . ($wasRead ? 'finished' : 'read') . " its request, which was:\n\n" . SpeakerLine::quoted((string) $failedRun->prompt),
-            $speaker->user?->is($user) === true && ! $isConnectionReady ? 'Continue.' : $prompt?->text,
+            $speaker->user?->is($driver) === true && ! $isConnectionReady ? 'Continue.' : $prompt?->text,
             $intent,
             function (ThreadTurnMessage $message) use ($thread, $failedRun, $movePlan, $prompt): void {
                 $movePlan($message);
@@ -179,9 +196,9 @@ class ThreadRecovery
             },
             queuesAdvance: true,
             speaker: $speaker,
-            kind: $isRepositoryEvent ? TaskRunKind::RepositoryEvent : null,
+            kind: $kind,
             sendKey: $cardKey,
-            takesCommentsOnlyOf: $accountsOf?->is($user) === true ? null : $accountsOf,
+            takesCommentsOnlyOf: $takesCommentsOnlyOf,
         );
     }
 
@@ -220,13 +237,17 @@ class ThreadRecovery
      *
      * @throws ThreadActionRefused
      */
-    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
+    private function startAfter(Thread $thread, TaskRun $lastRun, YakTask $head, ?User $user, string $prompt, ?string $shownText, ?string $intent = null, ?Closure $storeAttachments = null, bool $queuesAdvance = false, ?TurnSpeaker $speaker = null, ?TaskRunKind $kind = null, ?string $sendKey = null, ?User $takesCommentsOnlyOf = null): TaskRun
     {
         try {
-            // The button goes on with what the stopped turn did, so it lifts no limit of an automation that a person's own request had not lifted.
-            $keepsLimits = TurnRequester::keepsAutomationLimits($lastRun);
+            $speaker ??= $user === null ? TurnSpeaker::nobody() : TurnSpeaker::person($user);
 
-            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker ?? TurnSpeaker::person($user, $keepsLimits ? PendingSteeringMessage::AUTOMATION_SOURCE : null), queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
+            // The new turn goes on with what the stopped one did, so it lifts no limit of an automation that a person's own request had not lifted.
+            if ($speaker->user !== null && TurnRequester::keepsAutomationLimits($lastRun)) {
+                $speaker = TurnSpeaker::person($speaker->user, PendingSteeringMessage::AUTOMATION_SOURCE);
+            }
+
+            return $this->turns->start($head, $prompt, $user, null, $kind, shownText: $shownText, intent: $intent, storeAttachments: $storeAttachments, sendKey: $sendKey, speaker: $speaker, queuesAdvance: $queuesAdvance, takesCommentsOnlyOf: $takesCommentsOnlyOf);
         } catch (HeldStepWaits) {
             throw HoldAnswerers::refusal($thread, $user);
         } catch (ThreadBusy) {
@@ -288,7 +309,8 @@ class ThreadRecovery
             }
 
             $needsRestore = $locked->blocked_reason === ThreadBlockReason::RestoreFailed
-                || in_array($locked->sandbox_state, [ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
+                || in_array($locked->sandbox_state, [ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)
+                || ($locked->sandboxServer() !== SandboxReference::LOCAL && $locked->hasUnfinishedRestore());
 
             if (! $needsRestore) {
                 throw ThreadActionRefused::because(ThreadActionRefused::NOTHING_TO_RESTORE, 'Nothing needs restoring.');

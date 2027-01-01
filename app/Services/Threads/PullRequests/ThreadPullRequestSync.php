@@ -117,7 +117,8 @@ class ThreadPullRequestSync
 
         // Yak can push a commit in the moment before it hears of the end; the pull request does not have that commit.
         if ($row->last_pushed_sha !== null && $row->thread !== null) {
-            $row->recordPush($row->thread, $row->last_pushed_sha);
+            $row->leaveEndedPullRequest($row->thread, $row->last_pushed_sha);
+            $row->save();
         }
 
         RefreshSiblingBlocksJob::dispatch($row->thread_id);

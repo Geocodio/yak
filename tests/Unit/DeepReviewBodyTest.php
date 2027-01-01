@@ -55,7 +55,8 @@ it('renders a traced proof without a command', function () {
 
 it('renders raised-by with run counts', function () {
     expect(DeepReviewBody::raisedBy(bodyCandidate(), bodyPlan()))->toBe('logic (3 of 3 runs), security')
-        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['security#1']])))->toBe('security');
+        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['security#1']])))->toBe('security')
+        ->and(DeepReviewBody::raisedBy(bodyCandidate(['raised_by' => ['logic#1']]), new DeepReviewPlan(true, [], true, [['name' => 'logic', 'model' => 'fable', 'runs' => 2, 'file_orders' => []]], [])))->toBe('logic (1 of 2 runs)');
 });
 
 it('labels a consider finding as a nitpick', function () {
@@ -78,7 +79,7 @@ it('appends the suggestion fences after the claim', function () {
 it('builds fast replies for each outcome', function () {
     $fast = ['source' => 'fast', 'fast_finding' => 1];
 
-    expect(DeepReviewBody::fastReply(bodyCandidate($fast)))->toStartWith('**Reproduced.**')
+    expect(DeepReviewBody::fastReply(bodyCandidate($fast)))->toStartWith('**Reproduced.**')->not->toContain('Found by')
         ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'traced', 'proof_command' => null])))->toStartWith('**Confirmed by tracing.**')
         ->and(DeepReviewBody::fastReply(bodyCandidate($fast + ['outcome' => 'refuted', 'evidence' => 'The guard sits two lines up.'])))
         ->toStartWith('**Withdrawn.** The guard sits two lines up.')->toContain('Please resolve this thread.')
@@ -87,7 +88,7 @@ it('builds fast replies for each outcome', function () {
 
 it('words the failure comment', function () {
     expect(DeepReviewBody::failureComment('The result file was invalid.'))
-        ->toBe('**The deep review did not finish.** The result file was invalid. The first review above stands.');
+        ->toBe('**The deep check did not finish.** The result file was invalid. The first check above stands.');
 });
 
 it('renders the review body parts', function () {
@@ -100,23 +101,23 @@ it('renders the review body parts', function () {
     $body = DeepReviewBody::review(
         bodyPlan(), $result, [bodyCandidate()], [bodyCandidate(['file' => 'app/Other.php', 'line' => 0])], 2,
         [bodyCandidate(['source' => 'fast', 'fast_finding' => 3, 'outcome' => 'refuted', 'evidence' => 'Guarded earlier.'])],
-        "<details><summary>Yak review policy</summary>\n\nMode: shadow.\n</details>", null, "---\n\n_Made an update?_",
+        "<details><summary>Yak check policy</summary>\n\nMode: shadow.\n</details>", null, "---\n\n_Made an update?_",
     );
 
-    expect($body)->toStartWith('**Deep review.** It ran because the change touches billing code.')
+    expect($body)->toStartWith('**Deep check.** It ran because the change touches billing code.')
         ->toContain('Specialists: logic (2 runs), security.')
         ->toContain('#### Questions')->toContain('- `app/Billing/Refunds.php:12`: Is the webhook retried?')
         ->toContain('#### Findings')->toContain('`app/Other.php:0`')
         ->toContain('2 more findings were left out')
         ->toContain('withdrew this: Guarded earlier.')->toContain("<summary>For the reviewer</summary>\n\nLooked at billing.")
-        ->toContain('Yak review policy')->toEndWith('_Made an update?_')
+        ->toContain('Yak check policy')->toEndWith('_Made an update?_')
         ->not->toContain('No further findings.');
 });
 
 it('says so when the deep pass has nothing to add', function () {
     $body = DeepReviewBody::review(bodyPlan(), new DeepReviewResult('Clean.', [], []), [], [], 0, [], null, null, '');
 
-    expect($body)->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nNo further findings.");
+    expect($body)->toStartWith("**Deep check.** It ran because the change touches billing code.\n\nNo further findings.");
 });
 
 it('counts the first review findings it confirmed and withdrew when it adds nothing new', function (array $outcomes, string $sentence) {
@@ -125,12 +126,12 @@ it('counts the first review findings it confirmed and withdrew when it adds noth
 
     expect($body)->toContain("\n\nNo further findings. {$sentence}\n\n");
 })->with([
-    'confirmed only' => [['reproduced', 'traced'], 'It confirmed 2 findings from the first review.'],
-    'one confirmed' => [['traced'], 'It confirmed 1 finding from the first review.'],
-    'withdrawn only' => [['refuted', 'refuted', 'refuted'], 'It withdrew 3 findings from the first review.'],
-    'one withdrawn' => [['refuted'], 'It withdrew 1 finding from the first review.'],
-    'both' => [['reproduced', 'refuted'], 'It confirmed 1 finding from the first review and withdrew 1.'],
-    'confirmed and several withdrawn' => [['traced', 'refuted', 'refuted'], 'It confirmed 1 finding from the first review and withdrew 2.'],
+    'confirmed only' => [['reproduced', 'traced'], 'It confirmed 2 findings from the first check.'],
+    'one confirmed' => [['traced'], 'It confirmed 1 finding from the first check.'],
+    'withdrawn only' => [['refuted', 'refuted', 'refuted'], 'It withdrew 3 findings from the first check.'],
+    'one withdrawn' => [['refuted'], 'It withdrew 1 finding from the first check.'],
+    'both' => [['reproduced', 'refuted'], 'It confirmed 1 finding from the first check and withdrew 1.'],
+    'confirmed and several withdrawn' => [['traced', 'refuted', 'refuted'], 'It confirmed 1 finding from the first check and withdrew 2.'],
 ]);
 
 it('leaves out the count when the first review findings were not checked or when new findings exist', function () {
@@ -146,8 +147,19 @@ it('adds the sentence about a withdrawn blocking review right after the first li
     $withSentence = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', true);
     $without = DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '');
 
-    expect($withSentence)->toStartWith("**Deep review.** It ran because the change touches billing code.\n\nThe first review requested changes for a finding that this review withdrew. A person should confirm and dismiss that review.\n\nNo further findings.")
-        ->and($without)->not->toContain('A person should confirm and dismiss');
+    expect($withSentence)->toStartWith("**Deep check.** It ran because the change touches billing code.\n\nThe first check requested changes for a finding that this check withdrew. A person should confirm and dismiss that request.\n\nNo further findings.")
+        ->and($without)->not->toContain('A person should confirm and dismiss')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', true, 'plain'))->toContain('A person should confirm and dismiss')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', style: 'plain'))->not->toContain('A person should confirm and dismiss');
+});
+
+it('lists only the questions of specialists, numbered from one in a plain review', function () {
+    $unproven = ['outcome' => 'unproven', 'question' => 'Why?'];
+    $result = new DeepReviewResult('x', [], [bodyCandidate($unproven + ['source' => 'fast', 'fast_finding' => 1, 'line' => 1]), bodyCandidate($unproven + ['line' => 12])]);
+
+    expect(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, '', style: 'plain'))
+        ->toContain("**Questions**\n\n1. `app/Billing/Refunds.php:12` Why?")->not->toContain('Refunds.php:1`')
+        ->and(DeepReviewBody::review(bodyPlan(), $result, [], [], 0, [], null, null, ''))->not->toContain('Refunds.php:1`');
 });
 
 it('mentions the commit when the head moved', function () {
@@ -209,7 +221,7 @@ it('keeps hostile evidence from opening a fence, an HTML tag or a comment', func
 
 it('does not carry a hostile fast-pass reason into the review body raw', function () {
     $request = DeepReviewRequest::fromAgentOutput("## Deep review\nyes\n@org/team <details> <img src=x>");
-    $plan = new DeepReviewPlan(true, [['code' => 'fast_pass_asked', 'text' => 'the first review asked for a closer look']], false, [], [], $request->reason);
+    $plan = new DeepReviewPlan(true, [['code' => 'fast_pass_asked', 'text' => 'the first check asked for a closer look']], false, [], [], $request->reason);
 
     $labels = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '');
     $plain = DeepReviewBody::review($plan, new DeepReviewResult('Fine.', [], []), [], [], 0, [], null, null, '', style: 'plain');

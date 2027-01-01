@@ -150,7 +150,7 @@ it('runs the S3 form in the base template, with no checkout, credentials or logi
         ->and(ranProcessCommands())->toContain('incus copy yak-base yak-data-acme-app')
         ->and(implode("\n", ranProcessCommands()))->not->toContain('yak-tpl-acme-app')->not->toContain('git init')->not->toContain('gh-token')->not->toContain('credential');
 
-    app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'yak-data-acme-app']), dataSetupConfig(false), []);
+    app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'yak-data-acme-app']), dataSetupConfig(false), DatasetSecrets::for(dataSetupConfig(false)), []);
 
     $inputs = array_combine(ranProcessCommands(), array_column(ranProcesses(), 'input'));
     $input = fn (string $file): string => collect($inputs)->first(fn (mixed $value, string $command): bool => str_contains($command, "cat > /run/yak-data/{$file}"));
@@ -236,7 +236,7 @@ it('starts the download as a unit, with the command and logins through stdin onl
     $command = "echo \$HOME \"quoted\" 'single'\nmake download \\\n  --verbose %n\n";
     $config = DatasetConfig::fromArray(['name' => 'acme', 'mount_path' => '/data/geo', 'command' => $command, 'secrets' => ['DATA_TOKEN']]);
 
-    app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'yak-data-acme-app']), $config, ['1436', '1442']);
+    app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'yak-data-acme-app']), $config, DatasetSecrets::for($config), ['1436', '1442']);
 
     [, $commandWrite, $environmentWrite, $unit] = ranProcesses();
 
@@ -253,11 +253,11 @@ it('builds the environment before it touches the sandbox, and leaves a running u
     putenv("YAK_DATASET_SECRET_DATA_TOKEN=two\nlines");
     Process::fake(['*' => Process::result("LoadState=loaded\nActiveState=active\nSubState=running\nResult=success\n")]);
 
-    expect(fn () => app(DatasetSandbox::class)->start($dataset, dataSetupConfig(), []))->toThrow(RuntimeException::class, 'line break');
+    expect(fn () => app(DatasetSandbox::class)->start($dataset, dataSetupConfig(), DatasetSecrets::for(dataSetupConfig()), []))->toThrow(RuntimeException::class, 'line break');
     Process::assertNothingRan();
 
     putenv('YAK_DATASET_SECRET_DATA_TOKEN=fine');
-    app(DatasetSandbox::class)->start($dataset, dataSetupConfig(), []);
+    app(DatasetSandbox::class)->start($dataset, dataSetupConfig(), DatasetSecrets::for(dataSetupConfig()), []);
 
     expect(ranProcessCommands())->toHaveCount(1);
 });
@@ -266,7 +266,7 @@ it('keeps a login out of the message when the start fails', function (): void {
     putenv('YAK_DATASET_SECRET_DATA_TOKEN=hunter22');
     dataSetupIncus(['systemd-run' => 'bad environment hunter22']);
 
-    expect(fn () => app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'c']), dataSetupConfig(), []))
+    expect(fn () => app(DatasetSandbox::class)->start(new Dataset(['volume_name' => 'c']), dataSetupConfig(), DatasetSecrets::for(dataSetupConfig()), []))
         ->toThrow(DatasetCommandFailed::class, 'Dataset start download failed (exit 1): bad environment [redacted]');
 });
 

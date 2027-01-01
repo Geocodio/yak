@@ -25,6 +25,7 @@ use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\PublicRepos\RepositoryMix;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
 use App\Services\Threads\SandboxCapacity;
+use App\Services\Threads\ThreadRequesters;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use App\YakPromptBuilder;
@@ -126,6 +127,8 @@ class ChildSpawner
                 'visibility' => $root->visibility,
                 'owner_user_id' => $root->owner_user_id,
                 'created_by_user_id' => $creatorId,
+                // The task forgets a person who deletes their account; this list does not, so the co-owner check still counts them.
+                'asked_by_user_ids' => ThreadRequesters::withPeople(null, $actor->id ?? $requester?->id),
                 'spawn_key' => $spawnKey,
                 'parent_thread_id' => $locked->id,
                 'root_thread_id' => $root->id,
@@ -234,7 +237,7 @@ class ChildSpawner
     {
         // ponytail: a hard-killed worker blocks this child's start until the 900 s lock expires. That is
         // shorter than the queue's retry_after (7800 s), so the job is retried after the lock is gone.
-        $lock = Cache::lock("child-start:{$child->id}", 900);
+        $lock = Cache::lock(SandboxCapacity::childStartLockName($child), 900);
 
         // Another worker is building this child's sandbox now; it starts the turn.
         if (! $lock->get()) {
@@ -262,11 +265,14 @@ class ChildSpawner
         }
 
         $wasQueued = $child->queued_for_slot_at !== null;
+        $reason = $child->current_step;
 
         if (! $this->giveSandbox($child)) {
-            // The card says once that it waits, not at every new try.
-            if (! $wasQueued) {
-                $child->forceFill(['queued_for_slot_at' => $child->fresh()->queued_for_slot_at ?? now()])->save();
+            $child->refresh();
+
+            // The card says once that it waits and why, not at every new try.
+            if (! $wasQueued || $child->current_step !== $reason) {
+                $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
                 $this->cards->publish($child);
             }
 
@@ -334,7 +340,8 @@ class ChildSpawner
 
     /**
      * Gives the child its sandbox, or returns false while it has to wait. The parent wakes before the child takes a
-     * place, so a child never holds the one free place that its parent needs.
+     * place, so a child never holds the one free place that its parent needs. What an earlier start left on
+     * another server goes before that too, because it would keep the child there.
      */
     private function giveSandbox(Thread $child): bool
     {
@@ -344,7 +351,10 @@ class ChildSpawner
             return $child->refresh()->queued_for_slot_at === null;
         }
 
-        if (! $this->provisioner->canCopyParent($child) || ! $this->sandbox->takePlace($child)) {
+        // The reason that the last try waited for can be over.
+        $child->forceFill(['current_step' => null])->save();
+
+        if (! $this->provisioner->canCopyParent($child) || ! $this->provisioner->makeWay($child) || ! $this->sandbox->takePlace($child)) {
             return false;
         }
 

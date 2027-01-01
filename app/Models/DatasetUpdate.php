@@ -23,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int|null $downloaded_bytes
  * @property string|null $error
  * @property string|null $output_tail
+ * @property array<string, string>|null $login_values the logins it started with, kept only while it runs, for redaction
  * @property CarbonImmutable|null $started_at
  * @property CarbonImmutable|null $finished_at
  * @property-read Dataset $dataset
@@ -34,6 +35,8 @@ class DatasetUpdate extends Model
 
     protected $guarded = [];
 
+    protected $hidden = ['login_values'];
+
     /**
      * @return array<string, string>
      */
@@ -42,6 +45,7 @@ class DatasetUpdate extends Model
         return [
             'status' => DatasetUpdateStatus::class,
             'wanted_versions' => 'array',
+            'login_values' => 'encrypted:array',
             'started_at' => 'immutable_datetime',
             'finished_at' => 'immutable_datetime',
         ];

@@ -18,6 +18,7 @@ import continueWork from './continue-work'
 import ci from './ci'
 import settings from './settings'
 import usageLimit from './usage-limit'
+import account from './account'
 import walkthrough from './walkthrough'
 import clarificationAnswers from './clarification-answers'
 import holds from './holds'
@@ -29,6 +30,7 @@ import idea from './idea'
 import wipRescue from './wip-rescue'
 import restore from './restore'
 import newMethodCa2948 from './new'
+import project from './project'
 import views from './views'
 import snooze from './snooze'
 import draft from './draft'
@@ -639,6 +641,64 @@ continueMethod.post = (args: { thread: string | { public_id: string } } | [threa
 })
 
 /**
+* @see \App\Http\Controllers\Threads\RebuildElsewhereController::__invoke
+* @see app/Http/Controllers/Threads/RebuildElsewhereController.php:16
+* @route '/threads/{thread}/rebuild-elsewhere'
+*/
+export const rebuildElsewhere = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: rebuildElsewhere.url(args, options),
+    method: 'post',
+})
+
+rebuildElsewhere.definition = {
+    methods: ["post"],
+    url: '/threads/{thread}/rebuild-elsewhere',
+} satisfies RouteDefinition<["post"]>
+
+/**
+* @see \App\Http\Controllers\Threads\RebuildElsewhereController::__invoke
+* @see app/Http/Controllers/Threads/RebuildElsewhereController.php:16
+* @route '/threads/{thread}/rebuild-elsewhere'
+*/
+rebuildElsewhere.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
+    if (typeof args === 'string' || typeof args === 'number') {
+        args = { thread: args }
+    }
+
+    if (typeof args === 'object' && !Array.isArray(args) && 'public_id' in args) {
+        args = { thread: args.public_id }
+    }
+
+    if (Array.isArray(args)) {
+        args = {
+            thread: args[0],
+        }
+    }
+
+    args = applyUrlDefaults(args)
+
+    const parsedArgs = {
+        thread: typeof args.thread === 'object'
+        ? args.thread.public_id
+        : args.thread,
+    }
+
+    return rebuildElsewhere.definition.url
+            .replace('{thread}', parsedArgs.thread.toString())
+            .replace(/\/+$/, '') + queryParams(options)
+}
+
+/**
+* @see \App\Http\Controllers\Threads\RebuildElsewhereController::__invoke
+* @see app/Http/Controllers/Threads/RebuildElsewhereController.php:16
+* @route '/threads/{thread}/rebuild-elsewhere'
+*/
+rebuildElsewhere.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+    url: rebuildElsewhere.url(args, options),
+    method: 'post',
+})
+
+/**
 * @see \App\Http\Controllers\Threads\ThreadLogController::__invoke
 * @see app/Http/Controllers/Threads/ThreadLogController.php:20
 * @route '/threads/log'
@@ -728,7 +788,7 @@ newMethod.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 export const store = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -743,7 +803,7 @@ store.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 store.url = (options?: RouteQueryOptions) => {
@@ -752,7 +812,7 @@ store.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Threads\StoreThreadController::__invoke
-* @see app/Http/Controllers/Threads/StoreThreadController.php:28
+* @see app/Http/Controllers/Threads/StoreThreadController.php:30
 * @route '/threads'
 */
 store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -762,7 +822,7 @@ store.post = (options?: RouteQueryOptions): RouteDefinition<'post'> => ({
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:62
+* @see app/Http/Controllers/Threads/ThreadController.php:67
 * @route '/threads/{thread}'
 */
 export const show = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -777,7 +837,7 @@ show.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:62
+* @see app/Http/Controllers/Threads/ThreadController.php:67
 * @route '/threads/{thread}'
 */
 show.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -810,7 +870,7 @@ show.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:62
+* @see app/Http/Controllers/Threads/ThreadController.php:67
 * @route '/threads/{thread}'
 */
 show.get = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -820,7 +880,7 @@ show.get = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Threads\ThreadController::show
-* @see app/Http/Controllers/Threads/ThreadController.php:62
+* @see app/Http/Controllers/Threads/ThreadController.php:67
 * @route '/threads/{thread}'
 */
 show.head = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1727,7 +1787,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:890
+* @see routes/web.php:987
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1741,7 +1801,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:890
+* @see routes/web.php:987
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1767,7 +1827,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:890
+* @see routes/web.php:987
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1776,7 +1836,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:890
+* @see routes/web.php:987
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1807,6 +1867,7 @@ const threads = {
     ci: Object.assign(ci, ci),
     settings: Object.assign(settings, settings),
     usageLimit: Object.assign(usageLimit, usageLimit),
+    account: Object.assign(account, account),
     runNext: Object.assign(runNext, runNext),
     cancel: Object.assign(cancel, cancel),
     move: Object.assign(move, move),
@@ -1824,10 +1885,12 @@ const threads = {
     continue: Object.assign(continueMethod, continueMethod),
     wipRescue: Object.assign(wipRescue, wipRescue),
     restore: Object.assign(restore, restore),
+    rebuildElsewhere: Object.assign(rebuildElsewhere, rebuildElsewhere),
     log: Object.assign(log, log),
     new: Object.assign(newMethod, newMethodCa2948),
     store: Object.assign(store, store),
     show: Object.assign(show, show),
+    project: Object.assign(project, project),
     list: Object.assign(list, list),
     views: Object.assign(views, views),
     seen: Object.assign(seen, seen),

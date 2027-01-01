@@ -3,187 +3,72 @@
 use App\Models\Artifact;
 use App\Models\User;
 use App\Models\YakTask;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 
-// ---- Signed URL Generation ----
-
-test('signedUrl generates a temporary signed route', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
-
-    $url = $artifact->signedUrl();
-
-    expect($url)
-        ->toContain('/artifacts/' . $task->public_id . '/' . $artifact->filename)
-        ->toContain('signature=')
-        ->toContain('expires=');
-});
-
-test('signedUrl uses default 7-day expiry', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
-
-    $url = $artifact->signedUrl();
-
-    $parsed = parse_url($url);
-    parse_str($parsed['query'] ?? '', $query);
-
-    $expires = (int) $query['expires'];
-    $expectedMin = now()->addDays(6)->timestamp;
-    $expectedMax = now()->addDays(8)->timestamp;
-
-    expect($expires)->toBeGreaterThan($expectedMin)->toBeLessThan($expectedMax);
-});
-
-test('signedUrl respects custom expiry days', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
-
-    $url = $artifact->signedUrl(1);
-
-    $parsed = parse_url($url);
-    parse_str($parsed['query'] ?? '', $query);
-
-    $expires = (int) $query['expires'];
-    $expectedMax = now()->addDays(2)->timestamp;
-
-    expect($expires)->toBeLessThan($expectedMax);
-});
-
-test('signedUrl is valid according to Laravel URL validator', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
-
-    $url = $artifact->signedUrl();
-
-    expect(URL::hasValidSignature(
-        Request::create($url)
-    ))->toBeTrue();
-});
-
-// ---- Signed URL Access (serves file) ----
-
-test('valid signed URL serves artifact without authentication', function () {
+function viewerArtifact(string $state = 'screenshot'): Artifact
+{
     Storage::fake('artifacts');
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
+    $artifact = Artifact::factory()->{$state}()->create(['yak_task_id' => YakTask::factory()->create()->id]);
+    Storage::disk('artifacts')->put($artifact->disk_path, '0123456789');
 
-    Storage::disk('artifacts')->put($artifact->disk_path, 'fake-png-content');
+    return $artifact;
+}
 
+it('serves a signed link without a login and keeps the link the same for the whole hour', function () {
+    $this->travelTo('2026-12-12 11:05:00');
+    $artifact = viewerArtifact();
     $url = $artifact->signedUrl();
-    $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
+    parse_str((string) parse_url($artifact->signedUrl(1), PHP_URL_QUERY), $short);
 
-    $response = $this->get($path);
-    $response->assertOk();
-    $response->assertHeader('Content-Type', 'image/png');
+    expect(parse_url($url, PHP_URL_PATH))->toBe("/artifacts/{$artifact->task->public_id}/{$artifact->filename}")
+        ->and((int) $query['expires'])->toBe(now()->setTime(12, 0)->addDays(7)->getTimestamp())
+        ->and((int) $short['expires'])->toBe(now()->setTime(12, 0)->addDay()->getTimestamp());
+
+    $this->travelTo('2026-12-12 11:47:30');
+    expect($artifact->signedUrl())->toBe($url);
+
+    $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/png');
 });
 
-test('expired signed URL is rejected', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
+it('refuses a guest without a valid signature', function () {
+    $artifact = viewerArtifact();
+    $route = ['task' => $artifact->task->public_id, 'filename' => $artifact->filename];
 
-    $this->travel(8)->days();
-
-    $this->travelBack();
-    $url = URL::temporarySignedRoute(
-        'artifacts.show',
-        now()->subDay(),
-        ['task' => $task->public_id, 'filename' => $artifact->filename]
-    );
-    $path = parse_url($url, PHP_URL_PATH) . '?' . parse_url($url, PHP_URL_QUERY);
-
-    $response = $this->get($path);
-    $response->assertStatus(403);
+    $this->get(route('artifacts.show', $route))->assertForbidden();
+    $this->get(str_replace('signature=', 'signature=tampered', $artifact->signedUrl()))->assertForbidden();
+    $this->get(URL::temporarySignedRoute('artifacts.show', now()->subSecond(), $route))->assertForbidden();
 });
 
-test('tampered signed URL is rejected', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
+it('serves a signed-in person and answers 404 or 416 when there is nothing to send', function () {
+    $artifact = viewerArtifact();
+    $url = route('artifacts.show', ['task' => $artifact->task->public_id, 'filename' => $artifact->filename]);
+    $this->actingAs(User::factory()->create());
 
-    $url = $artifact->signedUrl();
-    $tamperedUrl = str_replace('signature=', 'signature=tampered', $url);
-    $path = parse_url($tamperedUrl, PHP_URL_PATH) . '?' . parse_url($tamperedUrl, PHP_URL_QUERY);
+    $this->get($url)->assertOk();
+    $this->get($url, ['Range' => 'bytes=9-'])->assertStatus(206);
+    $this->get($url, ['Range' => 'bytes=10-'])->assertStatus(416)->assertHeader('Content-Range', 'bytes */10');
+    $this->get($url, ['Range' => 'bytes=12-11'])->assertOk();
+    $this->get($url . '.missing')->assertNotFound();
 
-    $response = $this->get($path);
-    $response->assertStatus(403);
+    Storage::disk('artifacts')->delete($artifact->disk_path);
+    $this->get($url)->assertNotFound();
 });
 
-test('authenticated users can access artifacts without signed URL', function () {
-    Storage::fake('artifacts');
-    $user = User::factory()->create();
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
+it('shows a research report in a frame with a link back, to signed-in people only', function () {
+    $artifact = viewerArtifact('research');
+    $task = $artifact->task;
+    $url = route('artifacts.viewer', ['task' => $task->public_id, 'filename' => $artifact->filename]);
 
-    Storage::disk('artifacts')->put($artifact->disk_path, 'fake-png-content');
+    $this->get($url)->assertRedirect(route('login'));
 
-    $this->actingAs($user);
-
-    $response = $this->get(route('artifacts.show', ['task' => $task->public_id, 'filename' => $artifact->filename]));
-    $response->assertOk();
-});
-
-test('unauthenticated user without signed URL is rejected', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => $task->id]);
-
-    $response = $this->get(route('artifacts.show', ['task' => $task->public_id, 'filename' => $artifact->filename]));
-    $response->assertStatus(403);
-});
-
-test('artifact not found returns 404', function () {
-    $user = User::factory()->create();
-    $task = YakTask::factory()->create();
-
-    $this->actingAs($user);
-
-    $response = $this->get(route('artifacts.show', ['task' => $task->public_id, 'filename' => 'nonexistent.png']));
-    $response->assertStatus(404);
-});
-
-// ---- Research HTML Iframe Viewer ----
-
-test('research artifact viewer renders iframe for authenticated users', function () {
-    $user = User::factory()->create();
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->research()->create(['yak_task_id' => $task->id]);
-
-    $this->actingAs($user);
-
-    $response = $this->get(route('artifacts.viewer', ['task' => $task->public_id, 'filename' => $artifact->filename]));
-    $response->assertOk();
-    $response->assertSee('Back to Task #' . $task->id);
-    $response->assertSee($artifact->filename);
-    $response->assertSee('artifact-iframe', false);
-});
-
-test('research artifact viewer requires authentication', function () {
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->research()->create(['yak_task_id' => $task->id]);
-
-    $response = $this->get(route('artifacts.viewer', ['task' => $task->public_id, 'filename' => $artifact->filename]));
-    $response->assertRedirect(route('login'));
-});
-
-test('viewer shows back-to-task link', function () {
-    $user = User::factory()->create();
-    $task = YakTask::factory()->create();
-    $artifact = Artifact::factory()->research()->create(['yak_task_id' => $task->id]);
-
-    $this->actingAs($user);
-
-    $response = $this->get(route('artifacts.viewer', ['task' => $task->public_id, 'filename' => $artifact->filename]));
-    $response->assertSee(route('threads.show', $task->thread()->first()));
-    $response->assertSee('back-to-task', false);
-});
-
-test('signedUrl stays the same within the hour so a playing video is not reloaded', function () {
-    $artifact = Artifact::factory()->screenshot()->create(['yak_task_id' => YakTask::factory()->create()->id]);
-    $this->travelTo(now()->setTime(11, 5, 0));
-    $first = $artifact->signedUrl();
-
-    $this->travelTo(now()->setTime(11, 47, 30));
-
-    expect($artifact->signedUrl())->toBe($first);
+    $this->actingAs(User::factory()->create());
+    $this->get($url)->assertOk()
+        ->assertSee('Back to Task #' . $task->id)
+        ->assertSee($artifact->filename)
+        ->assertSee('artifact-iframe', false)
+        ->assertSee('back-to-task', false)
+        ->assertSee(route('threads.show', $task->thread()->first()));
+    $this->get($url . '.missing')->assertNotFound();
 });

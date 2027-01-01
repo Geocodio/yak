@@ -9,11 +9,14 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\ClaudeAccountUsageSample;
 use App\Models\Connection;
 use App\Models\CoOwnerRequest;
 use App\Models\Device;
@@ -31,6 +34,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
@@ -93,6 +97,8 @@ function landBackgroundReads(Thread $thread, array $alsoFetches = []): void
     Http::fake(gitHubTokenFake() + [
         'api.github.com/user/*' => Http::response(['login' => test()->jane->github_login]),
         'api.github.com/repos/*/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+        // The background search for work that already exists finds nothing; no saved page shows it.
+        'api.github.com/graphql' => Http::response([], 500),
     ]);
     test()->get(route('threads.show', $thread))->assertOk();
 
@@ -126,6 +132,21 @@ function heldForCoOwner(): array
 function savedBlockedThread(ThreadBlockReason $reason, array $attributes = []): Thread
 {
     return savedCardsThread(['blocked_reason' => $reason, 'blocked_at' => now(), 'owner_user_id' => test()->jane->id, ...$attributes], 'running')[0];
+}
+
+/** A thread in the middle of a turn whose server gives no answer. */
+function threadOnLostServer(): Thread
+{
+    $thread = savedBlockedThread(ThreadBlockReason::ServerUnreachable, [
+        'sandbox_host' => 'runner-1',
+        'sandbox_container' => 'yak-thread-1',
+        'sandbox_state' => ThreadSandboxState::Running,
+        'blocked_at' => now()->subMinutes(4),
+        'work_saved_at' => now()->subMinutes(35),
+    ]);
+    TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinutes(20)]);
+
+    return $thread;
 }
 
 /** A thread whose sandbox is rebuilt: two steps done, the third running or failed. */
@@ -306,6 +327,14 @@ $notices = [
 
         return savedBlockedThread(ThreadBlockReason::WaitingForSandbox, ['claude_account_id' => ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2])->id]);
     },
+    'server-unreachable' => fn () => threadOnLostServer(),
+    'server-unreachable-rebuilding' => function () {
+        $thread = threadOnLostServer();
+        ActionRuns::start($thread, RebuildElsewhereJob::KIND, test()->jane)->heartbeat(RebuildElsewhereJob::STEP_LEAVE);
+
+        return $thread;
+    },
+    'server-unreachable-only-copy' => fn () => tap(threadOnLostServer())->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => test()->jane->id, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE, 'unpushed_commits_at' => now()->subMinutes(35)]),
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
         Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);
@@ -325,6 +354,18 @@ $notices = [
         TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'tracker_state' => json_encode(['rate_limit_resets_at' => now()->addHour()->toIso8601String()])]);
 
         return $thread;
+    },
+    'usage-limit-switch' => function () {
+        $account = fn (string $name, float $used): ClaudeAccount => tap(
+            ClaudeAccount::factory()->create(['name' => $name, 'owner_user_id' => test()->jane->id, 'validated_at' => now()]),
+            fn (ClaudeAccount $account) => ClaudeAccountUsageSample::factory()->create(['claude_account_id' => $account->id, 'window' => 'five_hour', 'utilisation' => $used, 'resets_at' => now()->addHours(2)]),
+        );
+        $personal = $account('Personal', 0.5);
+        $personal->update(['usage_limit_resets_at' => now()->addHour()]);
+        $account('Side projects', 0.08);
+        ClaudeAccount::factory()->system()->create(['name' => 'Yak Acme', 'validated_at' => now(), 'usage_limit_resets_at' => now()->addHours(3)]);
+
+        return savedBlockedThread(ThreadBlockReason::UsageLimit, ['claude_account_id' => $personal->id]);
     },
     'push-failed' => fn () => savedCardsThread(['unpushed_commits_error' => 'WIP push failed (exit 128): could not reach GitHub', 'unpushed_commits_attempts' => 1], 'running')[0],
     'sandbox-deleted' => fn () => savedCardsThread(['sandbox_deleted_unchecked_reason' => 'The sandbox was deleted and could not be checked for unsaved work first, because a data copy that Yak may not keep could not be removed: its mount path is no longer allowed.'], 'running')[0],

@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -54,10 +55,20 @@ final class ThreadActionRunsData
      */
     public static function for(Thread $thread, ?User $viewer): array
     {
+        // The sandbox of a research sub-thread is that of its parent, and so is the rebuild of it.
+        $holderId = $thread->isResearchChild() ? $thread->parent_thread_id : null;
+
         $runs = ActionRun::query()
             ->where('created_at', '>=', now()->subHours(self::FAILED_SHOWN_HOURS))
-            ->where(function ($query) use ($thread, $viewer): void {
+            ->where(function ($query) use ($thread, $viewer, $holderId): void {
                 $query->where(fn ($onThread) => $onThread->where('subject_type', $thread->getMorphClass())->where('subject_id', $thread->id));
+
+                if ($holderId !== null) {
+                    $query->orWhere(fn ($onHolder) => $onHolder
+                        ->where('subject_type', $thread->getMorphClass())
+                        ->where('subject_id', $holderId)
+                        ->where('kind', RebuildElsewhereJob::KIND));
+                }
 
                 if ($viewer !== null) {
                     $query->orWhere(fn ($onViewer) => $onViewer

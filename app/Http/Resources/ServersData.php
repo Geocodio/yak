@@ -5,6 +5,7 @@ namespace App\Http\Resources;
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\GitHubVisibility;
+use App\Enums\SandboxServerState;
 use App\Enums\TemplateCopyStatus;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
@@ -14,6 +15,7 @@ use App\Models\SandboxTemplateCopy;
 use App\Models\User;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\ServerDrain;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\SandboxPoolUsage;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -27,14 +29,16 @@ use Illuminate\Support\Collection;
  * The array shape of {@see self::for()} is the source of truth for the types of the page.
  *
  * `mainService` is the telemetry service of the main server, for the panels of the package.
- * `copies` is null unless an admin looks at a runner. `problem` is set for the state `problem` only;
+ * `copies` and `controls` are null unless an admin looks at a runner. `problem` is set for the state `problem` only;
  * the page words the other states itself. `note` is a sentence about one copy. `at` is the time that
  * belongs to the state: ready since, copying since, or the last try.
  *
  * @phpstan-import-type Template from TemplateCopies
+ * @phpstan-import-type Drain from ServerDrain
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
- * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, reviews: int}
+ * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never'|'draining'|'empty', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, reviews: int}
+ * @phpstan-type Controls array{sandboxes: int, settings: array{acceptsThreads: bool, awakeLimit: ?int, reviewLimit: ?int, defaultAwakeLimit: int}|null, drain: Drain|null}
  * @phpstan-type Copy array{id: int, name: string, state: 'pending'|'copying'|'ready'|'failed'|'deleting', error: ?string, note: ?string, at: ?string, attempts: int, nextTryAt: ?string, retry: ActionRunShape|null}
  */
 class ServersData
@@ -50,10 +54,11 @@ class ServersData
         private readonly SandboxManager $sandboxes,
         private readonly SandboxPoolUsage $pool,
         private readonly SandboxPlacement $placement,
+        private readonly ServerDrain $drain,
     ) {}
 
     /**
-     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null, docs: array{baseUrl: string, addServer: string, serverTrouble: string, telemetry: string}}
+     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null, controls: Controls|null, docs: array{baseUrl: string, addServer: string, serverTrouble: string, telemetry: string}}
      */
     public function for(?string $selected, User $user): array
     {
@@ -68,6 +73,7 @@ class ServersData
                 : $this->runner($name, $this->wanted($rows->get($name), $templates), $reviews[$name] ?? 0),
             $names,
         );
+        $controlled = $selected !== SandboxReference::LOCAL && $user->isAdmin() ? $selected : null;
 
         return [
             'telemetryBase' => '/' . trim((string) config('telemetry-ui.path'), '/'),
@@ -76,9 +82,8 @@ class ServersData
             'servers' => $servers,
             'selected' => $selected,
             'awakeSlots' => $user->can('create', [ClaudeAccount::class, true]) ? AwakeShareData::slots() : null,
-            'copies' => $selected !== null && $selected !== SandboxReference::LOCAL && $user->isAdmin()
-                ? $this->copyList($selected, $this->wanted($rows->get($selected), $templates), $rows->get($selected))
-                : null,
+            'copies' => $controlled === null ? null : $this->copyList($controlled, $this->wanted($rows->get($controlled), $templates), $rows->get($controlled)),
+            'controls' => $controlled === null ? null : $this->controls($controlled, $user),
             // Takes the place of the shared `docs` prop, so it keeps its `baseUrl`.
             'docs' => [
                 'baseUrl' => Docs::url(),
@@ -102,7 +107,7 @@ class ServersData
             'label' => 'Main server',
             'state' => $isFull ? 'problem' : 'active',
             'awake' => $this->capacity->awakeCount(SandboxReference::LOCAL),
-            'awakeCap' => (int) config('yak.threads.awake_cap'),
+            'awakeCap' => $this->capacity->awakeCap(SandboxReference::LOCAL),
             'memory' => $this->share($total - $this->sandboxes->availableMemoryBytes(), $total),
             'cpu' => $total > 0 ? ['percent' => (int) round($this->sandboxes->cpuUsedRatio() * 100), 'threads' => $this->sandboxes->cpuCores()] : null,
             'disk' => $disk,
@@ -132,6 +137,7 @@ class ServersData
         $state = match (true) {
             $reading === null && ! $this->servers->hasEverAnswered($name) => 'never',
             $reading === null => 'unreachable',
+            $row?->state === SandboxServerState::Draining => $this->drain->isEmpty($name) ? 'empty' : 'draining',
             $failed > 0 || $isFull || $isPaused => 'problem',
             $copies->isEmpty() || $ready < $copies->count() => 'preparing',
             default => 'active',
@@ -158,6 +164,28 @@ class ServersData
             ])),
             'problemCount' => $failed + (int) $isFull + (int) $isPaused,
             'reviews' => $reviews,
+        ];
+    }
+
+    /**
+     * The settings wait while the server drains: they say what runs there after that.
+     *
+     * @return Controls
+     */
+    private function controls(string $server, User $user): array
+    {
+        $row = SandboxServer::query()->where('name', $server)->first();
+        $isDraining = $row?->state === SandboxServerState::Draining;
+
+        return [
+            'sandboxes' => $this->drain->sandboxCount($server),
+            'settings' => $isDraining ? null : [
+                'acceptsThreads' => $row->accepts_threads ?? false,
+                'awakeLimit' => $row?->awake_cap,
+                'reviewLimit' => $row?->review_cap,
+                'defaultAwakeLimit' => (int) config('yak.threads.awake_cap'),
+            ],
+            'drain' => $isDraining ? $this->drain->status($server, $user) : null,
         ];
     }
 

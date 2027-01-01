@@ -21,9 +21,15 @@ class TaskAttachmentController extends Controller
     {
         abort_unless(Storage::disk('artifacts')->exists($attachment->disk_path), 404, 'Attachment file not found.');
 
+        $isOfQuestion = $attachment->context === TaskAttachment::CONTEXT_ASK;
+        // A link that somebody else got shows nothing: a question to Ask Yak belongs to one person.
+        abort_if($isOfQuestion && ($request->user() === null || $attachment->askMessage?->user_id !== $request->user()->id), 404);
+
+        // A file response is public until `setPrivate()` below, whatever the header says.
         $headers = [
             'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, max-age=86400',
+            // Another person can log in to the same browser, so each view of a private file asks here again.
+            'Cache-Control' => $isOfQuestion ? 'no-store, private' : 'private, max-age=86400',
         ];
         $kind = $attachment->previewKind();
 
@@ -31,13 +37,13 @@ class TaskAttachmentController extends Controller
             return response()->download($attachment->absolutePath(), $attachment->original_name, [
                 ...$headers,
                 'Content-Type' => 'application/octet-stream',
-            ]);
+            ])->setPrivate();
         }
 
         return response()->file($attachment->absolutePath(), [
             ...$headers,
             'Content-Type' => $kind === 'text' ? 'text/plain; charset=utf-8' : $attachment->mime_type,
             'Content-Disposition' => HeaderUtils::makeDisposition('inline', $attachment->original_name, Str::ascii($attachment->original_name)),
-        ]);
+        ])->setPrivate();
     }
 }

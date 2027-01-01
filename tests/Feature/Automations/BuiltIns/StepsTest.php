@@ -163,7 +163,7 @@ it('finds work with each code step of the library', function (): void {
             $said = [];
 
             expect($step->items($repository, [], false, builtInsAreaSay($said)))->toBe([])
-                ->and($said)->toBe(['There was no feedback on the reviews in the last four weeks.']);
+                ->and($said)->toBe(['There was no feedback on Yak checks in the last four weeks.']);
 
             $pullRequest = ['repo' => 'acme/api', 'pr_number' => 42, 'pr_url' => 'https://github.com/acme/api/pull/42'];
             PrReview::factory()->create([...$pullRequest, 'submitted_at' => now()->subDays(6), 'created_at' => now()->subDays(6)]);
@@ -172,7 +172,7 @@ it('finds work with each code step of the library', function (): void {
             $items = $step->items($repository, [], false, fn () => null);
 
             expect(builtInsAreaKeys($items))->toBe(['tune-pr-reviews-' . now()->format('o-\WW')])
-                ->and($items[0])->title->toBe('Tune PR reviews')->url->toBeNull()->facts->toBe(['tune_pr_reviews' => true, 'window_end' => now()->toIso8601String(), 'weeks' => 4]);
+                ->and($items[0])->title->toBe('Tune Yak checks')->url->toBeNull()->facts->toBe(['tune_pr_reviews' => true, 'window_end' => now()->toIso8601String(), 'weeks' => 4]);
         }],
 
         'finds the default-branch CI failures that qualify, one for each job, newest first' => [function (): void {

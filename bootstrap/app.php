@@ -2,6 +2,7 @@
 
 use App\Channels\Drone\PollCommand;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TeleportError;
 use App\Exceptions\ThreadActionRefused;
 use App\Http\Middleware\AppEmbedSession;
@@ -62,7 +63,8 @@ return Application::configure(basePath: dirname(__DIR__))
         // A saved file keeps its trailing newline and edge whitespace byte for byte.
         // A note keeps the lines it pins exactly as they are in the file, blank lines and indentation included. An API request is sent as typed: edge spaces, line breaks and an empty value are part of it.
         $keepsLinesAsTyped = fn (Request $request): bool => $request->isMethod('POST') && $request->is('threads/*/notes', 'threads/*/api-requests');
-        $middleware->trimStrings(except: [fn (Request $request): bool => $request->isMethod('PUT') && $request->is('threads/*/files/content', 'api/app/v1/threads/*/files/content'), $keepsLinesAsTyped]);
+        // The quote of a review question is matched against the lines of the file, so its indentation stays.
+        $middleware->trimStrings(except: [fn (Request $request): bool => $request->isMethod('PUT') && $request->is('threads/*/files/content', 'api/app/v1/threads/*/files/content'), fn (Request $request): bool => $request->isMethod('POST') && $request->is('reviews/*/questions'), $keepsLinesAsTyped]);
         $middleware->convertEmptyStringsToNull(except: [$keepsLinesAsTyped]);
         $middleware->trustProxies(at: ['127.0.0.1', '172.16.0.0/12']);
         $middleware->alias([
@@ -150,6 +152,14 @@ return Application::configure(basePath: dirname(__DIR__))
                 'details' => ['errors' => ['path' => [$e->getMessage()]]],
             ], 422);
         });
+        // The client APIs answer it like every failed sandbox command, below.
+        $exceptions->render(function (SandboxServerUnreachable $e, Request $request) {
+            if (ClientApi::for($request) !== null || ! $request->expectsJson()) {
+                return null;
+            }
+
+            return response()->json(['error' => SandboxServerUnreachable::CODE, 'message' => SandboxServerUnreachable::SENTENCE], 503);
+        });
         $exceptions->render(function (SandboxCommandFailed $e, Request $request) {
             if (ClientApi::for($request) === null) {
                 return null;
@@ -176,7 +186,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $exceptions->render(function (ThreadActionRefused $e, Request $request) {
             if (ClientApi::for($request) === null) {
-                if (! $request->routeIs('threads.*')) {
+                if (! $request->routeIs('threads.*', 'projects.*')) {
                     return null;
                 }
 

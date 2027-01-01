@@ -2,7 +2,7 @@ import type { BoardRow, BoardSpan } from '@/types/redesign';
 
 export type SpanKind = BoardSpan['kind'];
 
-export const SPAN_WORDS: Record<SpanKind, string> = { waiting: 'Waiting', working: 'Working', checks: 'Checks', recording: 'Recording' };
+export const SPAN_WORDS: Record<SpanKind, string> = { waiting: 'Waiting', working: 'Working', checks: 'CI', recording: 'Recording' };
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;

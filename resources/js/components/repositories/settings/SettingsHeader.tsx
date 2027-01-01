@@ -18,7 +18,7 @@ function Pill({ href, className, style, testId, children }: { href: string; clas
 }
 
 export function defconLabel({ level, mode }: RepositorySettingsHeader['approval']): string {
-    const words = level === 1 || mode === 'off' ? 'review only' : mode === 'enforce' ? 'armed' : 'shadow';
+    const words = level === 1 || mode === 'off' ? 'check only' : mode === 'enforce' ? 'armed' : 'shadow';
 
     return `DEFCON ${level} · ${words}`;
 }
@@ -49,7 +49,7 @@ export function SettingsPills({ header }: { header: RepositorySettingsHeader }) 
                 {header.isActive ? 'Active' : 'Inactive'}
             </Pill>
             <Pill href={sectionUrl('review')} testId="header-review" className={NEUTRAL_PILL}>
-                PR review {header.prReviewEnabled ? 'on' : 'off'}
+                Yak checks {header.prReviewEnabled ? 'on' : 'off'}
             </Pill>
             <Pill
                 href={sectionUrl('approvals')}

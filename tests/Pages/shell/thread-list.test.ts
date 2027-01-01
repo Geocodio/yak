@@ -17,7 +17,7 @@ async function openWithLists(yak: Parameters<Parameters<typeof test>[2]>[0]['yak
 test('says what comes here when there are no threads yet', async ({ yak, page }) => {
     await yak.open('threads/new-not-ready');
 
-    await expect(page.getByTestId('thread-list-quiet-empty')).toHaveText('No threads yetEach piece of work gets its own thread here.');
+    await expect(page.getByTestId('thread-list-quiet-empty')).toHaveText('Your threads come here.');
     await expect(page.getByTestId('rail-threads-badge')).toHaveCount(0);
 });
 
@@ -78,12 +78,12 @@ const linesOf = (element: Locator) => element.evaluate((node) => Math.round(node
 
 test('under its title a row says in words what happens now, and leaves the rest to the tooltip', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
-        changeRow(props, 'unread01', { workType: 'research', viewerState: 'checks_running', stateLine: 'Checks running', pullRequests: [pullRequest(1826)] });
+        changeRow(props, 'unread01', { workType: 'research', viewerState: 'checks_running', stateLine: 'CI is running', pullRequests: [pullRequest(1826)] });
         changeRow(props, 'alone01', { viewerState: 'working', status: 'running', step: 'Run the tests' });
-        changeRow(props, 'parent01', { pullRequests: [pullRequest(41), pullRequest(42)], viewerState: 'review_for_you', stateLine: 'Checks passed · your review' }).children[0].name = 'move-the-tests';
+        changeRow(props, 'parent01', { pullRequests: [pullRequest(41), pullRequest(42)], viewerState: 'review_for_you', stateLine: 'CI passed · your review' }).children[0].name = 'move-the-tests';
     });
 
-    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('#1826, checks are running');
+    await expect(page.getByTestId('thread-state-line-unread01')).toHaveText('#1826, CI is running');
     await expect(page.getByTestId('thread-state-line-alone01')).toHaveText('Run the tests');
     // Two pull requests have no number that names the row, so only a screen reader hears them.
     await expect(page.getByTestId('thread-state-line-parent01')).toHaveText('Ready for your review');
@@ -97,7 +97,7 @@ test('under its title a row says in words what happens now, and leaves the rest 
 test('a row shows its type, source and repository to a person who picks them, and names the owner of a repository only beside its namesake', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
         props.threadList.arrangement = { details: ['source', 'status', 'repo'] };
-        changeRow(props, 'unread01', { repo: 'acme/app', workType: 'research', viewerState: 'review_for_you', stateLine: 'Checks passed · your review' });
+        changeRow(props, 'unread01', { repo: 'acme/app', workType: 'research', viewerState: 'review_for_you', stateLine: 'CI passed · your review' });
         changeRow(props, 'alone01', { repo: 'jane/app' });
         changeRow(props, 'slack001', { repo: 'acme/docs' });
         changeRow(props, 'linear01', { repo: 'workspace', workType: 'idea' });
@@ -113,7 +113,7 @@ test('a row shows its type, source and repository to a person who picks them, an
     await expect(page.getByTestId('thread-repo-linear01')).toHaveCount(0);
 });
 
-for (const [stateLine, words, viewerState] of [['Checks passed · your review', '#1826, ready for your review', 'review_for_you'], ['Waiting on Priya Shah', 'Waiting on Priya Shah', 'waiting_on_others']]) {
+for (const [stateLine, words, viewerState] of [['CI passed · your review', '#1826, ready for your review', 'review_for_you'], ['Waiting on Priya Shah', 'Waiting on Priya Shah', 'waiting_on_others']]) {
     for (const [kind, repo] of [['a long repository', 'acme/customer-notifications-service'], ['no repository', 'workspace']]) {
         test(`"${words}" is whole beside ${kind} and a face`, async ({ yak, page }) => {
             await yak.open('threads/new', (props) => {

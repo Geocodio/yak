@@ -1,12 +1,19 @@
 <?php
 
 use App\Channels\Linear\IssueFetcher;
+use App\Channels\Linear\LinearIssueClient;
+use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\AgentRunResult;
+use App\DataTransferObjects\LinearIssueSnapshot;
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ConnectionAccess;
+use App\Enums\ConnectionKind;
 use App\Enums\NotificationType;
 use App\Enums\ReviewFailureKind;
 use App\Enums\TaskStatus;
+use App\Jobs\Reviews\StartReviewCasesJob;
 use App\Jobs\SendNotificationJob;
+use App\Models\Connection;
 use App\Models\LinearOauthConnection;
 use App\Models\PrReview;
 use App\Models\PrReviewComment;
@@ -31,10 +38,10 @@ it('posts the review with the findings inside the diff as line comments', functi
         ->and($comments[0]['path'])->toBe('app/Foo.php')
         ->and($comments[0]['line'])->toBe(12)
         ->and($comments[0]['body'])->toContain('NITPICK', '```suggestion')->not->toContain('```original')
-        ->and($body)->toContain('Request a re-review', route('pr-reviews.for-pr', ['acme/widgets', 42]) . '#run-' . $world->task->public_id)
-        ->not->toContain('Nitpicks')->not->toContain('Yak will look again.')->not->toContain('Yak review policy')
+        ->and($body)->toContain('Check again', route('pr-reviews.for-pr', ['acme/widgets', 42]) . '#run-' . $world->task->public_id)
+        ->not->toContain('Nitpicks')->not->toContain('Yak will look again.')->not->toContain('Yak check policy')
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success)
-        ->and($world->task->fresh()->result_summary)->toContain('Reviewed PR #42', '1 findings')
+        ->and($world->task->fresh()->result_summary)->toContain('Checked PR #42', '1 findings')
         ->and($world->review()->github_review_id)->toBe(7001)
         ->and(PrReviewComment::sole()->severity)->toBe('consider')
         ->and(PrReviewComment::sole()->is_suggestion)->toBeTrue()
@@ -100,6 +107,16 @@ it('posts the findings in the body as a comment when GitHub rejects the line com
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
 });
 
+it('picks the cases for the reviewers once the review is there', function (string $suffix, int $times) {
+    config(['yak.deployments.hostname_suffix' => $suffix]);
+    $world = new ReviewJobWorld;
+    Queue::fake([StartReviewCasesJob::class, SendNotificationJob::class]);
+
+    $world->run();
+
+    Queue::assertPushed(StartReviewCasesJob::class, $times);
+})->with(['previews are set up' => ['yak.test', 1], 'there is no hostname for previews' => ['yak.example.com', 0]]);
+
 it('fails the task and tells the source when reviews are off for the repository', function () {
     $world = new ReviewJobWorld(['pr_review_enabled' => false]);
 
@@ -109,7 +126,7 @@ it('fails the task and tells the source when reviews are off for the repository'
         ->and($world->agent->calls)->toBe([])
         ->and($world->reviews)->toBe([]);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->type === NotificationType::Error
-        && $job->stop?->detail === 'Repository missing or PR review not enabled');
+        && $job->stop?->detail === 'Repository missing or Yak checks not enabled');
 });
 
 it('gives the reviewer the Linear ticket only when the pull request names one and Linear is connected', function (string $body, bool $isConnected, bool $isFetched) {
@@ -121,6 +138,8 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     $fetcher->shouldReceive('fetch')->times($isFetched ? 1 : 0)->with('GEO-99')
         ->andReturn(['identifier' => 'GEO-99', 'title' => 'Charges run twice', 'description' => 'Retry safely.', 'url' => 'https://linear.app/acme/issue/GEO-99']);
     app()->instance(IssueFetcher::class, $fetcher);
+    // The ticket reaches the reviewer also when its comments cannot be read.
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->andReturn(LinearIssueLookup::failed());
 
     $world->run();
 
@@ -132,13 +151,30 @@ it('gives the reviewer the Linear ticket only when the pull request names one an
     'connected, nothing named' => ['no ticket here', true, false],
 ]);
 
+it('gives the reviewer the comments of the ticket only when everybody may read them in Linear', function (bool $isTeamPrivate, ConnectionAccess $access) {
+    $world = new ReviewJobWorld(context: ['body' => 'Fixes ACME-7']);
+    LinearOauthConnection::factory()->create();
+    Connection::factory()->create(['kind' => ConnectionKind::Linear, 'access' => $access]);
+    $this->mock(IssueFetcher::class, function ($fetcher) {
+        $fetcher->shouldReceive('fetch')->andReturn(['identifier' => 'ACME-7', 'title' => 'Docs', 'description' => 'Write the guide.', 'url' => 'https://linear.app/acme/issue/ACME-7']);
+        $fetcher->shouldReceive('fetchWithComments')->andReturn(['title' => 'Docs', 'description' => '', 'comments' => [['author' => 'Noor Sand', 'createdAt' => '2026-07-01T10:00:00Z', 'body' => 'Leave out the old guide.']]]);
+    });
+    $this->mock(LinearIssueClient::class)->shouldReceive('lookup')->with('ACME-7')
+        ->andReturn(LinearIssueLookup::found(new LinearIssueSnapshot(id: '1', identifier: 'ACME-7', title: 'Docs', url: 'https://linear.app/acme/issue/ACME-7', isTeamPrivate: $isTeamPrivate)));
+
+    $world->run();
+
+    expect($world->agent->calls[0]->prompt)->toContain('Write the guide.')
+        ->and(str_contains($world->agent->calls[0]->prompt, 'Leave out the old guide.'))->toBe(! $isTeamPrivate && $access === ConnectionAccess::Everyone);
+})->with(['private team' => [true, ConnectionAccess::Everyone], 'public team' => [false, ConnectionAccess::Everyone], 'chosen people' => [false, ConnectionAccess::Chosen]]);
+
 it('does not review again when no commit arrived since the last review', function () {
     $world = new ReviewJobWorld(context: ['review_scope' => 'incremental', 'incremental_base_sha' => 'abc123']);
 
     $world->run();
 
     expect($world->task->fresh()->status)->toBe(TaskStatus::Success)
-        ->and($world->task->fresh()->result_summary)->toBe('No new commits since the last review')
+        ->and($world->task->fresh()->result_summary)->toBe('No new commits since the last check')
         ->and($world->sandboxesCreated)->toBe(0)
         ->and($world->agent->calls)->toBe([])
         ->and($world->reviews)->toBe([]);

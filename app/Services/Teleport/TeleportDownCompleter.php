@@ -8,6 +8,7 @@ use App\Exceptions\TeleportError;
 use App\Models\Device;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Push\Widgets\WidgetReloads;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\DB;
@@ -54,6 +55,7 @@ class TeleportDownCompleter
         DB::transaction(function () use ($thread, $device, $teleport): void {
             if ($teleport->visibility_choice === 'private') {
                 Thread::query()->withoutGlobalScopes()->whereKey($thread->id)->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $device->user_id]);
+                app(ProjectMoves::class)->leaveBecausePrivate(Thread::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($thread->id));
             }
 
             $this->mover->toDevice($thread, $device, $teleport);

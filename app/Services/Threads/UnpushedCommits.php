@@ -131,7 +131,8 @@ class UnpushedCommits
                     report($e);
                 } finally {
                     $this->sandbox->releaseHold($thread, 'unpushed-commits');
-                    $this->sandbox->pauseIfIdle($thread->refresh());
+                    // A server that went silent refuses the pause, and the other threads still need their turn.
+                    rescue(fn () => $this->sandbox->pauseIfIdle($thread->refresh()));
                 }
             });
     }

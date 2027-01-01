@@ -59,7 +59,7 @@ export function DeepReviewFields({ data, mode, layer, onChange }: { data: DeepRe
         <div className="flex flex-col divide-y divide-hair text-[13px]">
             {row(
                 'Large change threshold',
-                'Changed lines of code at which a change counts as large and gets a deep review. Tests, docs and generated files do not count.',
+                'Changed lines of code at which a change counts as large and gets a deep check. Tests, docs and generated files do not count.',
                 <>
                     <TextInput value={String(valueOf('large_change_lines'))} inputMode="numeric" aria-label="Large change threshold" className="w-24 text-right tabular-nums" onChange={(event) => setField('large_change_lines', Number(event.target.value.replace(/\D/g, '')) || 0)} />
                     <span className="min-w-[34px] text-[12px] text-muted">lines</span>
@@ -69,14 +69,14 @@ export function DeepReviewFields({ data, mode, layer, onChange }: { data: DeepRe
             {!isRepository &&
                 row(
                     'Shared account usage cap',
-                    'A deep review waits for the 5-hour window to reset when the shared Claude account is at or above this share. Every repository uses it.',
+                    'A deep check waits for the 5-hour window to reset when the shared Claude account is at or above this share. Every repository uses it.',
                     <>
                         <TextInput value={String(Math.round(valueOf('max_account_usage') * 100))} inputMode="numeric" aria-label="Shared account usage cap" className="w-20 text-right tabular-nums" onChange={(event) => setField('max_account_usage', Math.min(100, Number(event.target.value.replace(/\D/g, '')) || 0) / 100)} />
                         <span className="min-w-[34px] text-[12px] text-muted">%</span>
                     </>,
                     'max_account_usage',
                 )}
-            {row('Risk concerns start a deep review', 'A change that touches one of the repository’s risk concerns gets a deep review, and a critical one runs the specialists more often.', <Toggle checked={valueOf('risk_trigger')} onCheckedChange={(checked) => setField('risk_trigger', checked)} label="Risk concerns start a deep review" />, 'risk_trigger')}
+            {row('Risk concerns start a deep check', 'A change that touches one of the repository’s risk concerns gets a deep check, and a critical one runs the specialists more often.', <Toggle checked={valueOf('risk_trigger')} onCheckedChange={(checked) => setField('risk_trigger', checked)} label="Risk concerns start a deep check" />, 'risk_trigger')}
 
             <div className="pt-3" data-testid="deep-specialists">
                 <div className="mb-2 font-medium">Specialists</div>

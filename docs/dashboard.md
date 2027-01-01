@@ -1,16 +1,29 @@
 # Dashboard pages
 
-A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits and Review rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
+A short tour of the dashboard pages that other docs do not explain. Threads have their own page: see [Threads](threads.md). Every signed-in user can open every page below except People, Limits, Dataset logins and Check rules, which are for Yak admins, and sees there what belongs to the repositories that they can open on GitHub (see [Repositories](repositories.md#who-can-see-a-repository)). On the other pages, the only admin-only controls are the Yak accounts, the account of team work (see [Routing](claude-accounts.md#routing)) and the Awake share cards, which are limited to Yak admins (see [Claude accounts](claude-accounts.md)).
 
-The icon rail on the left has Threads, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
+The icon rail on the left has Threads, Reviews, Ideas, Automations and Observations at the top and Settings at the bottom. Settings holds every other page: repositories, reviews, previews, costs and health are there too.
 
-On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with Ideas, Automations, Observations and the settings, and a tab for the threads. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
+On a phone, a bar at the bottom edge takes the place of the rail, with **Threads**, **New thread**, **Reviews** and **More**. **More** opens a drawer with Reviews, Ideas, Automations, Observations and the settings, and a tab for the threads. Tap the tab of the page you are on to go back to its top. A thread uses the whole screen, so it has no bar: the button at the left of its header opens the drawer.
 
 ## Home
 
 `/` is home. The house icon in the rail opens it, and so does `G H` or **Home** in the palette. On a phone the **Threads** tab does. The yak at the top left opens your [conversation with Yak](ask-yak.md), and **Threads** in the rail only shows or hides your thread list. At home you start a new thread. On a phone, home is your list of threads as soon as you have one, and **Linear tickets** under **More** opens your tickets on the new thread page. If you have not connected GitHub yet, home first asks you to connect your GitHub account, because Yak shows you the repositories that you can open there. On a new installation a checklist follows (Add a repository, Add a Claude account, and an optional Connect a channel). Otherwise you get the new thread form. A slim setup bar above the pages says what is left for you: connect your own Claude account, set up [Teleport](teleport.md), replace a token that stopped working, or (for admins) add the shared Yak account. You can dismiss the neutral reminders.
 
 When Linear is connected, your tickets stand beside the form, or under it on a narrow screen. See [Start from a ticket](channels.md#start-from-a-ticket).
+
+## Reviews
+
+`/reviews` lists every open pull request of the repositories that you can open on GitHub, made with Yak or not. Pull requests from forks are left out. A number on **Reviews** counts the ones under **Asked for your review**.
+
+It opens on **For me**, which has two parts:
+
+- **Asked for your review**: you are a requested reviewer on GitHub. A pull request that Yak opened under its own account with you as the assignee shows here too. After your review it comes back when somebody asks you again, and, unless you approved it, after new commits.
+- **Self-review**: pull requests that you opened on GitHub, also when Yak wrote the code, grouped by the next step.
+
+Click the title to pick another view (**Self-review**, **Nobody assigned**, **Assigned to others**, **Reviewed by me**, **All open**), to filter by repository, author, state or Yak's check, to group and order, and to save the result as a view of your own. A row opens the review page of the pull request.
+
+The list follows GitHub through its webhooks. Yak reads a repository it has not read yet when you open the page, and every repository once a day. Connect GitHub to see it.
 
 ## Command palette and keyboard shortcuts
 
@@ -61,12 +74,13 @@ Each page adds its own group. Actions marked "asks first" open a confirmation di
 
 | Page | Actions |
 | --- | --- |
-| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show subagents**, **Show review**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the main thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
+| A thread | **Show files**, **Show terminal**, **Show preview panel**, **Show subagents**, **Show feedback**, **Show changes**, **Show conversation**, **Toggle the overview**, **Go to the main thread** (on a sub-thread), **Open file** (a step that searches the repository and opens the file in the Files panel), **Open preview in a new window**, **Open pull request on GitHub**, **Copy branch name**, **Copy thread link**, **Open a pull request**, **Star thread** or **Remove star**, **Close thread**, **Delete thread**, **Stop the turn**, **Continue the turn**, **Focus the composer**, **Filter changed files** (when the changes list is open), **Add a sub-thread**, **Teleport to your computer** or **Teleport to Yak** |
 | A thread you own | **Share**, which opens the Share dialog, and **Make private (only me)** on a thread the team can see |
 | A thread with sub-threads that failed | **Take over a sub-thread**, **Split a sub-thread**, **Drop a sub-thread**. Each picks the sub-thread first |
 | A repository | **New thread in this repository**, **Open on GitHub**, **Open the concerns** |
 | Repositories | **Add repository** |
-| A PR review | **Open the pull request on GitHub**, **Re-run this review** |
+| The review of a pull request | **Find a changed file**, **Mark the file as viewed**, **Next file**, **Pick commits**, **Send the review**, **Ask a reviewer**, **Open this pull request on GitHub** |
+| A PR check | **Open the pull request on GitHub**, **Re-run this check** |
 | A deployment | **Open the preview**, **Destroy the preview** |
 | SSH keys | **Add SSH key** |
 | Claude accounts | **Add Claude account**, and **Add Yak account** for admins |
@@ -81,9 +95,11 @@ The palette can make a thread private, with **Make private (only me)**. It has n
 
 ### The thread list
 
-The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
+The sidebar opens on the tab that holds the thread you open (Mine, Everyone or Closed), highlights it, and scrolls to it once. A sub-thread is highlighted inside its main thread, and a build inside its idea. A thread without an owner that waits for a person is in Mine for everybody. If that is not the tab you had, a small note says so and **Back to Mine** (or the tab you had) takes you back. Choosing a tab yourself clears the note.
 
 Each row starts with the icon of its state. Under the title, one line says what happens now: the step Yak is at, the question it asked you, or what your pull request waits for, for example "#854, ready for your review". A thread whose pull requests are merged is one line, with the number at its end. A bold title means that there is something new for you. A row with a color over its whole surface waits for you, and it is red when the thread failed.
+
+A thread that you started from an idea stands under that idea, after a dashed line and the word **Builds**. Sub-threads have a solid line. The row of the idea says when a build needs you, as it does for a sub-thread. A build has a row of its own while its idea is not in the list, for example because the idea rests, when a filter fits the build and not the idea, and also when you star or snooze the build or search for it.
 
 Hover a row, or move the keyboard focus to it, to see everything else: the full title and state, what the thread is for (a change, research or an idea), where it came from, its repository, its pull requests in merge order, and who can read it. To have some of that in the row itself, open the menu of the list and pick it under **Row details**. A repository there leaves out its owner, unless the list also holds a repository of the same name from another owner.
 
@@ -91,7 +107,7 @@ Hover a row, or move the keyboard focus to it, to see everything else: the full 
 
 ### Keyboard shortcuts
 
-Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog.
+Hotkeys do not fire while a dialog or menu is open. Only `Cmd+K`, `Cmd+J` and `Cmd+Shift+O` (`Ctrl` elsewhere) also work while you type in a field. Press `?` to open the full list in a dialog. Point at a button of the sidebar, or move the keyboard focus to it, to see what it does and its keys.
 
 Keys written as `G H` are sequences: press `G`, then `H`. The second key must follow within one second, or the sequence starts over.
 
@@ -103,8 +119,16 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | General | `Cmd+Shift+O` / `Ctrl+Shift+O` | New thread |
 | General | `[` | Toggle the sidebar |
 | General | `G H` | Go to Home |
+| General | `G L` | Go to your threads |
+| General | `G V` | Go to Reviews |
+| General | `G I` | Go to Ideas |
+| General | `G U` | Go to Automations |
+| General | `G B` | Go to Observations |
+| General | `G W` | See what's new |
+| General | `G ,` | Open settings |
 | General | `G N` | Next thread that needs you |
 | General | `G Q` | Next thread with a question for you |
+| General | `G R` | Go to Reviews, outside a thread |
 | Thread | `G P` | Open preview in a new window |
 | Thread | `G F` | Show files |
 | Thread | `G T` | Show terminal |
@@ -116,6 +140,19 @@ Keys written as `G H` are sequences: press `G`, then `H`. The second key must fo
 | Board | `J` / `K` | Next row / previous row |
 | Board | `Enter` | Open the row |
 | Changes | `/` | Filter changed files |
+| Review | `Cmd+P` / `Ctrl+P`, `T` | Find a changed file |
+| Review | `V` | Mark the file as viewed |
+| Review | `N` | Next file |
+| Review | `Cmd+B` / `Ctrl+B` | Unified or split |
+| Review | `Alt+E` | Show or hide all unchanged code |
+| Review | `C` | Pick commits |
+| Review | `I` | Show or hide comments |
+| Review | `.` / `Esc` | Full window, and leave it |
+| Review | click, then `Shift` + click | Select several lines |
+| Review | `Cmd+Enter` / `Ctrl+Enter` | Save the comment |
+| Review | `Cmd+G` / `Ctrl+G` | Suggest a changed line |
+| Review | `Cmd+Shift+Enter` / `Ctrl+Shift+Enter` | Send the review |
+| Review | `Q` | Ask a reviewer |
 
 Keys inside the open palette:
 
@@ -142,33 +179,48 @@ The Ideas page (`/ideas`, the light bulb under Threads) holds the threads that w
 
 The thread log (`/threads/log`, "Thread log" in Settings under Insights) lists everything that channels and the dashboard asked Yak to do, one row per thread. It is a log: you start work from the thread list, not from here. Each task runs as a turn in a thread (see [Concepts](concepts.md)). Click **All threads** to filter by status, pull request, repository, source or who started it, to group by one or two of these or by last activity, to sort, and to choose the columns. **Needs a co-owner** under **Filter** lists threads waiting for a second person to approve. Your groups and columns are kept on your account. Open a row to see its logs, runs, cost and pull request on the thread, and to retry or cancel from there.
 
-Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. Reviews are on the PR reviews pages.
+Old links to the task log and to `/tasks/<id>` redirect to the thread log or the thread. Setup runs and repository research runs are on the repository's Runs tab. The pull requests to review are under [Reviews](#reviews), and what Yak wrote about them is under Yak's comments.
 
 ## Code
 
-The Code group of Settings holds Repositories, PR reviews, Review rules and Deployments.
+The Code group of Settings holds Repositories, Yak's comments, Check rules and Deployments.
 
 ### Repositories
 
-The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether PR review is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, PR review or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
+The repositories Yak can work on, with slug, name, CI system, setup state, base branch, status, default marker, task counts (total and last 7 days) and whether the check is on. Choose **Add repository** to add one. Click **All repositories** to filter by status, setup, check or CI system, and to group, sort and choose the columns. Open a repository to edit its settings, set your Claude account for it, re-run setup or turn it off. See [Repositories](repositories.md) and [Repository config](repo-config.md).
 
-### Review rules
+### Check rules
 
-Admins only: when a pull request gets a deep review, and which specialists run it. A repository can override these on its own settings. See [PR review](pr-review.md).
+Admins only: when a pull request gets a deep check, and which specialists run it. A repository can override these on its own settings. See [Pull request checks](pr-review.md).
 
 ### Deployments
 
 Every branch preview: repository, branch, status, last accessed and preview URL. Click **Active deployments** to include the ones that are gone, to filter by status or repository, and to group, sort and choose the columns. Open one to see its logs, hibernation settings and share link, and to rebuild or delete it. See [Previews](previews.md#branch-deployments).
 
-### PR reviews
+### Review a pull request
 
-Feedback on the reviews Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its review and **Re-run review**. See [PR review](pr-review.md).
+`/reviews/<owner>/<repository>/<number>` has everything for one review: the description, the Linear issues and Yak's findings on the left, the walkthrough and the files on the right. Click a line in the code or in a text to write a comment.
+
+The page opens on **App**, with [a running copy](previews.md#running-copies-for-a-review): your own copy of the pull request, at a case that shows the change. **Ask in the app** lets you pick a place there, to ask Yak or to comment. Under **Video** you can let Yak record one when the pull request has no walkthrough.
+
+- **Your comments on code** are in your pending review on GitHub, so you can go on in either place. Nobody else sees them before you send. Comments on the description, the issue, the video or the app stay in Yak and go into the text of the review.
+- **Finish review** sends one review with your message and an outcome: comment, approve or request changes. It is posted as you, so [your GitHub account](#account) must be connected.
+- **Viewed** marks are the same in Yak and on GitHub. When you come back after a review, Files shows only the commits since then.
+- **Your own pull request** opens as a self-review. It is an offer: send what you found to Yak, or say that it is good and ask a reviewer or merge. Others do not see it.
+
+### Yak's comments
+
+Feedback on the comments Yak writes on pull requests. View all comments or the totals by reviewer. Click the title **All comments** above the table to filter by severity, category, repository, reviewer, scope or reactions, to group by pull request, severity, category or repository, and to sort and choose the columns. It shows how people rated each comment. Open a pull request to see its checks and **Re-run check**. See [Pull request checks](pr-review.md).
 
 ## Observations
 
+What Yak starts by itself, in two tabs. **Open** has the threads that Yak started for an error, a CI failure or a broken preview, where you answer, claim and close them. See [Errors Yak works on](threads.md#errors-yak-works-on). **Timeline** has every decision, also the ones that led to no thread.
+
+### Timeline
+
 A timeline of what Yak noticed and what it decided, including the times it took no action. Each entry says what happened, the decision and the reason for it, and where a thread exists, how that thread stands. Entries of one day that repeat the same decision fold into one.
 
-Open an entry to see the checks Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
+Open an entry to see the steps Yak ran in order and the one that ended them, what Yak saw (branch, commit, step, error) and what came of the thread.
 
 Click **Everything** to filter by outcome, repository and source, or search. The summary of the last 7 days filters too: choose a day, a reason, or a thread result. Choose it again to take the filter away. The page refreshes every 30 seconds.
 
@@ -178,7 +230,7 @@ The Insights group of Settings holds Analytics, Costs, Usage, Health, System and
 
 ### Analytics
 
-Charts of how Yak performs over the last 7, 30 or 90 days, filtered by repository and source: funnel, throughput, time to PR, where the time goes, slowest runs, failures, runs by kind, tool usage, feature usage, webhooks, review quality and an event explorer. If the operator turned telemetry off (`YAK_TELEMETRY_ENABLED=false`), a notice says so and most charts stay empty.
+Charts of how Yak performs over the last 7, 30 or 90 days, filtered by repository and source: funnel, throughput, time to PR, where the time goes, slowest runs, failures, runs by kind, tool usage, feature usage, webhooks, check quality and an event explorer. If the operator turned telemetry off (`YAK_TELEMETRY_ENABLED=false`), a notice says so and most charts stay empty.
 
 ### Costs
 
@@ -197,7 +249,8 @@ It opens on **Servers**:
 - With one server, the page shows its memory, CPU and sandbox disk now, the charts over time, and the log of the machine.
 - With [sandbox servers](setup.md#add-a-sandbox-server) added, the page lists all servers and draws one line per server in each chart. Open a server for its own values, charts and log.
 - A server with templates shows how many are ready. Admins see the list, with the reason when a copy failed and **Try again**.
-- Admins also see which sandboxes are awake.
+- Admins also see which sandboxes are awake, grouped by server when there is more than one.
+- On a runner's page, admins turn on **Threads**, set its limits and [drain it](operations.md#drain-a-server).
 
 The values at the top do not need telemetry. The charts and the logs do: they are off when the server config sets `TELEMETRY_ENABLED=false` or `TELEMETRY_UI_ENABLED=false`.
 

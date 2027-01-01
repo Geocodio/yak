@@ -39,7 +39,7 @@ export function cardTitle(key: ReviewStatusKey, number: number): string {
     switch (key) {
         case 'merged': return `#${number} merged`;
         case 'ready': return `#${number} is ready to merge`;
-        default: return `Yak reviewed #${number}`;
+        default: return `Yak checked #${number}`;
     }
 }
 

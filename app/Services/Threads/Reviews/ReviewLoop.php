@@ -369,6 +369,7 @@ class ReviewLoop
             filled($thread->open_questions) || ThreadQuestionData::for($thread) !== null => 'question',
             $thread->blocked_reason === ThreadBlockReason::UsageLimit => 'usage_limit',
             in_array($thread->blocked_reason, [ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired, ThreadBlockReason::WaitingForAccount], true) => 'account',
+            $thread->blocked_reason === ThreadBlockReason::ServerUnreachable => 'server_unreachable',
             $thread->blocked_reason !== null || $thread->lostPrivateAccess() => 'no_push_access',
             ! $this->runner->isFree($thread) => 'busy',
             default => null,

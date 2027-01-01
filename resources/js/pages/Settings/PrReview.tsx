@@ -17,7 +17,7 @@ export default function PrReview({ deepReview }: Props) {
 
     return (
         <>
-            <Head title="Review rules" />
+            <Head title="Check rules" />
             <form
                 className="flex flex-col gap-4 text-[13px]"
                 onSubmit={(event) => {
@@ -26,7 +26,7 @@ export default function PrReview({ deepReview }: Props) {
                     form.put(prReview.update.url(), { preserveScroll: true, onSuccess: () => form.setDefaults() });
                 }}
             >
-                <h3 className="text-[14px] font-semibold">Deep review</h3>
+                <h3 className="text-[14px] font-semibold">Deep check</h3>
                 <Card className="p-4">
                     <DeepReviewFields data={deepReview} mode="global" layer={form.data.layer} onChange={(layer) => form.setData('layer', layer)} />
                 </Card>

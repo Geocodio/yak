@@ -3,7 +3,7 @@ import WidgetKit
 import YakKit
 
 /// The home screen and lock screen views of both widgets. They read a finished `WidgetDisplay`; every rule about what
-/// shows, and every private title, is decided in YakKit before they run.
+/// shows is decided in YakKit before they run.
 
 extension WidgetDisplay {
     fileprivate var headerColor: Color { kind == .running ? WidgetChrome.success : WidgetChrome.accent }

@@ -55,8 +55,8 @@ class DispatchAfterTurnWork
             rescue(fn () => PrepareShellUserJob::dispatch($run->thread_id));
         }
 
-        // No work follows in a thread that goes away.
-        if ($event instanceof TurnFailed && $event->isRemoval) {
+        // No work follows in a thread that goes away, and what follows a turn that goes on by itself follows the next one.
+        if ($event instanceof TurnFailed && ($event->isRemoval || $event->isContinued)) {
             return;
         }
 

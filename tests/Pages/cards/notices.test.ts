@@ -68,6 +68,98 @@ test.describe('the rebuild card', () => {
     });
 });
 
+test.describe('the card of a server that does not answer', () => {
+    test('says what is lost with a rebuild, and starts it', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable');
+        const { lostAt, savedAt } = (yak.props.notice as { server: { lostAt: string; savedAt: string } }).server;
+        const clock = (iso: string) => page.evaluate((value) => new Date(value).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }), iso);
+
+        await expect(notice(page)).toContainText('The server of this sandbox does not answer');
+        await expect(notice(page)).toContainText(`Yak lost contact with runner-1 at ${await clock(lostAt)}. If it comes back, this thread continues by itself. You can also rebuild the sandbox on another server from the last saved work (${await clock(savedAt)}). Changes after that are lost.`);
+        await expect(notice(page).getByRole('button')).toHaveText(['Rebuild on another server']);
+        await expect(page.getByTestId('thread-status-pill')).toHaveText('Server does not answer');
+        await expect(page.getByTestId('environment-status-card')).toContainText('The server of this sandbox does not answer');
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        await yak.waitForSent('POST', '/threads/thread01/rebuild-elsewhere');
+    });
+
+    test('says that work which was not pushed is lost when nothing was saved', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable', ({ notice }) => {
+            Object.assign((notice as unknown as { server: object }).server, { savedAt: null });
+        });
+
+        await expect(notice(page)).toContainText('You can also rebuild the sandbox on another server from the branch as it is on GitHub. Changes that were not pushed are lost.');
+    });
+
+    test('shows the step of the rebuild, and no second start', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-rebuilding');
+
+        await expect(notice(page)).toContainText('Leaving the lost server');
+        await expect(page.getByTestId('rebuild-elsewhere')).toBeDisabled();
+    });
+
+    test('offers another try after a rebuild that failed', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-rebuilding', (props) => {
+            const runs = props.actionRuns as unknown as Record<string, object>;
+            Object.assign(runs['thread.rebuild-elsewhere']!, { status: 'failed', message: 'Yak could not leave the lost server. Try again in a minute.' });
+        });
+
+        await expect(page.getByTestId('rebuild-elsewhere-failure')).toHaveText('Yak could not leave the lost server. Try again in a minute.');
+        await expect(page.getByTestId('rebuild-elsewhere')).toHaveText('Try again');
+        await expect(page.getByTestId('rebuild-elsewhere')).toBeEnabled();
+    });
+
+    test('asks the owner before the only copy of unpublished work goes, also on another try', async ({ yak, page }) => {
+        const warning = 'This thread has work that is not published. The only copy is on runner-1. If you rebuild, that work is lost.';
+
+        await yak.open('thread/cards/server-unreachable-only-copy');
+        await expect(notice(page)).toContainText(`this thread continues by itself. ${warning}`);
+        await expect(notice(page)).not.toContainText('You can also rebuild');
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        const dialog = page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' });
+        await expect(dialog).toContainText(warning);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+
+        await page.getByTestId('rebuild-elsewhere').click();
+        await dialog.getByRole('button', { name: 'Rebuild and lose the work' }).click();
+        const sent = await yak.waitForSent('POST', '/threads/thread01/rebuild-elsewhere');
+        expect(sent.body).toEqual({ loses_unpublished_work: true });
+    });
+
+    test('asks again before another try', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', (props) => {
+            const startedAt = new Date().toISOString();
+            Object.assign(props, { actionRuns: { 'thread.rebuild-elsewhere': { id: 1, kind: 'thread.rebuild-elsewhere', status: 'failed', message: 'Yak could not leave the lost server. Try again in a minute.', result: null, startedAt, finishedAt: startedAt } } });
+        });
+
+        await page.getByRole('button', { name: 'Try again' }).click();
+        await expect(page.getByRole('alertdialog', { name: 'Rebuild without the unpublished work?' })).toBeVisible();
+        expect(yak.sentTo('POST', '/threads/thread01/rebuild-elsewhere')).toHaveLength(0);
+    });
+
+    test('names the owner to everybody else, without a button', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable-only-copy', ({ notice }) => {
+            Object.assign((notice as unknown as { server: object }).server, { onlyOwner: 'Ada' });
+        });
+
+        await expect(notice(page)).toContainText('If you rebuild, that work is lost. Only Ada can rebuild it.');
+        await expect(notice(page).getByRole('button')).toHaveCount(0);
+    });
+
+    test('shows only the text to somebody who may not write in the thread', async ({ yak, page }) => {
+        await yak.open('thread/cards/server-unreachable', (props) => {
+            Object.assign(props.composer!, { state: 'readonly' });
+        });
+
+        await expect(notice(page)).toContainText('Yak lost contact with runner-1');
+        await expect(notice(page).getByRole('button')).toHaveCount(0);
+    });
+});
+
 test.describe('the waiting cards', () => {
     test('shows the account card with its place in line and its limit', async ({ yak, page }) => {
         await yak.open('thread/cards/waiting-for-account');
@@ -173,7 +265,7 @@ test.describe('the account and limit notices', () => {
 
         await expect(page.locator('[data-testid="thread-notice"][data-kind="account_invalid"]')).toBeVisible();
         await expect(page.getByTestId('thread-replace-token')).toHaveText('Replace token');
-        await expect(page.getByTestId('thread-start-own-account')).toHaveText('Start a new thread on your own account');
+        await expect(page.getByTestId('switch-account-add')).toHaveText('Add an account');
     });
 
     test('shows the reset time, a countdown and a new thread on another account on a usage limit', async ({ yak, page }) => {
@@ -187,6 +279,55 @@ test.describe('the account and limit notices', () => {
         await expect(page.getByTestId('usage-limit-new-thread')).toHaveAttribute('href', /\/threads\/new$/);
         await expect(page.getByTestId('thread-composer').locator('textarea')).toHaveAttribute('placeholder', 'Message Yak');
         await expect(page.locator('body')).not.toContainText('null');
+    });
+
+    test('switches a thread at its limit to the suggested account, and shows the wait and a failure', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch');
+        const suggested = notice(page).getByTestId('switch-account-suggested');
+        const target = (yak.props.notice as { accountSwitch: { suggestedId: number } }).accountSwitch.suggestedId;
+        yak.answer('PUT', '/threads/thread01/account', () => {
+            yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'pending', message: null, result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: null } };
+        });
+
+        await expect(suggested).toHaveText('Switch to Side projects and continue');
+        await expect(page.getByTestId('usage-limit-new-thread')).toHaveCount(0);
+        await suggested.click();
+
+        await expect(suggested).toHaveText('Switching to Side projects…');
+        await expect(page.getByTestId('usage-limit-check')).toBeDisabled();
+        expect(yak.sentTo('PUT', '/threads/thread01/account')[0].body).toEqual({ claude_account_id: target });
+
+        yak.props.actionRuns = { 'thread.switch-account': { id: 21, kind: 'thread.switch-account', status: 'failed', message: 'This account is at its usage limit too, so the thread stays where it is. Pick another account.', result: { accountId: target }, startedAt: '2026-03-02T09:30:01+00:00', finishedAt: '2026-03-02T09:30:04+00:00' } };
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+        yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: 'usage_limit', showKey: 'switch-failed' });
+
+        await expect(notice(page).getByRole('alert')).toContainText('This account is at its usage limit too');
+        await expect(suggested).toBeEnabled();
+    });
+
+    test('lists what each account has used and lets a person pick only one that can work', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch');
+
+        await notice(page).getByTestId('switch-account').click();
+        const menu = page.getByTestId('switch-account-menu');
+
+        await expect(menu.getByRole('menuitem', { name: 'Personal' })).toContainText('In use');
+        await expect(menu.getByRole('menuitem', { name: 'Side projects' })).toContainText('5-hour 8% used');
+        await expect(menu.getByRole('menuitem', { name: 'Yak Acme' })).toContainText('At its limit. Resets');
+        await expect(menu.getByRole('menuitem', { name: 'Yak Acme' })).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('offers to add an account when every other one is at its limit', async ({ yak, page }) => {
+        await yak.open('thread/cards/usage-limit-switch', (props) => {
+            const { accountSwitch } = props.notice as { accountSwitch: { suggestedId: number | null; options: { name: string }[] } };
+            accountSwitch.suggestedId = null;
+            accountSwitch.options = accountSwitch.options.filter((option) => option.name !== 'Side projects');
+        });
+
+        await expect(notice(page)).toContainText('First back is Yak Acme. Resets');
+        await expect(notice(page).getByTestId('switch-account-suggested')).toHaveCount(0);
+        await expect(notice(page).getByTestId('switch-account-add')).toHaveText('Add an account');
+        await expect(page.getByTestId('usage-limit-check')).toBeEnabled();
     });
 
     test('shows the push failed notice', async ({ yak, page }) => {

@@ -233,10 +233,14 @@ return [
         'cleanup_after_hours' => (int) env('YAK_SANDBOX_CLEANUP_HOURS', 24),
         // Names of the runner servers besides the main one, comma-separated (e.g. "runner-1,runner-2").
         'servers' => env('YAK_SANDBOX_SERVERS', ''),
+        // The sandbox network of each runner, comma-separated (e.g. "runner-1=10.101.0.0/24"). Yak takes no other sandbox address from it.
+        'networks' => env('YAK_SANDBOX_NETWORKS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
-        // How long a review waits for a runner server that gives no reading before it runs again on another server.
+        // How long a runner server gives no reading before it counts as lost: a review runs again on another server, and a thread says so.
         'server_lost_seconds' => (int) (env('YAK_SANDBOX_SERVER_LOST_SECONDS') ?: 120),
+        // How long the thread of an automation waits for its server before Yak rebuilds the sandbox on another one. Nobody is there to press the button.
+        'automation_rebuild_seconds' => (int) (env('YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS') ?: 600),
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
         // How many PR reviews and repository setups run on the main server at the same time.
@@ -619,6 +623,28 @@ return [
             'default_days' => (int) env('YAK_DEPLOYMENTS_SHARE_DEFAULT_DAYS', 7),
             'max_days' => (int) env('YAK_DEPLOYMENTS_SHARE_MAX_DAYS', 30),
         ],
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Running copies for reviewers
+    |--------------------------------------------------------------------------
+    |
+    | Each person who reviews a pull request gets their own copy of the app. The
+    | copies have their own places next to the previews and the thread sandboxes.
+    |
+    */
+
+    'review_app' => [
+        'running_cap' => (int) env('YAK_REVIEW_APP_RUNNING_CAP', 6),
+        'per_person_cap' => (int) env('YAK_REVIEW_APP_PER_PERSON_CAP', 2),
+        'idle_minutes' => (int) env('YAK_REVIEW_APP_IDLE_MINUTES', 15),
+        // A copy that nobody opened for this long can give its place to another person.
+        'grace_minutes' => (int) env('YAK_REVIEW_APP_GRACE_MINUTES', 3),
+        'remove_hours' => (int) env('YAK_REVIEW_APP_REMOVE_HOURS', 24),
+        'memory_mb' => (int) env('YAK_REVIEW_APP_MEMORY_MB', 4096),
+        'web_workers' => (int) env('YAK_REVIEW_APP_WEB_WORKERS', 2),
+        'case_timeout_seconds' => (int) env('YAK_REVIEW_APP_CASE_TIMEOUT_SECONDS', 180),
     ],
 
     /*

@@ -25,7 +25,50 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "emctb7fc",
+                    "id": "01qta184",
+                    "title": "Et consequatur earum aut consectetur.",
+                    "repo": "acme/widgets",
+                    "workType": "change",
+                    "step": null,
+                    "status": "stopped",
+                    "isQueued": false,
+                    "needsYouReason": null,
+                    "needsYouLabel": null,
+                    "needsYouDetail": null,
+                    "isFailed": false,
+                    "isPausedForUpdate": false,
+                    "failureCount": 1,
+                    "pullRequests": [],
+                    "isPrivate": false,
+                    "isShared": false,
+                    "isPublic": false,
+                    "isUnattended": true,
+                    "isStarred": false,
+                    "canDelete": true,
+                    "isUnread": false,
+                    "ownerInitials": null,
+                    "source": {
+                        "key": "dashboard",
+                        "label": "Dashboard",
+                        "reference": null,
+                        "url": null
+                    },
+                    "starter": {
+                        "key": "yak",
+                        "name": "Yak",
+                        "avatarUrl": null
+                    },
+                    "lastActivityAt": null,
+                    "group": "today",
+                    "children": [],
+                    "viewerState": "your_turn",
+                    "isDusty": false,
+                    "idleDays": 0,
+                    "stateLine": null,
+                    "startedAt": "2026-03-02T09:30:00+00:00"
+                },
+                {
+                    "id": "zj3bmtck",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -76,7 +119,7 @@
                     {
                         "key": "dashboard",
                         "label": "Dashboard",
-                        "count": 1
+                        "count": 2
                     }
                 ],
                 "starters": [
@@ -84,13 +127,13 @@
                         "key": "yak",
                         "name": "Yak",
                         "avatarUrl": null,
-                        "count": 1
+                        "count": 2
                     }
                 ],
                 "repos": [
                     {
                         "key": "acme/widgets",
-                        "count": 1,
+                        "count": 2,
                         "workingCount": 0
                     }
                 ]
@@ -105,6 +148,10 @@
             "unthreadedPullRequests": {
                 "state": "ready",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "views": []
         },
@@ -216,10 +263,10 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/",
-            "addServer": "https://geocodio.github.io/yak/setup/#add-a-sandbox-server",
-            "serverTrouble": "https://geocodio.github.io/yak/troubleshooting/#a-sandbox-server-does-not-work",
-            "telemetry": "https://geocodio.github.io/yak/dashboard/#system"
+            "baseUrl": "https://geocodio.github.io/yak/docs/",
+            "addServer": "https://geocodio.github.io/yak/docs/setup/#add-a-sandbox-server",
+            "serverTrouble": "https://geocodio.github.io/yak/docs/troubleshooting/#a-sandbox-server-does-not-work",
+            "telemetry": "https://geocodio.github.io/yak/docs/dashboard/#system"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -258,8 +305,8 @@
                 "name": "runner-1",
                 "label": "runner-1",
                 "state": "active",
-                "awake": 0,
-                "awakeCap": 10,
+                "awake": 1,
+                "awakeCap": 14,
                 "memory": {
                     "percent": 47,
                     "total": 137438953472
@@ -311,8 +358,8 @@
         ],
         "selected": null,
         "awakeSlots": {
-            "total": 10,
-            "used": 3,
+            "total": 24,
+            "used": 4,
             "perPersonCap": 5,
             "people": [
                 {
@@ -323,14 +370,39 @@
                 {
                     "name": "Jane Cooper",
                     "initials": "JC",
-                    "awake": 1
+                    "awake": 2
+                }
+            ],
+            "servers": [
+                {
+                    "name": "local",
+                    "places": 10,
+                    "used": 3,
+                    "takesThreads": true,
+                    "reviews": 0,
+                    "tiles": [
+                        0,
+                        0,
+                        1
+                    ]
+                },
+                {
+                    "name": "runner-1",
+                    "places": 14,
+                    "used": 1,
+                    "takesThreads": true,
+                    "reviews": 0,
+                    "tiles": [
+                        1
+                    ]
                 }
             ]
         },
-        "copies": null
+        "copies": null,
+        "controls": null
     },
     "url": "/system/servers",
-    "version": "e1648f45ff42e7894103e7a28ab7fa55",
+    "version": "b1bbd3c9ffd26e4e4e00e0b404e3583d",
     "sharedProps": [
         "errors",
         "userActionRuns",

@@ -22,6 +22,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable $last_used_at
  * @property CarbonImmutable|null $opened_at Null while the session is being made.
  * @property int $known_thread_id The newest thread of the conversation that Claude heard about.
+ * @property string|null $review_key Set on a session that answers review questions: a hash of what it was told about the pull request.
+ * @property string|null $review_head_sha The commit of the pull request that the sandbox of its tools must hold.
  * @property CarbonImmutable|null $ended_at
  * @property CarbonImmutable $created_at
  * @property-read ClaudeAccount|null $claudeAccount

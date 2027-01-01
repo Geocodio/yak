@@ -3,6 +3,7 @@
 namespace App\Channels\Linear;
 
 use App\DataTransferObjects\LinearIssueSnapshot;
+use App\DataTransferObjects\LinearProjectSnapshot;
 use App\Services\Linear\LinearTickets;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -50,7 +51,9 @@ class LinearIssueClient
     /** A ticket that another one names: enough to show it as Linear does, and to say who may see it. */
     private const RELATED_FIELDS = 'identifier title url team { key visibility } state { name type color }';
 
-    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id } state { name type } assignee { name email }';
+    private const PROJECT_FIELDS = 'id name url status { type } teams(first: 10) { nodes { visibility } }';
+
+    private const ISSUE_FIELDS = 'id identifier title url createdAt team { id key visibility } state { name type } assignee { name email }';
 
     /**
      * Find a ticket by UUID, identifier (ENG-42) or Linear issue link.
@@ -143,6 +146,30 @@ class LinearIssueClient
         return is_string($urlKey) && is_array($teamKeys)
             ? ['urlKey' => $urlKey, 'teamKeys' => array_values(array_filter($teamKeys, is_string(...)))]
             : throw new RuntimeException('Linear did not return its teams.');
+    }
+
+    /**
+     * The tickets a pull request belongs to: the ones Linear has the pull request attached to, then those its own text
+     * names. A name counts only with the key of a team, because UTF-8 looks like a ticket too.
+     *
+     * @param  list<string>  $named  what looks like a ticket in the text of the pull request
+     * @return list<string>
+     *
+     * @throws RuntimeException
+     */
+    public function ticketsOfPullRequestOrFail(string $url, array $named): array
+    {
+        $json = $this->post('query($url: String!) { attachmentsForURL(url: $url) { nodes { issue { identifier } } } teams(first: 250) { nodes { key } } }', ['url' => $url]);
+        $teamKeys = data_get($json, 'data.teams.nodes.*.key');
+
+        if (! is_array($teamKeys)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return array_values(array_unique([
+            ...array_filter((array) data_get($json, 'data.attachmentsForURL.nodes.*.issue.identifier'), is_string(...)),
+            ...array_filter($named, fn (string $identifier): bool => in_array(Str::beforeLast($identifier, '-'), $teamKeys, true)),
+        ]));
     }
 
     /**
@@ -322,7 +349,7 @@ class LinearIssueClient
     {
         $related = self::RELATED_FIELDS;
         $json = $this->post(
-            "query(\$id: String!) { issue(id: \$id) { identifier title url description assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
+            "query(\$id: String!) { issue(id: \$id) { {$related} description priority estimate labels { nodes { name color } } assignee { name email } parent { {$related} children(first: 50) { nodes { state { type } } } } children(first: 50) { nodes { {$related} } } relations(first: 20) { nodes { type relatedIssue { {$related} } } } inverseRelations(first: 20) { nodes { type issue { {$related} } } } comments(first: 50) { nodes { body createdAt user { name } botActor { name } } } } }",
             ['id' => $identifier],
             self::LIST_TIMEOUT_SECONDS,
         );
@@ -362,8 +389,12 @@ class LinearIssueClient
             'description' => (string) ($issue['description'] ?? ''),
             'assigneeName' => $issue['assignee']['name'] ?? null,
             'assigneeEmail' => $issue['assignee']['email'] ?? null,
-            // shortcut: only the web container of the previous release reads this, remove it one release later.
-            'labels' => [],
+            'ticket' => [
+                ...self::relatedTicket($issue),
+                'priority' => (int) ($issue['priority'] ?? 0),
+                'estimate' => $issue['estimate'] ?? null,
+                'labels' => array_values(array_map(fn (array $label): array => ['name' => (string) $label['name'], 'color' => self::color($label['color'] ?? null)], $issue['labels']['nodes'] ?? [])),
+            ],
             'parent' => ($issue['parent'] ?? null) === null ? null : [
                 ...self::relatedTicket($issue['parent']),
                 'childCount' => count($siblings),
@@ -487,6 +518,102 @@ class LinearIssueClient
     }
 
     /**
+     * The Linear project a ticket is in now, and the email address of who put it there or took it out; null when Linear
+     * has no such ticket. Nobody is named when an integration moved it or the change is long ago.
+     *
+     * @return array{project: ?LinearProjectSnapshot, movedByEmail: ?string}|null
+     *
+     * @throws RuntimeException
+     */
+    public function projectOfIssueOrFail(string $issueId): ?array
+    {
+        $json = $this->post(
+            'query($id: String!) { issue(id: $id) { id project { ' . self::PROJECT_FIELDS . ' } history(first: 50) { nodes { createdAt fromProjectId toProjectId actor { email } } } } }',
+            ['id' => $issueId],
+            self::LIST_TIMEOUT_SECONDS,
+        );
+
+        if ($json === null && ! $this->lastErrorWasEntityNotFound) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        $issue = data_get($json, 'data.issue');
+
+        if (! is_array($issue)) {
+            return null;
+        }
+
+        $projectId = $issue['project']['id'] ?? null;
+        $moves = array_filter($issue['history']['nodes'] ?? [], fn (array $change): bool => ($change['fromProjectId'] ?? null) !== null || ($change['toProjectId'] ?? null) !== null);
+        usort($moves, fn (array $first, array $second): int => $second['createdAt'] <=> $first['createdAt']);
+        $latest = $moves[0] ?? null;
+
+        return [
+            'project' => is_array($issue['project'] ?? null) ? LinearProjectSnapshot::fromGraphql($issue['project']) : null,
+            'movedByEmail' => $latest !== null && ($latest['toProjectId'] ?? null) === $projectId ? $latest['actor']['email'] ?? null : null,
+        ];
+    }
+
+    /**
+     * The Linear project of each ticket, for up to 100 tickets at once. A ticket that Linear does not have is left out.
+     *
+     * @param  list<string>  $issueIds
+     * @return array<string, ?LinearProjectSnapshot> by ticket id
+     *
+     * @throws RuntimeException
+     */
+    public function projectsOfIssuesOrFail(array $issueIds): array
+    {
+        $nodes = data_get($this->post(
+            'query($ids: [ID!]!) { issues(first: 100, includeArchived: true, filter: { id: { in: $ids } }) { nodes { id project { ' . self::PROJECT_FIELDS . ' } } } }',
+            ['ids' => $issueIds],
+            self::LIST_TIMEOUT_SECONDS,
+        ), 'data.issues.nodes');
+
+        if (! is_array($nodes)) {
+            throw new RuntimeException('Linear could not be reached.');
+        }
+
+        return collect($nodes)->mapWithKeys(fn (array $node): array => [(string) $node['id'] => is_array($node['project'] ?? null) ? LinearProjectSnapshot::fromGraphql($node['project']) : null])->all();
+    }
+
+    /**
+     * These projects, or without ids every project that is not over.
+     *
+     * @param  list<string>|null  $ids
+     * @return list<LinearProjectSnapshot>
+     *
+     * @throws RuntimeException
+     */
+    public function projectsOrFail(?array $ids = null): array
+    {
+        $found = [];
+        $after = null;
+
+        // shortcut: at most 1,000 projects, far more than a workspace has open; search in Linear when one has more.
+        for ($page = 0; $page < 10; $page++) {
+            $connection = data_get($this->post(
+                'query($filter: ProjectFilter!, $after: String) { projects(first: 100, after: $after, filter: $filter) { pageInfo { hasNextPage endCursor } nodes { ' . self::PROJECT_FIELDS . ' } } }',
+                ['filter' => $ids === null ? ['status' => ['type' => ['nin' => ['completed', 'canceled']]]] : ['id' => ['in' => $ids]], 'after' => $after],
+                self::LIST_TIMEOUT_SECONDS,
+            ), 'data.projects');
+
+            if (! is_array($connection)) {
+                throw new RuntimeException('Linear could not be reached.');
+            }
+
+            $found = [...$found, ...array_map(LinearProjectSnapshot::fromGraphql(...), $connection['nodes'] ?? [])];
+            $after = $connection['pageInfo']['endCursor'] ?? null;
+
+            if (($connection['pageInfo']['hasNextPage'] ?? false) !== true || $after === null) {
+                break;
+            }
+        }
+
+        return array_values($found);
+    }
+
+    /**
      * Attach the thread link to the ticket and return the attachment id.
      */
     public function addThreadAttachment(string $issueId, string $title, string $url): ?string
@@ -509,6 +636,18 @@ class LinearIssueClient
             'data.attachmentDelete',
             successPath: 'data.attachmentDelete.success',
         ) !== null;
+    }
+
+    /**
+     * Takes a pull request off a ticket. True also when Linear does not have it there any more.
+     */
+    public function detachPullRequest(string $url, string $issueId): bool
+    {
+        $attachments = $this->request('query($url: String!) { attachmentsForURL(url: $url) { nodes { id issue { id } } } }', ['url' => $url], 'data.attachmentsForURL.nodes');
+
+        return is_array($attachments) && collect($attachments)
+            ->filter(fn (array $attachment): bool => data_get($attachment, 'issue.id') === $issueId)
+            ->every(fn (array $attachment): bool => $this->removeAttachment($attachment['id']));
     }
 
     public function setState(string $issueId, string $stateId): bool
