@@ -288,6 +288,31 @@ test('a read that began before a question was stored does not take it away again
     await expect(page.locator('#ask-90')).toBeVisible();
 });
 
+test('a read that began before a live change does not take the change back', async ({ yak, page }) => {
+    await open(yak, (messages) => messages.push(question('What is new?')));
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+    await page.keyboard.press('Control+j');
+    await expect(page.locator('#ask-90')).toContainText('Starting');
+    const old = structuredClone(yak.answers[MESSAGES]);
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    let count = 0;
+    // The first read answers with the old state, and the one after it never comes, so only the first can change the page.
+    yak.answer('GET', MESSAGES, async () => {
+        await (++count === 1 ? held : new Promise(() => undefined));
+
+        return { json: old };
+    });
+    // An event about a finished question makes the page read.
+    yak.live.send('private-user.1', 'ask.changed', { id: 1, state: 'answered', activity: null, failure: null, isAccountProblem: false, retryAt: null });
+    await expect.poll(() => count).toBe(1);
+    yak.live.send('private-user.1', 'ask.changed', { id: 90, state: 'running', activity: 'Reading a thread', failure: null, isAccountProblem: false, retryAt: null });
+    await expect(page.locator('#ask-90')).toContainText('Reading a thread');
+    release();
+    await expect.poll(() => count).toBe(2);
+    await expect(page.locator('#ask-90')).toContainText('Reading a thread');
+});
+
 test('a question that waits is not sent for somebody else who logs in beside this page', async ({ yak, page }) => {
     await open(yak);
     let isAway = true;
