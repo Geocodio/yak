@@ -435,22 +435,24 @@ Route::middleware(['auth'])->group(function () {
     require __DIR__ . '/automations.php';
 
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
-    Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
-    Route::patch('skills/{name}', [SkillController::class, 'update'])
-        ->name('skills.update')
-        ->where('name', '.+');
-    Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
-        ->name('skills.upgrade')
-        ->where('name', '.+');
-    Route::delete('skills/{name}', [SkillController::class, 'destroy'])
-        ->name('skills.destroy')
-        ->where('name', '.+');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
+        Route::patch('skills/{name}', [SkillController::class, 'update'])
+            ->name('skills.update')
+            ->where('name', '.+');
+        Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
+            ->name('skills.upgrade')
+            ->where('name', '.+');
+        Route::delete('skills/{name}', [SkillController::class, 'destroy'])
+            ->name('skills.destroy')
+            ->where('name', '.+');
 
-    Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
-    Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
-    Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
-        ->name('marketplaces.destroy')
-        ->where('name', '.+');
+        Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
+        Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
+        Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
+            ->name('marketplaces.destroy')
+            ->where('name', '.+');
+    });
 
     Route::get('mcp', [McpServerController::class, 'index'])->name('mcp');
 
@@ -462,7 +464,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/connections/{connection}/check', [ConnectionController::class, 'check'])->name('connections.check');
     Route::get('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'start'])->name('connections.sign-in');
     Route::delete('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'destroy'])->name('connections.sign-out');
-    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->where('name', '.+')->name('mcp.destroy');
+    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->middleware('can:manageYak')->where('name', '.+')->name('mcp.destroy');
 
     Route::get('prompts', [PromptController::class, 'index'])->name('prompts');
     Route::get('prompts/{slug}', [PromptController::class, 'show'])->name('prompts.show');
