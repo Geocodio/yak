@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
@@ -470,3 +471,20 @@ it('leaves the branch alone while Yak works on it', function (): void {
     expect(ciCardSync($thread)->message)->toBe('Yak is working on this branch. Sync when it is done.');
     Http::assertNothingSent();
 });
+
+it('refuses to sync a thread on a computer', function (): void {
+    $thread = ciCardThread();
+    $thread->update(['owner_side' => ThreadOwnerSide::Device]);
+    Http::fake();
+
+    expect(ciCardSync($thread)->message)->toBe('This thread is on a computer now, so sync the branch there.');
+    Http::assertNothingSent();
+});
+
+it('refuses to sync a branch whose pull request is merged or closed', function (string $column): void {
+    $thread = ciCardThread(attributes: [$column => now()]);
+    Http::fake();
+
+    expect(ciCardSync($thread)->message)->toBe('This thread has no branch to sync.');
+    Http::assertNothingSent();
+})->with(['pr_merged_at', 'pr_closed_at']);
