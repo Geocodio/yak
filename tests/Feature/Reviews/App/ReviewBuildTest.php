@@ -362,6 +362,23 @@ test('an earlier commit that is built again replaces nothing of the newest one',
         ->and($base->fresh()->status)->toBe(DeploymentStatus::Hibernated);
 })->with(['the newest is ready' => true, 'the newest waits in the line' => false]);
 
+test('a copy starts at the commit it waited for, also when a newer one is pushed and built meanwhile', function (): void {
+    $copy = reviewCopyFor($this);
+    app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);
+    $build = runReviewBuild(ReviewBuild::query()->withoutGlobalScopes()->findOrFail($copy->refresh()->review_state['build']));
+
+    $this->pullRequest['head']['sha'] = str_repeat('f', 40);
+    runReviewBuild(requestReviewBuild($this, commit: str_repeat('f', 40)));
+    expect($build->fresh()->status)->toBe(DeploymentStatus::Hibernated);
+
+    app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);
+
+    expect($copy->refresh()->status)->toBe(DeploymentStatus::Running)
+        ->and($copy->current_commit_sha)->toBe(REVIEW_HEAD)
+        ->and($copy->review_state['latest_sha'])->toBe(str_repeat('f', 40))
+        ->and(implode("\n", $this->ran))->toContain("incus copy {$build->container_name} {$copy->container_name}");
+});
+
 test('an earlier build that still waits in the line goes when a newer commit is asked for or built, unless a reviewer waits for it', function (Closure $replace, bool $isWanted, DeploymentStatus $expected): void {
     $earlier = requestReviewBuild($this, commit: str_repeat('e', 40));
     $base = $this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base');

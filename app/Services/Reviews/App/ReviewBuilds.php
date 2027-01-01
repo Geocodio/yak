@@ -304,7 +304,10 @@ class ReviewBuilds
 
         // A person who still looks at an earlier commit can ask for clean data.
         $inUse = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->where('repository_id', $build->repository_id)->where('pr_number', $build->pr_number)->pluck('current_commit_sha');
-        $ready->whereNotIn('current_commit_sha', $inUse->filter()->all())->each($this->giveUp(...));
+        $ready->whereNotIn('current_commit_sha', $inUse->filter()->all())
+            // A copy that waited knows its commit only once it starts.
+            ->reject(fn (ReviewBuild $earlier): bool => $this->copiesWaitingFor($earlier)->exists())
+            ->each($this->giveUp(...));
     }
 
     /**
@@ -343,7 +346,8 @@ class ReviewBuilds
     private function copiesWaitingFor(ReviewBuild $build): Builder
     {
         return ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->where('status', DeploymentStatus::Pending->value)
-            ->where('review_state->code', 'building')->where('review_state->build', $build->id);
+            // The build can be ready while the copy still waits for a place.
+            ->whereIn('review_state->code', ['building', 'waiting'])->where('review_state->build', $build->id);
     }
 
     /**
