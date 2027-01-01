@@ -53,6 +53,9 @@ class ThreadRoutingData
             ->all();
         // A thread with a sandbox goes back to its own server, so nothing is chosen for it.
         $waiting = $this->places->line()->reject(fn (Thread $thread): bool => $thread->isBoundToServer());
+        // One page reads each server and repository once, however many threads wait.
+        $placement = $this->placement->readingOnce();
+        $reasons = [];
         $placed = ThreadPlacement::query()->with('thread')->latest('id')->limit(self::SHOWN_PLACED)->get();
 
         return [
@@ -62,17 +65,27 @@ class ThreadRoutingData
                 array_values(array_unique([...$servers, ...array_map(strval(...), array_keys($counts))])),
             ),
             'threads' => [
-                ...$waiting->take(self::SHOWN_WAITING)->map(fn (Thread $thread): array => $this->waiting($thread, $viewer))->values()->all(),
+                ...$waiting->take(self::SHOWN_WAITING)->map(function (Thread $thread) use ($viewer, $placement, &$reasons): array {
+                    return $this->waiting($thread, $viewer, $placement, $reasons);
+                })->values()->all(),
                 ...$placed->map(fn (ThreadPlacement $placement): array => $this->placed($placement, $viewer))->values()->all(),
             ],
             'moreWaiting' => max(0, $waiting->count() - self::SHOWN_WAITING),
         ];
     }
 
-    /** @return RoutedThread */
-    private function waiting(Thread $thread, User $viewer): array
+    /**
+     * @param  array<string, EvictionReason|null>  $reasons  what this page found out already
+     * @return RoutedThread
+     */
+    private function waiting(Thread $thread, User $viewer, SandboxPlacement $placement, array &$reasons): array
     {
-        $reason = $this->capacity->needsEviction($thread);
+        $compared = $placement->compareForWaiting($thread);
+        $reason = $this->whyItWaits($thread, array_column($compared, 'result'), $reasons);
+
+        if ($reason === EvictionReason::GlobalCap) {
+            $compared = array_map(fn (array $server): array => $server['result'] === SandboxPlacement::HAS_ROOM ? [...$server, 'result' => SandboxPlacement::KEPT_PLACE] : $server, $compared);
+        }
 
         return [
             'key' => "waiting-{$thread->id}",
@@ -87,8 +100,30 @@ class ThreadRoutingData
                 EvictionReason::AutomationShare => 'Automations have as many awake sandboxes as they may have.',
                 null => 'There is a place for it now. It starts soon.',
             },
-            'compared' => $this->servers($this->placement->compareForWaiting($thread, $reason === EvictionReason::GlobalCap), null),
+            'compared' => $this->servers($compared, null),
         ];
+    }
+
+    /**
+     * The comparison says it when no server has room. Only a thread that a server has room for needs the full question, which
+     * takes many queries, and its answer is the same for threads that are alike.
+     *
+     * @param  list<string>  $results
+     * @param  array<string, EvictionReason|null>  $reasons
+     */
+    private function whyItWaits(Thread $thread, array $results, array &$reasons): ?EvictionReason
+    {
+        if ($results !== [] && ! in_array(SandboxPlacement::HAS_ROOM, $results, true)) {
+            return in_array(SandboxCapacity::NO_FREE_PLACE, $results, true) ? EvictionReason::GlobalCap : EvictionReason::MemoryFloor;
+        }
+
+        $alike = json_encode([$thread->effectiveOwnerUserId(), $thread->isOfAutomation(), $thread->waiting_priority_at !== null, $thread->repo, $thread->parent_thread_id], JSON_THROW_ON_ERROR);
+
+        if (! array_key_exists($alike, $reasons)) {
+            $reasons[$alike] = $this->capacity->needsEviction($thread);
+        }
+
+        return $reasons[$alike];
     }
 
     /** @return RoutedThread */

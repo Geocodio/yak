@@ -43,9 +43,9 @@ class SandboxCapacity
     /** On another server the time limits of the commands that make a sandbox add up to more than that. */
     private const RUNNER_PLACE_MINUTES = 10;
 
-    private const string NO_FREE_PLACE = 'No free place';
+    public const string NO_FREE_PLACE = 'No free place';
 
-    private const string TOO_LITTLE_MEMORY = 'Too little memory';
+    public const string TOO_LITTLE_MEMORY = 'Too little memory';
 
     public function __construct(private SandboxManager $sandboxes) {}
 
@@ -337,16 +337,6 @@ class SandboxCapacity
         }
 
         return $isAnyFull ? EvictionReason::GlobalCap : EvictionReason::MemoryFloor;
-    }
-
-    /** In words for the list of routes. Null when the server has a free place and the memory for it. */
-    public function whyNoRoom(string $server): ?string
-    {
-        return match (true) {
-            $this->freePlaces($server, null) === 0 => self::NO_FREE_PLACE,
-            $this->ramBelowFloor($server) => self::TOO_LITTLE_MEMORY,
-            default => null,
-        };
     }
 
     /**

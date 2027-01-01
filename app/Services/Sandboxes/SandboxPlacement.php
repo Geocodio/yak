@@ -54,6 +54,8 @@ class SandboxPlacement
     /** "Run next" keeps a free place for its thread. */
     public const string KEPT_PLACE = 'Kept for another thread';
 
+    public const string HAS_ROOM = 'Has room';
+
     /** @var array<string, mixed>|null */
     private ?array $kept = null;
 
@@ -190,12 +192,12 @@ class SandboxPlacement
     }
 
     /**
-     * What keeps the thread off each server now. Empty when only the server of its parent will do.
+     * What keeps the thread off each server now, {@see self::HAS_ROOM} when nothing does. Empty when only the server of its
+     * parent will do. For a list of threads, ask one {@see self::readingOnce()}.
      *
-     * @param  bool  $waitsForPlace  false when a share or nothing holds the thread back, and not the servers
      * @return list<Compared>
      */
-    public function compareForWaiting(Thread $thread, bool $waitsForPlace): array
+    public function compareForWaiting(Thread $thread): array
     {
         if ($this->serversOfParent($thread) !== []) {
             return [];
@@ -204,7 +206,11 @@ class SandboxPlacement
         $compared = [];
 
         foreach ($this->measures() as $server => $measure) {
-            $compared[] = $this->compared($server, $measure, $this->whyClosedTo($thread, $server) ?? $this->capacity->whyNoRoom($server) ?? ($waitsForPlace ? self::KEPT_PLACE : 'Has room'));
+            $compared[] = $this->compared($server, $measure, $this->whyClosedTo($thread, $server) ?? match (true) {
+                $measure['awake'] >= $measure['cap'] => SandboxCapacity::NO_FREE_PLACE,
+                $this->capacity->ramBelowFloor($server) => SandboxCapacity::TOO_LITTLE_MEMORY,
+                default => self::HAS_ROOM,
+            });
         }
 
         return $compared;
@@ -217,16 +223,23 @@ class SandboxPlacement
             return null;
         }
 
-        $row = SandboxServer::query()->where('name', $server)->first();
+        $closed = $this->keep("closed:{$server}", function () use ($server): ?string {
+            $row = SandboxServer::query()->where('name', $server)->first();
 
-        return match (true) {
-            $row === null => 'Takes no threads',
-            ($reason = $this->whyClosed($row, $this->reading($server))) !== null => $reason,
-            ($repository = $this->copiedRepository($thread->repo)) === null => 'Takes no thread of this repository',
-            $this->copies->sourceFor($repository, $server) === null => 'No template of this repository',
-            ! $this->mayTry($thread, $server) => 'A start failed there before',
-            default => null,
-        };
+            return $row === null ? 'Takes no threads' : $this->whyClosed($row, $this->reading($server));
+        });
+
+        return $closed
+            ?? $this->keep("template:{$server}:{$thread->repo}", function () use ($server, $thread): ?string {
+                $repository = $this->copiedRepository($thread->repo);
+
+                return match (true) {
+                    $repository === null => 'Takes no thread of this repository',
+                    $this->copies->sourceFor($repository, $server) === null => 'No template of this repository',
+                    default => null,
+                };
+            })
+            ?? ($this->mayTry($thread, $server) ? null : 'A start failed there before');
     }
 
     /**
@@ -236,23 +249,25 @@ class SandboxPlacement
      */
     private function measures(): array
     {
-        $measures = [];
+        return $this->keep('measures', function (): array {
+            $measures = [];
 
-        foreach ($this->servers->names() as $server) {
-            $reading = $this->reading($server);
-            $awake = $this->capacity->awakeCount($server);
-            $cap = $this->capacity->awakeCap($server);
+            foreach ($this->servers->names() as $server) {
+                $reading = $this->reading($server);
+                $awake = $this->capacity->awakeCount($server);
+                $cap = $this->capacity->awakeCap($server);
 
-            $measures[$server] = [
-                'awake' => $awake,
-                'cap' => $cap,
-                'cpu' => $reading === null ? null : $this->loadShare($reading),
-                'memory' => $reading === null ? null : $this->memoryShare($reading),
-                'full' => $reading === null ? null : $this->fullness($awake, $cap, $reading),
-            ];
-        }
+                $measures[$server] = [
+                    'awake' => $awake,
+                    'cap' => $cap,
+                    'cpu' => $reading === null ? null : $this->loadShare($reading),
+                    'memory' => $reading === null ? null : $this->memoryShare($reading),
+                    'full' => $reading === null ? null : $this->fullness($awake, $cap, $reading),
+                ];
+            }
 
-        return $measures;
+            return $measures;
+        });
     }
 
     /**

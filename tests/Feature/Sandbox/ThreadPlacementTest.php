@@ -1057,6 +1057,38 @@ test('a waiting thread says whether its servers or the share of its owner hold i
         ->where('routing.threads.1.compared.1.result', 'Has room'));
 });
 
+test('more waiting threads and routes add few queries to the page', function (): void {
+    config()->set(['yak.threads.awake_cap' => 1, 'yak.threads.person_awake_cap' => 10]);
+
+    foreach (['runner-1', 'runner-2', 'runner-3'] as $runner) {
+        threadRunner($runner);
+        runningOn($runner);
+    }
+
+    runningOn(null);
+    $admin = User::factory()->admin()->create();
+    $add = function () use ($admin): void {
+        newThread(['owner_user_id' => $admin->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()]);
+        ThreadPlacement::factory()->for(newThread(['owner_user_id' => $admin->id]))->create();
+    };
+    $queries = function () use ($admin): int {
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $this->actingAs($admin)->get(route('servers.index'))->assertOk();
+
+        return count(DB::getQueryLog());
+    };
+    $add();
+    $queries();
+    $one = $queries();
+    $add();
+    $add();
+    $add();
+    $add();
+
+    expect($queries() - $one)->toBeLessThanOrEqual(0);
+});
+
 test('a route in a repository that the admin cannot open has no title, repository or link', function (): void {
     askGitHubWhoOpensRepositories();
     threadRunner('runner-1');
