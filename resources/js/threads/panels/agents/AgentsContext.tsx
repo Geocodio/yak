@@ -13,8 +13,6 @@ export type AgentsContextValue = {
     rows: AgentRowData[];
     main: ThreadAgentsData['main'];
     running: { agents: number; workflows: number };
-    /** The clock the running times read; it ticks every second while anything runs. */
-    now: number;
     selectedId: string | null;
     select: (id: string | null) => void;
     /** What every agent wrote, as the live feed of the thread holds it. */
@@ -26,12 +24,19 @@ export type AgentsContextValue = {
 };
 
 const AgentsContext = createContext<AgentsContextValue | null>(null);
+/** Apart from the agents, so its tick draws only what shows a running time and not the whole conversation. */
+const AgentsNowContext = createContext(0);
 
 const EMPTY: ThreadAgentsData = { main: { state: 'idle', stepsThisTurn: null, runningAgents: 0 }, agents: [], subThreads: [], runningCount: 0 };
 
 /** The agents of the thread, or null outside a thread page. */
 export function useAgents(): AgentsContextValue | null {
     return useContext(AgentsContext);
+}
+
+/** The clock the running times read; it ticks every second while anything runs. */
+export function useAgentsNow(): number {
+    return useContext(AgentsNowContext);
 }
 
 const RELOAD_SETTLE_MS = 400;
@@ -122,9 +127,13 @@ export function AgentsProvider({
     useReloadAgents(`${threadId}|${signature}|${childrenSignature(liveChildren)}`, rows.some((agent) => agent.status === 'running' && agent.messages.some((message) => message.forwardedAt === null)));
 
     const value = useMemo<AgentsContextValue>(
-        () => ({ threadId, canDrive, rows, main: loaded.main, running, now, selectedId, select: onSelect, feed, openPanel, openFullLog }),
-        [threadId, canDrive, rows, loaded.main, running, now, selectedId, onSelect, feed, openPanel, openFullLog],
+        () => ({ threadId, canDrive, rows, main: loaded.main, running, selectedId, select: onSelect, feed, openPanel, openFullLog }),
+        [threadId, canDrive, rows, loaded.main, running, selectedId, onSelect, feed, openPanel, openFullLog],
     );
 
-    return <AgentsContext.Provider value={value}>{children}</AgentsContext.Provider>;
+    return (
+        <AgentsContext.Provider value={value}>
+            <AgentsNowContext.Provider value={now}>{children}</AgentsNowContext.Provider>
+        </AgentsContext.Provider>
+    );
 }
