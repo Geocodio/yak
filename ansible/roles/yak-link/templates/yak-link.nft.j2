@@ -5,7 +5,17 @@ delete table inet yak_link
 table inet yak_link {
     chain forward {
         type filter hook forward priority filter; policy accept;
+{% if yak_link_peers | length > 0 %}
+        # Without the link this would follow the default route, unencrypted.
+        ip daddr { {{ yak_link_peers | map(attribute='allowed') | flatten | join(', ') }} } oifname != "{{ yak_link_interface }}" drop
+{% endif %}
         iifname "{{ yak_link_interface }}" ct state established,related accept
         iifname "{{ yak_link_interface }}" drop
     }
+{% if yak_link_peers | length > 0 %}
+    chain output {
+        type filter hook output priority filter; policy accept;
+        ip daddr { {{ yak_link_peers | map(attribute='allowed') | flatten | join(', ') }} } oifname != "{{ yak_link_interface }}" drop
+    }
+{% endif %}
 }

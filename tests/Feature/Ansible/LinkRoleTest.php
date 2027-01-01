@@ -134,7 +134,9 @@ it('renders the config of the main server and of a runner', function (int $count
 
         expect($files['yak.nft'])
             ->toContain("iifname \"wg-yak\" ct state established,related accept\n        iifname \"wg-yak\" drop\n")
-            ->not->toContain('flush');
+            ->not->toContain('flush')
+            ->and(substr_count($files['yak.nft'], 'ip daddr { 10.90.0.2/32, 10.101.0.0/24, 10.90.0.3/32, 10.102.0.0/24 } oifname != "wg-yak" drop'))->toBe($count)
+            ->and(substr_count($files['yak.nft'], 'ip daddr'))->toBe($count);
     });
 })->with(['without runners' => 0, 'two runners' => 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
 

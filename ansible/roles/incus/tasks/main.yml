@@ -107,9 +107,10 @@
       Pin-Priority: 1001
     mode: "0644"
 
+# The version is named, since apt ignores a pin that matches no package and takes the newest.
 - name: Install Incus
   ansible.builtin.apt:
-    name: incus
+    name: "incus=1:{{ incus_version_pin }}*"
     state: present
     update_cache: true
 
