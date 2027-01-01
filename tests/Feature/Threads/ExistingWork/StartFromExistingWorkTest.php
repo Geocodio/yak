@@ -1,6 +1,7 @@
 <?php
 
 use App\Jobs\RunYakJob;
+use App\Jobs\Threads\GenerateThreadTitleJob;
 use App\Jobs\Threads\ResolveExistingWorkJob;
 use App\Models\ActionRun;
 use App\Models\ClaudeAccount;
@@ -89,6 +90,47 @@ it('makes a pull request the thread\'s own', function () {
     // Yak works on it, but a person wrote its description.
     expect(OwnedPullRequest::find('acme/website', 482))->toBeNull()
         ->and(YakPromptBuilder::taskPrompt($task))->toContain('pull request #482')->toContain('`pricing-table`')->toContain('never amend, rebase, reset or force-push');
+});
+
+it('fixes and answers what is open when the person wrote nothing, under the title of the pull request', function () {
+    config()->set('yak.thread_title_writer.enabled', true);
+    Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::response(existingPullRequest())]);
+
+    startOnExistingWork(['pull_request' => 482, 'description' => ''])->assertSessionHasNoErrors()->assertRedirect();
+    $thread = Thread::query()->latest('id')->firstOrFail();
+    expect($thread->title)->toBe('Pull request #482');
+    Queue::assertNotPushed(GenerateThreadTitleJob::class);
+
+    resolveExistingWork();
+
+    expect($thread->refresh()->title)->toBe('Add a pricing table')
+        ->and(YakPromptBuilder::taskPrompt(YakTask::query()->where('thread_id', $thread->id)->sole()))->toContain('Continue #482: fix the failed CI and address the open feedback.');
+    Queue::assertPushed(RunYakJob::class, 1);
+});
+
+it('needs a description for anything but a change on a pull request', function (array $input) {
+    startOnExistingWork(['description' => '', ...$input])->assertSessionHasErrors('description');
+
+    expect(Thread::query()->count())->toBe(0);
+})->with([
+    'a new branch' => [[]],
+    'a branch' => [['branch' => 'try/new-footer']],
+    'research' => [['pull_request' => 482, 'mode' => 'research']],
+    'text that is too short' => [['pull_request' => 482, 'description' => 'ab']],
+]);
+
+it('offers no new branch when a start without text fails, and keeps that after a retry', function () {
+    Http::fake(['api.github.com/repos/acme/website/pulls/482' => Http::response([], 500)]);
+    startOnExistingWork(['pull_request' => 482, 'description' => '']);
+    $thread = Thread::query()->latest('id')->firstOrFail();
+    resolveExistingWork();
+
+    $this->post(route('threads.continue-work.retry', $thread))->assertRedirect();
+    $run = resolveExistingWork();
+
+    expect($run->status)->toBe('failed')->and($run->result['isDefaultRequest'])->toBeTrue();
+    $this->post(route('threads.continue-work.skip', $thread))->assertStatus(409);
+    Queue::assertNotPushed(RunYakJob::class);
 });
 
 it('continues a branch without a pull request', function () {

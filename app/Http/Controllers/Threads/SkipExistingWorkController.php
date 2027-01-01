@@ -22,6 +22,9 @@ class SkipExistingWorkController extends Controller
 
         abort_unless($failed !== null && $failed->status === 'failed', 409);
 
+        // The default request is about the pull request, so a new branch has nothing to do.
+        abort_if(($failed->result['isDefaultRequest'] ?? false) === true, 409);
+
         $task = YakTask::query()->where('thread_id', $thread->id)->oldest('id')->firstOrFail();
         $failed->forceFill(['status' => 'done', 'message' => null, 'result' => [...($failed->result ?? []), 'isSkipped' => true], 'finished_at' => now()])->save();
         $failed->notifyAudience();

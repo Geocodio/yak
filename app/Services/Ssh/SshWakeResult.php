@@ -7,11 +7,15 @@ namespace App\Services\Ssh;
  */
 final readonly class SshWakeResult
 {
+    /**
+     * @param  list<int>  $shellUserIds  the people whose own keys this wake wrote; not part of the answer
+     */
     public function __construct(
         public string $state,
         public ?string $container = null,
         public ?string $message = null,
         public ?string $address = null,
+        public array $shellUserIds = [],
     ) {}
 
     /**

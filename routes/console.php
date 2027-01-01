@@ -21,6 +21,7 @@ use App\Models\CiJobFailure;
 use App\Models\ClaudeAccountUsageSample;
 use App\Models\DeviceAuthorization;
 use App\Models\DevicePairingCode;
+use App\Models\MacRun;
 use App\Models\TaskAttachment;
 use App\Services\ClaudeAccounts\FallbackAccounts;
 use App\Services\Devices\DeviceFlow;
@@ -104,9 +105,10 @@ Schedule::command('yak:thread-sandboxes')->everyMinute()->withoutOverlapping(15)
 Schedule::command('yak:ask-sweep')->everyMinute()->withoutOverlapping(15);
 Schedule::call(fn () => app(ReviewCopies::class)->sweep())->everyMinute()->name('review-copies:sweep')->withoutOverlapping(15);
 Schedule::command('yak:warm-sandboxes')->everyFifteenSeconds()->withoutOverlapping(1);
+Schedule::command('yak:mac-runs')->everyThirtySeconds()->withoutOverlapping(1);
 Schedule::command('yak:report-stuck-turns')->everyMinute()->withoutOverlapping(15);
 Schedule::command('yak:reap-account-slots')->everyMinute()->withoutOverlapping(15);
-Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class, TaskAttachment::class]])->daily();
+Schedule::command('model:prune', ['--model' => [ActionRun::class, DeviceAuthorization::class, DevicePairingCode::class, CiJobFailure::class, ClaudeAccountUsageSample::class, TaskAttachment::class, MacRun::class]])->daily();
 Schedule::call(function (): void {
     app(DeviceFlow::class)->clearRepeatableTokens();
     app(PairingCodes::class)->clearRepeatableTokens();

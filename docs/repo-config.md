@@ -107,6 +107,7 @@ co_owner_gate:
 | `data.prefix` | The S3 form: the object key prefix in the dataset bucket. No leading slash and no `..`, up to 500 characters. The data for version `V` is under `<prefix>/V/`. Use it with `version_key` instead of `command`. |
 | `data.version_key` | The S3 form: the object whose first line is the current version string. Same character rules as `prefix`. Required with `prefix`. |
 | `data.size_gb` | The size limit of the data volume in GB, at least 1, approved by an admin. Without it the volume has no limit. A larger size needs a new approval. |
+| `mac.setup` | A command that sets up a build Mac before a run, up to 2000 characters. Yak reads the key but does not use it yet. |
 | `review.enabled` | Whether Yak checks pull requests in this repository. |
 | `review.deep.enabled` | Whether Yak runs a second, deep check on pull requests that warrant one (see [Deep check](pr-review.md#deep-check)). Set it to `false` to turn the deep check off. |
 | `review.comment_style` | How Yak words its pull request comments: `labels` (default) starts a comment with a label such as `[Correctness · SHOULD_FIX]`; `plain` starts it with how serious it is in words (`Blocks merge.`, `Should fix.`, `Nit.`, `Question.`) and ends it with a small line naming the category. Falls back to the repository's setting in Yak. |
