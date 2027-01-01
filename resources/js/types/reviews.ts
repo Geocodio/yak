@@ -1,4 +1,5 @@
 import type { ActionRun } from '@/types/async';
+import type { ThreadFeedback } from '@/types/feedback';
 import type { ReviewStatus } from '@/threads/reviewStatus';
 import type { QuestionAttachmentData } from '@/types/tasks';
 
@@ -199,6 +200,8 @@ export type ReviewTab = {
     commits: ReviewTabCommit[];
     checks: { state: 'passed' | 'failed' | 'running' | 'none'; passed: number; total: number };
     status: ReviewStatus;
+    /** What people said. Absent on an older server. */
+    feedback?: ThreadFeedback;
 };
 
 /** A finding a review question is about. Mirrors `AddressFinding` in `ThreadReviewAddressData`. */

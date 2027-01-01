@@ -1,5 +1,7 @@
 <?php
 
+use App\Ai\Agents\FeedbackReading;
+use App\Jobs\ReadPullRequestFeedbackJob;
 use App\Jobs\SyncPullRequestReviewThreadsJob;
 use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Models\GitHubInstallationToken;
@@ -14,6 +16,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Testing\Fakes\QueueFake;
 use Illuminate\Testing\TestResponse;
 
 const SYNCED_PR_URL = 'https://github.com/acme/web/pull/9';
@@ -25,6 +28,7 @@ beforeEach(function (): void {
     ]);
     GitHubInstallationToken::create(['installation_id' => 99, 'token' => 'test-token', 'expires_at' => now()->addHour()]);
     (new ChannelServiceProvider(app()))->boot();
+    FeedbackReading::fake(fn (): array => ['comments' => [], 'disagreements' => []]);
     Repository::factory()->create(['slug' => 'acme/web', 'github_full_name' => 'acme/web', 'is_active' => true]);
 });
 
@@ -78,6 +82,7 @@ function answerReviewFetch(array $threads = [], array $reviews = [], int $status
 
     app()->instance('test.review-fetch', true);
     Http::fake([
+        'api.github.com/repos/acme/web/issues/9/comments*' => Http::response([]),
         'api.github.com/repos/acme/web/pulls/9/reviews*' => function () use (&$answer) {
             return Http::response($answer['reviews']);
         },
@@ -97,13 +102,17 @@ function answerReviewFetch(array $threads = [], array $reviews = [], int $status
 function syncReviewThreads(): void
 {
     (new SyncPullRequestReviewThreadsJob('acme/web', 9))->handle(app(TeammateReviewSync::class));
+
+    if (Queue::getFacadeRoot() instanceof QueueFake) {
+        app()->call([Queue::pushed(ReadPullRequestFeedbackJob::class)->last(), 'handle']);
+    }
 }
 
-it('queues a fetch for a review event on a pull request a thread holds, and calls GitHub for nothing', function (string $event, string $action): void {
+it('queues a fetch for a review event on a pull request a thread holds, and calls GitHub for nothing', function (string $event, string $action, array $overrides = []): void {
     Bus::fake();
     threadHoldingPullRequest();
 
-    deliverReviewEvent($event, $action)->assertOk();
+    deliverReviewEvent($event, $action, $overrides)->assertOk();
 
     Bus::assertDispatched(SyncPullRequestReviewThreadsJob::class, fn (SyncPullRequestReviewThreadsJob $job) => $job->repoFullName === 'acme/web' && $job->prNumber === 9);
     Http::assertNothingSent();
@@ -114,6 +123,7 @@ it('queues a fetch for a review event on a pull request a thread holds, and call
     'comment edited' => ['pull_request_review_comment', 'edited'],
     'thread resolved' => ['pull_request_review_thread', 'resolved'],
     'thread unresolved' => ['pull_request_review_thread', 'unresolved'],
+    'comment on the pull request itself' => ['issue_comment', 'edited', ['issue' => ['number' => 9, 'pull_request' => ['url' => 'x']]]],
 ]);
 
 it('queues no fetch', function (bool $isHeld, string $event, string $sender): void {
@@ -129,7 +139,7 @@ it('queues no fetch', function (bool $isHeld, string $event, string $sender): vo
     'no thread holds it' => [false, 'pull_request_review_comment', 'sam-dev'],
     'by the bot' => [true, 'pull_request_review_comment', 'yak-bot[bot]'],
     'by the bot without suffix' => [true, 'pull_request_review_comment', 'yak-bot'],
-    'another event' => [true, 'issue_comment', 'sam-dev'],
+    'a comment on an issue' => [true, 'issue_comment', 'sam-dev'],
 ]);
 
 it('collapses a burst of events for one pull request into one waiting job', function (): void {
@@ -240,7 +250,7 @@ it('calls GitHub for nothing when no thread holds the pull request any more', fu
     expect(PrTeammateReviewThread::count())->toBe(0);
 });
 
-it('stores the numeric id of each author and whether they may start Yak, and neither for a bot', function (): void {
+it('stores the numeric id of each author and whether they may start Yak, and neither for a bot, whose review it leaves out', function (): void {
     threadHoldingPullRequest();
     User::factory()->create(['github_id' => 7001]);
     $node = reviewThreadNode('PRRT_1', ['comments' => ['nodes' => [['author' => ['login' => 'Sam-Dev', '__typename' => 'User', 'databaseId' => 7001]]]]]);
@@ -260,8 +270,8 @@ it('stores the numeric id of each author and whether they may start Yak, and nei
         ->and(array_column($thread->comments, 'authorId'))->toBe([7001, null])
         ->and(array_column($thread->comments, 'authorType'))->toBe(['User', 'Bot'])
         ->and(array_column($thread->comments, 'authorPermitted'))->toBe([true, false])
-        ->and($reviews->pluck('author_github_id')->all())->toBe([7001, null, 8002])
-        ->and($reviews->pluck('author_permitted')->all())->toBe([true, false, false]);
+        ->and($reviews->pluck('author_github_id')->all())->toBe([7001, 8002])
+        ->and($reviews->pluck('author_permitted')->all())->toBe([true, false]);
 });
 
 it('starts the round count again for new feedback of somebody who may start Yak only', function (): void {
@@ -284,18 +294,25 @@ it('starts the round count again for new feedback of somebody who may start Yak 
     expect($row->refresh()->review_rounds)->toBe(2);
 });
 
-it('leaves feedback from before authors were checked to the sweep', function (): void {
+it('leaves feedback from before authors were checked to the sweep', function (string $kind): void {
     Queue::fake();
-    threadHoldingPullRequest();
+    threadHoldingPullRequest()->update(['feedback_synced_at' => now()->subHour()]);
     User::factory()->create(['github_id' => 7001]);
-    PrTeammateReview::factory()->create(['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => SYNCED_PR_URL, 'github_review_id' => 500, 'author_permitted' => null]);
-    answerReviewFetch(reviews: [['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User']]]);
+    $values = ['repo' => 'acme/web', 'pr_number' => 9, 'pr_url' => SYNCED_PR_URL, 'author_permitted' => null];
+
+    if ($kind === 'review') {
+        $stored = PrTeammateReview::factory()->create([...$values, 'github_review_id' => 500]);
+        answerReviewFetch(reviews: [['id' => 500, 'state' => 'CHANGES_REQUESTED', 'body' => 'Please fix.', 'user' => ['login' => 'sam-dev', 'id' => 7001, 'type' => 'User']]]);
+    } else {
+        $stored = PrTeammateReviewThread::factory()->create([...$values, 'github_thread_id' => 'PRRT_1']);
+        answerReviewFetch([reviewThreadNode('PRRT_1', ['comments' => ['nodes' => [['author' => ['login' => 'sam-dev', '__typename' => 'User', 'databaseId' => 7001]]]]])]);
+    }
 
     syncReviewThreads();
 
-    expect(PrTeammateReview::sole()->author_permitted)->toBeTrue();
+    expect($stored->refresh()->author_permitted)->toBeTrue();
     Queue::assertNotPushed(AdvanceReviewLoopJob::class);
 
     syncReviewThreads();
     Queue::assertPushed(AdvanceReviewLoopJob::class);
-});
+})->with(['review', 'thread']);

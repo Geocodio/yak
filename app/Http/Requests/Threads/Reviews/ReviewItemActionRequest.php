@@ -16,8 +16,9 @@ class ReviewItemActionRequest extends FormRequest
         return [
             'repo' => ['required', 'string', 'max:191'],
             'number' => ['required', 'integer', 'min:1'],
-            'key' => ['required', 'string', 'max:64', 'regex:/^(finding|thread|review):[0-9]+$/'],
+            'key' => ['required', 'string', 'max:64', 'regex:/^(finding|thread|review|comment):[0-9]+$/'],
             'action' => ['required', Rule::in(['fix', 'dismiss', 'retry', 'option', 'revert', 'undo'])],
+            'hash' => ['nullable', 'string', 'max:64'],
             'option' => ['required_if:action,option', 'nullable', 'string', 'max:80'],
         ];
     }

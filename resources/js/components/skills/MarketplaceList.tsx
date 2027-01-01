@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { destroy, store } from '@/routes/marketplaces';
 import type { MarketplaceRow } from '@/types/skills';
 
-export function MarketplaceList({ marketplaces: rows }: { marketplaces: MarketplaceRow[] }) {
+export function MarketplaceList({ marketplaces: rows, canManage }: { marketplaces: MarketplaceRow[]; canManage: boolean }) {
     const form = useForm({ source: '' });
     const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
     const [removing, setRemoving] = useState(false);
@@ -46,27 +46,31 @@ export function MarketplaceList({ marketplaces: rows }: { marketplaces: Marketpl
                                     {marketplace.lastUpdatedAgo ? ` · Updated ${marketplace.lastUpdatedAgo}` : ''}
                                 </div>
                             </div>
-                            <Button variant="tertiary" onClick={() => setPendingRemoval(marketplace.name)} data-testid={`remove-marketplace-${marketplace.name}`}>
-                                Remove
-                            </Button>
+                            {canManage && (
+                                <Button variant="tertiary" onClick={() => setPendingRemoval(marketplace.name)} data-testid={`remove-marketplace-${marketplace.name}`}>
+                                    Remove
+                                </Button>
+                            )}
                         </li>
                     ))}
                 </ul>
             )}
 
-            <div className="mt-4 flex items-end gap-2">
-                <Field label="Add marketplace" className="flex-1" error={form.errors.source}>
-                    <TextInput
-                        placeholder="owner/repo or https:// git URL"
-                        value={form.data.source}
-                        onChange={(e) => form.setData('source', e.target.value)}
-                        data-testid="add-marketplace-input"
-                    />
-                </Field>
-                <Button pending={form.processing} pendingLabel="Adding…" onClick={addMarketplace} data-testid="add-marketplace-submit">
-                    Add
-                </Button>
-            </div>
+            {canManage && (
+                <div className="mt-4 flex items-end gap-2">
+                    <Field label="Add marketplace" className="flex-1" error={form.errors.source}>
+                        <TextInput
+                            placeholder="owner/repo or https:// git URL"
+                            value={form.data.source}
+                            onChange={(e) => form.setData('source', e.target.value)}
+                            data-testid="add-marketplace-input"
+                        />
+                    </Field>
+                    <Button pending={form.processing} pendingLabel="Adding…" onClick={addMarketplace} data-testid="add-marketplace-submit">
+                        Add
+                    </Button>
+                </div>
+            )}
 
             <ConfirmDialog
                 open={pendingRemoval !== null}

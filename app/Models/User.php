@@ -83,6 +83,16 @@ class User extends Authenticatable
         return $email !== null && in_array(mb_strtolower($email), [mb_strtolower($this->linearEmail()), mb_strtolower((string) $this->email)], true);
     }
 
+    protected static function booted(): void
+    {
+        // A teleport goes with its user, so the thread can no longer say who brought work into it.
+        static::deleting(function (User $user): void {
+            Thread::query()->withoutGlobalScopes()
+                ->whereIn('id', Teleport::query()->where('user_id', $user->id)->select('thread_id'))
+                ->toBase()->update(['has_known_history' => false]);
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
