@@ -69,6 +69,14 @@ it('saves the work of a moved worktree, tells the computer where it is and bring
         ->and($this->git->git(['status', '--porcelain'], $this->git->workspace))->toBe('');
 });
 
+it('does not forget a worktree when the sandbox cannot say whether it is there', function () {
+    file_put_contents("{$this->folder}/yak.txt", 'made on Yak');
+    $this->git->failCommand('test -e');
+
+    expect(fn () => app(TeleportWorktrees::class)->save($this->thread))->toThrow(SandboxCommandFailed::class)
+        ->and($this->thread->fresh()->moved_worktrees)->toHaveCount(1);
+});
+
 it('joins the work of both sides in a repository whose commit hooks fail', function (bool $isConflict) {
     foreach (['pre-merge-commit', 'commit-msg'] as $hook) {
         file_put_contents("{$this->git->workspace}/.git/hooks/{$hook}", "#!/bin/sh\nexit 1\n");

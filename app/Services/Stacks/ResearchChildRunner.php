@@ -4,6 +4,7 @@ namespace App\Services\Stacks;
 
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
+use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
@@ -28,6 +29,7 @@ class ResearchChildRunner
         private readonly ThreadCommands $commands,
         private readonly SessionFileSync $sessions,
         private readonly ThreadGitHubCredentials $credentials,
+        private readonly SandboxPlacement $placement,
     ) {}
 
     public static function worktreePath(Thread $child): string
@@ -37,26 +39,22 @@ class ResearchChildRunner
 
     /**
      * Attaches the child to the parent's container and builds its worktree.
-     * A parent that cannot wake up yet leaves the child queued.
+     * A parent that cannot wake up yet, or whose server takes nothing new, leaves the child queued.
      */
     public function prepare(Thread $child): void
     {
         $parent = $this->parentOf($child);
 
-        if (! $this->wake($parent)) {
+        if (! $this->placement->canBeCopied($parent) || ! $this->wake($parent)) {
             $child->forceFill(['queued_for_slot_at' => $child->queued_for_slot_at ?? now()])->save();
 
             return;
         }
 
-        $child->forceFill([
-            'sandbox_container' => $parent->sandbox_container,
-            'sandbox_host' => $parent->sandbox_host,
-            'sandbox_state' => $parent->sandbox_state,
-            'sandbox_state_changed_at' => now(),
+        $this->attach($child, $parent, [
             'claude_config_dir' => "/home/yak/.claude-{$child->id}",
             'queued_for_slot_at' => null,
-        ])->save();
+        ]);
 
         $this->mustRun($parent, ['mkdir', '-p', $child->claude_config_dir]);
         $this->addWorktree($parent, $child);
@@ -91,16 +89,27 @@ class ResearchChildRunner
         $this->addWorktree($parent, $child);
         $this->mustRun($parent, ['mkdir', '-p', $child->claude_config_dir]);
 
+        $this->attach($child, $parent);
+
+        $this->sessions->restoreIntoSandbox($child);
+
+        return true;
+    }
+
+    /**
+     * The child works in the sandbox of its parent, on the server where that sandbox is now.
+     *
+     * @param  array<string, mixed>  $with  written in the same step
+     */
+    private function attach(Thread $child, Thread $parent, array $with = []): void
+    {
         $child->forceFill([
             'sandbox_container' => $parent->sandbox_container,
             'sandbox_host' => $parent->sandbox_host,
             'sandbox_state' => $parent->sandbox_state,
             'sandbox_state_changed_at' => now(),
+            ...$with,
         ])->save();
-
-        $this->sessions->restoreIntoSandbox($child);
-
-        return true;
     }
 
     private function addWorktree(Thread $parent, Thread $child): void

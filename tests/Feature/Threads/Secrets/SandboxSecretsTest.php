@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\Threads\GrantThreadSecretJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -72,6 +73,18 @@ it('writes the keys to the server that the sandbox runs on', function () {
 
     $isScript = fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'bash -s');
     Process::assertRan(fn ($process): bool => $isScript($process) && str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'runner-1:yak-thread-1'));
+});
+
+it('gives no key to a server that names an address outside its own network', function () {
+    ($this->sandbox)();
+    config(['yak.sandbox.networks' => 'runner-1=10.101.0.0/24']);
+    $this->partialMock(SandboxServers::class, fn ($servers) => $servers->shouldReceive('isReachable')->andReturnTrue());
+    $this->thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+
+    expect(fn () => app(SandboxSecrets::class)->sync($this->thread))->toThrow(SandboxCommandFailed::class, 'outside of its own network')
+        ->and($this->scripts)->toBe([])
+        ->and(ThreadSecretSandbox::query()->count())->toBe(0);
 });
 
 it('writes a visible key, and the hooks that check a push for it', function () {

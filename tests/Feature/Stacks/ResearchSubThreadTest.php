@@ -174,6 +174,7 @@ it('keeps the sandbox of the parent busy while only the sub-thread has a turn', 
 it('builds the worktree again at the head of the parent, wherever the parent is now', function () {
     $this->runner->prepare($this->child);
     $this->parent->update(['sandbox_state' => ThreadSandboxState::Paused, 'sandbox_host' => 'runner-1']);
+    reachableServer('runner-1');
     $this->sandbox->pause($this->parent);
 
     $this->runner->refreshWorktree($this->child->fresh());

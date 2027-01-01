@@ -36,6 +36,8 @@ use App\Services\ClaudeAccounts\AccountFailure;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\UsageLimitNotice;
 use App\Services\ClaudeAccounts\UsageReadings;
+use App\Services\Sandboxes\LostServers;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskLogger;
 use App\Services\Teleport\ThreadOwnership;
 use App\Services\Threads\Contracts\BrokerStreams;
@@ -228,6 +230,7 @@ class ThreadDriver
         $this->isolated(function (): void {
             app(ThreadBlockClearer::class)->clearResolved();
         });
+        $this->isolated(fn () => app(LostServers::class)->continueReturned());
         $this->isolated(fn () => app(ThreadsAwaitingRepository::class)->rerunAfterUsageLimit());
         $this->isolated(fn () => app(ThreadTurns::class)->resumeWaiting());
     }
@@ -263,7 +266,8 @@ class ThreadDriver
 
             $this->isolated(fn () => app(ThreadLiveQuestions::class)->expireDue($thread, $run, CarbonImmutable::now()));
 
-            $reason = $run->refresh()->getAttribute('turn_state') === TurnState::Running
+            // Behind a silent server the turn neither works nor can be stopped.
+            $reason = $run->refresh()->getAttribute('turn_state') === TurnState::Running && app(SandboxServers::class)->isReachable($thread->sandboxServer())
                 ? $this->guard->check($run, CarbonImmutable::now(), (int) $run->getAttribute('assistant_turns'))
                 : null;
 
@@ -698,7 +702,7 @@ class ThreadDriver
 
         // Claude is already replying, so this turn cannot wait for the checks that start one. A thread that is
         // blocked or no longer Yak's records the reply as failed and says nothing: the person has already been told why.
-        $isRefused = $thread->blocked_reason !== null || ! app(ThreadOwnership::class)->yakMayFinishReply($thread) || ! $thread->isOpen();
+        $isRefused = ! in_array($thread->blocked_reason, [null, ThreadBlockReason::ServerUnreachable], true) || ! app(ThreadOwnership::class)->yakMayFinishReply($thread) || ! $thread->isOpen();
         $now = now();
 
         $run = TaskRun::query()->create([

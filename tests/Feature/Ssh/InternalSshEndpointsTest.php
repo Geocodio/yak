@@ -59,7 +59,7 @@ it('resumes a paused sandbox, installs the keys, restarts the thread queue and a
     $key = SshKey::factory()->create();
     $thread = Thread::factory()->paused()->create();
 
-    internalSshWake($thread)->assertOk()->assertExactJson(['state' => 'ready', 'container' => $thread->sandbox_container, 'message' => null]);
+    internalSshWake($thread)->assertOk()->assertExactJson(['state' => 'ready', 'container' => $thread->sandbox_container, 'address' => null, 'message' => null]);
 
     expect(internalSshOperations())->toBe(['resume', 'exec'])
         ->and(sshAreaLastStdin())->toContain($key->public_key)

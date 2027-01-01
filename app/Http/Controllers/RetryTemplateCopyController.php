@@ -7,6 +7,7 @@ use App\Http\Resources\ServersData;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
+use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\User;
 use App\Services\Remote\ActionRuns;
@@ -30,6 +31,10 @@ class RetryTemplateCopyController extends Controller
         // Refused before the row changes: the page hides the failed run of a row that waits.
         if (! $servers->isReachable($server)) {
             throw ValidationException::withMessages(['copy' => "{$server} gives no answer, so Yak cannot copy to it now."]);
+        }
+
+        if (SandboxServer::isDraining($server)) {
+            throw ValidationException::withMessages(['copy' => "{$server} is draining, so Yak copies nothing to it."]);
         }
 
         if ($copy->status !== TemplateCopyStatus::Failed) {

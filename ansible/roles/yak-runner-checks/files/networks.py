@@ -5,6 +5,9 @@ import json
 import re
 import sys
 
+# What private_ranges.py of the incus role drops. Only these keep the sandboxes of one server away from another server.
+PRIVATE = [ipaddress.IPv4Network(cidr) for cidr in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "100.64.0.0/10")]
+
 
 def network(text):
     # A prefix length only: ipaddress also takes a netmask, which wg refuses.
@@ -59,6 +62,8 @@ def problems(data):
             found.append(f"The yak_runner_subnet {subnet!r} of {name} is not a network.")
         else:
             mine = network(subnet)
+            if not any(mine.subnet_of(private) for private in PRIVATE):
+                found.append(f"The network {mine} of {name} is not private, so sandboxes of other servers could reach it.")
             found += [f"The network {mine} of {name} overlaps {other} ({theirs})." for other, theirs in used if mine.overlaps(theirs)]
             used.append((name, mine))
 

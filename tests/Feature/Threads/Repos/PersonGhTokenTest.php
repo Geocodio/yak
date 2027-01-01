@@ -11,6 +11,7 @@ use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\RetirePersonGhTokensJob;
 use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\SpreadPersonGhTokenJob;
+use App\Jobs\Threads\EndLostSandboxTokensJob;
 use App\Listeners\DispatchAfterTurnWork;
 use App\Models\Repository;
 use App\Models\TaskRun;
@@ -18,10 +19,13 @@ use App\Models\Thread;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Ssh\ShellGitHubCredentials;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadDeleter;
+use Illuminate\Http\Client\Events\ResponseReceived;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
@@ -416,4 +420,92 @@ it('carries the new token pair in a new job when the second delete fails', funct
     personGhRevoke($this->jane, 'ghu_expired');
 
     Queue::assertPushed(RevokeGitHubGrantJob::class, fn (RevokeGitHubGrantJob $job): bool => $job->accessToken === 'ghu_fresh' && $job->refreshToken === 'ghr_next');
+});
+
+describe('a sandbox that is given up', function (): void {
+    /** The rebuilt sandbox of the thread, which gets its tokens. */
+    function personGhRebuild(Thread $thread): Thread
+    {
+        $thread->forceFill(['sandbox_container' => 'new-box'])->save();
+        app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+
+        return $thread;
+    }
+
+    it('ends the token of a person whose turn is still active, and the new sandbox gets the next one', function () {
+        $thread = personGhThread();
+        personGhTurn($thread, $this->jane);
+        app(ThreadGitHubCredentials::class)->install($thread);
+        expect($this->world->gh['box'])->toBe('ghu_a');
+
+        app(ThreadGitHubCredentials::class)->leaveSandbox($thread, [$thread->id]);
+
+        expect($this->world->refreshes)->toBe(['ghr_old'])
+            ->and($this->jane->fresh()->github_access_token)->toBe('ghu_b');
+        Queue::assertNotPushed(EndLostSandboxTokensJob::class);
+
+        personGhRebuild($thread);
+        expect($this->world->gh['new-box'])->toBe('ghu_b');
+    });
+
+    it('starts the new sandbox without a token that GitHub did not end, and a job ends it during the turn', function () {
+        $thread = personGhThread();
+        personGhTurn($thread, $this->jane);
+        app(ThreadGitHubCredentials::class)->install($thread);
+        $this->world->isRefreshDown = true;
+
+        app(ThreadGitHubCredentials::class)->leaveSandbox($thread, [$thread->id]);
+        personGhRebuild($thread);
+
+        expect($this->world->gh['new-box'])->toBe('ghs_read');
+        $job = Queue::pushed(EndLostSandboxTokensJob::class)->sole();
+        expect(fn () => app()->call([$job, 'handle']))->toThrow(RuntimeException::class);
+
+        $this->world->isRefreshDown = false;
+        app()->call([$job, 'handle']);
+        expect($this->jane->fresh()->github_access_token)->toBe('ghu_b');
+
+        // The marker is not set, so the next check writes the token of the person.
+        app(ThreadGitHubCredentials::class)->ensureFresh($thread);
+        expect($this->world->gh['new-box'])->toBe('ghu_b');
+    });
+
+    it('rotates the token itself when the new sandbox is there before the job', function () {
+        $thread = personGhThread();
+        personGhTurn($thread, $this->jane);
+        app(ThreadGitHubCredentials::class)->install($thread);
+        $this->world->isRefreshDown = true;
+        app(ThreadGitHubCredentials::class)->leaveSandbox($thread, [$thread->id]);
+        $this->world->isRefreshDown = false;
+
+        personGhRebuild($thread);
+
+        expect($this->world->gh['new-box'])->toBe('ghu_b');
+    });
+
+    it('ends the tokens of the shells in it, also when a turn of the same person is active', function () {
+        $thread = personGhThread();
+        personGhTurn($thread, $this->jane);
+        app(ShellGitHubCredentials::class)->place($this->jane, $thread);
+
+        app(ThreadGitHubCredentials::class)->leaveSandbox($thread, [$thread->id]);
+
+        expect($this->jane->fresh()->github_access_token)->toBe('ghu_b')
+            ->and(app(ShellGitHubCredentials::class)->threadsHoldingTokenOf($this->jane->id))->toBe([]);
+    });
+
+    it('writes no token for it when it went while the token was made', function () {
+        $thread = personGhThread();
+        Event::listen(ResponseReceived::class, function (ResponseReceived $event) use ($thread): void {
+            if (str_ends_with($event->request->url(), '/access_tokens') && isset($event->request['repositories'])) {
+                Thread::query()->whereKey($thread->id)->update(['sandbox_container' => 'new-box', 'sandbox_host' => 'runner-2']);
+            }
+        });
+
+        expect(fn () => app(ThreadGitHubCredentials::class)->install($thread))->toThrow(RuntimeException::class, 'left the sandbox');
+
+        expect($this->world->git)->toBe([])
+            ->and($this->world->gh)->toBe([])
+            ->and($this->world->asked)->toHaveCount(1);
+    });
 });

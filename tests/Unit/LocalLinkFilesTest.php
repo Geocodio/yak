@@ -14,5 +14,6 @@ it('detects a diff that adds a sandbox path link', function (string $diff, bool 
 it('recognises manifests at any depth', function () {
     expect(LocalLinkFiles::isManifest('composer.json'))->toBeTrue()
         ->and(LocalLinkFiles::isManifest('web/package.json'))->toBeTrue()
+        ->and(LocalLinkFiles::isManifest('composer.lock'))->toBeTrue()
         ->and(LocalLinkFiles::isManifest('app.php'))->toBeFalse();
 });

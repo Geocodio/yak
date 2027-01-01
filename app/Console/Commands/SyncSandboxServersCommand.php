@@ -2,11 +2,16 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\SandboxServerState;
 use App\Enums\TemplateCopyStatus;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
+use App\Models\SandboxWarmup;
 use App\Models\Thread;
+use App\Services\Sandboxes\LostServers;
 use App\Services\Sandboxes\SandboxServers;
+use App\Services\Sandboxes\ServerDrain;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\SandboxPoolUsage;
@@ -35,7 +40,9 @@ class SyncSandboxServersCommand extends Command
 
     private const int LEFTOVER_MAX = 100;
 
-    public function handle(SandboxServers $servers, TemplateCopyQueue $queue, TemplateCopies $copies, SandboxPoolUsage $pool): int
+    private const int UNNAMED_MIN_SECONDS = 3600;
+
+    public function handle(SandboxServers $servers, TemplateCopyQueue $queue, TemplateCopies $copies, SandboxPoolUsage $pool, ServerDrain $drain, LostServers $lost): int
     {
         // The page reads it from the cache: a request starts no process.
         rescue(fn () => $pool->refreshCache());
@@ -51,6 +58,11 @@ class SyncSandboxServersCommand extends Command
                 report($exception);
             }
         }
+
+        rescue(fn () => $lost->sweep());
+
+        SandboxServer::query()->whereIn('name', $reachable)->where('state', SandboxServerState::Draining)->get()
+            ->each(fn (SandboxServer $server) => rescue(fn () => $drain->advance($server)));
 
         rescue(fn () => $queue->deletesEverywhere());
         rescue(fn () => $queue->copiesEverywhere());
@@ -88,15 +100,18 @@ class SyncSandboxServersCommand extends Command
         }
 
         if ($reading === null) {
+            $servers->noteSilence($server);
+
             if ($row->unreachable_since === null) {
-                $answeredAt = Cache::get($answeredKey);
-                $row->update(['unreachable_since' => is_int($answeredAt) ? now()->setTimestamp($answeredAt) : now()]);
+                $answeredAt = $servers->answeredAt($server);
+                $row->update(['unreachable_since' => $answeredAt !== null ? now()->setTimestamp($answeredAt) : now()]);
             }
 
             return false;
         }
 
         Cache::forever($answeredKey, $reading->at);
+        Cache::forget(SandboxServers::silentSinceKey($server));
 
         if ($row->unreachable_since !== null) {
             $row->update(['unreachable_since' => null]);
@@ -152,6 +167,7 @@ class SyncSandboxServersCommand extends Command
         // Whole seconds, as the database keeps them. A copy that ends during the listing may be missing from it.
         $listedAt = now()->startOfSecond();
         $listed = explode("\n", $this->listContainers($server));
+        $this->deleteUnnamedSandboxes($server, $listed);
         $names = array_unique(array_filter($listed, TemplateCopies::isCopyName(...)));
         $rows = SandboxTemplateCopy::query()->where('server', $server)->get(['id', 'container', 'source', 'status', 'ready_at']);
 
@@ -177,6 +193,47 @@ class SyncSandboxServersCommand extends Command
         foreach (array_slice($unknown, 0, $room) as $name) {
             $copies->retireLeftover($server, $name);
         }
+    }
+
+    /**
+     * Deletes the sandboxes of threads and the warm ones that no row names on this server. The job checks that again
+     * under the lock of the sandbox. A name has to be without a row for an hour, so no container younger than that goes:
+     * the runner's own word for the age of a container is not asked.
+     *
+     * @param  list<string>  $listed
+     */
+    private function deleteUnnamedSandboxes(string $server, array $listed): void
+    {
+        $sandboxes = array_values(array_unique(array_filter($listed, static fn (string $name): bool => preg_match('/^yak-(thread-[1-9][0-9]{0,17}|warm-[a-z0-9-]{1,50})$/D', $name) === 1)));
+        $key = "sandbox-server-unnamed:{$server}";
+        $seen = (array) Cache::get($key, []);
+        $unnamed = [];
+
+        foreach (array_chunk($sandboxes, 500) as $names) {
+            array_push($unnamed, ...array_diff(
+                $names,
+                Thread::query()->withoutGlobalScopes()->where('sandbox_host', $server)->whereIn('sandbox_container', $names)->pluck('sandbox_container')->all(),
+                SandboxWarmup::query()->where('sandbox_host', $server)->whereIn('container', $names)->pluck('container')->all(),
+            ));
+        }
+
+        $now = now()->getTimestamp();
+        $firstSeen = [];
+
+        foreach (array_slice($unnamed, 0, self::LEFTOVER_MAX) as $name) {
+            $firstSeen[$name] = (int) ($seen[$name] ?? $now);
+
+            if ($now - $firstSeen[$name] >= self::UNNAMED_MIN_SECONDS) {
+                // The job tries for a day.
+                if (Cache::add("sandbox-server-unnamed-queued:{$server}:{$name}", true, now()->addDay())) {
+                    DeleteUnnamedSandboxJob::dispatch($server, $name);
+                }
+
+                unset($firstSeen[$name]);
+            }
+        }
+
+        Cache::put($key, $firstSeen, now()->addDay());
     }
 
     /** Read as it arrives and stopped at the limit, so Symfony keeps no second copy. */

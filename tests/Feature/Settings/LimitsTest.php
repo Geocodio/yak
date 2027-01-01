@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\BuiltInAutomation;
+use App\Models\SandboxServer;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\Automations\BuiltInAutomations;
@@ -150,6 +151,29 @@ it('checks ordering against the value in effect when only one setting is sent', 
 
     $this->put(route('settings.limits.update'), ['values' => ['awake_cap' => 12]])->assertSessionHasNoErrors();
     expect(config('yak.threads.awake_cap'))->toBe(12);
+});
+
+it('counts a server without a limit of its own with the limit that is submitted', function (int $saved, int $submitted, int $perPerson, bool $isAccepted): void {
+    config(['yak.threads.awake_cap' => $saved]);
+    SandboxServer::factory()->create(['name' => 'runner-1', 'accepts_threads' => true, 'awake_cap' => null]);
+
+    $response = $this->actingAs($this->admin)->put(route('settings.limits.update'), limitValues(['awake_cap' => $submitted, 'person_awake_cap' => $perPerson, 'child_awake_limit' => 2]));
+
+    $isAccepted ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('values.person_awake_cap');
+})->with([
+    'raised' => [4, 10, 20, true],
+    'raised, one too many' => [4, 10, 21, false],
+    'lowered' => [10, 4, 14, false],
+]);
+
+it('lets a person have the places of every server that is set to take threads', function (): void {
+    SandboxServer::factory()->create(['name' => 'runner-1', 'accepts_threads' => true, 'awake_cap' => 6]);
+    SandboxServer::factory()->create(['name' => 'runner-2', 'accepts_threads' => false, 'awake_cap' => 20]);
+
+    $this->actingAs($this->admin)->put(route('settings.limits.update'), limitValues(['awake_cap' => 4, 'person_awake_cap' => 11, 'child_awake_limit' => 2]))
+        ->assertSessionHasErrors(['values.person_awake_cap' => 'Awake sandboxes per person cannot be higher than the places on all servers together (10). Lower it, or raise the limit of a server first.']);
+
+    $this->put(route('settings.limits.update'), limitValues(['awake_cap' => 4, 'person_awake_cap' => 10, 'child_awake_limit' => 2]))->assertSessionHasNoErrors();
 });
 
 it('survives a missing settings table', function (): void {

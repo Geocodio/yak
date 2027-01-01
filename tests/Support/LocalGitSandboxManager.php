@@ -2,11 +2,13 @@
 
 namespace Tests\Support;
 
+use App\Exceptions\SandboxCommandFailed;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Str;
 
 /**
  * Fake sandbox whose exec runs real commands in a clone of a local bare
@@ -22,6 +24,11 @@ class LocalGitSandboxManager extends FakeSandboxManager
 
     /** @var array<string, int> how often each git subcommand still fails to reach the network */
     private array $networkFailures = [];
+
+    /** @var list<string> */
+    private array $failingWords = [];
+
+    private bool $destroyShouldFail = false;
 
     public static function withRepository(string $tempDir): static
     {
@@ -55,6 +62,23 @@ class LocalGitSandboxManager extends FakeSandboxManager
         chmod($hook, 0755);
     }
 
+    /** Makes the next delete fail and leaves the sandbox as it is. */
+    public function failNextDestroy(): void
+    {
+        $this->destroyShouldFail = true;
+    }
+
+    public function destroy(Thread $thread): void
+    {
+        if ($this->destroyShouldFail) {
+            $this->destroyShouldFail = false;
+
+            throw new SandboxCommandFailed('Sandbox destroy failed.', 1);
+        }
+
+        parent::destroy($thread);
+    }
+
     /** Checks out a new branch at origin/main in the workspace; nothing is pushed. */
     public function useBranchFromDefault(string $branch): void
     {
@@ -65,6 +89,12 @@ class LocalGitSandboxManager extends FakeSandboxManager
     public function failNetwork(string $subcommand, int $times = PHP_INT_MAX): void
     {
         $this->networkFailures[$subcommand] = $times;
+    }
+
+    /** Makes every command that has these words in a row fail, as git does in a checkout it cannot read. */
+    public function failCommand(string $words): void
+    {
+        $this->failingWords[] = $words;
     }
 
     /** Pushes a commit to the thread branch from a second clone. */
@@ -94,6 +124,10 @@ class LocalGitSandboxManager extends FakeSandboxManager
         // Commands fed through stdin write outside the workspace (the environment note); they are recorded, not run.
         if ($stdin !== null) {
             return Process::result();
+        }
+
+        if (Str::contains(implode(' ', $command), $this->failingWords)) {
+            return Process::result(errorOutput: 'fatal: index file corrupt', exitCode: 128);
         }
 
         $subcommand = $command[3] ?? '';

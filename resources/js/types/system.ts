@@ -10,4 +10,6 @@ export type AwakeSlots = {
     used: number;
     perPersonCap: number;
     people: { name: string; initials: string; awake: number }[];
+    /** Set when the card groups by server. `tiles` names the person of each used slot by the place in `people`. */
+    servers?: { name: string; places: number; used: number; takesThreads: boolean; reviews: number; tiles: number[] }[];
 };

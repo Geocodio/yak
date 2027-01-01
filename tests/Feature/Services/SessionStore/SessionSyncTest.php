@@ -10,6 +10,7 @@ use App\Services\SessionStore\SessionSync;
 use App\Services\Threads\Contracts\SandboxManager;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Illuminate\Support\Str;
 use Tests\Support\FilesystemSandboxManager;
@@ -148,12 +149,31 @@ it('reads again after one gap and gives up with a warning after a second conflic
 
 it('throws when the sandbox cannot be read or written', function (): void {
     $this->sandboxes->disks[$this->thread->id] = [$this->transcript => "one\n"];
+    $this->sandboxes->failures = ['-type f -printf' => 'no answer'];
+    expect(fn () => ($this->sync)())->toThrow(RuntimeException::class, 'Listing the session files');
+
+    $this->sandboxes->failures = [];
     $this->sandboxes->failures['tail -c'] = 'disk gone';
     expect(fn () => ($this->sync)())->toThrow(RuntimeException::class, 'disk gone');
 
     $this->store->putWhole($this->thread, '_memory', 'memory/MEMORY.md', '- note');
     $this->sandboxes->failures = ['cat >' => 'read-only'];
     expect(fn () => app(SessionSync::class)->restoreIntoSandbox($this->thread))->toThrow(RuntimeException::class, 'memory/MEMORY.md');
+});
+
+it('takes a project folder that is not there yet for no files, and one that cannot be read for a failure', function (): void {
+    $home = "{$this->storePath}/home";
+    File::ensureDirectoryExists($home);
+    $this->thread->forceFill(['claude_config_dir' => $home])->save();
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command) => Process::run($command));
+
+    ($this->sync)();
+    expect(SessionFile::query()->count())->toBe(0);
+
+    File::ensureDirectoryExists("{$home}/projects/-workspace");
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command) => Process::run([$command[0], '-c', "find() { return 1; }; {$command[2]}"]));
+
+    expect(fn () => ($this->sync)())->toThrow(RuntimeException::class, 'Listing the session files');
 });
 
 it('leaves the sandbox alone when the thread has no stored files', function (): void {

@@ -273,6 +273,22 @@ it('gives up after the slot wait and leaves the thread on the device', function 
     $second->assertNotReleased();
 });
 
+it('names the silent server while it waits for it, and when it gives up', function () {
+    $start = Carbon::parse('2026-11-11 10:00:00');
+    Carbon::setTestNow($start);
+    $this->wakes = [SandboxWake::serverUnreachable(), SandboxWake::serverUnreachable()];
+    $teleport = preparingUpTeleport($this);
+
+    runUpJob($teleport);
+    expect($teleport->refresh()->progress)->toContain(['step' => 'restore', 'status' => 'running', 'detail' => 'waiting for the server of the sandbox, which does not answer']);
+
+    Carbon::setTestNow($start->copy()->addMinutes((int) config('yak.teleport.slot_wait_minutes') + 1));
+    runUpJob($teleport);
+
+    expect($teleport->refresh()->failure_code)->toBe('server_unreachable')
+        ->and($teleport->failure_message)->toContain('does not answer');
+});
+
 it('starts the slot clock when the claim time is missing', function () {
     $this->freezeSecond();
     $this->wakes = [SandboxWake::waitingForSlot()];

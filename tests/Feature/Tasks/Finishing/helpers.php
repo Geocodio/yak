@@ -23,6 +23,10 @@ function tasksG7Git(?LocalGitSandboxManager $manager = null): LocalGitSandboxMan
         $template = sys_get_temp_dir() . '/yak-g7-template-' . uniqid();
         mkdir($template, 0777, true);
         LocalGitSandboxManager::withRepository($template);
+        // Git starts a maintenance process after a commit or a fetch, which no test needs.
+        foreach (['workspace/.git/config', 'origin.git/config'] as $settings) {
+            file_put_contents("{$template}/{$settings}", "[maintenance]\n\tauto = false\n[gc]\n\tauto = 0\n", FILE_APPEND);
+        }
         register_shutdown_function(static fn () => exec('rm -rf ' . escapeshellarg((string) $template)));
     }
 

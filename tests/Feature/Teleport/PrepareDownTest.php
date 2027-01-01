@@ -263,6 +263,12 @@ it('stays preparing and says what holds the sandbox up', function (SandboxWake $
     'a restore' => [fn () => SandboxWake::restoring(), 'restoring the sandbox snapshot'],
 ]);
 
+it('says when the server of the sandbox holds it up', function () {
+    $this->sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::serverUnreachable());
+
+    expect(runDown(downTeleport($this))->progress)->toContain(['step' => 'wake_sandbox', 'status' => 'running', 'detail' => 'waiting for the server of the sandbox, which does not answer']);
+});
+
 it('fails the teleport when the job times out, so the CLI stops waiting', function () {
     $teleport = downTeleport($this);
     $job = new PrepareTeleportDownJob($teleport->id);

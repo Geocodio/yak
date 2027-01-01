@@ -10,11 +10,19 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\DatasetCommandFailed;
 use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxNotCreated;
+use App\Exceptions\ThreadActionRefused;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Models\Repository;
 use App\Models\SandboxEviction;
+use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Datasets\DatasetClones;
+use App\Services\Sandboxes\LostServers;
+use App\Services\Sandboxes\SandboxPlacement;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ResearchChildRunner;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
@@ -26,7 +34,12 @@ use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\Secrets\SandboxSecrets;
 use Closure;
+use Illuminate\Contracts\Cache\Lock;
+use Illuminate\Contracts\Cache\LockTimeoutException;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Sleep;
 use Throwable;
@@ -123,7 +136,7 @@ class ThreadSandbox
             return;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return;
@@ -151,7 +164,7 @@ class ThreadSandbox
             return;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return;
@@ -182,37 +195,61 @@ class ThreadSandbox
         $thread->forceFill(['runner_state' => RunnerState::None])->save();
     }
 
-    public function destroy(Thread $thread, bool $preserveWork = true): void
+    /**
+     * @param  bool  $isStrict  For a sandbox that was not idle for long. It stays while a terminal, an editor or after-turn work is in it, and when it has files that no push would save or cannot be checked for them. A turn that waits in the line for a place does not keep it: it gets a new sandbox.
+     */
+    public function destroy(Thread $thread, bool $preserveWork = true, bool $isStrict = false): void
+    {
+        $this->destroyUnlessHeld($thread, $preserveWork, $isStrict);
+    }
+
+    /**
+     * The same as {@see destroy()}. False when something else holds the sandbox, so nothing was looked at.
+     *
+     * @param  (Closure(): bool)|null  $isStillWanted  Asked right before the delete, because saving takes minutes. When it says no, the sandbox goes back to the state it was in.
+     */
+    public function destroyUnlessHeld(Thread $thread, bool $preserveWork = true, bool $isStrict = false, ?Closure $isStillWanted = null): bool
     {
         if ($thread->sharesParentSandbox()) {
             $this->releaseResearchChild($thread);
 
-            return;
+            return true;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return;
+            return false;
         }
 
         try {
             $thread->refresh();
 
-            if ($this->hasUndeletedCopy($thread)) {
-                $this->sandboxes->destroy($thread);
-                $this->record($thread, ThreadSandboxState::Destroyed);
+            // Also on the main server: a first start that was cut off left a container there that nothing else deletes.
+            if ($thread->hasUndeletedCopy() || ($thread->sandbox_state === ThreadSandboxState::None && $thread->sandbox_container !== null)) {
+                try {
+                    $this->sandboxes->destroy($thread);
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $this->leaveCopy($thread);
+                }
 
-                return;
+                $this->recordDestroyed($thread);
+
+                return true;
             }
 
-            if ($thread->isSandboxBusy() || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
-                return;
+            if ($thread->isSandboxBusy(ignoresWaitingTurn: $isStrict) || ! $this->exists($thread) || ($preserveWork && Cache::has($this->preserveBackoffKey($thread)))) {
+                return true;
+            }
+
+            if ($isStrict && $this->isUsedOutsideTurns($thread)) {
+                return true;
             }
 
             // A stopped sandbox that waits for the owner of a private thread is not woken to find that out again.
             if ($preserveWork && $thread->sandbox_state === ThreadSandboxState::Stopped && ThreadPublishGuard::hasHeldWork($thread)) {
-                return;
+                return true;
             }
 
             $isWoken = null;
@@ -220,11 +257,22 @@ class ThreadSandbox
             // Deleting a thread discards its sandbox as is: nothing is synced or pushed, so the branch stays untouched.
             if ($preserveWork) {
                 $priorState = $thread->sandbox_state;
-                $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
+
+                try {
+                    $isWoken = $this->wakeForPreserveUnlessDataStops($thread);
+                } catch (Throwable $exception) {
+                    if ($this->forgetIfMissing($thread)) {
+                        return true;
+                    }
+
+                    throw $exception;
+                }
 
                 // The data copy cannot leave yet: the wake stopped before the sandbox changed state, so the work stays and the sweep retries.
-                if ($isWoken === null) {
-                    return;
+                if ($isWoken === null || ($isStrict && ! $isWoken)) {
+                    $this->forgetIfMissing($thread);
+
+                    return true;
                 }
 
                 if ($isWoken) {
@@ -232,16 +280,27 @@ class ThreadSandbox
                         $this->syncSession($thread);
                     } catch (Throwable $exception) {
                         Log::warning('Session sync failed while destroying a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+
+                        if ($isStrict) {
+                            $this->wip->rememberUnsavedConversation($thread);
+                            $this->restorePriorState($thread, $priorState);
+
+                            return true;
+                        }
                     }
                 }
 
-                $isHeld = $isWoken ? $this->preserveWork($thread) : false;
+                $isHeld = $isWoken ? $this->preserveWork($thread, $isStrict) : false;
 
                 // Never destroy a sandbox whose work could not be pushed; the sweep retries.
                 if ($isHeld === null) {
+                    if ($this->forgetIfMissing($thread)) {
+                        return true;
+                    }
+
                     $this->restorePriorState($thread, $priorState);
 
-                    return;
+                    return true;
                 }
 
                 // The only copy of the work waits here, stopped, until the owner publishes it or deletes the thread.
@@ -249,25 +308,108 @@ class ThreadSandbox
                     $this->restorePriorState($thread, ThreadSandboxState::Stopped);
                     $thread->update(['runner_state' => RunnerState::None]);
 
-                    return;
+                    return true;
+                }
+
+                // Saving takes minutes, and somebody can have come in since.
+                if (($isStrict && $this->isUsedOutsideTurns($thread)) || ($isStillWanted !== null && ! $isStillWanted())) {
+                    $this->restorePriorState($thread, $priorState);
+
+                    return true;
                 }
             }
 
             // The reasons come from the copy, so they are read before the copy is deleted.
             $uncheckedNote = $isWoken === false ? $this->uncheckedNote($thread) : null;
 
-            $this->sandboxes->destroy($thread);
-            $this->datasetClones->destroyFor($thread);
-            $this->record($thread, ThreadSandboxState::Destroyed);
-            $this->revokeSharedPlaceholders($thread);
-            Cache::forget($this->dataStuckKey($thread));
+            $this->deleteContainer($thread);
+            $this->forgetSandbox($thread);
 
             if ($uncheckedNote !== null) {
                 Thread::withoutGlobalScopes()->whereKey($thread->id)->update(['sandbox_deleted_unchecked_reason' => $uncheckedNote]);
             }
+
+            return true;
         } finally {
             $lock->release();
         }
+    }
+
+    /** A delete can end with an error, or too late, after Incus deleted the container. */
+    private function deleteContainer(Thread $thread): void
+    {
+        try {
+            $this->sandboxes->destroy($thread);
+        } catch (Throwable $exception) {
+            if (! $this->isContainerGone($thread)) {
+                throw $exception;
+            }
+
+            report($exception);
+        }
+    }
+
+    /** Whether Incus says that there is no such container. False when it gives no answer. */
+    private function isContainerGone(Thread $thread): bool
+    {
+        try {
+            return $this->sandboxes->reconcile($thread) === ThreadSandboxState::Destroyed;
+        } catch (Throwable $exception) {
+            report($exception);
+
+            return false;
+        }
+    }
+
+    /** Whether the row names a sandbox that nobody starts or deletes right now, and Incus has no such container. */
+    private function isMissing(Thread $thread): bool
+    {
+        return in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true)
+            && $this->isContainerGone($thread);
+    }
+
+    /** Asked after a failure, and before a turn is let into a sandbox that runs. True when the thread has no sandbox any more. */
+    private function forgetIfMissing(Thread $thread): bool
+    {
+        if (! $this->isMissing($thread)) {
+            return false;
+        }
+
+        $this->forgetMissingSandbox($thread);
+
+        return true;
+    }
+
+    /**
+     * The container went away without Yak: somebody deleted it, its server was set up again, or a worker died in a delete.
+     * What was not pushed went with it, so nothing may offer it any more.
+     */
+    private function forgetMissingSandbox(Thread $thread): void
+    {
+        $server = $thread->sandboxServer() === SandboxReference::LOCAL ? 'the main server' : $thread->sandboxServer();
+        Log::warning('The container of a thread sandbox is gone', ['thread' => $thread->id, 'container' => $thread->sandbox_container, 'server' => $server, 'recorded' => $thread->sandbox_state->value]);
+
+        foreach ($this->sharing($thread) as $loser) {
+            if (! LostServers::noteMissingSandbox($loser, $server) && $loser->unpushed_commits_error === null) {
+                continue;
+            }
+
+            $loser->forceFill(['unpushed_commits_error' => null, 'unpushed_commits_attempts' => 0, 'unpushed_commits_at' => null])->save();
+            rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $server));
+        }
+
+        $this->wip->forgetFailure($thread);
+        Cache::forget($this->preserveBackoffKey($thread));
+        $this->forgetSandbox($thread->refresh());
+    }
+
+    /** What is left to do when the container is gone. */
+    private function forgetSandbox(Thread $thread): void
+    {
+        $this->datasetClones->destroyFor($thread);
+        $this->recordDestroyed($thread);
+        $this->revokeSharedPlaceholders($thread);
+        Cache::forget($this->dataStuckKey($thread));
     }
 
     /**
@@ -293,7 +435,7 @@ class ThreadSandbox
 
     private function wake(Thread $thread): SandboxWake
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return SandboxWake::wakingElsewhere();
@@ -301,34 +443,69 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+            $lost = app(LostServers::class);
+
+            if ($lost->isLost($thread)) {
+                $lost->block($thread);
+
+                return SandboxWake::serverUnreachable();
+            }
+
+            // A first sandbox that was never finished holds no work, so its silent server does not hold the thread up.
+            if ($thread->hasUndeletedCopy() && ! app(SandboxServers::class)->isReachable($thread->sandboxServer())) {
+                $this->leaveCopy($thread);
+            }
+
+            if ($thread->sandbox_state === ThreadSandboxState::Running) {
+                $this->forgetIfMissing($thread);
+            }
 
             if ($this->isRestoreUnfinished($thread)) {
                 return $this->restoreAwake($thread);
             }
 
-            if ($thread->needs_sandbox_restart) {
-                if (in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
-                    $this->restartLocked($thread, null);
+            $isAsleep = in_array($thread->sandbox_state, [ThreadSandboxState::Paused, ThreadSandboxState::Stopped], true);
 
-                    return SandboxWake::ready();
+            try {
+                return $this->wakeRecorded($thread);
+            } catch (Throwable $exception) {
+                // Asked only after a failure, so that a resume stays fast.
+                if (! $isAsleep || ! $this->forgetIfMissing($thread->refresh())) {
+                    throw $exception;
                 }
 
-                if ($thread->sandbox_state === ThreadSandboxState::Stopped) {
-                    $this->sandboxes->setMemoryLimit($thread, (string) config('yak.sandbox.memory_limit', '8GB'));
-                    $thread->forceFill(['needs_sandbox_restart' => false])->save();
-                }
+                report($exception);
+
+                return $this->restoreAwake($thread);
             }
-
-            return match ($thread->sandbox_state) {
-                ThreadSandboxState::Running => SandboxWake::ready(),
-                ThreadSandboxState::Starting => SandboxWake::wakingElsewhere(),
-                ThreadSandboxState::Paused => $this->resume($thread),
-                ThreadSandboxState::Stopped => $this->startStopped($thread),
-                ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed => $this->restoreAwake($thread),
-            };
         } finally {
             $lock->release();
         }
+    }
+
+    /** Wakes the sandbox as its row describes it. */
+    private function wakeRecorded(Thread $thread): SandboxWake
+    {
+        if ($thread->needs_sandbox_restart) {
+            if (in_array($thread->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
+                $this->restartLocked($thread, null);
+
+                return SandboxWake::ready();
+            }
+
+            if ($thread->sandbox_state === ThreadSandboxState::Stopped) {
+                $this->sandboxes->setMemoryLimit($thread, (string) config('yak.sandbox.memory_limit', '8GB'));
+                $thread->forceFill(['needs_sandbox_restart' => false])->save();
+            }
+        }
+
+        return match ($thread->sandbox_state) {
+            ThreadSandboxState::Running => SandboxWake::ready(),
+            ThreadSandboxState::Starting => SandboxWake::wakingElsewhere(),
+            ThreadSandboxState::Paused => $this->resume($thread),
+            ThreadSandboxState::Stopped => $this->startStopped($thread),
+            ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed => $this->restoreAwake($thread),
+        };
     }
 
     /**
@@ -360,7 +537,7 @@ class ThreadSandbox
             return false;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
@@ -415,7 +592,8 @@ class ThreadSandbox
     {
         $parent = Thread::query()->withoutGlobalScopes()->findOrFail($child->parent_thread_id);
 
-        $this->streams->command(ThreadChannel::for($child), ['type' => 'kill']);
+        $channel = ThreadChannel::for($child);
+        $this->streams->command($channel, ['type' => 'kill']);
 
         if (in_array($parent->sandbox_state, [ThreadSandboxState::Running, ThreadSandboxState::Paused], true)) {
             try {
@@ -432,8 +610,12 @@ class ThreadSandbox
         }
 
         $this->placeholders->revoke($child);
+        // The broker deletes the streams itself, after it ended the runner.
+        $this->closeChannels($child);
         $child->forceFill([
             'sandbox_container' => null,
+            'sandbox_host' => null,
+            'sandbox_ip' => null,
             'sandbox_state' => ThreadSandboxState::Destroyed,
             'sandbox_state_changed_at' => now(),
             'runner_state' => RunnerState::None,
@@ -450,39 +632,180 @@ class ThreadSandbox
 
     /**
      * Builds the first sandbox of a sub-thread, whose starter took its place already. A terminal that opens meanwhile waits
-     * for the lock instead of restoring too. False when a step failed or something else holds the lock.
+     * for the lock instead of restoring too. Waits for a place when its server failed and no other one has room. Not ready
+     * when a step failed or something else holds the lock.
      */
-    public function build(Thread $child): bool
+    public function build(Thread $child): SandboxWake
     {
-        $lock = Cache::lock($this->lockName($child), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($child), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
-            return false;
+            return SandboxWake::wakingElsewhere();
         }
 
         try {
-            return $this->restorer->restore($child);
+            while (true) {
+                try {
+                    return $this->restorer->restore($child) ? SandboxWake::ready() : new SandboxWake(false, false, false);
+                } catch (SandboxNotCreated) {
+                    $this->capacity->leavePlace($child);
+
+                    if (! $this->takePlace($child)) {
+                        return SandboxWake::waitingForSlot();
+                    }
+                }
+            }
         } finally {
             $lock->release();
         }
     }
 
-    /** Rebuilds the sandbox, or resumes a restore that failed part way. */
-    public function restore(Thread $thread): bool
+    /**
+     * Gives up the sandbox of a thread whose server gives no answer, with everything in it that is not on GitHub: the
+     * thread and all that share the sandbox have none after it, and their turns start again from the prompt. Each step
+     * can run twice. False when something else holds the sandbox.
+     *
+     * @param  User|null  $confirmedBy  who said that the only copy of unpublished work may go
+     * @param  bool  $isRemoval  the thread itself is deleted, which discards its work anyway
+     *
+     * @throws ThreadActionRefused when the server answers after all, or the sandbox has the only copy of work that nobody gave up
+     */
+    public function abandon(Thread $thread, ?User $confirmedBy = null, bool $isRemoval = false): bool
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
         }
 
-        try {
-            $thread->refresh();
+        /** @var list<Lock> $turnLocks */
+        $turnLocks = [];
 
-            return $this->restoreAwake($thread)->ready;
+        try {
+            if (! $thread->refresh()->isWithoutSandbox()) {
+                if (! app(LostServers::class)->isLost($thread)) {
+                    throw ThreadActionRefused::because(ThreadActionRefused::SERVER_ANSWERS, ThreadActionRefused::SERVER_ANSWERS_SENTENCE);
+                }
+
+                $assertMayGo = function () use ($thread, $confirmedBy, $isRemoval): void {
+                    if (! $isRemoval) {
+                        app(LostServers::class)->assertMayLoseOnlyCopy($thread, $confirmedBy);
+                    }
+                };
+                $assertMayGo();
+
+                // A worker that starts a turn in this sandbox right now would write into rows that change under it.
+                foreach ($this->sharing($thread) as $sharer) {
+                    $turn = ThreadTurns::activeTurn($sharer);
+                    $turnLock = $turn === null ? null : ThreadTurns::advanceLock($turn);
+
+                    if ($turnLock?->get() === false) {
+                        return false;
+                    }
+
+                    $turnLocks = array_values(array_filter([...$turnLocks, $turnLock]));
+                }
+
+                try {
+                    app(ThreadGitHubCredentials::class)->leaveSandbox($thread, array_values($this->sharing($thread)->modelKeys()));
+                } catch (LockTimeoutException) {
+                    return false;
+                }
+
+                // Ending the tokens can take a while, and what follows ends the turns in the sandbox.
+                $assertMayGo();
+                $this->revokeSharedPlaceholders($thread);
+
+                foreach ($this->sharing($thread) as $sharer) {
+                    $this->closeChannels($sharer);
+                }
+
+                $this->letGo($thread, $assertMayGo);
+            }
+
+            return true;
         } finally {
+            foreach ($turnLocks as $turnLock) {
+                $turnLock->release();
+            }
+
             $lock->release();
         }
+    }
+
+    /** The thread lets go of a container that could not be deleted. A job deletes it, because it can hold private files. */
+    private function leaveCopy(Thread $thread): void
+    {
+        DeleteUnnamedSandboxJob::dispatch($thread->sandboxServer(), (string) $thread->sandbox_container);
+        // The place was on that server too, and would count for the main server without one.
+        $thread->forceFill(['sandbox_container' => null, 'sandbox_host' => null, 'sandbox_ip' => null, 'place_taken_at' => null])->save();
+    }
+
+    /** @param  Closure(): void  $assertMayGo  throws when the sandbox has work that nobody gave up */
+    private function letGo(Thread $thread, Closure $assertMayGo): void
+    {
+        $old = SandboxReference::of($thread);
+        $ids = $this->sharing($thread)->pluck('id');
+        /** @var list<object> $events */
+        $events = [];
+        /** @var list<Thread> $losers */
+        $losers = [];
+
+        // Before the rows change, so a crash in between leaves a job that finds the name in use, and no lost container.
+        DeleteUnnamedSandboxJob::dispatch($old->server, $old->container);
+        app(SandboxPlacement::class)->avoid($thread, $old->server);
+
+        $leftAt = now()->getTimestamp();
+
+        DB::transaction(function () use ($assertMayGo, $thread, $old, $ids, $leftAt, &$events, &$losers): void {
+            $sharers = Thread::withoutGlobalScopes()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
+            $assertMayGo();
+
+            foreach ($sharers as $sharer) {
+                if ($sharer->unpushed_commits_error !== null || TaskRun::query()->where('thread_id', $sharer->id)->whereNotNull('saving_since')->exists()) {
+                    $losers[] = $sharer;
+                }
+
+                $sharer->forceFill([
+                    'sandbox_container' => null,
+                    'sandbox_host' => null,
+                    'sandbox_ip' => null,
+                    'sandbox_state' => ThreadSandboxState::Destroyed,
+                    'sandbox_state_changed_at' => now(),
+                    'runner_state' => RunnerState::None,
+                    'runner_restart_at' => null,
+                    'oom_restart' => null,
+                    'needs_sandbox_restart' => false,
+                    'left_sandbox_servers' => [...$sharer->left_sandbox_servers ?? [], $old->server => $leftAt],
+                    // Above every generation of the old runner, so its late lines count as old, also with a new sandbox there.
+                    'runner_generation' => $leftAt,
+                    'applied_generation' => $leftAt,
+                    'applied_sequence' => 0,
+                    // The commits that could not be pushed are gone with the sandbox.
+                    'unpushed_commits_error' => null,
+                    'unpushed_commits_attempts' => 0,
+                    'unpushed_commits_at' => null,
+                ]);
+                app(ThreadTurns::class)->startOver($sharer, $events);
+                $sharer->save();
+            }
+
+            $thread->restoreSteps()->delete();
+        });
+
+        $thread->refresh();
+        $this->wip->forgetFailure($thread);
+        Cache::forget($this->preserveBackoffKey($thread));
+        app(TurnFinisher::class)->dispatch($events);
+        // The finisher of the turn ends its task as failed, see LostServers::lostChangesSentence().
+        collect($losers)->each(fn (Thread $loser) => rescue(fn () => app(ThreadActions::class)->recordByYak($loser, 'changes.lost', $old->server)));
+        $ids->each(fn (int $id) => ThreadShowChanged::publish($id));
+    }
+
+    /** Rebuilds the sandbox, or resumes a restore that failed part way. True when the sandbox runs after it. */
+    public function restore(Thread $thread): bool
+    {
+        return $this->restoreIfNeeded($thread)?->ready === true && $thread->sandbox_state === ThreadSandboxState::Running;
     }
 
     /**
@@ -491,7 +814,7 @@ class ThreadSandbox
      */
     public function restoreIfNeeded(Thread $thread): ?SandboxWake
     {
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return null;
@@ -499,6 +822,14 @@ class ThreadSandbox
 
         try {
             $thread->refresh();
+
+            if ($this->isMadeByItsStarter($thread)) {
+                return null;
+            }
+
+            if ($this->isRestoreUnfinished($thread)) {
+                $this->forgetIfMissing($thread);
+            }
 
             $needed = $this->isRestoreUnfinished($thread)
                 || in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
@@ -526,6 +857,10 @@ class ThreadSandbox
             return new SandboxWake(false, false, false);
         }
 
+        if ($this->isMadeByItsStarter($thread)) {
+            return SandboxWake::wakingElsewhere();
+        }
+
         if ($this->mustWaitForRepository($thread)) {
             return SandboxWake::restoring();
         }
@@ -534,7 +869,7 @@ class ThreadSandbox
             $this->wakeForPreserve($thread);
 
             if (! $this->restorer->restore($thread)) {
-                return new SandboxWake(false, false, false);
+                return $thread->blocked_reason === ThreadBlockReason::ServerUnreachable ? SandboxWake::serverUnreachable() : new SandboxWake(false, false, false);
             }
 
             $thread->update(['runner_state' => RunnerState::None]);
@@ -546,6 +881,13 @@ class ThreadSandbox
         $needsPlace = in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed, ThreadSandboxState::Stopped], true);
 
         return $needsPlace ? $this->inPlace($thread, $restore) : $restore();
+    }
+
+    /** The starter of a sub-thread copies the parent without the sandbox lock, on the server where the place is. */
+    private function isMadeByItsStarter(Thread $thread): bool
+    {
+        return in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true)
+            && SandboxCapacity::isChildStarting($thread);
     }
 
     /**
@@ -635,7 +977,7 @@ class ThreadSandbox
             return false;
         }
 
-        $lock = Cache::lock($this->lockName($thread), self::LOCK_SECONDS);
+        $lock = Cache::lock(SandboxCapacity::sandboxLockName($thread), self::LOCK_SECONDS);
 
         if (! $lock->get()) {
             return false;
@@ -651,23 +993,26 @@ class ThreadSandbox
     }
 
     /**
-     * Starts the sandbox inside a place, or leaves the thread waiting for one.
+     * Starts the sandbox inside a place, or leaves the thread waiting for one. When the server of a first sandbox fails, the
+     * thread takes a place on another one; the restorer never offers the failed server to it again.
      *
      * @param  Closure(): SandboxWake  $start
      */
     private function inPlace(Thread $thread, Closure $start): SandboxWake
     {
-        if (! $this->takePlace($thread)) {
-            $thread->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now(), 'place_taken_at' => null])->save();
-
-            return SandboxWake::waitingForSlot();
+        while ($this->takePlace($thread)) {
+            try {
+                return $start();
+            } catch (SandboxNotCreated) {
+                // The next round asks for a place again.
+            } finally {
+                $this->capacity->leavePlace($thread);
+            }
         }
 
-        try {
-            return $start();
-        } finally {
-            $this->capacity->leavePlace($thread);
-        }
+        SandboxCapacity::withoutPlace($thread)->forceFill(['blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => $thread->blocked_at ?? now()])->save();
+
+        return SandboxWake::waitingForSlot();
     }
 
     /**
@@ -678,8 +1023,8 @@ class ThreadSandbox
     {
         while (($reason = $this->capacity->takePlace($thread)) instanceof EvictionReason) {
             // A sandbox warmed for somebody who is still typing gives way first: nobody works in it yet.
-            // So does a sleeping one of a conversation with Yak: it comes back in seconds.
-            if ($reason === EvictionReason::MemoryFloor && (app(WarmSandboxes::class)->evictOne() || app(AskSandboxes::class)->evictOne())) {
+            // So does a sleeping one of a conversation with Yak, on the main server only: it comes back in seconds.
+            if ($reason === EvictionReason::MemoryFloor && $this->evictUnused($this->capacity->serversShortOfMemory($thread))) {
                 continue;
             }
 
@@ -687,6 +1032,10 @@ class ThreadSandbox
 
             if ($candidate === null) {
                 return false;
+            }
+
+            if ($this->capacity->isShortWhereItStops($thread, $reason, $candidate) && $this->evictUnused([$candidate->sandboxServer()])) {
+                continue;
             }
 
             $this->stop($candidate, true);
@@ -701,6 +1050,13 @@ class ThreadSandbox
         }
 
         return $reason === true;
+    }
+
+    /** @param  list<string>  $servers */
+    private function evictUnused(array $servers): bool
+    {
+        return app(WarmSandboxes::class)->evictOne($servers)
+            || (in_array(SandboxReference::LOCAL, $servers, true) && app(AskSandboxes::class)->evictOne());
     }
 
     /** The sandbox is awake: the thread leaves the line, and the rank it had there goes with it. */
@@ -759,6 +1115,7 @@ class ThreadSandbox
         $this->sandboxes->stop($thread, $timeout);
         $this->record($thread, ThreadSandboxState::Stopped);
         $thread->update(['runner_state' => RunnerState::None]);
+        $this->capacity->noteFreedMemory($thread->sandboxServer());
     }
 
     /** Read from the stored default-branch config; a failure never blocks the stop. */
@@ -850,16 +1207,20 @@ class ThreadSandbox
      * False when all of the work is on GitHub, true when the sandbox has the only copy because a private thread holds it
      * back, null when it could not be pushed.
      */
-    private function preserveWork(Thread $thread): ?bool
+    private function preserveWork(Thread $thread, bool $isStrict = false): ?bool
     {
         // The push goes the way of the keys when its website is one of theirs, and it is checked for the visible ones.
         app(SandboxSecrets::class)->ensure($thread);
 
         try {
-            return $this->wip->preserveAll($thread);
+            return $this->wip->preserveAll($thread, $isStrict);
         } catch (Throwable $exception) {
             Log::error('Preserving work failed for a thread sandbox', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
-            Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+
+            // Only strict mode minds files without a branch, so the sweeps do not wait because of them.
+            if (WipPreserver::lastFailure($thread) !== WipPreserver::WITHOUT_BRANCH) {
+                Cache::put($this->preserveBackoffKey($thread), true, self::PRESERVE_BACKOFF_SECONDS);
+            }
 
             return null;
         }
@@ -881,29 +1242,58 @@ class ThreadSandbox
         return ! in_array($thread->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true);
     }
 
-    /**
-     * A sub-thread whose copy on another server failed part way and could not be deleted there keeps the name of that
-     * container. It never had a turn, so the copy holds no work, but it can hold private files of the parent.
-     */
-    private function hasUndeletedCopy(Thread $thread): bool
-    {
-        return $thread->sandbox_state === ThreadSandboxState::None
-            && $thread->sandbox_container !== null
-            && $thread->sandboxServer() !== SandboxReference::LOCAL;
-    }
-
     private function revokeSharedPlaceholders(Thread $thread): void
     {
-        $sharing = $thread->sandbox_container === null
-            ? collect([$thread])
-            : Thread::withoutGlobalScopes()->where('sandbox_container', $thread->sandbox_container)->get();
-
-        foreach ($sharing as $sharer) {
+        foreach ($this->sharing($thread) as $sharer) {
             $this->placeholders->revoke($sharer);
         }
     }
 
-    private function record(Thread $thread, ThreadSandboxState $state): void
+    /**
+     * Closes the channel of the server that the thread leaves, and the one of the main server, where a command to a thread
+     * without a sandbox goes. That one would number the next runner there from an older clock, so its lines would count as old.
+     */
+    private function closeChannels(Thread $thread): void
+    {
+        $channel = ThreadChannel::for($thread);
+
+        foreach (array_unique([$channel, ThreadChannel::plain($channel)]) as $name) {
+            $this->streams->unregister($name);
+        }
+    }
+
+    /**
+     * The sandbox is gone, so its threads belong to no server any more. Their channels there close first, while the rows
+     * still name the server; the broker there then ends what is left of the runner and deletes the streams.
+     */
+    private function recordDestroyed(Thread $thread): void
+    {
+        foreach ($this->sharing($thread) as $sharer) {
+            // The container is gone, so the row has to say that also when a channel stays behind.
+            rescue(fn () => $this->closeChannels($sharer));
+        }
+
+        $this->record($thread, ThreadSandboxState::Destroyed, ['sandbox_host' => null, 'sandbox_ip' => null, 'runner_state' => RunnerState::None]);
+    }
+
+    /**
+     * Every thread that uses the container of the thread, itself included.
+     *
+     * @return Collection<int, Thread>
+     */
+    public function sharing(Thread $thread): Collection
+    {
+        return Thread::withoutGlobalScopes()
+            ->when(
+                $thread->sandbox_container === null,
+                fn (Builder $query) => $query->whereKey($thread->id),
+                fn (Builder $query) => $query->where('sandbox_container', $thread->sandbox_container),
+            )
+            ->get();
+    }
+
+    /** @param  array<string, mixed>  $with  written in the same step, for every thread that uses the container */
+    private function record(Thread $thread, ThreadSandboxState $state, array $with = []): void
     {
         Log::info('Thread sandbox state recorded', [
             'thread' => $thread->id,
@@ -912,7 +1302,7 @@ class ThreadSandbox
             'to' => $state->value,
         ]);
 
-        $values = ['sandbox_state' => $state->value, 'sandbox_state_changed_at' => now()];
+        $values = ['sandbox_state' => $state->value, 'sandbox_state_changed_at' => now(), ...$with];
 
         // A sandbox that runs again is no longer the one that was deleted without a check.
         if ($state === ThreadSandboxState::Running) {
@@ -928,6 +1318,12 @@ class ThreadSandbox
 
         // An open page names the sandbox in its waiting row, so it hears of a pause or a wake as it happens.
         ThreadShowChanged::publish($thread->id);
+    }
+
+    /** Whether a terminal, an editor or after-turn work is in the sandbox, from any thread that shares it. */
+    private function isUsedOutsideTurns(Thread $thread): bool
+    {
+        return $this->sharing($thread)->contains(fn (Thread $sharer): bool => $this->hasOpenSession($sharer) || $this->isHeld($sharer));
     }
 
     private function sessionKey(Thread $thread): string
@@ -967,10 +1363,5 @@ class ThreadSandbox
 
             Cache::put($this->holdKey($thread), $holds, max($holds) - now()->getTimestamp());
         });
-    }
-
-    private function lockName(Thread $thread): string
-    {
-        return "thread-sandbox:{$thread->id}";
     }
 }

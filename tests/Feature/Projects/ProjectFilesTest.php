@@ -7,7 +7,10 @@ use App\Enums\RepositoryPermission;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadActionRefused;
+use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\ActionRun;
 use App\Models\Artifact;
@@ -16,6 +19,7 @@ use App\Models\Project;
 use App\Models\ProjectFile;
 use App\Models\ProjectFileUse;
 use App\Models\Repository;
+use App\Models\SandboxServer;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
@@ -27,6 +31,7 @@ use App\Services\Projects\ProjectFiles;
 use App\Services\Projects\ProjectMoves;
 use App\Services\Projects\ProjectSandbox;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\TurnFinisher;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\UploadedFile;
@@ -56,6 +61,11 @@ beforeEach(function (): void {
 
             if (preg_match("/^rm -f -- '(.+)'$/", $shell, $matches) === 1) {
                 unset($this->disks[$thread->id][$matches[1]]);
+            }
+
+            // No turn here leaves a folder of captures.
+            if ($shell === "test -e '/workspace/.yak-artifacts'") {
+                return Process::result(exitCode: 1);
             }
 
             // The archive of the files, as a real shell unpacks it.
@@ -494,6 +504,42 @@ it('remembers which files Claude read in a turn', function (): void {
 
     expect(ProjectFileUse::query()->where('thread_id', $this->reader->id)->sole()->read_version)->toBe(1);
 });
+
+it('follows the files of a turn that ended on another server, and remembers what Claude read there', function (): void {
+    SandboxServer::factory()->create(['name' => 'runner-1']);
+    reachableServer('runner-1');
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    app(ProjectSandbox::class)->bringUpToDate($this->reader);
+    Thread::query()->whereKey([$this->giver->id, $this->reader->id])->update(['sandbox_host' => 'runner-1']);
+    ThreadEvent::query()->insert(['thread_id' => $this->reader->id, 'sequence' => 900, 'type' => 'tool', 'payload' => json_encode(['input' => ['file_path' => '/home/yak/project/plan.md']]), 'created_at' => now()]);
+    sharedByThread($this->giver, 'plan.md', 'two');
+
+    foreach ([$this->reader, $this->giver] as $thread) {
+        $run = TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => now(), 'agent_started_at' => now(), 'finished_at' => null]);
+        $events = [];
+        app(TurnFinisher::class)->finish($thread->refresh(), $run, TurnState::Completed, $events);
+        app(TurnFinisher::class)->dispatch($events);
+    }
+
+    expect(ProjectFileUse::query()->where('thread_id', $this->reader->id)->sole()->read_version)->toBe(1)
+        ->and($this->project->files()->sole()->current_version)->toBe(1);
+
+    app()->call([(new CollectTurnArtifactsJob($run->id))->withFakeQueueInteractions(), 'handle']);
+
+    expect($this->project->files()->sole()->current_version)->toBe(2);
+});
+
+it('lets the turn wait when the server goes silent while the files are copied', function (string $part): void {
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'plan.md');
+    $this->mock(SandboxManager::class)->shouldReceive('exec')->andReturnUsing(fn (Thread $thread, array $command): ProcessResult => str_contains((string) end($command), $part)
+        ? throw SandboxServerUnreachable::named('runner-1')
+        : Process::result());
+
+    expect(fn () => app(ProjectSandbox::class)->bringUpToDate($this->reader))->toThrow(SandboxServerUnreachable::class)
+        ->and(ProjectFileUse::query()->where('thread_id', $this->reader->id)->whereNotNull('failed_at')->exists())->toBeFalse();
+})->with(['at the list' => ['cat /home/yak/project/.yak-versions.json'], 'at the archive' => ['base64 -d']]);
 
 it('keeps a file from a closed repository away from threads and people that cannot open it', function (): void {
     $people = askGitHubWhoOpensRepositories();

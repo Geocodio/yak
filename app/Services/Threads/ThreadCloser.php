@@ -53,6 +53,8 @@ class ThreadCloser
         }
 
         app(ThreadTurns::class)->endForRemoval($thread);
+        // Named before the sandbox goes, because the thread forgets its server with it.
+        $channel = ThreadChannel::for($thread);
         $this->sandbox->destroy($thread);
         app(AutomationOutcomes::class)->threadGoesAway($thread);
 
@@ -74,7 +76,6 @@ class ThreadCloser
             report($exception);
         }
 
-        $channel = ThreadChannel::for($thread);
         $this->streams->unregister($channel);
         $this->streams->delete($channel);
 

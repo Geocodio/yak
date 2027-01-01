@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadSecret;
 use App\Models\ThreadSecretSandbox;
 use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\SandboxAddress;
@@ -46,6 +47,7 @@ class SandboxSecrets
         private readonly SecretAuthority $authority,
         private readonly SandboxManager $sandboxes,
         private readonly IncusSandboxManager $containers,
+        private readonly SandboxServers $servers,
     ) {}
 
     /**
@@ -113,7 +115,8 @@ class SandboxSecrets
             return;
         }
 
-        $address = SandboxAddress::fromIpAddr($this->sandboxes->exec($holder, SandboxAddress::COMMAND)->output());
+        // The broker gives hidden keys by address, so a server must not name the sandbox of another one.
+        $address = $this->servers->ownAddress($holder->sandboxServer(), SandboxAddress::fromIpAddr($this->sandboxes->exec($holder, SandboxAddress::COMMAND)->output()));
         $result = $this->containers->run((string) SandboxReference::of($holder), 'bash -s', timeout: 60, asRoot: true, input: $script);
 
         if ($result->failed()) {

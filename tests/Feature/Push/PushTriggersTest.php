@@ -89,7 +89,7 @@ it('pushes the owner once when a thread becomes blocked on a person', function (
     $thread->update(['title' => 'Renamed']);
 
     expect(sentPushes())->toBe(["{$this->owner->id}: thread-{$thread->id}-blocked"]);
-})->with([ThreadBlockReason::CredentialExposure, ThreadBlockReason::RestoreFailed]);
+})->with([ThreadBlockReason::CredentialExposure, ThreadBlockReason::RestoreFailed, ThreadBlockReason::ServerUnreachable]);
 
 it('stays silent for waiting states', function (ThreadBlockReason $reason) {
     blockFor(Thread::factory()->create(['owner_user_id' => $this->owner->id]), $reason);
