@@ -42,8 +42,8 @@ class NothingToDo
     }
 
     /**
-     * Whether the run of an automation left nothing in its thread but drafts. A person who wrote in the thread or starred
-     * it still wants it, and a file that the run shared is read there.
+     * Whether the run of an automation left nothing in its thread but drafts. A person who wrote or commented in the
+     * thread or starred it still wants it, and a file that the run shared is read there.
      */
     private function onlyDrafted(Thread $thread, TaskRun $turn): bool
     {
@@ -56,6 +56,7 @@ class NothingToDo
         return $run !== null
             && $run->drafts()->exists()
             && ! ThreadTurnMessage::query()->whereIn('task_run_id', $thread->runs()->select('id'))->whereIn('source', ['thread', ...TurnSpeaker::OUTSIDE_SOURCES])->exists()
+            && $thread->first_comment_at === null
             && ! ThreadStar::query()->where('thread_id', $thread->id)->exists()
             && ! Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->exists()
             && $this->hasEmptyDiffOf($thread, $turn)
