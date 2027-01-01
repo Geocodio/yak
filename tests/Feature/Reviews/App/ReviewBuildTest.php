@@ -488,6 +488,21 @@ test('a saved build gives up its data copy, and each copy gets one of its own', 
         ->and(implode("\n", $this->ran))->toContain("incus config device remove {$build->container_name} data");
 });
 
+test('a copy with data of its own runs the build commands again, because the branch can change the database', function (): void {
+    $this->repository->update(['preview_manifest' => [...$this->recipe, 'checkout_refresh_timeout_seconds' => 1200]]);
+    $dataset = Dataset::factory()->create(['repository_id' => $this->repository->id]);
+    $dataset->update(['current_version_id' => DatasetVersion::factory()->create(['dataset_id' => $dataset->id])->id]);
+    runReviewCopyJob(reviewCopyFor($this), 'start');
+    $this->ran = [];
+
+    $teammate = runReviewCopyJob(reviewCopyFor($this, User::factory()->create()), 'start');
+
+    expect($teammate->status)->toBe(DeploymentStatus::Running)
+        ->and(timesRan($this, 'make build'))->toBe(1)
+        ->and($teammate->review_state['allowed'])->toBeGreaterThan(1200)
+        ->and(array_column(ReviewCopyOutput::progress($teammate)['steps'], 'label'))->toBe(['Copy the built app', 'Start Docker', 'Get this branch', 'Build this branch', 'Wait for the app to answer', 'Set up the case']);
+});
+
 test('the case picker waits for the build and then uses it', function (): void {
     $agent = new FakeAgentRunner;
     app()->instance(AgentRunner::class, $agent);

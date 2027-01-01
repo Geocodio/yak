@@ -151,7 +151,7 @@ class DeploymentContainerManager
      * two can serve on different ports when the branch changes its compose file.
      *
      * With a `$deadline` (a Unix time), no command and no probe runs past it. A container that `$isBuilt` holds the built
-     * app of the commit already, so it needs no refresh.
+     * app of the commit already, so it needs no refresh unless it holds a dataset.
      *
      * @param  (Closure(): void)|null  $onCheckedOut  runs after the last command that uses the GitHub token in the sandbox
      */
@@ -166,7 +166,8 @@ class DeploymentContainerManager
             $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
         }
 
-        if ($commitSha !== null && $isBuilt) {
+        // The data of a built container is its own and new, so the changes of the branch to the database are not in it yet.
+        if ($commitSha !== null && $isBuilt && ! $this->datasetClones->hasLiveCopy($deployment)) {
             $deployment->update(['current_commit_sha' => $commitSha, 'dirty' => false]);
         } elseif ($commitSha !== null) {
             $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);

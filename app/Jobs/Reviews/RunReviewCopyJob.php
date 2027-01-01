@@ -7,6 +7,7 @@ use App\Enums\DeploymentStatus;
 use App\Exceptions\PreviewCommandFailed;
 use App\Exceptions\ReviewCopyRefused;
 use App\Jobs\Reviews\Concerns\StartsReviewSandbox;
+use App\Models\Dataset;
 use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Services\DeploymentContainerManager;
@@ -157,7 +158,7 @@ class RunReviewCopyJob implements ShouldQueue
                 return;
             }
 
-            $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null || $build !== null);
+            $allowed = ReviewStartLimit::allowed(PreviewManifest::fromArray($recipe), isWake: $commit === null || ($build !== null && ! $this->hasDataset($copy)));
             $deadline = min($lastMoment, now()->getTimestamp() + $allowed);
             $copy->forceFill(['preview_manifest' => $recipe])->saveQuietly();
             $copy->putState(['code' => null, 'note' => null, 'step' => $commit === null ? 'start' : 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed, 'is_wake' => $commit === null, 'is_built' => $build !== null, 'builds' => $commit !== null]);
@@ -269,6 +270,11 @@ class RunReviewCopyJob implements ShouldQueue
         if (! $isKept) {
             Process::timeout(60)->run("incus stop {$copy->container_name} --force 2>/dev/null");
         }
+    }
+
+    private function hasDataset(ReviewCopy $copy): bool
+    {
+        return Dataset::query()->where('repository_id', $copy->repository_id)->whereNotNull('current_version_id')->exists();
     }
 
     private function commit(ReviewCopy $copy, ReviewPullRequest $pullRequests): string

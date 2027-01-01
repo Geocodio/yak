@@ -64,7 +64,8 @@ class ReviewCopyOutput
             $labels['docker'] = str_contains($coldStart, 'docker') ? 'Start Docker' : 'Start the app';
         }
 
-        if (! $isWake && ! $isBuilt) {
+        // A built app with a dataset runs them too, for the changes of the branch to its database.
+        if (! $isWake && (! $isBuilt || $logs->contains('phase', 'reclaim_workspace'))) {
             $labels['branch'] = 'Get this branch';
 
             // A repository can also build with `.yak/preview.sh`, which only shows once it runs.

@@ -152,7 +152,7 @@ A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` 
 - **Pull requests.** Yak builds a pull request when it opens or becomes ready for review, and again 5 minutes after the last push. Drafts wait until somebody opens the review. This happens for a repository that had a review in Yak in the last 7 days. Without a saved build, the first copy waits for one, and everybody who opens the review meanwhile joins the same build and sees its output.
 - **The default branch.** Every night Yak builds the default branch of the same repositories. The build of a pull request starts from the newest nightly build that the branch contains, so Docker images and packages are recent. A branch that is older than all of them starts from the sandbox template, because the database of a newer build would be ahead of its code.
 - **Cases and videos.** They use the saved build too, when their sandbox is on the main server. On another sandbox server they build for themselves.
-- **Datasets.** A saved build keeps no [dataset](datasets.md). Each copy gets a new one, as after a wake, so `cold_start` must do what the app needs to run on a fresh dataset.
+- **Datasets.** A saved build keeps no [dataset](datasets.md). Each copy gets a new one and runs `checkout_refresh` again, so the migrations of the branch run on it. Images and packages are in the build already.
 - **Life.** A newer commit replaces a build, 7 nightly builds stay, and a build goes after 14 days, with its pull request, after a new setup, or when the sandbox disk is more than 85% full. A change to `cold_start` or `checkout_refresh` makes a new build.
 - **Failures.** A build that fails keeps its stopped sandbox, and each copy that waited for it gets a clone, so its terminal still opens.
 
