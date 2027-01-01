@@ -7,6 +7,7 @@ use App\Models\StackThreadMessage;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\BusyRow;
@@ -102,6 +103,17 @@ it('changes the limit of awake sub-threads, up to the real maximum', function ()
     config(['yak.threads.awake_cap' => 8]);
     $this->patchJson($path, ['limit' => 6], $recipient)->assertOk()
         ->assertJsonPath('limit.current', 6)->assertJsonPath('limit.max', 8);
+});
+
+it('accepts every number up to the maximum that the app was told, which counts all servers', function () {
+    $world = StackWorld::build();
+    $this->mock(ChildAwakeLimit::class)->makePartial()->shouldReceive('maximum')->andReturn(9);
+    $headers = phoneHeadersFor($world->owner);
+    $path = stackActionPath($world->root, 'limit');
+
+    $this->patchJson($path, ['limit' => 9], $headers)->assertOk()->assertJsonPath('limit.current', 9)->assertJsonPath('limit.max', 9);
+    $this->patchJson($path, ['limit' => 10], $headers)->assertUnprocessable()
+        ->assertJsonPath('details.errors.limit.0', 'Choose between 0 (as many as fit) and 9.');
 });
 
 it('refuses a limit out of range', function () {
