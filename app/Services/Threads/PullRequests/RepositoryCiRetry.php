@@ -161,7 +161,13 @@ class RepositoryCiRetry
             }
 
             $task->update(['status' => TaskStatus::Retrying]);
-            $task->update(['status' => TaskStatus::Success, 'completed_at' => now(), 'error_log' => null]);
+            $task->update([
+                'status' => TaskStatus::Success,
+                'completed_at' => now(),
+                'error_log' => null,
+                'pr_url' => $task->pr_url ?? $row->pull_request_url,
+                'pr_number' => $task->pr_number ?? $row->pull_request_number,
+            ]);
 
             return $task;
         });

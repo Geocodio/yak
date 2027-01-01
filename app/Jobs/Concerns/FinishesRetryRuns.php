@@ -168,6 +168,13 @@ trait FinishesRetryRuns
      */
     private function rerunCiOnUnchangedBranch(Repository $repository, AgentRunResult $result): void
     {
+        // CI results of an ended pull request are ignored, so nothing would finish the task later.
+        if ($this->task->pr_url !== null && ! $this->task->prIsOpen()) {
+            $this->finishWithoutChanges($result, 'No new changes and the pull request has ended');
+
+            return;
+        }
+
         // A failure the default branch shares is not this branch's to fix, and a rerun would fail the same way.
         if (app(DefaultBranchCi::class)->failingChecksAlsoFailOnDefaultBranch($this->task, $repository)) {
             $this->finishWithoutChanges($result, 'No new changes and all failing CI also fails on the default branch -- finished without a CI rerun');
@@ -175,21 +182,11 @@ trait FinishesRetryRuns
             return;
         }
 
-        $isGreen = $this->hasOnlyPassingCiRuns($repository);
-
-        // CI results of an ended pull request are ignored, so nothing would finish the task later.
-        if ($isGreen && $this->task->pr_url !== null && ! $this->task->prIsOpen()) {
-            $this->finishWithoutChanges($result, 'No new changes, CI already passed and the pull request has ended');
-
-            return;
-        }
-
-        $this->task->update($this->postAgentUpdate($repository, $result));
+        $this->task->update([...$this->postAgentUpdate($repository, $result), 'pushed_nothing' => true]);
 
         // A branch whose newest commit already passed CI goes on as passed:
         // no CI event is coming for an unchanged head.
-        if ($isGreen) {
-            $this->task->update(['pushed_nothing' => $this->task->pr_url !== null]);
+        if ($this->hasOnlyPassingCiRuns($repository)) {
             TaskLogger::info($this->task, 'No new changes and CI already passed', ['branch' => $this->task->branch_name]);
             ProcessCIResultJob::dispatch($this->task, passed: true)->afterCommit();
 

@@ -96,6 +96,7 @@ test('a retry that leaves the branch unchanged reruns the failed CI jobs', funct
     $task = tasksG4FinishRetry($task, $sandbox, 'Browser failures look like flakes.');
 
     expect($task->status)->toBe(TaskStatus::AwaitingCi)
+        ->and($task->pushed_nothing)->toBeTrue()
         ->and($sandbox->commandsMatching('git push'))->toBe([]);
     Http::assertSent(fn (Request $request): bool => str_ends_with($request->url(), '/actions/runs/7/rerun-failed-jobs') && $request->body() === '{}');
 });
@@ -138,7 +139,7 @@ test('a retry that leaves a green branch unchanged goes on as passed, with and w
     $task = tasksG4FinishRetry($task, (new FakeSandboxManager)->setBranchDiffCount(0), 'The work is already on the branch.');
 
     expect($task->status)->toBe(TaskStatus::AwaitingCi)
-        ->and($task->pushed_nothing)->toBe($pullRequestUrl !== null);
+        ->and($task->pushed_nothing)->toBeTrue();
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed);
     Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'rerun-failed-jobs'));
 })->with([
@@ -146,16 +147,17 @@ test('a retry that leaves a green branch unchanged goes on as passed, with and w
     'a pull request' => ['https://github.com/org/flaky/pull/7'],
 ]);
 
-test('a retry that leaves a green branch unchanged is done when its pull request has ended', function () {
+test('a retry that leaves the branch unchanged is done when its pull request has ended, whatever CI says', function (string $conclusion) {
     $task = tasksG4RetryTask(['pr_url' => 'https://github.com/org/flaky/pull/7', 'pr_closed_at' => now()]);
-    tasksG4FakeCi('success');
+    tasksG4FakeCi($conclusion);
 
     $task = tasksG4FinishRetry($task, (new FakeSandboxManager)->setBranchDiffCount(0), 'Nothing to change.');
 
     expect($task->status)->toBe(TaskStatus::Success)
         ->and($task->result_summary)->toBe('Nothing to change.');
     Queue::assertNotPushed(ProcessCIResultJob::class);
-});
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'rerun-failed-jobs'));
+})->with(['success', 'failure']);
 
 test('a task on a pull request a person opened is not retried', function () {
     $task = tasksG4RetryTask(['targets_external_pr' => true]);
