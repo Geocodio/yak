@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "n100fwy2",
+                    "id": "mbptjvdb",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -323,10 +323,28 @@
             ]
         },
         "copies": null,
-        "controls": null
+        "controls": null,
+        "routing": {
+            "share": [
+                {
+                    "label": "Main server",
+                    "count": 0
+                },
+                {
+                    "label": "runner-1",
+                    "count": 0
+                },
+                {
+                    "label": "runner-2",
+                    "count": 0
+                }
+            ],
+            "threads": [],
+            "moreWaiting": 0
+        }
     },
     "url": "/system/servers",
-    "version": "57678265f49b9e1c038d7fb28bd33233",
+    "version": "d7998c119990ea61b67c3912d7dcfe3a",
     "sharedProps": [
         "errors",
         "userActionRuns",

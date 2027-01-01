@@ -106,7 +106,7 @@ Threads run on a [runner server](setup.md#add-a-sandbox-server) after an admin t
 
 ### Where a thread runs
 
-A new sandbox goes to the least full server that may take it. A runner may take it when all of these hold:
+A new sandbox goes to the least full server that may take it. How full a server is comes from the highest of three values: used places, CPU load and used memory. Admins see each choice and its numbers under **Thread routing** on **System > Servers**. A runner may take it when all of these hold:
 
 - **Threads** is on and the server is not draining.
 - It answers, its Incus is not paused, and its sandbox disk is below the pool watermark.

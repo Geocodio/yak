@@ -4,6 +4,7 @@ namespace App\Services\Sandboxes;
 
 use App\DataTransferObjects\HostReading;
 use App\DataTransferObjects\SandboxReference;
+use App\Enums\PlacementReason;
 use App\Enums\SandboxServerState;
 use App\Enums\SandboxWarmupState;
 use App\Enums\TaskMode;
@@ -28,6 +29,10 @@ use Illuminate\Support\Facades\Cache;
  * Chooses the server of a PR review, says which servers may hold a thread's sandbox, and counts the places
  * of reviews and repository setups. It shares the lock of the thread sandboxes, so two starts never take the
  * same place.
+ *
+ * One server as a choice saw it. The numbers are percent, and null for a server that gave no reading. `full` is the highest of them.
+ *
+ * @phpstan-type Compared array{server: string, awake: int, cap: int, cpu: ?int, memory: ?int, full: ?int, result: string}
  */
 class SandboxPlacement
 {
@@ -45,6 +50,9 @@ class SandboxPlacement
 
     /** Longer than one start of a sandbox takes on all runners, so a start tries each of them at most once. */
     private const int THREAD_AVOID_HOURS = 1;
+
+    /** "Run next" keeps a free place for its thread. */
+    private const string KEPT_PLACE = 'Kept for another thread';
 
     public function __construct(
         private readonly SandboxServers $servers,
@@ -81,19 +89,13 @@ class SandboxPlacement
      */
     public function serversForNew(Thread $thread): array
     {
-        $copied = $this->parentToCopy($thread);
+        $servers = $this->serversOfParent($thread);
 
-        $mayTry = fn (string $server): bool => $server === SandboxReference::LOCAL || ! Cache::has($this->avoidKey($thread, $server));
-
-        if ($copied !== null && $this->canBeCopied($copied)) {
-            $servers = array_values(array_filter($this->serversFor($copied), $mayTry));
-
-            if ($servers !== []) {
-                return $servers;
-            }
+        if ($servers !== []) {
+            return $servers;
         }
 
-        $readings = array_filter($this->threadRunners($thread->repo), $mayTry, ARRAY_FILTER_USE_KEY);
+        $readings = array_filter($this->threadRunners($thread->repo), fn (string $server): bool => $this->mayTry($thread, $server), ARRAY_FILTER_USE_KEY);
 
         if ($readings === []) {
             return [SandboxReference::LOCAL];
@@ -107,9 +109,173 @@ class SandboxPlacement
 
         $servers = $this->bestFirst($readings);
         // The sandbox that was warmed for this thread is ready, which is worth more than an emptier server.
-        $warm = SandboxWarmup::query()->where('thread_id', $thread->id)->where('state', '!=', SandboxWarmupState::Adopted)->first()?->sandboxServer();
+        $warm = $this->warmServer($thread);
 
         return in_array($warm, $servers, true) ? array_values(array_unique([$warm, ...$servers])) : $servers;
+    }
+
+    /**
+     * Why the thread's new sandbox goes to the server, by the rules of {@see self::serversForNew()}. Ask before the thread
+     * takes its place, which would count in the numbers.
+     *
+     * @return array{reason: PlacementReason, compared: list<Compared>}
+     */
+    public function explain(Thread $thread, string $chosen): array
+    {
+        if ($this->serversOfParent($thread) !== []) {
+            return ['reason' => PlacementReason::Parent, 'compared' => []];
+        }
+
+        $isWarm = $this->warmServer($thread) === $chosen;
+        // Read once: the numbers of the main server are live.
+        $measures = $this->measures();
+        $isAnyOpen = false;
+        $isAnyLessFull = false;
+        $compared = [];
+
+        foreach ($measures as $server => $measure) {
+            $closed = $server === $chosen ? null : $this->whyClosedTo($thread, $server);
+            $isLessFull = $closed === null && $measure['full'] < $measures[$chosen]['full'];
+            $isAnyOpen = $isAnyOpen || ($closed === null && $server !== $chosen);
+            $isAnyLessFull = $isAnyLessFull || $isLessFull;
+
+            $compared[] = $this->compared($server, $measure, match (true) {
+                $server === $chosen => 'Chosen',
+                $closed !== null => $closed,
+                $isLessFull && $isWarm => 'Less full, not warm',
+                $isLessFull => $this->whyNoRoom($server) ?? self::KEPT_PLACE,
+                $measure['full'] === $measures[$chosen]['full'] => 'As full',
+                default => 'Fuller',
+            });
+        }
+
+        return [
+            'reason' => match (true) {
+                $isWarm => PlacementReason::WarmSandbox,
+                ! $isAnyOpen => PlacementReason::OnlyOption,
+                $isAnyLessFull => PlacementReason::NextBest,
+                default => PlacementReason::LeastFull,
+            },
+            'compared' => $compared,
+        ];
+    }
+
+    /**
+     * What keeps the thread off each server now. Empty when only the server of its parent will do.
+     *
+     * @param  bool  $waitsForPlace  false when a share or nothing holds the thread back, and not the servers
+     * @return list<Compared>
+     */
+    public function compareForWaiting(Thread $thread, bool $waitsForPlace): array
+    {
+        if ($this->serversOfParent($thread) !== []) {
+            return [];
+        }
+
+        $compared = [];
+
+        foreach ($this->measures() as $server => $measure) {
+            $compared[] = $this->compared($server, $measure, $this->whyClosedTo($thread, $server) ?? $this->whyNoRoom($server) ?? ($waitsForPlace ? self::KEPT_PLACE : 'Has room'));
+        }
+
+        return $compared;
+    }
+
+    /** Why the server may not take a new sandbox of the thread, however full it is. Null when it may. */
+    private function whyClosedTo(Thread $thread, string $server): ?string
+    {
+        if ($server === SandboxReference::LOCAL) {
+            return null;
+        }
+
+        $row = SandboxServer::query()->where('name', $server)->first();
+
+        return match (true) {
+            $row === null => 'Takes no threads',
+            ($reason = $this->whyClosed($row, $this->servers->reading($server))) !== null => $reason,
+            ($repository = $this->copiedRepository($thread->repo)) === null => 'Takes no thread of this repository',
+            $this->copies->sourceFor($repository, $server) === null => 'No template of this repository',
+            ! $this->mayTry($thread, $server) => 'A start failed there before',
+            default => null,
+        };
+    }
+
+    private function whyNoRoom(string $server): ?string
+    {
+        return match (true) {
+            $this->capacity->awakeCount($server) >= $this->capacity->awakeCap($server) => 'No free place',
+            $this->capacity->ramBelowFloor($server) => 'Too little memory',
+            default => null,
+        };
+    }
+
+    /**
+     * How full each server is now, as shares. The shares are null for a server that gives no reading.
+     *
+     * @return array<string, array{awake: int, cap: int, cpu: ?float, memory: ?float, full: ?float}>
+     */
+    private function measures(): array
+    {
+        $measures = [];
+
+        foreach ($this->servers->names() as $server) {
+            $reading = $server === SandboxReference::LOCAL ? $this->localReading() : $this->servers->reading($server);
+            $awake = $this->capacity->awakeCount($server);
+            $cap = $this->capacity->awakeCap($server);
+
+            $measures[$server] = [
+                'awake' => $awake,
+                'cap' => $cap,
+                'cpu' => $reading === null ? null : $this->loadShare($reading),
+                'memory' => $reading === null ? null : $this->memoryShare($reading),
+                'full' => $reading === null ? null : $this->fullness($awake, $cap, $reading),
+            ];
+        }
+
+        return $measures;
+    }
+
+    /**
+     * @param  array{awake: int, cap: int, cpu: ?float, memory: ?float, full: ?float}  $measure
+     * @return Compared
+     */
+    private function compared(string $server, array $measure, string $result): array
+    {
+        $percent = fn (?float $share): ?int => $share === null ? null : (int) round($share * 100);
+
+        return [
+            'server' => $server,
+            'awake' => $measure['awake'],
+            'cap' => $measure['cap'],
+            'cpu' => $percent($measure['cpu']),
+            'memory' => $percent($measure['memory']),
+            'full' => $percent($measure['full']),
+            'result' => $result,
+        ];
+    }
+
+    /**
+     * Where a sub-thread can start from the sandbox of its parent. Empty when it has none to start from.
+     *
+     * @return list<string>
+     */
+    private function serversOfParent(Thread $thread): array
+    {
+        $copied = $this->parentToCopy($thread);
+
+        return $copied === null || ! $this->canBeCopied($copied)
+            ? []
+            : array_values(array_filter($this->serversFor($copied), fn (string $server): bool => $this->mayTry($thread, $server)));
+    }
+
+    private function mayTry(Thread $thread, string $server): bool
+    {
+        return $server === SandboxReference::LOCAL || ! Cache::has($this->avoidKey($thread, $server));
+    }
+
+    private function warmServer(Thread $thread): ?string
+    {
+        return SandboxWarmup::query()->where('thread_id', $thread->id)->where('state', '!=', SandboxWarmupState::Adopted)->first()?->sandboxServer();
     }
 
     /**
@@ -412,9 +578,19 @@ class SandboxPlacement
         // A runner writes its own reading, so no number in it is safe to divide by.
         return max(
             $count / max(1, $limit),
-            $reading->load1 / max(1, $reading->cpuThreads),
-            ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal),
+            $this->loadShare($reading),
+            $this->memoryShare($reading),
         );
+    }
+
+    private function loadShare(HostReading $reading): float
+    {
+        return $reading->load1 / max(1, $reading->cpuThreads);
+    }
+
+    private function memoryShare(HostReading $reading): float
+    {
+        return ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal);
     }
 
     /** The numbers of the main server, whose load comes as a share already. */
@@ -437,13 +613,21 @@ class SandboxPlacement
             return [];
         }
 
-        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $repo)->first();
+        $repository = $this->copiedRepository($repo);
 
-        if ($repository === null || $repository->hasDatasetVersion()) {
+        if ($repository === null) {
             return [];
         }
 
         return array_filter($readings, fn (string $server): bool => $this->copies->sourceFor($repository, $server) !== null, ARRAY_FILTER_USE_KEY);
+    }
+
+    /** The repository when runners may hold copies of it. Its data is on the main server only, when it has any. */
+    private function copiedRepository(string $repo): ?Repository
+    {
+        $repository = Repository::query()->withoutVisibilityScope()->where('slug', $repo)->first();
+
+        return $repository === null || $repository->hasDatasetVersion() ? null : $repository;
     }
 
     /**
@@ -453,23 +637,36 @@ class SandboxPlacement
      */
     private function openRunners(): array
     {
-        $names = SandboxServer::query()
+        $runners = SandboxServer::query()
             ->where('name', '!=', SandboxReference::LOCAL)
             ->where('state', SandboxServerState::Active)
             ->where('accepts_threads', true)
-            ->pluck('name');
-
+            ->get();
         $readings = [];
 
-        foreach ($names as $name) {
-            $reading = $this->servers->reading($name);
+        foreach ($runners as $runner) {
+            $reading = $this->servers->reading($runner->name);
 
-            if ($reading !== null && $this->servers->hasNetwork($name) && ! $this->servers->isPaused($name) && ! $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent())) {
-                $readings[$name] = $reading;
+            if ($reading !== null && $this->whyClosed($runner, $reading) === null) {
+                $readings[$runner->name] = $reading;
             }
         }
 
         return $readings;
+    }
+
+    /** Why the runner takes no new thread of any repository. Null when it does. */
+    private function whyClosed(SandboxServer $runner, ?HostReading $reading): ?string
+    {
+        return match (true) {
+            $runner->state === SandboxServerState::Draining => 'Draining',
+            ! $runner->accepts_threads => 'Takes no threads',
+            $reading === null => 'No answer',
+            ! $this->servers->hasNetwork($runner->name) => 'No network',
+            $this->servers->isPaused($runner->name) => 'Incus does not respond',
+            $this->capacity->isPoolUseOverWatermark($reading->poolUsedPercent()) => 'Disk too full',
+            default => null,
+        };
     }
 
     private function avoidKey(YakTask|Thread $work, string $server): string

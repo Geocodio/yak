@@ -13,6 +13,7 @@ use App\Enums\ThreadStatus;
 use App\Jobs\Threads\HandOutSandboxPlacesJob;
 use App\Models\SandboxServer;
 use App\Models\Thread;
+use App\Models\ThreadPlacement;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
@@ -165,10 +166,28 @@ class SandboxCapacity
             return $server;
         }
 
+        $this->recordPlacement($thread, $server);
+
         // The name of a sandbox that is gone would say on a runner that a container of the thread is there.
         $name = $server === SandboxReference::LOCAL || $thread->isBoundToServer() ? [] : ['sandbox_container' => null];
 
         return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$name, ...$with])->save();
+    }
+
+    /** Only where there was a choice: not for a thread that has its sandbox or its place there already. A failure stops no start. */
+    private function recordPlacement(Thread $thread, string $server): void
+    {
+        rescue(function () use ($thread, $server): void {
+            if (count(app(SandboxServers::class)->names()) === 1 || $thread->isBoundToServer() || $this->placeServer($thread) === $server) {
+                return;
+            }
+
+            ThreadPlacement::query()->create([
+                'thread_id' => $thread->id,
+                'server' => $server,
+                ...app(SandboxPlacement::class)->explain($thread, $server),
+            ]);
+        });
     }
 
     /** The start is over: a sandbox that runs counts by itself, and one that failed needs no place. */

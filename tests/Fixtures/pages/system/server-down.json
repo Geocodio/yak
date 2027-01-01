@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "1b3bg13e",
+                    "id": "kfd2w1kp",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -377,10 +377,11 @@
                 "defaultAwakeLimit": 10
             },
             "drain": null
-        }
+        },
+        "routing": null
     },
     "url": "/system/servers/runner-1",
-    "version": "57678265f49b9e1c038d7fb28bd33233",
+    "version": "d7998c119990ea61b67c3912d7dcfe3a",
     "sharedProps": [
         "errors",
         "userActionRuns",
