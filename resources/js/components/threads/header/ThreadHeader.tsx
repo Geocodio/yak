@@ -1,7 +1,8 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
 import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquare, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { ThreadProjectLine } from '@/components/projects/thread/ThreadProjectLine';
 import { ThreadProjectMenu } from '@/components/projects/thread/ThreadProjectMenu';
 import { useThreadProjectData } from '@/components/projects/thread/useThreadProject';
@@ -265,14 +266,20 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             onError: (errors) => { isRenameSettled.current = false; setTitleError(errors.title ?? 'Could not rename the thread.'); },
         });
     };
+    const focusTitle = () => {
+        titleInput.current?.focus();
+        titleInput.current?.select();
+    };
+    // At once: a later focus would pull a person who already types in another field back to the title.
+    const renameFromTitle = () => {
+        flushSync(startRenaming);
+        focusTitle();
+    };
     // The overflow menu hands focus back to its trigger as it closes, so the input claims focus after that.
-    useEffect(() => {
-        if (!isRenaming) {
-            return;
-        }
-        const timer = window.setTimeout(() => { titleInput.current?.focus(); titleInput.current?.select(); }, 50);
-        return () => window.clearTimeout(timer);
-    }, [isRenaming]);
+    const renameFromMenu = () => {
+        startRenaming();
+        window.setTimeout(focusTitle, 50);
+    };
 
     const { openPullRequestCount = 0, closedInfo = null, idea, sharedFiles, hasAsk = false } = usePage<{ hasAsk?: true; openPullRequestCount?: number; closedInfo?: ClosedInfo | null; idea?: ThreadIdea; sharedFiles: SharedFile[] }>().props;
     const [ideaGoal, setIdeaGoal] = useState<'ticket' | 'build' | null>(null);
@@ -309,7 +316,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
         [
             ...(canStar ? [{ key: 'star', label: thread.isStarred ? 'Remove star' : 'Star thread', icon: <Star size={14} className={cn(thread.isStarred && 'fill-warn text-warn')} />, onSelect: () => toggleStar(thread.id), testId: 'thread-menu-star' }] : []),
             ...(canSnooze ? [{ key: 'snooze', label: snoozedUntil === null ? 'Snooze' : 'Change snooze', icon: <AlarmClock size={14} />, onSelect: () => setIsSnoozing(true), testId: 'thread-menu-snooze' }] : []),
-            ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
+            ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: renameFromMenu, testId: 'thread-menu-rename' }] : []),
             ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
             ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
             ...(hasLinearTickets && (isIdea || !hasLinearIssues) ? [{ key: 'linear', label: hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
@@ -392,7 +399,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                                         type="button"
                                         title={`${thread.title}. Click to rename`}
                                         data-testid="thread-title-edit"
-                                        onClick={startRenaming}
+                                        onClick={renameFromTitle}
                                         className="-mx-1 max-w-[calc(100%+0.5rem)] cursor-text truncate rounded-control px-1 text-left align-top font-semibold hover:bg-panel-2"
                                     >
                                         {thread.title}

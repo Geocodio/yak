@@ -202,3 +202,27 @@ test.describe('managing a thread from the header', () => {
         await yak.waitForSent('DELETE', '/threads/thread01');
     });
 });
+
+test.describe('renaming the thread', () => {
+    test('a click on the title puts the focus in it at once, so it never takes the focus back from another field', async ({ yak, page }) => {
+        await yak.open('thread/conversation/long');
+
+        const focused = await page.getByTestId('thread-title-edit').evaluate((button: HTMLElement) => {
+            button.click();
+
+            return (document.activeElement as HTMLElement).dataset.testid;
+        });
+
+        expect(focused).toBe('thread-title-input');
+    });
+
+    test('Rename in the menu puts the focus in the title', async ({ yak, page }) => {
+        await yak.open('thread/conversation/long');
+
+        await page.getByTestId('thread-menu').click();
+        await page.getByTestId('thread-menu-rename').click();
+
+        await expect(page.getByTestId('thread-menu-rename')).toHaveCount(0);
+        await expect(page.getByTestId('thread-title-input')).toBeFocused();
+    });
+});
