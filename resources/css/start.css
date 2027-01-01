@@ -254,3 +254,22 @@
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+
+/* The Linear tickets slide in from the edge of the window that their tab stands on. */
+.linear-drawer > aside {
+    align-self: stretch;
+    animation: linear-drawer-in 0.22s ease-out;
+}
+
+@keyframes linear-drawer-in {
+    from {
+        opacity: 0;
+        transform: translateX(32px);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .linear-drawer > aside {
+        animation: none;
+    }
+}

@@ -1,14 +1,19 @@
 import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type ComponentProps } from 'react';
+import { cn } from '@geocodio/console-ui';
+import { usePage } from '@inertiajs/react';
+import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { NO_REPOSITORY } from '@/components/threads/start/RepositoryPicker';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
 import { Land } from '@/land/Land';
 import { startPlace } from '@/land/landShape';
+import { useTimeOfDay } from '@/land/useTimeOfDay';
 import { useRepositoryAccess } from '@/repositoryAccess/useRepositoryAccess';
 import type { Fetched } from '@/types/async';
 import type { OpenPullRequest, PickedWork } from '@/types/existing-work';
 import type { LinearTicket, LinearTicketsData } from '@/types/linear';
+import type { SharedProps } from '@/types/shared';
+import { greeting } from './greeting';
 import { LinearTicketsPanel } from './linear/LinearTicketsPanel';
 import { MyPullRequests } from './MyPullRequests';
 import { PromptExamples } from './PromptParts';
@@ -26,7 +31,7 @@ const ROOM_FOR_TICKETS_PX = 900;
 /** An open ticket is at least 560 pixels wide. Below this width it leaves too little of the composer, so it covers it. */
 const ROOM_FOR_OPEN_TICKET_PX = 980;
 
-type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork' | 'pickedTicket' | 'onTicketDrop'> & { testId: string; /** Greets somebody who is new here by name, in place of the usual headline. */ welcomeName?: string; myPullRequests: Fetched<OpenPullRequest[]>; linearTickets: LinearTicketsData | null; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
+type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork' | 'pickedTicket' | 'onTicketDrop'> & { testId: string; /** Greets somebody who is new here by name, in place of the usual headline. */ welcomeName?: string; /** The day this Yak was set up, as YYYY-MM-DD. */ installedOn?: string | null; myPullRequests: Fetched<OpenPullRequest[]>; linearTickets: LinearTicketsData | null; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
 
 /**
  * The start screen: the mountains behind a centred column with the headline, the composer, a few example requests and
@@ -38,10 +43,18 @@ type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWor
  *
  * The column starts at a fixed height and the pull requests come last, so nothing moves when GitHub answers.
  */
-export function StartScreen({ testId, myPullRequests, linearTickets, addressStart, welcomeName, ...panelProps }: Props) {
+export function StartScreen({ testId, myPullRequests, linearTickets, addressStart, welcomeName, installedOn, ...panelProps }: Props) {
+    const { nav, threadList } = usePage<SharedProps>().props;
+    const time = useTimeOfDay();
+    const greetingLine = useMemo(
+        () => greeting(new Date(), { name: welcomeName ?? '', isFirst: threadList?.hasAnyThreads === false, isClear: nav?.needsYouCount === 0 }),
+        // oxlint-disable-next-line react-hooks/exhaustive-deps -- the line stays while the counts change under it, and moves on with the day on a page that stays open
+        [time, welcomeName],
+    );
     const { view } = useRepositoryAccess(panelProps.repos.length > 0, panelProps.reloadOnly);
     const [isWithoutRepository, setIsWithoutRepository] = useState(false);
     const isBlocked = view !== null && !isWithoutRepository;
+    const hasOnlyGreeting = welcomeName !== undefined && !isBlocked;
     const [example, setExample] = useState<StartExample | undefined>(addressStart === undefined ? undefined : { id: 1, text: addressStart.text, mode: 'fix' });
     const [startWork, setStartWork] = useState<StartWork | undefined>(addressStart === undefined ? undefined : { id: 2, work: addressStart.work });
     const pickCount = useRef(2);
@@ -73,14 +86,12 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
     return (
         <div ref={screenRef} className="relative flex min-h-0 flex-1">
             <div className="relative flex min-h-0 min-w-0 flex-1">
-                <Land place={startPlace} hasYak testId="start-land" />
+                <Land place={startPlace} hasYak installedOn={installedOn} testId="start-land" />
                 <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto" data-testid={testId}>
                     <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] lg:px-4 pt-[max(60px,calc(50svh-350px))]">
-                        <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-testid="start-screen">
-                            <h1 className="start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body">{welcomeName === undefined ? 'Where to next?' : isBlocked ? `Welcome to Yak, ${welcomeName}` : 'What should Yak do first?'}</h1>
-                            <p className="start-glow mb-[26px] mt-3 max-w-[44ch] text-center text-[15px] leading-normal text-balance text-muted">
-                                {welcomeName !== undefined && !isBlocked ? 'Start with one thread. When the work grows, you can make it a project.' : 'Point Yak at a problem. You get a preview to click through and a pull request to review.'}
-                            </p>
+                        <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-over-land data-testid="start-screen">
+                            <h1 className={cn('start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body', hasOnlyGreeting && 'mb-[26px]')}>{welcomeName === undefined ? 'Where to next?' : isBlocked ? `Welcome to Yak, ${welcomeName}` : greetingLine}</h1>
+                            {!hasOnlyGreeting && <p className="start-glow mb-[26px] mt-3 max-w-[44ch] text-center text-[15px] leading-normal text-balance text-muted">Point Yak at a problem. You get a preview to click through and a pull request to review.</p>}
 
                             <div className="w-full">
                                 {isBlocked ? (

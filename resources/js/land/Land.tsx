@@ -1,9 +1,9 @@
 import { cn } from '@geocodio/console-ui';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { isCalm, whileThinking } from '@/ask/motion';
-import { YakMark } from '@/components/brand/YakMark';
 import { useLookRevision } from '@/look/lookStore';
 import { blendPalettes, drawLand, PALETTES, type Palette, type Rgb } from './drawLand';
+import { LandCast } from './LandCast';
 import type { LandPlace, Raise } from './landShape';
 import { useTimeOfDay } from './useTimeOfDay';
 
@@ -38,6 +38,8 @@ type Props = {
     /** Draws in the text color of the element, in place of the light of the day. */
     isTinted?: boolean;
     hasYak?: boolean;
+    /** The day this Yak was set up, as YYYY-MM-DD. */
+    installedOn?: string | null;
     isLeaving?: boolean;
     onGone?: () => void;
     className?: string;
@@ -45,7 +47,7 @@ type Props = {
 };
 
 /** The mountains that Yak stands in, over the whole of its positioned parent, in the light of the time of day. */
-export function Land({ place, isPassing = false, raise, isTinted = false, hasYak = false, isLeaving = false, onGone, className, testId }: Props) {
+export function Land({ place, isPassing = false, raise, isTinted = false, hasYak = false, installedOn = null, isLeaving = false, onGone, className, testId }: Props) {
     const rootRef = useRef<HTMLDivElement>(null);
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [size, setSize] = useState<{ width: number; height: number } | null>(null);
@@ -158,8 +160,6 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
         return () => window.clearTimeout(timer);
     }, [isLeaving]);
 
-    const yak = spot === null ? 0 : 74 * (0.43 + 0.37 * spot.scale);
-
     return (
         <div
             ref={rootRef}
@@ -173,11 +173,7 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
             data-scale={spot?.scale}
         >
             <canvas ref={canvasRef} />
-            {hasYak && spot !== null && (
-                <span className="land-yak" style={{ width: yak, left: spot.summitX - yak / 2, top: spot.summitY + 3 * spot.scale - yak }}>
-                    <YakMark className="block size-full" />
-                </span>
-            )}
+            {hasYak && spot !== null && <LandCast place={spot} width={width} time={time} installedOn={installedOn} />}
         </div>
     );
 }

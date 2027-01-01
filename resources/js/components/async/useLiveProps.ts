@@ -34,18 +34,23 @@ type Options = {
     isNamedOnly?: boolean;
     /** The broadcast to listen for. */
     event?: 'remote.changed' | 'pull-requests.changed';
+    /** Reads the data in another way than a reload of the props, for a host that fetched it beside the page. */
+    onReload?: () => void;
 };
 
 /**
  * Reloads only the named props when a `remote.changed` event arrives on the channel, and polls as a
  * fallback while the page waits, so a dead socket never leaves a skeleton up.
  */
-export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, event = 'remote.changed' }: Options): void {
+export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, event = 'remote.changed', onReload }: Options): void {
     const propsKey = props.join(',');
     const propsRef = useRef(props);
     propsRef.current = props;
     const isWaitingRef = useRef(isWaiting);
     isWaitingRef.current = isWaiting;
+    const reload = (only: string[]) => (onReload === undefined ? router.reload({ only }) : onReload());
+    const reloadRef = useRef(reload);
+    reloadRef.current = reload;
 
     useEffect(() => {
         if (channel === null) {
@@ -64,12 +69,12 @@ export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, e
                 return;
             }
 
-            router.reload({ only: changed.length > 0 ? changed : propsRef.current });
+            reloadRef.current(changed.length > 0 ? changed : propsRef.current);
         };
         // An event sent before the subscription is confirmed is lost, so a waiting page reads once it is in.
         const onSubscribed = () => {
             if (isWaitingRef.current) {
-                router.reload({ only: propsRef.current });
+                reloadRef.current(propsRef.current);
             }
         };
         const subscription = echo.private(channel).listen('.pusher:subscription_succeeded', onSubscribed).listen(`.${event}`, onChanged);
@@ -87,6 +92,6 @@ export function useLiveProps({ channel, props, isWaiting, isNamedOnly = false, e
             return undefined;
         }
 
-        return pollWhileVisible(() => router.reload({ only: propsRef.current }), { intervalMs: WAITING_POLL_MS });
+        return pollWhileVisible(() => reloadRef.current(propsRef.current), { intervalMs: WAITING_POLL_MS });
     }, [isWaiting, propsKey]);
 }

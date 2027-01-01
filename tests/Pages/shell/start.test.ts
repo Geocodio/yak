@@ -1,3 +1,4 @@
+import type { Locator, Page } from 'playwright/test';
 import type { OpenPullRequest } from '@/types/existing-work';
 import { expect, test, type SavedPage } from '../support/yak.ts';
 
@@ -26,7 +27,8 @@ test.describe('home', () => {
     test('shows the splash and no checklist once a repository and an account exist', async ({ yak, page }) => {
         await yak.open('home/start');
 
-        await expect(page.getByRole('heading', { name: 'What should Yak do first?' })).toBeVisible();
+        await expect(page.getByRole('heading', { level: 1, name: "Hi Jane, I'm Yak." })).toBeVisible();
+        await expect(page.getByText('Point Yak at a problem.')).toHaveCount(0);
         await expect(page.getByTestId('start-screen')).toBeVisible();
         await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByTestId('start-thread-form')).toBeVisible();
@@ -222,5 +224,83 @@ test.describe('the composer', () => {
         expect(summit - 300 * scale).toBeGreaterThanOrEqual(0);
         await page.getByRole('textbox').first().fill('Shorten the invoice footer');
         await page.getByTestId('start-thread-form').getByRole('button', { name: /start/i }).last().click({ trial: true });
+    });
+});
+
+test.describe('the secrets of the mountains', () => {
+    const on = (moment: string) => (saved: SavedPage): void => {
+        saved.savedAt = moment;
+    };
+    const clickOn = async (page: Page, target: Locator) => {
+        const box = (await target.boundingBox())!;
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+
+    test('six clicks shave the yak, and its hair is back the next day', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('home/start');
+        const figure = page.locator('.land-yak');
+        const coat = figure.locator('path[fill$="-c)"]');
+        await expect(coat).toBeVisible();
+
+        for (let cuts = 1; cuts <= 6; cuts++) {
+            await clickOn(page, figure);
+            await expect(figure).toHaveAttribute('data-cuts', String(cuts));
+            await expect(figure.locator('path[fill="#ecdfc1"]').filter({ visible: true })).toHaveCount(Math.max(0, 5 - cuts));
+        }
+        await expect(coat).toBeHidden();
+        await expect(page.getByTestId('land-yak-shaved')).toBeVisible();
+
+        await yak.open('home/start');
+        await expect(page.getByTestId('land-yak-shaved')).toBeVisible();
+        await yak.open('home/start', undefined, undefined, on('2026-03-03T09:30:00Z'));
+        await expect(figure).toHaveAttribute('data-cuts', '0');
+    });
+
+    test('a click on what stands over the yak is no cut', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 800, height: 420 });
+        await yak.open('home/start');
+        const [form, figure] = [(await page.getByTestId('start-thread-form').boundingBox())!, (await page.locator('.land-yak').boundingBox())!];
+        const point = { x: figure.x + figure.width / 2, y: figure.y + figure.height / 2 };
+        expect(point.y).toBeGreaterThan(form.y);
+
+        await page.mouse.click(point.x, point.y);
+
+        await expect(page.locator('.land-yak')).toHaveAttribute('data-cuts', '0');
+    });
+
+    test('a yeti walks by at night, waves when it is caught and ducks', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('home/start', undefined, undefined, on('2026-03-02T23:06:00Z'));
+        const yeti = page.getByTestId('land-yeti');
+        await expect(yeti).toHaveAttribute('data-state', 'walking');
+
+        await clickOn(page, yeti);
+
+        await expect(yeti).toHaveAttribute('data-state', 'waving');
+        await expect(yeti).toHaveAttribute('data-state', 'hiding');
+    });
+
+    for (const { day, savedAt, flies } of [{ day: 'New Year', savedAt: '2027-01-01T12:00:00Z', flies: 1 }, { day: 'December', savedAt: '2026-12-09T12:00:00Z', flies: 1 }, { day: 'any other day', savedAt: '2026-03-09T12:00:00Z', flies: 0 }]) {
+        test(`what flies over the land on ${day}`, async ({ yak, page }) => {
+            await yak.open('home/start', undefined, undefined, on(savedAt));
+            await page.clock.runFor(1000);
+
+            await expect(page.getByTestId('land-particles')).toHaveCount(flies);
+        });
+    }
+
+    test('with reduced motion nothing flies', async ({ yak, page }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await yak.open('home/start', undefined, undefined, on('2027-01-01T12:00:00Z'));
+        await page.clock.runFor(1000);
+
+        await expect(page.getByTestId('land-particles')).toHaveCount(0);
+    });
+
+    test('the yak wears a hat on the day it was set up', async ({ yak, page }) => {
+        await yak.open('home/start', (props) => (props.welcome.installedOn = '2024-03-02'));
+
+        await expect(page.getByTestId('land-yak-hat')).toBeVisible();
     });
 });

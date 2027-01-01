@@ -20,6 +20,50 @@
     aspect-ratio: 1;
 }
 
+/* Each cut takes one of the five tufts, which come first among the paths of the coat. */
+.land-yak[data-cuts='1'] path[fill='#ecdfc1']:nth-of-type(-n + 1),
+.land-yak[data-cuts='2'] path[fill='#ecdfc1']:nth-of-type(-n + 2),
+.land-yak[data-cuts='3'] path[fill='#ecdfc1']:nth-of-type(-n + 3),
+.land-yak[data-cuts='4'] path[fill='#ecdfc1']:nth-of-type(-n + 4),
+.land-yak[data-cuts='5'] path[fill='#ecdfc1'],
+.land-yak.is-shaved :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]) {
+    display: none;
+}
+
+/* Cuts off the yeti below the ridge when it ducks. */
+.land-yeti {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 34px;
+    height: 34px;
+    overflow: hidden;
+}
+
+.land-yeti > svg {
+    display: block;
+    transition: transform 0.45s ease-in;
+}
+
+.land-yeti[data-state='hiding'] > svg {
+    transform: translateY(110%);
+}
+
+.land-yeti-arm {
+    transform-origin: 25px 19px;
+}
+
+.land-yeti[data-state='waving'] .land-yeti-arm {
+    transform: rotate(-120deg);
+    animation: land-yeti-wave 0.28s 4 alternate;
+}
+
+@keyframes land-yeti-wave {
+    to {
+        transform: rotate(-165deg);
+    }
+}
+
 .land.is-leaving {
     opacity: 0;
 }
@@ -34,5 +78,13 @@
     .land {
         animation-duration: 0.15s;
         transition-duration: 0.15s;
+    }
+
+    .land-yeti > svg {
+        transition: none;
+    }
+
+    .land-yeti-arm {
+        animation: none !important;
     }
 }

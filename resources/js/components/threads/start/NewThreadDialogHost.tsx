@@ -3,11 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { NewThreadDialog } from '@/components/threads/start/NewThreadDialog';
 import type { StartMode } from '@/components/threads/start/startDraft';
 import { form as newThreadForm } from '@/routes/threads/new';
+import type { PickedTicket } from '@/types/linear';
 import type { ProjectRef } from '@/types/projects';
 import type { SharedProps } from '@/types/shared';
 import type { IdeaStart } from '@/types/threads';
 
-type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: IdeaStart; project?: ProjectRef };
+type OpenOptions = { prompt?: string; mode?: StartMode; repository?: string; pullRequest?: { repo: string; number: number }; idea?: IdeaStart; project?: ProjectRef; ticket?: PickedTicket };
 type FormData = NonNullable<SharedProps['newThread']>;
 
 /**
@@ -89,5 +90,5 @@ export function NewThreadDialogHost() {
 
     const { count, options } = opening;
 
-    return <NewThreadDialog open={open} onOpenChange={setOpen} openingCount={count} hasFailed={hasFailed} onRetry={() => void load()} initialPrompt={options.prompt} initialMode={options.mode} initialRepository={options.pullRequest?.repo ?? options.repository} initialPullRequest={options.pullRequest} idea={options.idea} initialProject={options.project} data={data} />;
+    return <NewThreadDialog open={open} onOpenChange={setOpen} openingCount={count} hasFailed={hasFailed} onRetry={() => void load()} initialPrompt={options.prompt} initialMode={options.mode} initialRepository={options.pullRequest?.repo ?? options.repository} initialPullRequest={options.pullRequest} idea={options.idea} initialProject={options.project} pickedTicket={options.ticket} onTicketDrop={() => setOpening((current) => ({ ...current, options: { ...current.options, ticket: undefined } }))} data={data} />;
 }

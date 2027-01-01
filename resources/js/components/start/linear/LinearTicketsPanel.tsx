@@ -1,7 +1,7 @@
 import { router, usePage } from '@inertiajs/react';
 import { Button, Menu, Sheet, cn } from '@geocodio/console-ui';
-import { ChevronDown, CircleCheck, ExternalLink, FilterX, Inbox, MessageSquare, RefreshCw, Unplug, UserSearch, WifiOff } from 'lucide-react';
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { ChevronDown, CircleCheck, ExternalLink, FilterX, Inbox, MessageSquare, RefreshCw, Unplug, UserSearch, WifiOff, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { formatAgo } from '@/lib/format';
 import { detailsSubmenu, filterField, filterSubmenu, groupSubmenu, sortSubmenu, type MenuSection } from '@/components/viewMenu/menuSpec';
@@ -60,7 +60,7 @@ function GroupLine({ group, isShut, isSticky, onToggle }: { group: TicketGroup; 
                 type="button"
                 aria-expanded={!isShut}
                 onClick={onToggle}
-                className="flex h-[34px] w-full cursor-pointer items-center gap-2 border-b border-hair bg-[color-mix(in_srgb,var(--group-tint)_9%,var(--panel))] px-3.5 text-left text-[12.5px] font-semibold text-body hover:bg-[color-mix(in_srgb,var(--group-tint)_15%,var(--panel))] max-sm:h-11"
+                className="flex h-[34px] w-full cursor-pointer items-center gap-2 border-b border-hair bg-[color-mix(in_srgb,var(--group-tint)_9%,var(--tickets-surface))] px-3.5 text-left text-[12.5px] font-semibold text-body hover:bg-[color-mix(in_srgb,var(--group-tint)_15%,var(--tickets-surface))] max-sm:h-11"
                 style={{ '--group-tint': tint } as CSSProperties}
             >
                 {group.state !== null && <StateIcon state={group.state} isNamed={false} />}
@@ -80,8 +80,10 @@ function GroupLine({ group, isShut, isSticky, onToggle }: { group: TicketGroup; 
  * reloads the prop when the job has read it again.
  *
  * An open ticket needs more width than the list, so the panel grows for it. In a small window it covers the composer.
+ *
+ * As a `drawer` it floats over any other page, which does not have the prop, so the drawer reads the list itself.
  */
-export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifier, onPick }: { data: LinearTicketsData; isDocked: boolean; isCovering: boolean; pickedIdentifier: string | null; onPick: (ticket: LinearTicket) => void }) {
+export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifier, onPick, drawer }: { data: LinearTicketsData; isDocked: boolean; isCovering: boolean; pickedIdentifier: string | null; onPick: (ticket: LinearTicket) => void; drawer?: { onClose: () => void; onReload: () => void } }) {
     const { fetched } = data;
     const list = fetched.data;
     const userId = usePage<PageProps>().props.auth.user?.id;
@@ -96,13 +98,20 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const leftAt = useRef<{ top: number; identifier: string } | null>(null);
     const readAhead = useRef<{ timer?: ReturnType<typeof setTimeout>; done: Set<string> }>({ done: new Set() });
 
-    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['linearTickets'], isWaiting: fetched.state !== 'ready' || isRetrying });
+    useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['linearTickets'], isWaiting: fetched.state !== 'ready' || isRetrying, isNamedOnly: drawer !== undefined, onReload: drawer?.onReload });
 
     const retry = () => {
         setIsRetrying(true);
         void fetch(linearTicketsRoute.url({ query: { retry: 1 } }), { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
             .catch(() => undefined)
-            .then(() => router.reload({ only: ['linearTickets'], onFinish: () => setIsRetrying(false) }));
+            .then(() => {
+                if (drawer === undefined) {
+                    router.reload({ only: ['linearTickets'], onFinish: () => setIsRetrying(false) });
+                } else {
+                    setIsRetrying(false);
+                    drawer.onReload();
+                }
+            });
     };
 
     const allTeams = list?.teams ?? [];
@@ -280,12 +289,19 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
     const doneInCycle = inCycle.filter(isDone).length;
     const hasProgress = isOwnTab && scope === 'cycle' && inCycle.length > 0;
     const frame = cn(
-        'flex flex-col bg-panel text-[13px]',
-        !isDocked ? 'mt-6 w-full overflow-hidden rounded-xl border border-hair' : isTicketDocked && isCovering ? 'absolute inset-0 z-10' : cn('shrink-0 border-l border-hair transition-[width] duration-200 ease-out motion-reduce:transition-none', isTicketDocked ? 'w-[clamp(560px,calc(100%-360px),920px)]' : 'w-[clamp(350px,36%,400px)]'),
+        'flex flex-col bg-[var(--tickets-surface)] text-[13px]',
+        // Beside the page it is a sidebar like the one on the left. Under the composer it is a card.
+        isDocked ? '[--tickets-surface:var(--sidebar)]' : '[--tickets-surface:var(--panel)]',
+        !isDocked ? 'mt-6 w-full overflow-hidden rounded-xl border border-hair' : isTicketDocked && isCovering ? 'absolute inset-0 z-10' : cn('shrink-0 border-hair transition-[width] duration-200 ease-out motion-reduce:transition-none', isTicketDocked ? 'w-[clamp(560px,calc(100%-360px),920px)]' : 'w-[clamp(350px,36%,400px)]', drawer === undefined ? 'border-l' : 'max-w-full overflow-hidden rounded-xl border shadow-overlay'),
     );
 
+    const closePersonPicker = () => {
+        setIsPickingPerson(false);
+        drawer?.onReload();
+    };
+
     if (isPickingPerson) {
-        return <aside className={cn(frame, !isDocked && 'max-h-[70svh]')} aria-label="Your Linear tickets"><LinearPersonPicker onClose={() => setIsPickingPerson(false)} /></aside>;
+        return <aside className={cn(frame, !isDocked && 'max-h-[70svh]')} aria-label="Your Linear tickets"><LinearPersonPicker onClose={closePersonPicker} /></aside>;
     }
 
     const details = () => {
@@ -298,8 +314,16 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
         return <TicketDetails ticket={openTicket} person={list?.person ?? ''} movesTickets={data.movesTickets} place={index === -1 ? null : { index, count: shown.length, previous: shown[index - 1] ?? null, next: shown[index + 1] ?? null }} onStart={() => pick(openTicket)} onBack={() => setOpenIdentifier(null)} onOpen={open} />;
     };
 
+    const backOnEscape = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !event.defaultPrevented) {
+            // The drawer around it would close on the same key.
+            event.preventDefault();
+            setOpenIdentifier(null);
+        }
+    };
+
     if (isTicketDocked) {
-        return <aside className={frame} aria-label="Your Linear tickets" onKeyDown={(event) => event.key === 'Escape' && !event.defaultPrevented && setOpenIdentifier(null)}>{details()}</aside>;
+        return <aside className={frame} aria-label="Your Linear tickets" onKeyDown={backOnEscape}>{details()}</aside>;
     }
 
     return (
@@ -312,6 +336,7 @@ export function LinearTicketsPanel({ data, isDocked, isCovering, pickedIdentifie
                         <h2 className="flex-1 text-[14px] font-semibold text-body">Your Linear tickets</h2>
                     )}
                     {isListed && <a href={`https://linear.app/${list.urlKey}`} target="_blank" rel="noreferrer" className={cn(PICK, 'shrink-0 px-1.5 text-muted hover:text-body max-sm:h-10')}>Open Linear <ExternalLink size={12} aria-hidden="true" /></a>}
+                    {drawer !== undefined && <button type="button" onClick={drawer.onClose} aria-label="Close your Linear tickets" className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-muted hover:bg-panel-2 hover:text-body"><X size={16} aria-hidden="true" /></button>}
                 </div>
                 {isListed && (
                     <div className="mt-2.5 flex gap-0.5 rounded-[10px] border border-hair bg-panel-2 p-0.5" role="group" aria-label="Whose tickets">
