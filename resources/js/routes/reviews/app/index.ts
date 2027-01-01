@@ -1,4 +1,5 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
+import terminalSessions from './terminal-sessions'
 import cases from './cases'
 /**
 * @see \App\Http\Controllers\ReviewAppController::show
@@ -391,6 +392,7 @@ const app = {
     show: Object.assign(show, show),
     open: Object.assign(open, open),
     restart: Object.assign(restart, restart),
+    terminalSessions: Object.assign(terminalSessions, terminalSessions),
     output: Object.assign(output, output),
     frame: Object.assign(frame, frame),
     choose: Object.assign(choose, choose),

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\DeploymentStatus;
 use Carbon\CarbonImmutable;
 use Database\Factories\ReviewCopyFactory;
 use Illuminate\Database\Eloquent\Builder;
@@ -33,6 +34,34 @@ class ReviewCopy extends BranchDeployment
     protected function casts(): array
     {
         return [...parent::casts(), 'review_state' => 'array'];
+    }
+
+    /** The copy with this id, whoever owns it. Only for a job or the host, which act for no person. */
+    public static function findAnyones(int $id): ?self
+    {
+        return self::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->find($id);
+    }
+
+    /** The app did not start, but the sandbox runs and has a place, because the person has a terminal in it. */
+    public function runsForShell(): bool
+    {
+        return $this->status === DeploymentStatus::Failed && isset($this->review_state['awake']);
+    }
+
+    /**
+     * Whether a shell can run in the sandbox, also while the app in it still starts. Not during the checkout and the install
+     * of a commit: they use a GitHub token that can reach repositories the person may not open. The step "data" comes after
+     * them. In the step "start" only `builds: false` says that they are over: without the key nobody knows.
+     */
+    public function isSandboxUp(): bool
+    {
+        return $this->status === DeploymentStatus::Running
+            || ($this->status === DeploymentStatus::Starting && match ($this->review_state['step'] ?? null) {
+                'data' => true,
+                'start' => ($this->review_state['builds'] ?? null) === false,
+                default => false,
+            })
+            || $this->runsForShell();
     }
 
     /**

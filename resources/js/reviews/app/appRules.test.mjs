@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
+import { canHaveShell, commandsOf, copySteps, isBusy, isWithoutApp, placeOf, shownCase } from './appRules.ts';
 import { addOutput, NO_OUTPUT } from './copyOutput.ts';
 import { nextTask, walkStart, withAnswer } from './caseWalk.ts';
 
@@ -21,6 +21,15 @@ test('a start marks the busy step, and a failed start marks the step that failed
 
     assert.deepEqual(states('starting'), ['done', 'current', 'upcoming']);
     assert.deepEqual(states('failed'), ['done', 'failed', 'upcoming']);
+});
+
+test('a terminal opens once the checkout and the build are over, and during a wake', () => {
+    const steps = ['copy', 'docker', 'branch', 'build', 'probe', 'data'].map((key) => ({ key, label: key }));
+    const open = (all, step) => canHaveShell({ ...copy, state: 'starting', steps: all, step });
+
+    assert.deepEqual(steps.filter(({ key }) => open(steps, key)).map(({ key }) => key), ['probe', 'data']);
+    const ofWake = steps.filter(({ key }) => key !== 'branch' && key !== 'build');
+    assert.deepEqual(ofWake.filter(({ key }) => open(ofWake, key)).map(({ key }) => key), ['docker', 'probe', 'data']);
 });
 
 test('new lines of the output come after the earlier ones, and only the last part stays', () => {
