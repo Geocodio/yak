@@ -5,7 +5,7 @@ import type { PanelProps } from '@/threads/panels';
 import type { ThreadAgentMessage, ThreadAgentsData } from '@/types/thread-agents';
 import { AgentDetail } from './AgentDetail';
 import { AgentStatusDot } from './AgentStatusDot';
-import { useAgents } from './AgentsContext';
+import { useAgents, useAgentsNow } from './AgentsContext';
 import { agentTitle, buildTree, flattenTree, rowSubtitle, runningSummary, type AgentListRow } from './agentsState';
 import { StopAllControl } from './StopControls';
 import { SubagentOrSubThread, SubagentOrSubThreadLink } from './SubagentOrSubThread';
@@ -62,6 +62,7 @@ function AgentTreeRow({ row, isSelected, now, onSelect }: { row: AgentListRow; i
 /** Yak and its subagents on this thread, as a tree, with the conversation of the selected one beside it. The sub-threads stand on the board. */
 export function AgentsPanel({ modelLabels = {}, onOpenChanges }: PanelProps) {
     const agents = useAgents();
+    const now = useAgentsNow();
     const [sentMessages, setSentMessages] = useState<Record<string, ThreadAgentMessage[]>>({});
     const rows = useMemo(() => flattenTree(buildTree(agents?.rows ?? [])), [agents?.rows]);
 
@@ -91,7 +92,7 @@ export function AgentsPanel({ modelLabels = {}, onOpenChanges }: PanelProps) {
                     <ul className="flex flex-col gap-0.5 px-2">
                         <MainRow main={agents.main} />
                         {rows.map((row) => (
-                            <AgentTreeRow key={row.agent.id} row={row} isSelected={row.agent.id === agents.selectedId} now={agents.now} onSelect={() => agents.select(row.agent.id)} />
+                            <AgentTreeRow key={row.agent.id} row={row} isSelected={row.agent.id === agents.selectedId} now={now} onSelect={() => agents.select(row.agent.id)} />
                         ))}
                     </ul>
                 </div>

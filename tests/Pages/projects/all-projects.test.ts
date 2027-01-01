@@ -17,6 +17,15 @@ test.describe('all projects', () => {
         expect((await yak.waitForSent('POST', '/projects')).body).toMatchObject({ name: 'Gift cards' });
     });
 
+    test('gives projects of another tone another mountain', async ({ yak, page }) => {
+        await yak.open('projects/all');
+
+        const marks = await page.getByTestId('project-mark').evaluateAll((all) => all.map((mark) => `${mark.getAttribute('data-tone')} ${mark.querySelector('path')?.getAttribute('d')}`));
+        const shapes = new Set(marks.map((mark) => mark.slice(2)));
+        expect(shapes.size).toBeGreaterThan(1);
+        expect(shapes.size).toBe(new Set(marks).size);
+    });
+
     test('pins a project and uses one that is only in Linear', async ({ yak, page }) => {
         await yak.open('projects/all');
 

@@ -33,7 +33,7 @@ final class MarkdownDocument
             return self::tooLarge($title);
         }
 
-        return Cache::remember('shared-markdown:v1:' . md5($title . "\0" . $markdown), now()->addDay(), fn (): string => self::build($markdown, $title));
+        return Cache::remember('shared-markdown:v2:' . md5($title . "\0" . $markdown), now()->addDay(), fn (): string => self::build($markdown, $title));
     }
 
     /** The page for a file over the cap: it says so, and needs none of the file's bytes. */

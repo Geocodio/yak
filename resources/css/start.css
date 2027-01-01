@@ -13,108 +13,6 @@
 }
 
 /*
- * The start screen's contour field. The rings breathe and drift with CSS
- * transforms only, so nothing runs per frame in script while the screen is
- * idle. The field is decoration: it never takes pointer events and never
- * affects layout.
- */
-.contour-field {
-    position: absolute;
-    z-index: 1;
-    pointer-events: none;
-    color: var(--accent-text);
-}
-
-.contour-layer {
-    position: absolute;
-    inset: 0;
-}
-
-.contour-svg {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    fill: none;
-    stroke: currentColor;
-    will-change: transform;
-}
-
-.contour-even {
-    animation: contour-breathe var(--contour-period) ease-in-out infinite alternate;
-}
-
-.contour-odd {
-    animation: contour-breathe var(--contour-period) ease-in-out var(--contour-phase) infinite alternate;
-}
-
-.contour-drift {
-    animation: contour-drift var(--contour-drift) linear infinite;
-}
-
-.contour-wave {
-    opacity: 0;
-    -webkit-mask-position: center;
-    mask-position: center;
-    -webkit-mask-repeat: no-repeat;
-    mask-repeat: no-repeat;
-    -webkit-mask-size: 0 0;
-    mask-size: 0 0;
-}
-
-.contour-field.is-waving .contour-wave {
-    opacity: var(--contour-wave-intensity);
-    animation: contour-wave var(--contour-wave-time) cubic-bezier(0.25, 0.6, 0.4, 1);
-}
-
-.contour-halo {
-    position: absolute;
-    border-radius: 50%;
-    background: radial-gradient(closest-side, var(--bg) 0, var(--bg) 40%, transparent 100%);
-    opacity: 0.9;
-}
-
-@keyframes contour-breathe {
-    from {
-        transform: scale(1);
-    }
-    to {
-        transform: scale(calc(1 + var(--contour-depth)));
-    }
-}
-
-@keyframes contour-drift {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@keyframes contour-wave {
-    from {
-        -webkit-mask-size: 160px 160px;
-        mask-size: 160px 160px;
-    }
-    to {
-        -webkit-mask-size: calc(var(--contour-radius) * 2.8) calc(var(--contour-radius) * 2.8);
-        mask-size: calc(var(--contour-radius) * 2.8) calc(var(--contour-radius) * 2.8);
-    }
-}
-
-/* A hidden tab keeps its place in the animation and costs nothing. */
-.contour-field.is-paused,
-.contour-field.is-paused * {
-    animation-play-state: paused !important;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .contour-field,
-    .contour-field * {
-        animation: none !important;
-    }
-}
-
-/* The headline and subline sit on a soft glow of the page colour so the rings never cut through the words. */
-/*
  * The pull requests under the prompt box. The placeholders shine one after the other while GitHub is asked, and the
  * section fades when there is nothing to list. The fade always runs, because its end unmounts the section.
  */
@@ -165,6 +63,7 @@
     }
 }
 
+/* Words in front of the land sit on a soft glow of the page colour, so the ridges never cut through them. */
 .start-glow {
     text-shadow:
         0 0 14px var(--bg),

@@ -1,8 +1,10 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Jobs\Reviews\RunReviewBuildJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Models\Repository;
+use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Models\User;
 use Illuminate\Process\PendingProcess;
@@ -83,11 +85,24 @@ function reviewWorld(object $test, array $pullRequest = []): void
     });
 }
 
+/** Also makes the build that the start waits for, and then starts the copy from it. */
 function runReviewCopyJob(ReviewCopy $copy, string $action): ReviewCopy
 {
     app()->call([new RunReviewCopyJob($copy->id, $action), 'handle']);
 
+    if (($copy->refresh()->review_state['code'] ?? null) === 'building') {
+        runReviewBuild(ReviewBuild::query()->withoutGlobalScopes()->findOrFail($copy->review_state['build']));
+        app()->call([new RunReviewCopyJob($copy->id, 'start'), 'handle']);
+    }
+
     return $copy->refresh();
+}
+
+function runReviewBuild(ReviewBuild $build, string $action = 'build'): ?ReviewBuild
+{
+    app()->call([new RunReviewBuildJob($build->id, $action), 'handle']);
+
+    return $build->fresh();
 }
 
 function reviewCopyOf(User $person, string $side = 'head'): ?ReviewCopy

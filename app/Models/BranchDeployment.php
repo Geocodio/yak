@@ -28,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $pr_number
  * @property int|null $github_deployment_id
  * @property int|null $review_user_id set only on a {@see ReviewCopy}
+ * @property string|null $review_side set only on a {@see ReviewCopy} or a {@see ReviewBuild}
  * @property bool $dirty
  * @property bool $long_lived
  * @property int|null $idle_timeout_minutes
@@ -59,7 +60,7 @@ class BranchDeployment extends Model
 
     protected static function booted(): void
     {
-        static::addGlobalScope('shared-previews', fn (Builder $query) => $query->whereNull($query->qualifyColumn('review_user_id')));
+        static::addGlobalScope('shared-previews', fn (Builder $query) => $query->whereNull($query->qualifyColumn('review_user_id'))->whereNull($query->qualifyColumn('review_side')));
     }
 
     /**

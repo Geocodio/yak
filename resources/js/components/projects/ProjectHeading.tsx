@@ -6,7 +6,7 @@ import type { ProjectRef } from '@/types/projects';
 export function ProjectHeading({ project, meta, menu, children }: { project: ProjectRef; meta?: ReactNode; menu?: ReactNode; children?: ReactNode }) {
     return (
         <header className="relative overflow-hidden" data-testid="project-header">
-            <ProjectTerrain tone={project.tone} className="-top-6 right-0 h-[260px] w-[620px] max-w-full [mask-image:linear-gradient(to_right,transparent,#000_45%)] max-sm:opacity-50" />
+            <ProjectTerrain tone={project.tone} className="top-0 right-0 h-[136px] w-[620px] max-w-full [mask-composite:intersect] [mask-image:linear-gradient(to_right,transparent,#000_45%),linear-gradient(to_top,transparent,#000_30px)] max-sm:opacity-60" />
             <div className="relative mx-auto w-full max-w-[1120px] px-4 pt-6 sm:px-6">
                 <div className="flex items-start gap-3.5">
                     <ProjectMark tone={project.tone} size={36} className="mt-0.5 max-sm:size-7" />

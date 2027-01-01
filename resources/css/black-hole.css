@@ -1,6 +1,6 @@
 /*
  * The black hole a thread falls into when the person closes it (threadBlackHole.ts):
- * the start screen's contour rings spiralling into a dark core. It sits above the
+ * contour rings spiralling into a dark core. It sits above the
  * page, never takes pointer events, and is removed when the next page is on screen.
  */
 .black-hole {

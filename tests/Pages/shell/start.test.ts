@@ -1,4 +1,26 @@
-import { expect, test } from '../support/yak.ts';
+import type { OpenPullRequest } from '@/types/existing-work';
+import { expect, test, type SavedPage } from '../support/yak.ts';
+
+const pullRequest = (number: number): OpenPullRequest => ({
+    repo: 'acme/billing', number, title: `Shorten the invoice footer ${number}`, url: `https://github.com/acme/billing/pull/${number}`, branch: `footer-${number}`,
+    isDraft: false, isMine: true, isFork: false, author: null, failedChecks: 0, thread: null,
+});
+
+const at = (clock: string) => (saved: SavedPage): void => {
+    saved.savedAt = `${saved.savedAt.slice(0, 10)}T${clock}:00Z`;
+};
+
+/** Whether the nearest background behind the words covers the land. A box around the land itself lies behind it. */
+const isOnSolid = (element: Element): boolean => {
+    for (let box: Element | null = element; box !== null && box.querySelector('[data-testid="start-land"]') === null; box = box.parentElement) {
+        const color = getComputedStyle(box).backgroundColor;
+        if (!/^rgba\(.*, 0\)$/.test(color)) {
+            return !/^rgba|\//.test(color);
+        }
+    }
+
+    return false;
+};
 
 test.describe('home', () => {
     test('shows the splash and no checklist once a repository and an account exist', async ({ yak, page }) => {
@@ -6,9 +28,21 @@ test.describe('home', () => {
 
         await expect(page.getByRole('heading', { name: 'What should Yak do first?' })).toBeVisible();
         await expect(page.getByTestId('start-screen')).toBeVisible();
-        await expect(page.getByTestId('contour-field')).toBeVisible();
+        await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByTestId('start-thread-form')).toBeVisible();
         await expect(page.getByTestId('welcome-checklist')).toHaveCount(0);
+    });
+
+    test('tells the iPhone app where the yak stands', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        const land = page.getByTestId('start-land');
+        const [around, figure] = [(await land.boundingBox())!, (await land.locator('.land-yak').boundingBox())!];
+        const told = async (name: string) => Number.parseFloat((await land.getAttribute(name)) ?? '');
+        const scale = await told('data-scale');
+        expect(scale).toBeGreaterThan(0);
+        expect(Math.abs(around.x + (await told('data-summit-x')) - (figure.x + figure.width / 2))).toBeLessThan(1);
+        expect(Math.abs(around.y + (await told('data-summit-y')) + 3 * scale - (figure.y + figure.height))).toBeLessThan(1);
     });
 
     test('keeps the checklist and a locked start while setup is incomplete', async ({ yak, page }) => {
@@ -26,7 +60,7 @@ test.describe('home', () => {
         await yak.open('threads/new');
 
         await expect(page.getByRole('heading', { name: 'Where to next?' })).toBeVisible();
-        await expect(page.getByTestId('contour-field')).toBeVisible();
+        await expect(page.getByTestId('start-land')).toBeVisible();
         await expect(page.getByText('Or start from an example')).toBeVisible();
     });
 
@@ -98,5 +132,95 @@ test.describe('the composer', () => {
             expect(start.y + start.height).toBeGreaterThan(mode.y);
             expect(start.x + start.width).toBeLessThanOrEqual(390);
         });
+    });
+
+    for (const [clock, light] of [['08:00', 'morning'], ['12:00', 'day'], ['18:00', 'evening'], ['23:00', 'night']]) {
+        test(`the land has the light of ${clock}`, async ({ yak, page }) => {
+            await yak.open('home/start', undefined, undefined, at(clock));
+
+            await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', light);
+        });
+    }
+
+    test('the light changes on a page that stays open', async ({ yak, page }) => {
+        await yak.open('home/start', undefined, undefined, at('16:59'));
+        await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', 'day');
+
+        await page.clock.runFor('02:00');
+
+        await expect(page.getByTestId('start-land')).toHaveAttribute('data-time', 'evening');
+    });
+
+    test('the land stands still, so an open page costs nothing', async ({ yak, page }) => {
+        await yak.open('home/start');
+
+        await expect(page.getByTestId('start-land')).not.toHaveAttribute('data-moving', 'true');
+        const frames = await page.evaluate(() => {
+            let count = 0;
+            const request = window.requestAnimationFrame;
+            window.requestAnimationFrame = (callback) => {
+                count++;
+
+                return request(callback);
+            };
+
+            return new Promise<number>((resolve) => setTimeout(() => resolve(count), 1000));
+        });
+        // Something else on the page may ask for a single frame; a land that moves asks for sixty.
+        expect(frames).toBeLessThan(5);
+    });
+
+    test('a long list of pull requests stays readable over the land', async ({ yak, page }) => {
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'ready', data: [1, 2, 3, 4, 5].map(pullRequest), updatedAt: null, error: null };
+        });
+
+        const last = page.getByText('Shorten the invoice footer 5', { exact: true });
+        await last.scrollIntoViewIfNeeded();
+        await expect(last).toBeInViewport();
+        const land = await page.getByTestId('start-land').boundingBox();
+        expect(land!.y + land!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+        // Nothing see-through lies between the words and the land.
+        expect(await last.evaluate(isOnSolid)).toBe(true);
+    });
+
+    test('says over the land that GitHub did not answer, and how old the list is', async ({ yak, page }) => {
+        const updatedAt = '2026-03-02T09:00:00Z';
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'unreachable', data: [pullRequest(1)], updatedAt, error: null };
+        });
+        expect(await page.getByTestId('my-pull-requests-stale').getByText('Could not reach GitHub.').evaluate(isOnSolid)).toBe(true);
+    });
+
+    test('keeps the age of the list readable over the land while it loads again', async ({ yak, page }) => {
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'refreshing', data: [pullRequest(1)], updatedAt: '2026-03-02T09:00:00Z', error: null };
+        });
+
+        await expect(page.getByTestId('my-pull-requests-refreshing')).not.toHaveCSS('text-shadow', 'none');
+    });
+
+    test('draws the land at the density of the screen that the window moved to', async ({ yak, page }) => {
+        await yak.open('home/start', undefined, undefined, at('16:59'));
+        const land = page.getByTestId('start-land');
+        await expect(land).toHaveAttribute('data-time', 'day');
+
+        await page.evaluate(() => Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true }));
+        await page.clock.fastForward(61_000);
+
+        await expect(land).toHaveAttribute('data-time', 'evening');
+        await expect.poll(() => land.locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width / canvas.clientWidth, canvas.getContext('2d')!.getTransform().a])).toEqual([2, 2]);
+    });
+
+    test('a low window keeps the composer free', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 800, height: 360 });
+        await yak.open('home/start');
+
+        const land = page.getByTestId('start-land');
+        const [summit, scale] = [Number(await land.getAttribute('data-summit-y')), Number(await land.getAttribute('data-scale'))];
+        expect(scale).toBeGreaterThan(0);
+        expect(summit - 300 * scale).toBeGreaterThanOrEqual(0);
+        await page.getByRole('textbox').first().fill('Shorten the invoice footer');
+        await page.getByTestId('start-thread-form').getByRole('button', { name: /start/i }).last().click({ trial: true });
     });
 });

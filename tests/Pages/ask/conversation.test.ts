@@ -386,12 +386,25 @@ test('the person can ask without the page', async ({ yak, page }) => {
     expect((await yak.waitForSent('POST', MESSAGES)).body).toMatchObject({ page_path: null, page_title: null });
 });
 
+test('the ridges pass by only while Yak thinks', async ({ yak, page }) => {
+    await open(yak, (messages) => messages.push(question('What is new?', { state: 'running' })));
+    await expect.poll(() => yak.live.hasSubscriber('private-user.1')).toBe(true);
+    await page.getByTestId('ask-yak').click();
+    await expect(page.getByTestId('ask-land')).toHaveAttribute('data-moving', 'true');
+
+    answers(yak, 90, { answer: 'Nothing.', answerHtml: '<p>Nothing.</p>' });
+
+    await expect(page.getByTestId('ask-land')).toHaveAttribute('data-moving', 'false');
+});
+
 test('with reduced motion nothing moves, and the moods still show', async ({ yak, page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await open(yak, (messages) => messages.push(question('Working?', { state: 'running' })));
     await expect(page.getByTestId('ask-yak')).toHaveAttribute('data-mood', 'working');
     await page.keyboard.press('Control+j');
     await expect(page.getByTestId('ask-working')).toBeVisible();
+    await expect(page.getByTestId('ask-land')).toBeVisible();
+    await expect(page.getByTestId('ask-land')).not.toHaveAttribute('data-moving', 'true');
     expect(await page.evaluate(() => document.getAnimations().filter((animation) => (animation.effect as KeyframeEffect).target?.closest('.ask-stage') && animation.effect?.getComputedTiming().duration !== 0 && Number(animation.effect?.getComputedTiming().duration) > 1).map((animation) => (animation.effect as KeyframeEffect).target?.className.toString()))).toEqual([]);
     await page.keyboard.press('Escape');
     await page.clock.runFor(50);

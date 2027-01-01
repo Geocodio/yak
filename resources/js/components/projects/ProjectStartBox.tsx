@@ -3,7 +3,7 @@ import { useForm } from '@inertiajs/react';
 import { ArrowUp, ChevronDown, FolderGit2 } from 'lucide-react';
 import { useRef, type FormEvent } from 'react';
 import { openNewThread } from '@/components/Sidebar';
-import { startHint } from '@/components/projects/projectThreads';
+import { startHint } from '@/components/projects/threadsOfProject';
 import { RepositorySearchMenu } from '@/components/threads/start/RepositoryPicker';
 import { useRouterAction } from '@/lib/useRouterAction';
 import { refreshThreadList } from '@/lib/threadStar';

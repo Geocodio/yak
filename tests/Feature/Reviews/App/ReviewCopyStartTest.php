@@ -264,7 +264,8 @@ test('the sweep leaves a long start alone, and calls it lost only after its lock
     $this->travel(ReviewStartLimit::LOST_SECONDS)->seconds();
     app(ReviewCopies::class)->sweep();
 
-    expect($this->copy->refresh()->failure_reason)->toBe('The start of your copy was interrupted.');
+    expect($this->copy->refresh()->failure_reason)->toBe('The start of your copy was interrupted.')
+        ->and(implode("\n", $this->ran))->toContain("incus stop {$this->copy->container_name}");
 });
 
 test('an app that does not answer its health path in time is named', function (): void {

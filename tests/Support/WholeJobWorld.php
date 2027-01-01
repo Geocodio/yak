@@ -13,6 +13,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeBrokerStreams;
 use App\Services\Threads\FakeSandboxManager;
 use App\Services\Threads\SandboxAddress;
+use App\Services\Threads\ThreadDriver;
 use App\Services\Threads\ThreadEventWindow;
 use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadRequestStatus;
@@ -118,6 +119,11 @@ class WholeJobSandboxes extends FakeSandboxManager
             $this->skipped[] = mb_substr($line, 0, 220);
 
             return Process::result();
+        }
+
+        // A login shell runs the profile of the machine that runs the tests, which costs more than most commands here.
+        if (array_slice($command, 0, 2) === ['bash', '-lc']) {
+            $command[1] = '-c';
         }
 
         $directory = $this->directory($thread);
@@ -477,6 +483,8 @@ class WholeJobWorld
         ]);
         (new ChannelServiceProvider(app()))->boot();
         app('router')->getRoutes()->refreshNameLookups();
+        // The real process builds its driver once and keeps it. Building it again for every drive() is a tenth of a story.
+        app()->singleton(ThreadDriver::class);
 
         Http::preventStrayRequests();
         Http::fake(fn (Request $request) => $this->github->answer($request));
@@ -649,7 +657,11 @@ class WholeJobWorld
         return $moved;
     }
 
-    /** @param array<string, mixed> $command */
+    /**
+     * The driver reads what this pushes at the end of the round in settle().
+     *
+     * @param  array<string, mixed>  $command
+     */
     private function hear(Thread $thread, array $command): void
     {
         match ($command['type']) {
@@ -661,7 +673,6 @@ class WholeJobWorld
             'decline_question' => $this->resume($thread, $command['id'], [$command['message']]),
             default => null,
         };
-        $this->drive();
     }
 
     private function startRunner(Thread $thread): void

@@ -238,6 +238,7 @@ it('masquerades only what leaves for the internet and never sends the proxy traf
         ->toContain('oifname != { "{{ yak_link_interface }}", "yak-sandbox" } masquerade')
         ->toContain('ip saddr {{ yak_link_main_address }} iifname != "{{ yak_link_interface }}" drop')
         ->toContain('ip daddr {{ yak_sandbox_proxy_host }} oifname != "{{ yak_link_interface }}" drop')
+        ->toContain('ip daddr { {{ yak_link_main_address }}, {{ yak_sandbox_proxy_host }} } oifname != "{{ yak_link_interface }}" drop')
         ->toContain('iifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
         ->toContain('oifname "{{ yak_link_interface }}" tcp flags syn tcp option maxseg size set rt mtu')
         ->not->toContain('flush ruleset');
