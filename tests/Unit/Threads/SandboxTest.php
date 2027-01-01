@@ -1,6 +1,15 @@
 <?php
 
 use App\DataTransferObjects\Files\SandboxUnavailable;
+use App\Services\Threads\SandboxAddress;
+
+it('reads the eth0 address of the sandbox and fails loudly without one', function () {
+    $output = "4: eth0    inet 10.100.0.3/24 metric 1024 brd 10.100.0.255 scope global dynamic eth0\\       valid_lft 3541sec preferred_lft 3541sec\n";
+
+    expect(SandboxAddress::command())->toBe('ip -4 -o addr show dev eth0')
+        ->and(SandboxAddress::fromIpAddr($output))->toBe('10.100.0.3')
+        ->and(fn () => SandboxAddress::fromIpAddr(''))->toThrow(RuntimeException::class, 'no IPv4 address on eth0');
+});
 
 it('gives each state its sentence, its web body and all four details', function (SandboxUnavailable $unavailable, string $message, array $webBody) {
     expect($unavailable->message())->toBe($message)

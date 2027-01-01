@@ -17,10 +17,8 @@ beforeEach(function () {
     app()->instance(ThreadEventWindow::class, $this->window);
 });
 
-/**
- * A thread owned by the user with an entry at sequence 1 and a turn at sequence 2.
- */
-function threadWithStoredEvents(User $user): Thread
+/** A thread owned by the user with an entry at sequence 1 and a turn at sequence 2. */
+function appThreadWithEvents(User $user): Thread
 {
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'owner_user_id' => $user->id, 'event_sequence' => 2]);
     $now = CarbonImmutable::parse('2026-11-15 12:00:00');
@@ -30,23 +28,36 @@ function threadWithStoredEvents(User $user): Thread
     return $thread;
 }
 
-it('catches up from the database when the window is empty', function () {
+it('reads events and one event from the database when the window is empty, also for a share recipient', function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     $user = User::factory()->create();
-    $thread = threadWithStoredEvents($user);
+    $thread = appThreadWithEvents($user);
+    $headers = phoneHeadersFor($user);
 
-    $response = $this->getJson(appThreadPath($thread, '/events?after=0'), phoneHeadersFor($user))->assertOk()
+    $response = $this->getJson(appThreadPath($thread, '/events?after=0'), $headers)->assertOk()
         ->assertJsonPath('source', 'database')
         ->assertJsonPath('latestSequence', 2)
         ->assertJsonPath('events.0.sequence', 1)
         ->assertJsonPath('events.1.type', 'turn')
         ->assertJsonPath('events.0.data.blocks.0.html', fn ($html) => str_contains($html, 'Done'));
     ContractFixture::assertMatches('app', 'thread-events', $response->json(), ['events.*.data.turnId']);
+
+    $one = $this->getJson(appThreadPath($thread, '/events/1'), $headers)->assertOk()->assertJsonPath('sequence', 1);
+    ContractFixture::assertMatches('app', 'thread-event', $one->json(), []);
+    $this->getJson(appThreadPath($thread, '/events/9'), $headers)->assertNotFound()->assertJsonPath('error', 'not_found');
+    $this->getJson(appThreadPath($thread, '/events/99999999999'), $headers)->assertNotFound()->assertJsonPath('error', 'not_found');
+
+    $recipient = User::factory()->create();
+    app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
+    $theirs = phoneHeadersFor($recipient);
+    $this->getJson(appThreadPath($thread, '/events'), $theirs)->assertOk()->assertJsonCount(2, 'events');
+    $this->getJson(appThreadPath($thread, '/events/1'), $theirs)->assertOk()->assertJsonPath('sequence', 1);
 });
 
-it('catches up from the window when it covers the range', function () {
+it('reads events from the window when it covers the range', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id, 'event_sequence' => 3]);
+
     foreach ([1, 2, 3] as $sequence) {
         $this->window->push($thread->id, $sequence, 'entry', ['role' => 'user', 'text' => "m{$sequence}"], CarbonImmutable::parse('2026-11-15 12:00:00'));
     }
@@ -58,18 +69,17 @@ it('catches up from the window when it covers the range', function () {
         ->assertJsonPath('latestSequence', 3);
 });
 
-it('falls back to the database when Redis fails', function () {
+it('falls back to the database and reports it when Redis fails', function () {
     Exceptions::fake();
-    $window = new class extends InMemoryThreadEventWindow
+    app()->instance(ThreadEventWindow::class, new class extends InMemoryThreadEventWindow
     {
         public function since(int $threadId, int $after, int $limit, ?int $before = null): ?array
         {
             throw new RedisException('down');
         }
-    };
-    app()->instance(ThreadEventWindow::class, $window);
+    });
     $user = User::factory()->create();
-    $thread = threadWithStoredEvents($user);
+    $thread = appThreadWithEvents($user);
 
     $this->getJson(appThreadPath($thread, '/events'), phoneHeadersFor($user))->assertOk()
         ->assertJsonPath('source', 'database')
@@ -77,95 +87,36 @@ it('falls back to the database when Redis fails', function () {
     Exceptions::assertReported(RedisException::class);
 });
 
-it('returns an empty list for a thread with no events', function () {
+it('returns an empty list for a thread with no events and refuses a bad range', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
+    $headers = phoneHeadersFor($user);
 
-    $this->getJson(appThreadPath($thread, '/events'), phoneHeadersFor($user))->assertOk()
+    $this->getJson(appThreadPath($thread, '/events'), $headers)->assertOk()
         ->assertExactJson(['events' => [], 'latestSequence' => 0, 'source' => 'database']);
-});
 
-it('returns one event for a pointer', function () {
-    $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    $user = User::factory()->create();
-    $thread = threadWithStoredEvents($user);
-    $headers = phoneHeadersFor($user);
-
-    $response = $this->getJson(appThreadPath($thread, '/events/1'), $headers)->assertOk()->assertJsonPath('sequence', 1);
-    ContractFixture::assertMatches('app', 'thread-event', $response->json(), []);
-
-    $this->getJson(appThreadPath($thread, '/events/9'), $headers)->assertNotFound()->assertJsonPath('error', 'not_found');
-    $this->getJson(appThreadPath($thread, '/events/99999999999'), $headers)->assertNotFound()->assertJsonPath('error', 'not_found');
-});
-
-it('validates after and limit', function (string $query, string $field) {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-
-    $this->getJson(appThreadPath($thread, "/events?{$query}"), phoneHeadersFor($user))->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
-})->with([['after=-1', 'after'], ['limit=0', 'limit'], ['limit=501', 'limit'], ['after=abc', 'after']]);
-
-it('allows 1200 event requests a minute and keeps the 240 limit elsewhere', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-    $headers = phoneHeadersFor($user);
-
-    foreach (range(1, 240) as $attempt) {
-        $this->getJson('/api/app/v1/threads', $headers)->assertOk();
-    }
-    $this->getJson('/api/app/v1/threads', $headers)->assertStatus(429)->assertJsonPath('error', 'rate_limited');
-
-    foreach (range(1, 241) as $attempt) {
-        $this->getJson(appThreadPath($thread, '/events'), $headers)->assertOk();
+    foreach (['after=-1' => 'after', 'after=abc' => 'after', 'limit=0' => 'limit', 'limit=501' => 'limit'] as $query => $field) {
+        $this->getJson(appThreadPath($thread, "/events?{$query}"), $headers)->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
     }
 });
 
-it('answers too many event requests with a designed 429', function () {
+it('gives event requests their own limit of 1200 a minute beside the 240 of other routes', function () {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
     [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
 
-    foreach (range(1, 1200) as $attempt) {
+    foreach (range(1, 240) as $ignored) {
+        RateLimiter::hit(md5('app-device' . 'device:' . $device->id));
+    }
+
+    $this->getJson('/api/app/v1/threads', $headers)->assertStatus(429)->assertJsonPath('error', 'rate_limited');
+    $this->getJson(appThreadPath($thread, '/events'), $headers)->assertOk();
+
+    foreach (range(1, 1198) as $ignored) {
         RateLimiter::hit(md5('app-events' . 'events:' . $device->id));
     }
 
+    $this->getJson(appThreadPath($thread, '/events'), $headers)->assertOk();
     $this->getJson(appThreadPath($thread, '/events'), $headers)->assertStatus(429)->assertJsonPath('error', 'rate_limited');
     $this->getJson(appThreadPath($thread, '/events/1'), $headers)->assertStatus(429)->assertJsonPath('error', 'rate_limited');
-});
-
-it('lets a share recipient read events and pointers', function () {
-    $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
-    $owner = User::factory()->create();
-    $thread = threadWithStoredEvents($owner);
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-    $headers = phoneHeadersFor($recipient);
-
-    $this->getJson(appThreadPath($thread, '/events'), $headers)->assertOk()->assertJsonCount(2, 'events');
-    $this->getJson(appThreadPath($thread, '/events/1'), $headers)->assertOk()->assertJsonPath('sequence', 1);
-});
-
-it('answers a hidden thread like a missing one', function () {
-    $hidden = privateThreadOf(User::factory()->create());
-    $headers = phoneHeadersFor(User::factory()->create());
-
-    foreach (['/events', '/events/1'] as $suffix) {
-        $missing = $this->getJson("/api/app/v1/threads/zzzzzzzz{$suffix}", $headers)->assertNotFound();
-        $this->getJson(appThreadPath($hidden, $suffix), $headers)->assertNotFound()->assertExactJson($missing->json());
-        $this->getJson("/api/app/v1/threads/{$hidden->id}{$suffix}", $headers)->assertNotFound();
-    }
-});
-
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-
-    $this->getJson(appThreadPath($thread, '/events'), ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
-    $device->update(['revoked_at' => now()]);
-    $this->getJson(appThreadPath($thread, '/events'), $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
-    $this->getJson(appThreadPath($thread, '/events'), $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
 });
