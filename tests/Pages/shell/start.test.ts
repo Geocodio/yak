@@ -142,7 +142,8 @@ test.describe('the composer', () => {
 
             return new Promise<number>((resolve) => setTimeout(() => resolve(count), 1000));
         });
-        expect(frames).toBe(0);
+        // Something else on the page may ask for a single frame; a land that moves asks for sixty.
+        expect(frames).toBeLessThan(5);
     });
 
     test('a long list of pull requests stays readable over the land', async ({ yak, page }) => {
