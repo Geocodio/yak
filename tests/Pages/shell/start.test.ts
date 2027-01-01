@@ -247,6 +247,8 @@ test.describe('the secrets of the mountains', () => {
     };
     const bringClose = async (page: Page) => {
         const figure = page.locator('.land-yak');
+        // Until the land has faded in, it is a layer of its own, and the yak in it cannot stand in front of the page.
+        await expect.poll(() => page.getByTestId('start-land').evaluate((element) => element.getAnimations().length)).toBe(0);
         await clickOn(page, figure);
         await expect(figure).toHaveClass(/is-close/);
         await expect.poll(async () => Math.round((await figure.boundingBox())!.width)).toBe(172);
@@ -294,7 +296,10 @@ test.describe('the secrets of the mountains', () => {
 
         test('a tap brings the yak close and cuts nothing', async ({ yak, page }) => {
             await page.setViewportSize({ width: 1440, height: 900 });
-            await yak.open('home/start');
+            // The taller rows of a touch screen would stand over the yak.
+            await yak.open('home/start', (props) => {
+                props.myPullRequests = { state: 'ready', data: [], updatedAt: '2026-03-02T09:00:00Z', error: null };
+            });
             const figure = page.locator('.land-yak');
             const box = (await figure.boundingBox())!;
 
