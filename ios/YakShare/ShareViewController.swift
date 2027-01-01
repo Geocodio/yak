@@ -32,7 +32,6 @@ final class ShareViewController: UIViewController {
         self.model = model
         let screen = ShareScreen(model: model) { [weak self] didSend in
             if didSend {
-                UINotificationFeedbackGenerator().notificationOccurred(.success)
                 self?.extensionContext?.completeRequest(returningItems: nil)
             } else {
                 self?.extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))

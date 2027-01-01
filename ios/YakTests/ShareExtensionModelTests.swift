@@ -201,8 +201,12 @@ struct ShareExtensionModelTests {
     @Test func aSentShareLeavesNoPicturesBehind() async throws {
         let rig = try await Rig()
         await rig.model.start([ImageProvider(name: "a.jpg")])
+        #expect(rig.model.pictures.map(\.lastPathComponent) == ["1-a.jpg"])
+        #expect(try Data(contentsOf: #require(rig.model.pictures.first)) == Data("a.jpg".utf8))
         rig.model.typed = "Look at this"
         #expect(await rig.model.send())
+        #expect(rig.model.phase == .sent)
+        #expect(rig.model.canSend == false)
         #expect(try rig.files.list(InstanceFolders.shareStaging).isEmpty)
     }
 

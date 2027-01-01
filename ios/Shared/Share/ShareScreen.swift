@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import YakKit
 
@@ -20,7 +21,36 @@ struct ShareScreen: View {
 
     private static let accent = Color(red: 0.74, green: 0.33, blue: 0.16)
 
+    @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverOn
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
+        ZStack {
+            if model.phase == .sent { sent.transition(.opacity) } else { form }
+        }
+        .animation(.easeOut(duration: reduceMotion ? 0.15 : 0.3), value: model.phase == .sent)
+        .background(Color(.systemBackground))
+        .sensoryFeedback(.error, trigger: model.failureCount)
+        .sensoryFeedback(.success, trigger: model.phase) { _, phase in phase == .sent }
+        .interactiveDismissDisabled(model.phase == .sending)
+    }
+
+    /// Stays for a second, and long enough to be heard.
+    private var sent: some View {
+        LandPage {
+            Text(ShareText.resource("share.sent \(model.instance?.name ?? "Yak")")).font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("share.sent")
+        }
+        .task {
+            let words = String(localized: ShareText.resource("share.sent \(model.instance?.name ?? "Yak")"))
+            AccessibilityNotification.Announcement(words).post()
+            try? await Task.sleep(for: .seconds(isVoiceOverOn ? 2.5 : 1))
+            finish(true)
+        }
+    }
+
+    private var form: some View {
         VStack(spacing: 0) {
             topRow
             Divider()
@@ -30,9 +60,6 @@ struct ShareScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
         }
-        .background(Color(.systemBackground))
-        .sensoryFeedback(.error, trigger: model.failureCount)
-        .interactiveDismissDisabled(model.phase == .sending)
     }
 
     private var topRow: some View {
@@ -51,7 +78,7 @@ struct ShareScreen: View {
             Spacer()
             if showsSend {
                 Button {
-                    Task { if await model.send() { finish(true) } }
+                    Task { await model.send() }
                 } label: {
                     Group {
                         if model.phase == .sending { ProgressView() } else { ShareText.text("share.send") }
@@ -123,13 +150,13 @@ struct ShareScreen: View {
                 .buttonStyle(.bordered).accessibilityIdentifier("share.retryStart")
             }
         case .loading: ProgressView().frame(maxWidth: .infinity).padding(.top, 40)
-        case .ready, .sending: sheet
+        case .ready, .sending, .sent: sheet
         }
     }
 
     private func empty(title: Text, detail: Text) -> some View {
         VStack(spacing: 8) {
-            Image(systemName: "tray").font(.largeTitle).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(.yakHead).resizable().scaledToFit().frame(height: 64).accessibilityHidden(true)
             title.font(.headline).multilineTextAlignment(.center)
             detail.font(.subheadline).foregroundStyle(.primary).multilineTextAlignment(.center)
         }
@@ -158,7 +185,14 @@ struct ShareScreen: View {
     }
 
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
+            if model.progress == nil, !model.pictures.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 10) { ForEach(model.pictures, id: \.self) { SharePicture(file: $0) } }
+                }
+                .scrollIndicators(.hidden)
+                .scrollClipDisabled()
+            }
             if let progress = model.progress {
                 HStack(spacing: 10) {
                     ProgressView()
@@ -250,5 +284,32 @@ struct ShareScreen: View {
             Text(ShareText.resource("share.notReady \(slug)"))
         case .textTooShort(let minimum): Text(ShareText.resource("share.minText \(minimum)"))
         }
+    }
+}
+
+/// One picture of the share, small: an extension has little memory, so the full picture is never decoded.
+private struct SharePicture: View {
+    let file: URL
+    @State private var picture: CGImage?
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 14).fill(Color(.tertiarySystemFill))
+            .overlay {
+                if let picture { Image(decorative: picture, scale: displayScale).resizable().scaledToFill() }
+            }
+            .frame(width: 88, height: 112)
+            .clipShape(.rect(cornerRadius: 14))
+            .accessibilityHidden(true)
+            .task { picture = await Self.small(file, side: 200 * displayScale) }
+    }
+
+    @concurrent private static func small(_ file: URL, side: CGFloat) async -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: side,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
