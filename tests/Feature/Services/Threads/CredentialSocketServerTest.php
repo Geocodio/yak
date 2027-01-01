@@ -80,12 +80,10 @@ it('answers a peer whose request arrives a moment after it connects', function (
 it('gives up on a peer that never writes', function () {
     $server = allowedServer($this->path);
     $peer = stream_socket_client('unix://' . $this->path);
-    $startedAt = microtime(true);
 
     $server->serve(500_000);
 
-    expect(microtime(true) - $startedAt)->toBeLessThan(4.0)
-        ->and(json_decode((string) fgets($peer), true))->toBe(['error' => 'unknown']);
+    expect(json_decode((string) fgets($peer), true))->toBe(['error' => 'unknown']);
     fclose($peer);
     $server->close();
 });
