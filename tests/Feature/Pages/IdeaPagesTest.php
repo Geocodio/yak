@@ -3,11 +3,16 @@
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Models\Artifact;
+use App\Models\PrReview;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\RemoteRead;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\Support\SavedPage;
 
 /*
@@ -75,4 +80,24 @@ it('saves the thread page of an idea with a page, and leaves its cover out of th
     }
 
     SavedPage::thread('ideas/thread-with-page', $idea);
+});
+
+it('saves the thread page of an idea whose sub-threads have pull requests that can merge', function (): void {
+    $this->jane->forceFill(['github_login' => 'jane', 'github_access_token' => 'gho_jane', 'last_merge_method' => 'squash'])->save();
+    Repository::factory()->create(['slug' => 'acme/app', 'github_full_name' => 'acme/app']);
+    RemoteRead::put('merge-settings:acme/app', ['squash' => true, 'merge' => true, 'rebase' => true, 'deletesBranchOnMerge' => true]);
+    $idea = Thread::factory()->idea($this->jane)->create(['public_id' => 'dream012', 'title' => 'Dark invoices', 'last_activity_at' => now()]);
+    YakTask::factory()->success()->create(['thread_id' => $idea->id, 'repo' => $idea->repo, 'source' => 'manual', 'external_id' => 'TASK-1', 'external_url' => 'https://example.com/task', 'description' => 'What if an invoice follows the theme of the reader?', 'started_by_user_id' => $this->jane->id, 'pr_url' => null]);
+
+    foreach (['Theme tokens', 'Invoice page', 'Invoice email'] as $index => $title) {
+        $number = 41 + $index;
+        $child = Thread::factory()->child($idea)->create(['public_id' => "build0{$number}", 'title' => $title, 'name' => Str::slug($title), 'repo' => 'acme/app', 'opens_pull_request' => true]);
+        $row = ThreadRepository::factory()->for($child)->withPullRequest($number)->create([
+            'repo' => 'acme/app', 'branch' => "yak/invoice-{$number}", 'pull_request_title' => $title, 'pull_request_head_sha' => "{$number}abcdef", 'pull_request_mergeable_state' => 'clean', 'pull_request_opened_by_yak' => true,
+            'ci_status' => 'passing', 'ci_checks' => [['name' => 'tests', 'state' => 'passing', 'durationSeconds' => 160]], 'merge_position' => $index + 1,
+        ]);
+        PrReview::factory()->create(['pr_url' => $row->pull_request_url, 'pr_number' => $number, 'repo' => 'acme/app', 'commit_sha_reviewed' => $row->pull_request_head_sha, 'verdict' => 'Approve', 'summary' => 'Looks good.', 'review_scope' => 'full']);
+    }
+
+    SavedPage::thread('ideas/thread-with-pull-requests', $idea, [route('threads.pull-requests.show', $idea)]);
 });

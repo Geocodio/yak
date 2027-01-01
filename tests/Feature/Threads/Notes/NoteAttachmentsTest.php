@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\NoteState;
 use App\Http\Resources\ThreadNotesData;
 use App\Models\PendingSteeringMessage;
 use App\Models\TaskAttachment;
@@ -31,7 +32,7 @@ function postNoteWithFiles(Thread $thread, User $author, ?array $payload = null,
     ], ['Accept' => 'application/json']);
 }
 
-it('stores the files of a note with the note and lists them on it', function () {
+it('stores the files of a note with the note, lists them on it and keeps them out of the conversation', function () {
     [$thread, $priya] = notesWorld();
 
     $response = postNoteWithFiles($thread, $priya, notePayload('The avatar is cut off.', 22, ['<div>', '', '</div>']))->assertCreated();
@@ -45,15 +46,8 @@ it('stores the files of a note with the note and lists them on it', function () 
         ->and($attachment->reference)->toBeNull()
         ->and($response->json('note.attachments.0.name'))->toBe('avatar.png')
         ->and($response->json('note.attachments.0.isImage'))->toBeTrue()
-        ->and(ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['attachments'])->toHaveCount(1);
-});
-
-it('keeps the files of a note out of the conversation until it is sent', function () {
-    [$thread, $priya] = notesWorld();
-
-    postNoteWithFiles($thread, $priya)->assertCreated();
-
-    expect(TaskAttachment::query()->ofMessages()->count())->toBe(0)
+        ->and(ThreadNotesData::for($thread->refresh(), $priya)['notes'][0]['attachments'])->toHaveCount(1)
+        ->and(TaskAttachment::query()->ofMessages()->count())->toBe(0)
         ->and(AttachmentNumbering::nextNumberFor($thread->messagesRootTask()->conversation()))->toBe(1);
 });
 
@@ -88,7 +82,7 @@ it('sends the files with the note set, labelled after the earlier files of the c
         ->and($run->prompt)->toContain('1. Priya Nair, on resources/js/board/DealCard.tsx lines 22 to 24 "toLocaleDateString(\'en-US\', {": No file here.' . "\n");
 });
 
-it('puts the files of a waiting set on its request, and back on the note when the set is withdrawn', function () {
+it('puts the files of a waiting set on its request, and gives notes and files back when the set is withdrawn', function () {
     [$thread, $priya] = notesWorldWithRunner();
     app(ThreadTurns::class)->start($thread->headTask(), 'Rename the helper', $priya, null);
     postNoteWithFiles($thread, $priya)->assertCreated();
@@ -105,7 +99,10 @@ it('puts the files of a waiting set on its request, and back on the note when th
     expect($attachment->pending_steering_message_id)->toBeNull()
         ->and($attachment->context)->toBe(TaskAttachment::CONTEXT_NOTE)
         ->and($attachment->reference)->toBeNull()
-        ->and(Storage::disk('artifacts')->exists($attachment->disk_path))->toBeTrue();
+        ->and(Storage::disk('artifacts')->exists($attachment->disk_path))->toBeTrue()
+        ->and(PendingSteeringMessage::queuedRequestsFor($thread)->count())->toBe(0)
+        ->and(ThreadNote::query()->sole()->state)->toBe(NoteState::Ready)
+        ->and(ThreadNote::query()->sole()->send_key)->toBeNull();
 });
 
 it('deletes the files of a removed note once its undo window has passed', function () {

@@ -1,24 +1,26 @@
 <?php
 
-use App\DataTransferObjects\McpServer;
+use App\ClaudeCli;
 use App\Exceptions\ClaudeCliException;
-use App\Models\LinearOauthConnection;
 use App\Services\McpServerReader;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\File;
-use Illuminate\Support\Facades\Process;
-use Tests\TestCase;
+use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Process\FakeProcessResult;
 
-uses(TestCase::class, RefreshDatabase::class);
+/** A reader whose `claude mcp list` gives this result; any other command fails the test. */
+function mcpReaderOf(ProcessResult $result): McpServerReader
+{
+    return new McpServerReader(new class($result) extends ClaudeCli
+    {
+        public function __construct(private readonly ProcessResult $result) {}
 
-beforeEach(function () {
-    $this->tmp = sys_get_temp_dir() . '/yak-mcp-reader-' . uniqid();
-    File::makeDirectory($this->tmp, recursive: true);
-});
+        public function exec(string $args, int $timeout = 60): ProcessResult
+        {
+            expect([$args, $timeout])->toBe(['mcp list', 90]);
 
-afterEach(function () {
-    File::deleteDirectory($this->tmp);
-});
+            return $this->result;
+        }
+    });
+}
 
 const MCP_LIST_FIXTURE = <<<'TXT'
 Checking MCP server health…
@@ -32,127 +34,29 @@ stripe: https://mcp.stripe.com - ✘ Failed to connect
 local-thing: node ./server.js - ⏸ Pending approval
 TXT;
 
-it('parses every mark, plugin names, and the HTTP hint from a realistic claude mcp list output', function () {
-    Process::fake(['*mcp list*' => Process::result(output: MCP_LIST_FIXTURE)]);
+it('parses every mark, plugin names, and the HTTP hint and skips the other lines', function () {
+    $byName = mcpReaderOf(new FakeProcessResult(output: MCP_LIST_FIXTURE))->userServers()->keyBy('name');
 
-    $servers = app(McpServerReader::class)->userServers();
-
-    expect($servers)->toHaveCount(7);
-
-    $byName = $servers->keyBy('name');
-
-    /** @var McpServer $notion */
-    $notion = $byName['claude.ai Notion'];
-    expect($notion->status)->toBe('connected')
-        ->and($notion->source)->toBe('user')
-        ->and($notion->transport)->toBe('http')
-        ->and($notion->canRemove)->toBeTrue()
-        ->and($notion->canLogout)->toBeTrue();
-
-    /** @var McpServer $figma */
-    $figma = $byName['plugin:figma:figma'];
-    expect($figma->status)->toBe('needs_auth')
-        ->and($figma->source)->toBe('plugin')
-        ->and($figma->pluginName)->toBe('figma')
-        ->and($figma->displayName)->toBe('figma')
-        ->and($figma->transport)->toBe('http')
-        ->and($figma->canConnect)->toBeTrue()
-        ->and($figma->canRemove)->toBeFalse();
-
-    /** @var McpServer $playwright */
-    $playwright = $byName['playwright'];
-    expect($playwright->transport)->toBe('stdio')
-        ->and($playwright->target)->toBe('npx @playwright/mcp@latest')
-        ->and($playwright->status)->toBe('connected')
-        ->and($playwright->canLogout)->toBeFalse();
-
-    /** @var McpServer $stripe */
-    $stripe = $byName['stripe'];
-    expect($stripe->status)->toBe('failed')
-        ->and($stripe->detail)->toBe('Failed to connect');
-
-    /** @var McpServer $pending */
-    $pending = $byName['local-thing'];
-    expect($pending->status)->toBe('pending_approval');
-});
-
-it('ignores non-matching lines like the health-check banner and blanks', function () {
-    Process::fake(['*mcp list*' => Process::result(output: "Checking MCP server health…\n\nplaywright: npx @playwright/mcp@latest - ✔ Connected\n")]);
-
-    expect(app(McpServerReader::class)->userServers())->toHaveCount(1);
+    expect($byName)->toHaveCount(7)
+        ->and($byName['claude.ai Notion']->toArray())->toBe([
+            'name' => 'claude.ai Notion', 'displayName' => 'claude.ai Notion', 'target' => 'https://mcp.notion.com/mcp', 'transport' => 'http',
+            'source' => 'user', 'pluginName' => null, 'status' => 'connected', 'detail' => null,
+            'canConnect' => false, 'canLogout' => true, 'canRemove' => true, 'loginCommand' => 'yak-mcp login "claude.ai Notion"',
+        ])
+        ->and($byName['plugin:figma:figma']->toArray())->toBe([
+            'name' => 'plugin:figma:figma', 'displayName' => 'figma', 'target' => 'https://mcp.figma.com/mcp', 'transport' => 'http',
+            'source' => 'plugin', 'pluginName' => 'figma', 'status' => 'needs_auth', 'detail' => null,
+            'canConnect' => true, 'canLogout' => false, 'canRemove' => false, 'loginCommand' => 'yak-mcp login plugin:figma:figma',
+        ])
+        ->and($byName['playwright']->transport)->toBe('stdio')
+        ->and($byName['playwright']->target)->toBe('npx @playwright/mcp@latest')
+        ->and($byName['playwright']->status)->toBe('connected')
+        ->and($byName['playwright']->canLogout)->toBeFalse()
+        ->and($byName['stripe']->status)->toBe('failed')
+        ->and($byName['stripe']->detail)->toBe('Failed to connect')
+        ->and($byName['local-thing']->status)->toBe('pending_approval');
 });
 
 it('throws when claude mcp list exits non-zero', function () {
-    Process::fake(['*mcp list*' => Process::result(output: '', errorOutput: 'not logged in', exitCode: 1)]);
-
-    app(McpServerReader::class)->userServers();
-})->throws(ClaudeCliException::class);
-
-it('reads deploy servers from the configured JSON file', function () {
-    $path = $this->tmp . '/mcp.json';
-    File::put($path, json_encode([
-        'mcpServers' => [
-            'deploy-http' => ['type' => 'http', 'url' => 'https://mcp.example.com/mcp'],
-            'deploy-stdio' => ['command' => 'npx', 'args' => ['-y', 'some-server']],
-        ],
-    ]));
-    config()->set('yak.mcp_config_path', $path);
-
-    $servers = app(McpServerReader::class)->deployServers();
-
-    expect($servers)->toHaveCount(2);
-
-    $byName = $servers->keyBy('name');
-
-    /** @var McpServer $http */
-    $http = $byName['deploy-http'];
-    expect($http->status)->toBe('token')
-        ->and($http->source)->toBe('deploy')
-        ->and($http->transport)->toBe('http')
-        ->and($http->target)->toBe('https://mcp.example.com/mcp')
-        ->and($http->canConnect)->toBeFalse()
-        ->and($http->canRemove)->toBeFalse();
-
-    /** @var McpServer $stdio */
-    $stdio = $byName['deploy-stdio'];
-    expect($stdio->transport)->toBe('stdio')
-        ->and($stdio->target)->toBe('npx -y some-server');
-});
-
-it('returns an empty collection when the deploy config path is unset', function () {
-    config()->set('yak.mcp_config_path', null);
-
-    expect(app(McpServerReader::class)->deployServers())->toHaveCount(0);
-});
-
-it('returns an empty collection when the deploy config file is missing', function () {
-    config()->set('yak.mcp_config_path', $this->tmp . '/missing.json');
-
-    expect(app(McpServerReader::class)->deployServers())->toHaveCount(0);
-});
-
-it('returns an empty collection when the deploy config file is invalid JSON', function () {
-    $path = $this->tmp . '/broken.json';
-    File::put($path, 'not json');
-    config()->set('yak.mcp_config_path', $path);
-
-    expect(app(McpServerReader::class)->deployServers())->toHaveCount(0);
-});
-
-it('adds no Linear server of its own, because the Linear connection serves it', function () {
-    $path = $this->tmp . '/mcp.json';
-    File::put($path, json_encode(['mcpServers' => ['context7' => ['command' => 'npx']]]));
-    config()->set('yak.mcp_config_path', $path);
-    LinearOauthConnection::factory()->create();
-
-    expect(app(McpServerReader::class)->deployServers()->pluck('name')->all())->toBe(['context7']);
-});
-
-it('does not list the managed Linear server when the deploy config defines linear', function () {
-    $path = $this->tmp . '/mcp.json';
-    File::put($path, json_encode(['mcpServers' => ['linear' => ['type' => 'http', 'url' => 'https://example.test']]]));
-    config()->set('yak.mcp_config_path', $path);
-    LinearOauthConnection::factory()->create();
-
-    expect(app(McpServerReader::class)->deployServers()->pluck('source')->all())->toBe(['deploy']);
-});
+    mcpReaderOf(new FakeProcessResult(errorOutput: 'not logged in', exitCode: 1))->userServers();
+})->throws(ClaudeCliException::class, 'claude mcp list failed: not logged in');

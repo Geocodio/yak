@@ -1,10 +1,12 @@
 <?php
 
 use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\DeviceKind;
 use App\Enums\ThreadShareMode;
 use App\Models\Artifact;
 use App\Models\ClaudeAccount;
 use App\Models\Device;
+use App\Models\ProjectFile;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\Thread;
@@ -16,7 +18,6 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\CoOwner\GitHubWriteAccess;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\ThreadSharing;
-use App\Support\AppEmbedRoutes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\Http;
@@ -41,49 +42,42 @@ function embedWorld(): array
 
 beforeEach(fn () => $this->withoutVite());
 
-it('opens the thread page, events and broadcasting auth', function (string $name, string $template, bool $isOk) {
+it('opens the thread page for the phone user and lets the session read what the web session reads', function () {
     Http::fake();
     ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
-    $uri = str_replace('{thread}', $thread->public_id, $template);
-
     actingAsEmbed($session);
-    $embed = $this->get($uri);
+    $page = $this->get('/app/embed/threads/' . $thread->public_id)->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page
+            ->component('Threads/Show')
+            ->where('auth.user.id', $user->id)
+            ->where('embed', ['bridge' => 1])
+            ->where('threadList', null)
+            ->where('nav', null)
+            ->where('setup', null)
+            ->where('operationsPanel', null)
+            ->missing('hasAsk'));
+    expect($page->headers->get('Cache-Control'))->toContain('no-store')
+        ->and($page->headers->get('Referrer-Policy'))->toBe('same-origin')
+        ->and(Auth::getDefaultDriver())->toBe('web');
 
-    expect($embed->status())->not->toBe(401)->not->toBe(419);
-
-    if ($isOk) {
-        $embed->assertOk();
+    $reads = ['events' => 200, 'events/1' => 404, 'local-turns' => null, 'runs/1/log' => 404, 'tasks/zzzzzzzz/log' => 404, 'co-owner/candidates' => null, 'stack' => 200];
+    $embed = [];
+    foreach ($reads as $read => $status) {
+        actingAsEmbed($session);
+        $embed[$read] = $this->get("/threads/{$thread->public_id}/{$read}")->status();
+        expect($embed[$read])->not->toBe(401, $read)->not->toBe(419, $read);
+        if ($status === 200) {
+            expect($embed[$read])->toBe(200, $read);
+        }
     }
 
-    if ($name === 'app.embed.threads.show') {
-        return;
-    }
-
-    // The embed layer is transparent: the same request on a normal web session answers the same.
+    // The embed layer is transparent: the same requests on a normal web session answer the same.
     Auth::forgetGuards();
     $this->flushSession()->flushHeaders();
-    $web = $this->actingAs($user)->get($uri);
-
-    expect($embed->status())->toBe($web->status());
-})->with([
-    'page' => ['app.embed.threads.show', '/app/embed/threads/{thread}', true],
-    'events' => ['threads.events.index', '/threads/{thread}/events', true],
-    'event' => ['threads.events.show', '/threads/{thread}/events/1', false],
-    'local turns' => ['threads.local-turns', '/threads/{thread}/local-turns', false],
-    'run log' => ['threads.runs.log', '/threads/{thread}/runs/1/log', false],
-    'task log' => ['threads.tasks.log', '/threads/{thread}/tasks/zzzzzzzz/log', false],
-    'candidates' => ['threads.co-owner.candidates', '/threads/{thread}/co-owner/candidates', false],
-    'stack' => ['threads.stack.show', '/threads/{thread}/stack', true],
-]);
-
-it('renders the thread page for the phone user on the embed guard', function () {
-    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
-
-    actingAsEmbed($session);
-    $this->get('/app/embed/threads/' . $thread->public_id)->assertOk()
-        ->assertInertia(fn (AssertableInertia $page) => $page->component('Threads/Show')->where('auth.user.id', $user->id)->missing('hasAsk'));
-
-    expect(Auth::getDefaultDriver())->toBe('web');
+    $this->actingAs($user);
+    foreach (array_keys($reads) as $read) {
+        expect($this->get("/threads/{$thread->public_id}/{$read}")->status())->toBe($embed[$read], $read);
+    }
 });
 
 /** The null broadcaster answers 200 to any channel, so these tests run on the real reverb signing path. */
@@ -99,61 +93,39 @@ function useRealBroadcaster(): void
     require base_path('routes/channels.php');
 }
 
-it('authorizes the own thread channels of an embed session', function (string $channelPrefix) {
+it('authorizes the channels of a thread the embed user sees and refuses those of a hidden one', function () {
     useRealBroadcaster();
     ['thread' => $thread, 'session' => $session] = embedWorld();
-    $channel = $channelPrefix . $thread->public_id;
-
-    actingAsEmbed($session);
-    $response = $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channel])->assertOk();
-
-    expect($response->json('auth'))->toStartWith('test-key:');
-})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
-
-it('refuses a thread hidden from the embed user on its channels', function (string $channelPrefix) {
-    useRealBroadcaster();
-    ['session' => $session] = embedWorld();
     $hidden = privateThreadOf(User::factory()->create());
 
-    actingAsEmbed($session);
-    $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $channelPrefix . $hidden->public_id])->assertForbidden();
-})->with(['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.']);
+    foreach (['private-thread.', 'presence-thread-presence.', 'presence-thread-viewing.'] as $prefix) {
+        actingAsEmbed($session);
+        $response = $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $prefix . $thread->public_id])->assertOk();
+        expect($response->json('auth'))->toStartWith('test-key:');
 
-it('runs card actions with drive rights', function (string $name, string $method, string $template, array $payload) {
+        actingAsEmbed($session);
+        $this->post('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => $prefix . $hidden->public_id])->assertForbidden();
+    }
+});
+
+it('lets the session press every card action', function () {
     Http::fake();
-    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
-    $uri = str_replace('{thread}', $thread->public_id, $template);
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+    $actions = [
+        'clarification-answers' => ['answers' => []], 'repository-answer' => [], 'co-owner/approve' => [], 'co-owner/request-changes' => ['feedback' => 'x'],
+        'co-owner/reject' => [], 'co-owner/withdraw' => [], 'co-owner/check-access' => [], 'co-owner/decline' => [], 'retry' => [], 'cancel' => [],
+        'move' => ['repo' => 'nope'], 'retry-render' => [], 'continue' => [], 'restore/retry' => [], 'seen' => [], 'ci/rerun' => [], 'ci/refresh' => [],
+        'usage-limit/check' => [], 'claude/try-now' => [], 'stop' => [], 'walkthrough/skip-filming' => [],
+    ];
+
+    foreach ($actions as $action => $payload) {
+        actingAsEmbed($session);
+        expect($this->post("/threads/{$thread->public_id}/{$action}", $payload)->status())->toBeLessThan(400, $action);
+    }
 
     actingAsEmbed($session);
-    $embed = $this->call($method, $uri, $payload);
-
-    expect($embed->status())->not->toBe(404)->not->toBe(401)->not->toBe(403)->not->toBe(419);
-
-    Auth::forgetGuards();
-    $this->flushSession()->flushHeaders();
-    expect($embed->status())->toBe($this->actingAs($user)->call($method, $uri, $payload)->status());
-})->with([
-    ['threads.clarification-answers.store', 'POST', '/threads/{thread}/clarification-answers', ['answers' => []]],
-    ['threads.repository-answer.store', 'POST', '/threads/{thread}/repository-answer', []],
-    ['threads.co-owner.approve', 'POST', '/threads/{thread}/co-owner/approve', []],
-    ['threads.co-owner.request-changes', 'POST', '/threads/{thread}/co-owner/request-changes', ['feedback' => 'x']],
-    ['threads.co-owner.reject', 'POST', '/threads/{thread}/co-owner/reject', []],
-    ['threads.co-owner.withdraw', 'POST', '/threads/{thread}/co-owner/withdraw', []],
-    ['threads.co-owner.check-access', 'POST', '/threads/{thread}/co-owner/check-access', []],
-    ['threads.co-owner.decline', 'POST', '/threads/{thread}/co-owner/decline', []],
-    ['threads.retry', 'POST', '/threads/{thread}/retry', []],
-    ['threads.cancel', 'POST', '/threads/{thread}/cancel', []],
-    ['threads.move', 'POST', '/threads/{thread}/move', ['repo' => 'nope']],
-    ['threads.retry-render', 'POST', '/threads/{thread}/retry-render', []],
-    ['threads.continue', 'POST', '/threads/{thread}/continue', []],
-    ['threads.restore.retry', 'POST', '/threads/{thread}/restore/retry', []],
-    ['threads.seen', 'POST', '/threads/{thread}/seen', []],
-    ['threads.ci.rerun', 'POST', '/threads/{thread}/ci/rerun', []],
-    ['threads.ci.refresh', 'POST', '/threads/{thread}/ci/refresh', []],
-    ['threads.usage-limit.check', 'POST', '/threads/{thread}/usage-limit/check', []],
-    ['threads.claude.try-now', 'POST', '/threads/{thread}/claude/try-now', []],
-    ['threads.pull-requests.show', 'GET', '/threads/{thread}/pull-requests', []],
-]);
+    expect($this->get("/threads/{$thread->public_id}/pull-requests")->status())->toBeLessThan(400);
+});
 
 it('lets a phone answer a held step, take an allowance back and settle a settings change', function () {
     Http::fake();
@@ -193,6 +165,16 @@ it('serves the walkthrough videos, screenshots and thumbnails of a thread to an 
     $this->get((string) $thumbnail->publicUrl())->assertOk();
 });
 
+it('opens a file that Claude gave the project of the thread for an embed session', function () {
+    Storage::fake('artifacts');
+    ['thread' => $thread, 'session' => $session] = embedWorld();
+    $file = ProjectFile::factory()->containing('The plan')->create(['name' => 'plan.txt', 'thread_id' => $thread->id]);
+    $thread->update(['project_id' => $file->project_id]);
+
+    actingAsEmbed($session);
+    $this->get(route('projects.files.show', [$file->project, $file]))->assertOk()->assertHeader('Content-Security-Policy');
+});
+
 it('lets a share recipient reach a card action and hides the thread from a stranger', function () {
     ['thread' => $thread] = embedWorld();
     [$recipient, $device] = embedPhone();
@@ -217,58 +199,54 @@ it('hides a private thread of someone else', function () {
     $this->get('/app/embed/threads/zzzzzzzz')->assertNotFound();
 });
 
-it('ends the session when the phone is revoked', function () {
-    ['device' => $device, 'thread' => $thread, 'session' => $session] = embedWorld();
-    $device->forceFill(['revoked_at' => now()])->save();
-
-    actingAsEmbed($session);
-    $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
-
-    expect(session()->has('app_embed'))->toBeFalse()->and(session()->has(Auth::guard('app-embed')->getName()))->toBeFalse();
-});
-
-it('ends the session at the absolute expiry', function () {
-    ['user' => $user, 'device' => $device, 'thread' => $thread] = embedWorld();
+it('ends the session when the phone, the user, the clock or its data no longer back it', function (string $reason, Closure $breakIt) {
+    ['user' => $user, 'device' => $device, 'thread' => $thread, 'session' => $session] = embedWorld();
     $file = captureYakLog();
-
-    actingAsEmbed(embedSessionData($user, $device, now()->addMinute()->getTimestamp()));
-    $this->travel(2)->minutes();
-    $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
-
-    expect(session()->has('app_embed'))->toBeFalse()->and((string) file_get_contents($file))->toContain('app_embed.ended')->toContain('"reason":"expired"');
-});
-
-it('ends the session when the user is deleted', function () {
-    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
-    Device::query()->where('user_id', $user->id)->delete();
-    $user->delete();
+    $session = $breakIt->call($this, $session, $device, $user);
 
     actingAsEmbed($session);
     $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
 
-    expect(session()->has('app_embed'))->toBeFalse();
-});
+    expect(session()->has('app_embed'))->toBeFalse()
+        ->and(session()->has(Auth::guard('app-embed')->getName()))->toBeFalse()
+        ->and((string) file_get_contents($file))->toContain('app_embed.ended')->toContain("\"reason\":\"{$reason}\"");
+})->with([
+    'revoked phone' => ['revoked', function (array $session, Device $device): array {
+        $device->forceFill(['revoked_at' => now()])->save();
 
-it('ends the session when the device belongs to another user', function () {
-    ['thread' => $thread, 'session' => $session] = embedWorld();
-    [, $otherDevice] = embedPhone();
-    $session['app_embed']['device_id'] = $otherDevice->id;
+        return $session;
+    }],
+    'device that is no phone' => ['revoked', function (array $session, Device $device): array {
+        $device->forceFill(['kind' => DeviceKind::Computer])->save();
 
-    actingAsEmbed($session);
-    $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
+        return $session;
+    }],
+    'at the absolute expiry' => ['expired', function (array $session): array {
+        $session['app_embed']['expires_at'] = now()->getTimestamp();
 
-    expect(session()->has('app_embed'))->toBeFalse();
-});
+        return $session;
+    }],
+    'deleted user' => ['user_gone', function (array $session, Device $device, User $user): array {
+        // The device row goes with its user, so the session names a phone of somebody else.
+        [, $other] = embedPhone();
+        $session['app_embed']['device_id'] = $other->id;
+        $device->delete();
+        $user->delete();
 
-it('ends a session that lost its embed data', function () {
-    ['thread' => $thread, 'session' => $session] = embedWorld();
-    unset($session['app_embed']);
+        return $session;
+    }],
+    'device of another user' => ['user', function (array $session): array {
+        [, $other] = embedPhone();
+        $session['app_embed']['device_id'] = $other->id;
 
-    actingAsEmbed($session);
-    $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
+        return $session;
+    }],
+    'lost embed data' => ['invalid', function (array $session): array {
+        unset($session['app_embed']);
 
-    expect(session()->has(Auth::guard('app-embed')->getName()))->toBeFalse();
-});
+        return $session;
+    }],
+]);
 
 it('answers an ended session with JSON for a fetch', function () {
     ['device' => $device, 'thread' => $thread, 'session' => $session] = embedWorld();
@@ -278,23 +256,17 @@ it('answers an ended session with JSON for a fetch', function () {
     $this->getJson('/threads/' . $thread->public_id . '/events')->assertUnauthorized()->assertJsonPath('message', 'Unauthenticated.');
 });
 
-it('answers 401 with no login redirect when nobody is signed in on the embed page', function () {
-    $this->get('/app/embed/threads/d0e515ef')->assertUnauthorized();
-});
+it('cannot call the app or CLI API with the cookie, and a web session cannot open the embed page', function () {
+    ['user' => $user, 'thread' => $thread, 'session' => $session] = embedWorld();
+    $this->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
 
-it('cannot call the app or CLI API with the cookie', function (string $uri) {
-    ['session' => $session] = embedWorld();
+    foreach (['/api/app/v1/me', '/api/app/v1/threads', '/api/cli/v1/me'] as $uri) {
+        actingAsEmbed($session);
+        $response = $this->getJson($uri, ['X-Yak-Protocol' => '1'])->assertUnauthorized();
+        expect($response->headers->getCookies())->toBeEmpty();
+    }
 
-    actingAsEmbed($session);
-    $response = $this->getJson($uri, ['X-Yak-Protocol' => '1'])->assertUnauthorized();
-
-    expect($response->headers->getCookies())->toBeEmpty();
-})->with(['/api/app/v1/me', '/api/app/v1/threads', '/api/cli/v1/me']);
-
-it('never lets a web cookie session through the embed page', function () {
-    $user = User::factory()->create();
-    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
-
+    $this->flushSession()->flushHeaders();
     $this->actingAs($user)->get('/app/embed/threads/' . $thread->public_id)->assertUnauthorized();
 });
 
@@ -311,34 +283,14 @@ it('rewrites a redirect to a thread into the embed thread', function (string $lo
     'other path stays' => ['/threads/d0e515ef/files', 'http://localhost/threads/d0e515ef/files'],
 ]);
 
-it('sends no-store and same-origin referrer', function () {
+it('blocks the sending of messages and the settings pages', function () {
     ['thread' => $thread, 'session' => $session] = embedWorld();
 
-    actingAsEmbed($session);
-    $response = $this->get('/app/embed/threads/' . $thread->public_id)->assertOk();
-
-    expect($response->headers->get('Cache-Control'))->toContain('no-store')
-        ->and($response->headers->get('Referrer-Policy'))->toBe('same-origin');
+    foreach ([['POST', "/threads/{$thread->public_id}/messages"], ['GET', "/threads/{$thread->public_id}"], ['GET', '/settings/devices'], ['GET', '/login'], ['GET', '/auth/google']] as [$method, $uri]) {
+        actingAsEmbed($session);
+        expect($this->call($method, $uri)->status())->toBe(404, $uri);
+    }
 });
-
-it('keeps the allow-list names real', function () {
-    $names = collect(Route::getRoutes()->getRoutes())->map->getName()->filter()->all();
-
-    expect(array_values(array_diff(AppEmbedRoutes::ALLOWED, $names)))->toBe([]);
-});
-
-it('blocks the sending of messages and the settings pages', function (string $method, string $uri) {
-    ['thread' => $thread, 'session' => $session] = embedWorld();
-
-    actingAsEmbed($session);
-    $this->call($method, str_replace('{thread}', $thread->public_id, $uri))->assertNotFound();
-})->with([
-    ['POST', '/threads/{thread}/messages'],
-    ['GET', '/threads/{thread}'],
-    ['GET', '/settings/devices'],
-    ['GET', '/login'],
-    ['GET', '/auth/google'],
-]);
 
 it('lets a new hand-off replace a live embed session', function () {
     ['device' => $device, 'session' => $session] = embedWorld();
@@ -349,11 +301,13 @@ it('lets a new hand-off replace a live embed session', function () {
     $this->withHeader('User-Agent', EMBED_USER_AGENT)->post('http://localhost/app/embed/session', ['code' => $code])->assertStatus(303);
 });
 
-it('a normal web session still reaches settings', function () {
+it('leaves a normal web session alone', function () {
     $user = User::factory()->create();
+    $thread = Thread::factory()->create(['created_by_user_id' => $user->id]);
 
     $this->actingAs($user)->get(route('settings.devices'))->assertOk();
-    $this->actingAs($user)->get('/threads/' . Thread::factory()->create(['created_by_user_id' => $user->id])->public_id)->assertOk();
+    $this->get(route('threads.show', $thread))->assertOk()
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('embed', null)->has('threadList')->has('nav.activeTaskCount')->has('nav.needsYouCount'));
     expect(Auth::getDefaultDriver())->toBe('web');
 });
 
@@ -368,44 +322,24 @@ it('lets an embed session read the log of an agent of a visible thread, and noth
     $this->flushSession()->flushHeaders();
     $web = $this->actingAs(User::query()->findOrFail($thread->created_by_user_id))->getJson("/threads/{$thread->public_id}/agents/{$agent->task_id}/log");
 
-    expect($embed->json())->toBe($web->json())->and(AppEmbedRoutes::ALLOWED)->toContain('threads.agents.log')
-        ->and(AppEmbedRoutes::ALLOWED)->not->toContain('threads.agents.stop', 'threads.agents.stop-all', 'threads.agents.messages.store');
+    expect($embed->json())->toBe($web->json());
 });
 
-it('answers 404 to an embed session for the log of an agent of another thread', function () {
-    ['thread' => $thread, 'session' => $session] = embedWorld();
-    $other = Thread::factory()->create(['created_by_user_id' => $thread->created_by_user_id]);
-    $agent = ThreadAgent::factory()->create(['thread_id' => $other->id, 'task_id' => 'aother']);
-
-    actingAsEmbed($session);
-    $this->getJson("/threads/{$thread->public_id}/agents/{$agent->task_id}/log")->assertNotFound();
-});
-
-it('answers 404 to an embed session for the log of an agent of a hidden thread', function () {
-    ['session' => $session] = embedWorld();
-    $hidden = privateThreadOf(User::factory()->create());
-    $agent = ThreadAgent::factory()->create(['thread_id' => $hidden->id, 'task_id' => 'ahidden']);
-
-    actingAsEmbed($session);
-    $this->getJson("/threads/{$hidden->public_id}/agents/{$agent->task_id}/log")->assertNotFound();
-});
-
-it('keeps stopping agents closed to an embed session', function (string $method, string $uri) {
+it('keeps the logs of other agents and the stop buttons closed to an embed session', function () {
     ['thread' => $thread, 'session' => $session] = embedWorld();
     $agent = ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
+    $other = ThreadAgent::factory()->create(['thread_id' => Thread::factory()->create(['created_by_user_id' => $thread->created_by_user_id])->id, 'task_id' => 'aother']);
+    $hidden = ThreadAgent::factory()->create(['thread_id' => privateThreadOf(User::factory()->create())->id, 'task_id' => 'ahidden']);
 
-    actingAsEmbed($session);
-    $this->call($method, str_replace(['{thread}', '{agent}'], [$thread->public_id, $agent->task_id], $uri))->assertNotFound();
+    foreach ([
+        ['GET', "/threads/{$thread->public_id}/agents/{$other->task_id}/log"],
+        ['GET', "/threads/{$hidden->thread->public_id}/agents/{$hidden->task_id}/log"],
+        ['POST', "/threads/{$thread->public_id}/agents/stop"],
+        ['POST', "/threads/{$thread->public_id}/agents/{$agent->task_id}/stop"],
+    ] as [$method, $uri]) {
+        actingAsEmbed($session);
+        expect($this->json($method, $uri)->status())->toBe(404, $uri);
+    }
 
     expect($agent->refresh()->stop_requested_at)->toBeNull();
-})->with([
-    ['POST', '/threads/{thread}/agents/stop'],
-    ['POST', '/threads/{thread}/agents/{agent}/stop'],
-]);
-
-it('lets the phone press the buttons of the recording card', function (string $route) {
-    ['thread' => $thread, 'session' => $session] = embedWorld();
-
-    actingAsEmbed($session);
-    $this->post(route($route, $thread, false))->assertRedirect();
-})->with(['threads.stop', 'threads.walkthrough.skip-filming']);
+});

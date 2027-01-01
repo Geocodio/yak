@@ -11,6 +11,7 @@ use App\Models\AskSession;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\User;
+use App\Services\Ask\AskAttachments;
 use App\Services\Ask\AskPictures;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Ask\AskSessions;
@@ -57,7 +58,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         return now()->setTimestamp($this->dispatchedAt)->addSeconds(AskSessions::TOOL_TIMEOUT_SECONDS);
     }
 
-    public function handle(AskTools $tools, AskSandboxes $sandboxes, ConnectionCaller $connections, AskPictures $pictures): void
+    public function handle(AskTools $tools, AskSandboxes $sandboxes, ConnectionCaller $connections, AskPictures $pictures, AskAttachments $attachments): void
     {
         $session = AskSession::query()->live()->with('user')->find($this->sessionId);
         $message = AskMessage::query()->where('state', AskMessageState::Running)->find($this->messageId);
@@ -70,8 +71,22 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         match ($this->tool) {
             AskTools::CONNECTION_CALL => $this->callConnection($session, $session->user, $message, $tools, $connections),
             AskTools::SHOW_PICTURE => $this->showPicture($session, $session->user, $message, $tools, $sandboxes, $pictures),
+            AskTools::OPEN_ATTACHMENT => $this->openAttachment($session, $session->user, $tools, $attachments),
             default => $this->runInRepository($session, $session->user, $message, $tools, $sandboxes),
         };
+    }
+
+    private function openAttachment(AskSession $session, User $person, AskTools $tools, AskAttachments $attachments): void
+    {
+        try {
+            [$text, $image] = $attachments->open($person, (int) ($this->input['file'] ?? 0), (int) ($this->input['part'] ?? 1), isset($this->input['page']) ? (int) $this->input['page'] : null);
+        } catch (PictureRefused $refusal) {
+            $tools->answer($session, $this->callId, $refusal->getMessage(), isError: true);
+
+            return;
+        }
+
+        $tools->answer($session, $this->callId, $text, image: $image);
     }
 
     private function showPicture(AskSession $session, User $person, AskMessage $message, AskTools $tools, AskSandboxes $sandboxes, AskPictures $pictures): void
@@ -146,7 +161,9 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
 
     private function runInRepository(AskSession $session, User $person, AskMessage $message, AskTools $tools, AskSandboxes $sandboxes): void
     {
-        $repository = $sandboxes->repositoriesFor($person)->firstWhere('slug', (string) ($this->input['repository'] ?? ''));
+        $repositories = $sandboxes->repositoriesFor($person);
+        // A review question reads its own pull request, whatever Claude names.
+        $repository = $message->isAboutReview() ? $repositories->firstWhere('id', $message->review_repository_id) : $repositories->firstWhere('slug', (string) ($this->input['repository'] ?? ''));
         $command = (string) ($this->input['command'] ?? '');
 
         if ($repository === null || $command === '') {
@@ -156,7 +173,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
         }
 
         $seconds = min(AskSandboxes::LONGEST_COMMAND_SECONDS, max(1, (int) ($this->input['timeout_seconds'] ?? 60)));
-        $result = $sandboxes->run($person, $repository, $command, $seconds);
+        $result = $sandboxes->run($person, $repository, $command, $seconds, (int) $message->review_number, $session->review_head_sha);
 
         if ($result === null) {
             $this->waitForSandbox($person, $message, $repository);
@@ -169,7 +186,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
 
     private function waitForSandbox(User $person, AskMessage $message, Repository $repository): void
     {
-        $isStarting = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->exists();
+        $isStarting = AskSandbox::query()->where('user_id', $person->id)->where('repository_id', $repository->id)->where('pull_request_number', (int) $message->review_number)->exists();
         $this->showWaiting($message, ($isStarting ? 'Starting a sandbox for ' : 'Waiting for a free sandbox for ') . $repository->slug);
         $this->release(self::ASK_AGAIN_SECONDS);
     }
@@ -191,6 +208,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
             app(AskTools::class)->answer($session, $this->callId, match ($this->tool) {
                 AskTools::CONNECTION_CALL => 'The connection did not answer.',
                 AskTools::SHOW_PICTURE => 'The picture could not be made. Answer without it.',
+                AskTools::OPEN_ATTACHMENT => 'The file could not be opened. Tell the person.',
                 default => 'No sandbox could start for this. Tell the person that Yak could not read the code now.',
             }, isError: true);
         }

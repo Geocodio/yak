@@ -121,10 +121,10 @@ test.describe('what the header offers', () => {
     /** The names of its buttons, from left to right. */
     const controls = (page: import('playwright/test').Page) => page.getByTestId('thread-header').getByRole('button').evaluateAll((buttons) => buttons.map((button) => button.getAttribute('aria-label') ?? button.textContent));
 
-    test('a new thread has five controls beside its title', async ({ yak, page }) => {
+    test('a new thread has its project above the title and five controls beside it', async ({ yak, page }) => {
         await yak.open('thread/working', ({ thread }) => Object.assign(thread, { visibility: 'private', isOwner: true, canShare: true }));
 
-        await expect.poll(() => controls(page)).toEqual([yak.props.thread.title, 'Only you', 'Preview', 'Terminal', 'More actions', 'Overview']);
+        await expect.poll(() => controls(page)).toEqual(['Add to a project', yak.props.thread.title, 'Only you', 'Preview', 'Terminal', 'More actions', 'Overview']);
     });
 
     test('a turn that changed no file adds nothing to the header', async ({ yak, page }) => {
@@ -141,7 +141,7 @@ test.describe('what the header offers', () => {
             props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
         });
 
-        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Terminal', 'Review']);
+        await expect(page.getByTestId('thread-dock-toggles').getByRole('button')).toHaveText(['Preview', 'Files22', 'Terminal', 'Feedback']);
     });
 
     test('a view without a tab opens from the menu, and has a tab until it is closed', async ({ yak, page }) => {

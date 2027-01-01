@@ -3,7 +3,6 @@
 namespace App\Mcp\Tools;
 
 use App\DataTransferObjects\PendingExistingWork;
-use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\EffortLevel;
 use App\Enums\RepositoryRole;
 use App\Enums\TaskMode;
@@ -16,7 +15,6 @@ use App\Mcp\ToolRefused;
 use App\Models\ClaudeAccount;
 use App\Models\Repository;
 use App\Models\Thread;
-use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
@@ -28,7 +26,6 @@ use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\SeparateThreadCard;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
-use App\Services\Threads\ThreadTurns;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
@@ -86,8 +83,7 @@ class CreateThread extends YakTool
         $from = $caller->thread;
 
         if ($from !== null) {
-            $this->assertPersonAsked($from, $person);
-            $this->assertStaysInPublicRepository($from, $request);
+            $caller->requirePersonsWords('Only a person can ask for a separate thread, and no person wrote the request of this turn. You may suggest one in your reply.');
         }
 
         $repository = Repository::findBySlugOrAlias((string) $request->get('repo'));
@@ -203,31 +199,6 @@ class CreateThread extends YakTool
     private function started(Thread $thread, ?Thread $from): Response
     {
         return Response::text("Started thread {$thread->public_id}: " . route('threads.show', $thread) . ($from === null ? '' : "\nIt works on its own and nothing comes back here. The person sees a card with its link. Do not start it again."));
-    }
-
-    /**
-     * Claude may only start a separate thread while it works on words that the person wrote: not on a report of a
-     * sub-thread, an automation, or the request that another thread wrote.
-     *
-     * @throws ToolRefused
-     */
-    private function assertPersonAsked(Thread $from, User $person): void
-    {
-        $turn = ThreadTurns::activeTurn($from);
-
-        if ($turn === null || ! ThreadTurnMessage::query()->where('task_run_id', $turn->id)->where('author_user_id', $person->id)->whereIn('source', ['thread', ...TurnSpeaker::OUTSIDE_SOURCES])->exists()) {
-            throw new ToolRefused('Only a person can ask for a separate thread, and no person wrote the request of this turn. You may suggest one in your reply.');
-        }
-    }
-
-    /**
-     * @throws ToolRefused
-     */
-    private function assertStaysInPublicRepository(Thread $from, Request $request): void
-    {
-        if ($from->hasPublicRepoLimits() && (strcasecmp((string) $request->get('repo'), $from->repo) !== 0 || (array) $request->get('repositories') !== [])) {
-            throw new ToolRefused("This thread works in a public repo, so it can start a separate thread only in {$from->repo}, without other repositories. The person can start any other thread with New thread.");
-        }
     }
 
     /**

@@ -78,6 +78,8 @@ for (const height of [669, 600]) {
         await expect(page.getByTestId('thread-recap-jump')).toBeInViewport({ ratio: 0.99 });
         await expect(page.getByTestId('thread-recap-dismiss')).toBeInViewport({ ratio: 0.99 });
         await expect(page.getByTestId('thread-recap-item').first()).toBeInViewport({ ratio: 0.99 });
+        // The message box rests as one line; Send comes with the focus.
+        await page.getByTestId('thread-composer-input').click();
         await expect(page.getByTestId('thread-send')).toBeInViewport({ ratio: 0.99 });
     });
 }

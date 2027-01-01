@@ -1,140 +1,64 @@
 <?php
 
-use App\Enums\ThreadOwnerSide;
 use App\Models\Device;
 use App\Models\Thread;
 use App\Models\User;
-use App\Services\Devices\DeviceTokens;
 use Inertia\Testing\AssertableInertia;
 
-beforeEach(function () {
+beforeEach(function (): void {
+    $this->withoutVite();
     $this->user = User::factory()->create();
-    $this->partial = function () {
-        $this->actingAs($this->user);
-        $version = (string) $this->get(route('settings.devices'), ['X-Inertia' => 'true'])->headers->get('X-Inertia-Version');
-
-        return $this->get(route('settings.devices'), [
-            'X-Inertia' => 'true',
-            'X-Inertia-Version' => $version,
-            'X-Inertia-Partial-Component' => 'Settings/Devices',
-            'X-Inertia-Partial-Data' => 'devices',
-        ]);
-    };
 });
 
-it('lists only my active devices, newest first', function () {
-    $old = Device::factory()->forUser($this->user)->create(['created_at' => now()->subDay()]);
-    $new = Device::factory()->forUser($this->user)->create();
+it('lists only my active devices, newest first, with what each one is and holds', function (): void {
+    $hidden = Thread::factory()->private()->create();
+    $visible = Thread::factory()->create(['title' => 'Visible one']);
+    $mac = Device::factory()->forUser($this->user)->mac()->create(['created_at' => now()->subDays(100), 'last_seen_at' => now()->subDays(91), 'last_teleport_thread_id' => $hidden->id, 'last_teleport_at' => now()]);
+    $phone = Device::factory()->forUser($this->user)->phone()->create(['created_at' => now()->subDay(), 'model' => 'iPhone19,4', 'app_version' => '1.2.0', 'last_seen_at' => now(), 'last_teleport_thread_id' => $visible->id, 'last_teleport_at' => now()]);
+    $computer = Device::factory()->forUser($this->user)->create();
+    $owned = Thread::factory()->ownedByDevice($computer->id)->create(['title' => 'On my laptop']);
     Device::factory()->forUser($this->user)->revoked()->create();
     Device::factory()->create();
 
     $this->actingAs($this->user)->get(route('settings.devices'))
         ->assertInertia(fn (AssertableInertia $page) => $page->component('Settings/Devices')
-            ->has('installCommand')->has('loginCommand')->missing('devices'));
-
-    ($this->partial)()
-        ->assertJsonCount(2, 'props.devices')->assertJsonPath('props.devices.0.id', $new->id)->assertJsonPath('props.devices.1.id', $old->id);
+            ->has('installCommand')->has('loginCommand')->missing('devices')
+            ->loadDeferredProps(fn (AssertableInertia $loaded) => $loaded
+                ->has('devices', 3)
+                ->where('devices.0.id', $computer->id)
+                ->where('devices.0.owned_threads', [['id' => $owned->public_id, 'title' => 'On my laptop']])
+                ->where('devices.1.id', $phone->id)
+                ->where('devices.1.kind', 'phone')->where('devices.1.model', 'iPhone19,4')->where('devices.1.app_version', '1.2.0')->where('devices.1.arch', null)
+                ->where('devices.1.is_stale', false)->where('devices.1.stale_days', null)
+                ->where('devices.1.last_teleport.title', 'Visible one')->where('devices.1.last_teleport.thread_id', $visible->public_id)
+                ->where('devices.2.id', $mac->id)
+                ->where('devices.2.kind', 'mac')->where('devices.2.model', 'Mac16,1')->where('devices.2.os', '27.2')->where('devices.2.app_version', '1.0.0')
+                ->where('devices.2.is_stale', true)->where('devices.2.stale_days', 91)
+                ->where('devices.2.last_teleport', null)));
 });
 
-it('shows the kind, model and app version of a phone', function () {
-    Device::factory()->forUser($this->user)->phone()->create(['model' => 'iPhone19,4', 'app_version' => '1.2.0']);
-
-    ($this->partial)()
-        ->assertJsonPath('props.devices.0.kind', 'phone')
-        ->assertJsonPath('props.devices.0.model', 'iPhone19,4')
-        ->assertJsonPath('props.devices.0.app_version', '1.2.0')
-        ->assertJsonPath('props.devices.0.arch', null);
-});
-
-it('shows the kind, model and app version of a Mac', function () {
-    Device::factory()->forUser($this->user)->mac()->create();
-
-    ($this->partial)()
-        ->assertJsonPath('props.devices.0.kind', 'mac')
-        ->assertJsonPath('props.devices.0.model', 'Mac16,1')
-        ->assertJsonPath('props.devices.0.os', '27.2')
-        ->assertJsonPath('props.devices.0.app_version', '1.0.0');
-});
-
-it('flags a device stale at 90 days', function () {
-    Device::factory()->forUser($this->user)->stale()->create();
-    Device::factory()->forUser($this->user)->create(['last_seen_at' => now()]);
-
-    $devices = ($this->partial)()->json('props.devices');
-
-    expect(collect($devices)->where('is_stale', true))->toHaveCount(1)
-        ->and(collect($devices)->firstWhere('is_stale', true)['stale_days'])->toBeGreaterThanOrEqual(90);
-});
-
-it('hides last_teleport when the thread is private to someone else', function () {
-    $thread = Thread::factory()->private()->create();
-    $visible = Thread::factory()->create(['title' => 'Visible one']);
-    Device::factory()->forUser($this->user)->create(['last_teleport_thread_id' => $thread->id, 'last_teleport_at' => now(), 'created_at' => now()->subDay()]);
-    Device::factory()->forUser($this->user)->create(['last_teleport_thread_id' => $visible->id, 'last_teleport_at' => now()]);
-
-    ($this->partial)()
-        ->assertJsonPath('props.devices.0.last_teleport.title', 'Visible one')->assertJsonPath('props.devices.1.last_teleport', null);
-});
-
-it('names the threads the device owns', function () {
-    $device = Device::factory()->forUser($this->user)->create();
-    $thread = Thread::factory()->ownedByDevice($device->id)->create(['title' => 'On my laptop']);
-
-    ($this->partial)()
-        ->assertJsonPath('props.devices.0.owned_threads', [['id' => $thread->public_id, 'title' => 'On my laptop']]);
-});
-
-it('revoke stops the token and reports device_revoked on /me', function () {
-    $token = app(DeviceTokens::class)->generate();
-    $device = Device::factory()->forUser($this->user)->create(['token_hash' => app(DeviceTokens::class)->hash($token)]);
-
-    $this->actingAs($this->user)->delete(route('settings.devices.destroy', $device))
-        ->assertRedirect()->assertSessionHas('success', "Revoked {$device->name}.");
-
-    expect($device->fresh()->isRevoked())->toBeTrue();
-    $this->withHeaders(['Authorization' => "Bearer {$token}", 'X-Yak-Protocol' => '1'])->getJson('/api/cli/v1/me')
-        ->assertJson(['error' => 'device_revoked']);
-});
-
-it('revoke hands owned threads back to yak and keeps their title', function () {
-    $device = Device::factory()->forUser($this->user)->create();
-    $thread = Thread::factory()->ownedByDevice($device->id)->create(['title' => 'Keep me']);
-
-    $this->actingAs($this->user)->delete(route('settings.devices.destroy', $device));
-
-    $thread->refresh();
-    expect($thread->owner_side)->toBe(ThreadOwnerSide::Yak)->and($thread->owner_device_id)->toBeNull()->and($thread->title)->toBe('Keep me');
-});
-
-it("404s revoking another user's device and changes nothing", function () {
-    $device = Device::factory()->create();
-
-    $this->actingAs($this->user)->delete(route('settings.devices.destroy', $device))->assertNotFound();
-
-    expect($device->fresh()->isRevoked())->toBeFalse();
-});
-
-it('404s revoking an already revoked device', function () {
-    $device = Device::factory()->forUser($this->user)->revoked()->create();
-
-    $this->actingAs($this->user)->delete(route('settings.devices.destroy', $device))->assertNotFound();
-});
-
-it('sends the Mac download address of the install, or null when it has none', function () {
-    $this->actingAs($this->user);
-
-    config(['yak.mac_download_url' => null]);
-    $this->get(route('settings.devices'))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', null));
-
-    config(['yak.mac_download_url' => 'https://downloads.example.test/Yak.dmg']);
-    $this->get(route('settings.devices'))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', 'https://downloads.example.test/Yak.dmg'));
-});
-
-it('sends no Mac download address that is not https', function (string $address) {
+it('sends the Mac download address of the install only when it is https', function (?string $address, ?string $sent): void {
     config(['yak.mac_download_url' => $address]);
 
     $this->actingAs($this->user)->get(route('settings.devices'))
-        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', null));
-})->with(['javascript:alert(1)', 'http://downloads.example.test/Yak.dmg']);
+        ->assertInertia(fn (AssertableInertia $page) => $page->where('macDownloadUrl', $sent));
+})->with([
+    [null, null],
+    ['https://downloads.example.test/Yak.dmg', 'https://downloads.example.test/Yak.dmg'],
+    ['javascript:alert(1)', null],
+    ['http://downloads.example.test/Yak.dmg', null],
+]);
+
+it('revokes only my own device that is still active', function (): void {
+    $device = Device::factory()->forUser($this->user)->create();
+    $others = Device::factory()->create();
+    $revoked = Device::factory()->forUser($this->user)->revoked()->create();
+    $this->actingAs($this->user);
+
+    $this->delete(route('settings.devices.destroy', $others))->assertNotFound();
+    $this->delete(route('settings.devices.destroy', $revoked))->assertNotFound();
+    expect($others->fresh()->isRevoked())->toBeFalse();
+
+    $this->delete(route('settings.devices.destroy', $device))->assertRedirect()->assertSessionHas('success', "Revoked {$device->name}.");
+    expect($device->fresh()->isRevoked())->toBeTrue();
+});

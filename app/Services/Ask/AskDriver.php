@@ -40,7 +40,7 @@ class AskDriver
      * `shown` what the person has of it, without secrets.
      * An answer starts again when Claude writes after a tool call, so `isNextFresh` says that the next text replaces it.
      *
-     * @var array<string, array{messageId: int, userId: int, text: string, sent: int, shown: string, isNextFresh: bool, flushedAt: int}>
+     * @var array<string, array{messageId: int, userId: int, isAboutReview: bool, text: string, sent: int, shown: string, isNextFresh: bool, flushedAt: int}>
      */
     private array $writing = [];
 
@@ -120,7 +120,7 @@ class AskDriver
         $this->flush($session->channel());
         $known = $this->writing[$session->channel()] ?? null;
         $text = $known !== null && $known['messageId'] === $message->id ? $known['text'] : (string) $message->answer;
-        $this->writing[$session->channel()] = ['messageId' => $message->id, 'userId' => $message->user_id, 'text' => $text, 'sent' => mb_strlen($text), 'shown' => SecretRedactor::redact($text), 'isNextFresh' => true, 'flushedAt' => AskMessage::nowInMilliseconds()];
+        $this->writing[$session->channel()] = ['messageId' => $message->id, 'userId' => $message->user_id, 'isAboutReview' => $message->isAboutReview(), 'text' => $text, 'sent' => mb_strlen($text), 'shown' => SecretRedactor::redact($text), 'isNextFresh' => true, 'flushedAt' => AskMessage::nowInMilliseconds()];
     }
 
     private function write(string $channel, mixed $delta): void
@@ -180,7 +180,7 @@ class AskDriver
         $shown = SecretRedactor::redact($answer['text']);
         $same = mb_strlen(mb_strcut($shown, 0, strspn($shown ^ $answer['shown'], "\0")));
         $message->update(['answer' => $shown]);
-        AskAnswerGrew::dispatch($answer['userId'], $answer['messageId'], $same, mb_substr($shown, $same));
+        AskAnswerGrew::dispatch($answer['userId'], $answer['messageId'], $same, mb_substr($shown, $same), $answer['isAboutReview']);
         $this->writing[$channel] = [...$answer, 'sent' => mb_strlen($answer['text']), 'shown' => $shown, 'flushedAt' => AskMessage::nowInMilliseconds()];
     }
 

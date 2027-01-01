@@ -3,6 +3,7 @@
 use App\Enums\ConnectionAccess;
 use App\Enums\ConnectionAuth;
 use App\Enums\QueuePauseReason;
+use App\Enums\RepositoryPermission;
 use App\Enums\RunnerState;
 use App\Enums\SteeringMode;
 use App\Enums\ThreadLockHolder;
@@ -10,11 +11,14 @@ use App\Enums\TurnMessageKind;
 use App\Enums\TurnState;
 use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadGitHubLinkRequest;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Connections\ConnectionOAuth;
+use App\Services\Connections\ConnectionReadyTurn;
 use App\Services\Threads\ActiveRequester;
 use App\Services\Threads\QueuedMessageRunner;
 use App\Services\Threads\ThreadParticipants;
@@ -52,6 +56,11 @@ beforeEach(function () {
     $this->answer = fn (ThreadConnectionRequest $card, User $person, bool $allow = true) => $this->actingAs($person)->post(route('threads.connection-requests.decide', [$this->thread, $card]), ['allow' => $allow])->assertRedirect();
     $this->turnCount = fn (): int => TaskRun::query()->where('thread_id', $this->thread->id)->count();
     $this->latestTurn = fn (): TaskRun => TaskRun::query()->where('thread_id', $this->thread->id)->latest('id')->firstOrFail();
+    // GitHub lets only these people open the repository of the thread.
+    $this->repositoryOpensFor = function (User ...$people): void {
+        askGitHubWhoOpensRepositories();
+        letOpen(Repository::factory()->create(['slug' => $this->thread->repo]), RepositoryPermission::Write, ...$people);
+    };
     $this->waiting = fn (): PendingSteeringMessage => PendingSteeringMessage::query()->where('source', 'stack')->sole();
 });
 
@@ -138,6 +147,10 @@ it('runs in nobody\'s name when the card lends no account, and keeps the name of
         $this->connection->users()->attach($this->priya->id);
     }
 
+    if ($case === 'no repository access') {
+        ($this->repositoryOpensFor)($this->priya);
+    }
+
     if ($case === 'somebody else wrote since') {
         ($this->turnOf)($this->priya);
     }
@@ -149,6 +162,7 @@ it('runs in nobody\'s name when the card lends no account, and keeps the name of
 })->with([
     'lost access' => ['no access', false],
     'a card without a person' => ['no person', false],
+    'the asker cannot open the repository' => ['no repository access', false],
     'somebody else wrote since' => ['somebody else wrote since', false],
     'the asker presses after a turn of another' => ['asker presses', true],
 ]);
@@ -203,3 +217,12 @@ it('goes on after a sign-in only for the cards that the sign-in closes', functio
     'an admin with the shared account' => ['shared', 'admin', 'done', 'priya'],
     'a card that another sign-in closed' => ['closed at the same moment', 'priya', 'done', null],
 ]);
+
+it('goes on after a GitHub link only for a person who can open the repository', function (bool $canOpen) {
+    ($this->turnOf)($this->jonas);
+    ($this->repositoryOpensFor)($this->priya, ...($canOpen ? [$this->jonas] : []));
+
+    app(ConnectionReadyTurn::class)->startAfterGitHubLink(ThreadGitHubLinkRequest::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->jonas->id]));
+
+    expect(($this->turnCount)())->toBe($canOpen ? 2 : 1);
+})->with(['can open it' => true, 'cannot open it' => false]);

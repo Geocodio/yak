@@ -14,7 +14,7 @@ class RecordThreadFailedEvent
 
     public function handle(TurnFailed $event): void
     {
-        if ($event->run->thread !== null && ! $event->isRemoval) {
+        if ($event->run->thread !== null && ! $event->isRemoval && ! $event->isContinued) {
             $this->events->failed($event->run->thread, $event->run->id);
         }
     }

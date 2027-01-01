@@ -26,14 +26,14 @@ function fakeStructurer(array ...$structuredResponses): ReviewStructurer
     return $mock;
 }
 
-it('builds ParsedReview from the structurer output', function () {
+it('builds a ParsedReview with typed findings from the structurer output', function () {
     $parser = new ReviewOutputParser(fakeStructurer([
         'summary' => 'Adds retry with backoff.',
         'verdict' => 'Approve with suggestions',
         'verdict_detail' => 'One blocker found.',
         'findings' => [[
             'file' => 'app/Foo.php',
-            'line' => 12,
+            'line' => '12',
             'severity' => 'must_fix',
             'category' => 'Performance',
             'body' => 'Null check missing.',
@@ -42,31 +42,10 @@ it('builds ParsedReview from the structurer output', function () {
 
     $parsed = $parser->parse('## Summary\nAdds retry with backoff.\n...');
 
-    expect($parsed->summary)->toBe('Adds retry with backoff.')
-        ->and($parsed->verdict)->toBe('Approve with suggestions')
+    expect([$parsed->summary, $parsed->verdict, $parsed->verdictDetail])->toBe(['Adds retry with backoff.', 'Approve with suggestions', 'One blocker found.'])
         ->and($parsed->findings)->toHaveCount(1)
-        ->and($parsed->findings[0]->severity)->toBe('must_fix')
-        ->and($parsed->findings[0]->body)->toBe('Null check missing.');
-});
-
-it('casts finding fields to their types', function () {
-    $parser = new ReviewOutputParser(fakeStructurer([
-        'summary' => 'x',
-        'verdict' => 'Approve',
-        'verdict_detail' => 'y',
-        'findings' => [[
-            'file' => 'a.php',
-            'line' => 1,
-            'severity' => 'consider',
-            'category' => 'Simplicity',
-            'body' => 'b',
-        ]],
-    ]));
-
-    $parsed = $parser->parse('text');
-
-    expect($parsed->findings[0]->line)->toBe(1)
-        ->and($parsed->findings[0]->body)->toBe('b');
+        ->and([$parsed->findings[0]->file, $parsed->findings[0]->line, $parsed->findings[0]->severity, $parsed->findings[0]->body])->toBe(['app/Foo.php', 12, 'must_fix', 'Null check missing.'])
+        ->and($parsed->priorFindings)->toBe([]);
 });
 
 it('accepts an empty findings list for a clean PR', function () {
@@ -79,9 +58,17 @@ it('accepts an empty findings list for a clean PR', function () {
 
     $parsed = $parser->parse('text');
 
-    expect($parsed->findings)->toBeEmpty()
+    expect($parsed->findings)->toBe([])
         ->and($parsed->verdict)->toBe('Approve');
 });
+
+it('refuses findings that are not a list', function (string $key) {
+    $parser = new ReviewOutputParser(fakeStructurer(
+        [$key => 'none', 'summary' => 's', 'verdict' => 'Approve', 'verdict_detail' => 'd'] + ['findings' => []],
+    ));
+
+    expect(fn () => $parser->parse('text'))->toThrow(RuntimeException::class, "`{$key}` must be an array.");
+})->with(['findings', 'prior_findings']);
 
 it('throws when the agent output is empty', function () {
     $parser = new ReviewOutputParser(fakeStructurer([
@@ -89,7 +76,7 @@ it('throws when the agent output is empty', function () {
     ]));
 
     $parser->parse('   ');
-})->throws(RuntimeException::class, 'no review output');
+})->throws(RuntimeException::class, 'no check output');
 
 it('never infers low risk from a clean verdict', function (?string $risk, string $expected) {
     $parser = new ReviewOutputParser(fakeStructurer([
@@ -165,15 +152,4 @@ it('parses prior_findings into ParsedPriorFinding DTOs', function () {
         ->and($parsed->priorFindings[0]->replyBody)->toBe('Fixed in deadbee.')
         ->and($parsed->priorFindings[1]->status)->toBe('untouched')
         ->and($parsed->priorFindings[1]->replyBody)->toBe('');
-});
-
-it('defaults priorFindings to empty when missing from structured output', function () {
-    $parser = new ReviewOutputParser(fakeStructurer([
-        'summary' => 's', 'verdict' => 'Approve', 'verdict_detail' => 'd',
-        'findings' => [],
-    ]));
-
-    $parsed = $parser->parse('text');
-
-    expect($parsed->priorFindings)->toBe([]);
 });

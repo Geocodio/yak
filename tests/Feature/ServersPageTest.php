@@ -98,6 +98,8 @@ it('shows the values of the main server and of a runner', function (): void {
 });
 
 it('says preparing while copies are missing, and counts wanted copies only', function (): void {
+    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'preparing')->where('copies', []));
+
     pageCopy(null, TemplateCopyStatus::Ready);
     pageCopy(pageRepository(), TemplateCopyStatus::Copying, ['started_at' => now()]);
     pageCopy(null, TemplateCopyStatus::Ready, ['container' => 'yak-base-v0', 'version' => '0']);
@@ -109,10 +111,6 @@ it('says preparing while copies are missing, and counts wanted copies only', fun
         ->has('copies', 2)
         ->where('copies.0.state', 'copying')
         ->where('copies.1.name', 'Base image'));
-});
-
-it('says preparing on a runner without any row', function (): void {
-    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'preparing')->where('copies', []));
 });
 
 it('shows a failed copy as a problem, first in the list, with its next try', function (): void {
@@ -131,20 +129,18 @@ it('shows a failed copy as a problem, first in the list, with its next try', fun
         ->where('copies.0.retry.message', 'No space.'));
 });
 
-it('shows no failed run while the row waits', function (): void {
-    $copy = pageCopy(null, TemplateCopyStatus::Pending);
-    ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed']);
-
-    runnerProps(fn (Assert $page) => $page->where('copies.0.state', 'pending')->where('copies.0.retry', null));
-});
-
-it('shows no failed run that is older than the last try', function (): void {
-    $copy = pageCopy(null, TemplateCopyStatus::Failed, ['error' => 'There is not enough disk space on runner-1.', 'last_attempt_at' => now()]);
-    ActionRun::factory()->failed('The connection stopped.')->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'finished_at' => now()->subHour()]);
+it('shows no failed run while the row waits, nor one that is older than the last try', function (): void {
+    $waiting = pageCopy(null, TemplateCopyStatus::Pending);
+    $failed = pageCopy(pageRepository(), TemplateCopyStatus::Failed, ['error' => 'There is not enough disk space on runner-1.', 'last_attempt_at' => now()]);
+    foreach ([$waiting, $failed] as $copy) {
+        ActionRun::factory()->failed('The connection stopped.')->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'finished_at' => now()->subHour()]);
+    }
 
     runnerProps(fn (Assert $page) => $page
         ->where('copies.0.error', 'There is not enough disk space on runner-1.')
-        ->where('copies.0.retry', null));
+        ->where('copies.0.retry', null)
+        ->where('copies.1.state', 'pending')
+        ->where('copies.1.retry', null));
 });
 
 it('shows a full disk of the main server as a problem', function (int $used, string $state, ?string $problem): void {
@@ -159,9 +155,13 @@ it('shows a full disk of the main server as a problem', function (int $used, str
     'over it' => [95, 'problem', 'The sandbox disk is over 90% full'],
 ]);
 
-it('names a failed copy and a full disk together', function (): void {
+it('shows a full disk of a runner as a problem, and names a failed copy with it', function (): void {
     reachableServer('runner-1', ['pool_used' => 91]);
-    pageCopy(null, TemplateCopyStatus::Failed);
+    $copy = pageCopy(null, TemplateCopyStatus::Ready);
+
+    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'problem')->where('servers.1.problem', 'The sandbox disk is over 90% full')->where('servers.1.problemCount', 1));
+
+    $copy->update(['status' => TemplateCopyStatus::Failed]);
 
     runnerProps(fn (Assert $page) => $page
         ->where('servers.1.problem', '1 template copy failed. The sandbox disk is over 90% full')
@@ -183,13 +183,6 @@ it('hides a copy from an admin who cannot open its repository on GitHub', functi
     runnerProps(fn (Assert $page) => $page->where('copies.0.name', 'acme/secret'), $jane);
     $this->post(route('servers.copies.retry', ['runner-1', $copy]))->assertRedirect()->assertSessionHasNoErrors();
     Queue::assertPushed(CopyTemplateToServerJob::class, 1);
-});
-
-it('shows a full disk as a problem', function (): void {
-    reachableServer('runner-1', ['pool_used' => 91]);
-    pageCopy(null, TemplateCopyStatus::Ready);
-
-    runnerProps(fn (Assert $page) => $page->where('servers.1.state', 'problem')->where('servers.1.problem', 'The sandbox disk is over 90% full')->where('servers.1.problemCount', 1));
 });
 
 it('tells a runner that is down from one that never answered', function (): void {
@@ -240,7 +233,8 @@ it('gives members the counts, and no copy or repository name', function (): void
     expect($response->getContent())->not->toContain('secret-app')->not->toContain('Secret app')->not->toContain('yak-tpl-');
 });
 
-it('knows its servers', function (): void {
+it('knows its servers and redirects guests', function (): void {
+    $this->get(route('servers.index'))->assertRedirect(route('login'));
     $this->actingAs($this->admin)->get(route('servers.show', 'runner-9'))->assertNotFound();
     $this->get(route('servers.show', 'local'))->assertOk();
 });
@@ -249,10 +243,6 @@ it('has no list with one server', function (): void {
     config(['yak.sandbox.servers' => '']);
 
     $this->actingAs($this->admin)->get(route('servers.show', 'local'))->assertRedirect(route('servers.index'));
-});
-
-it('redirects guests', function (): void {
-    $this->get(route('servers.index'))->assertRedirect(route('login'));
 });
 
 it('queues one copy on "Try again", however often it is asked', function (): void {
@@ -380,16 +370,8 @@ it('names a runner whose Incus does not respond as a problem, with any other', f
     expect(app(Registry::class)->get('sandbox-servers')->run()->detail)->not->toContain('does not respond');
 });
 
-it('has a health line only with runners', function (): void {
-    expect(app(Registry::class)->ids())->toContain('sandbox-servers');
-
-    config(['yak.sandbox.servers' => '']);
-    app()->forgetInstance(SandboxServers::class);
-
-    expect(app(Registry::class)->ids())->not->toContain('sandbox-servers');
-});
-
 it('reports the health of the runners', function (): void {
+    expect(app(Registry::class)->ids())->toContain('sandbox-servers');
     $check = app(Registry::class)->get('sandbox-servers');
 
     expect($check->run()->status)->toBe(HealthStatus::Ok);
@@ -410,6 +392,13 @@ it('reports the health of the runners', function (): void {
         ->and($error->action?->label)->toBe('Open servers');
 });
 
+it('has no health line without runners', function (): void {
+    config(['yak.sandbox.servers' => '']);
+    app()->forgetInstance(SandboxServers::class);
+
+    expect(app(Registry::class)->ids())->not->toContain('sandbox-servers');
+});
+
 it('names three runners that are down, with the date of an older silence, and counts the rest', function (): void {
     $this->travelTo('2026-03-02 15:00:00');
     config(['yak.sandbox.servers' => 'runner-1,runner-2,runner-3,runner-4,runner-5']);
@@ -425,7 +414,7 @@ it('names three runners that are down, with the date of an older silence, and co
 
 it('links to the pages of the docs about sandbox servers', function (): void {
     $this->actingAs($this->admin)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
-        ->where('docs.addServer', 'https://geocodio.github.io/yak/setup/#add-a-sandbox-server')
-        ->where('docs.serverTrouble', 'https://geocodio.github.io/yak/troubleshooting/#a-sandbox-server-does-not-work')
-        ->where('docs.telemetry', 'https://geocodio.github.io/yak/dashboard/#system'));
+        ->where('docs.addServer', 'https://geocodio.github.io/yak/docs/setup/#add-a-sandbox-server')
+        ->where('docs.serverTrouble', 'https://geocodio.github.io/yak/docs/troubleshooting/#a-sandbox-server-does-not-work')
+        ->where('docs.telemetry', 'https://geocodio.github.io/yak/docs/dashboard/#system'));
 });

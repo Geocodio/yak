@@ -48,7 +48,7 @@ class RerequestTeammatesJob implements ShouldQueue
             $github->requestReviewers($installationId, $repoFullName, $round->pr_number, $logins);
 
             if ($this->isAfterUsageLimit) {
-                $github->commentOnPullRequest($installationId, $repoFullName, $round->pr_number, "Yak's follow-up review stopped at the account's usage limit. The fixes are pushed, so the reviewers who asked for changes are asked to look again now; Yak reviews again once the limit resets.");
+                $github->commentOnPullRequest($installationId, $repoFullName, $round->pr_number, "Yak's follow-up check stopped at the account's usage limit. The fixes are pushed, so the reviewers who asked for changes are asked to look again now; Yak checks again once the limit resets.");
             }
         } catch (Throwable $exception) {
             $round->update(['rerequested_at' => null, 'state' => $state]);

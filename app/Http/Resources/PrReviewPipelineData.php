@@ -11,7 +11,7 @@ use Illuminate\Support\Collection;
 
 /**
  * The graph of one review run: the first review, the decision whether a deep review follows, the lead and its
- * specialists, the merge, the proof of each candidate, the two posts and the "Yak review" check. It is built from
+ * specialists, the merge, the proof of each candidate, the two posts and the "Yak check" check. It is built from
  * the stored `pipeline` (`first`, `decision`, `posted_first_at`, `first_tally`: the counts the check was completed with, and `deep`), the planned `deep_review`, the stored candidates and the task, and it never shows a
  * running node for a task that is no longer live.
  *
@@ -34,7 +34,7 @@ final class PrReviewPipelineData
 {
     private const string NOT_SELECTED = 'Not selected by the lead for this change.';
 
-    private const string WORKER_STOPPED = 'The review worker stopped before the deep review finished.';
+    private const string WORKER_STOPPED = 'The worker stopped before the deep check finished.';
 
     /**
      * @return Pipeline|null
@@ -168,13 +168,13 @@ final class PrReviewPipelineData
         }
 
         return match ($decision['skip'] ?? '') {
-            'repository_off' => ['state' => 'done', 'result' => 'off', 'reasons' => ['This repository has the deep review off.']],
-            'planner_failed' => ['state' => 'done', 'result' => 'failed', 'reasons' => ['Yak could not plan a deep review, so the first review stands alone.']],
+            'repository_off' => ['state' => 'done', 'result' => 'off', 'reasons' => ['This repository has the deep check off.']],
+            'planner_failed' => ['state' => 'done', 'result' => 'failed', 'reasons' => ['Yak could not plan a deep check, so the first check stands alone.']],
             default => ['state' => 'done', 'result' => 'not_needed', 'reasons' => [
                 sprintf('the change is small (%d lines of code, the limit is %d)', (int) ($decision['changed_lines'] ?? 0), (int) ($decision['large_change_lines'] ?? 0)),
                 'it touches no risk area',
-                'the first review found nothing that blocks the merge',
-                'the first review did not ask for a closer look',
+                'the first check found nothing that blocks the merge',
+                'the first check did not ask for a closer look',
             ]],
         };
     }

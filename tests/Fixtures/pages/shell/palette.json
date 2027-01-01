@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
@@ -290,6 +290,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -389,7 +393,7 @@
         "hasAsk": true,
         "yakUpdate": null,
         "docs": {
-            "baseUrl": "https://geocodio.github.io/yak/"
+            "baseUrl": "https://geocodio.github.io/yak/docs/"
         },
         "emailToYakAddress": null,
         "attachmentLimits": {
@@ -439,7 +443,9 @@
                     "defaultModel": "sonnet",
                     "defaultEffort": null,
                     "usable": true,
-                    "status": "active"
+                    "status": "active",
+                    "fiveHour": null,
+                    "weekly": null
                 }
             ],
             "defaultsByRepo": {
@@ -680,7 +686,7 @@
                         "lastActivityAt": null,
                         "viewerState": "review_for_you",
                         "isDusty": false,
-                        "stateLine": "Checks passed · your review",
+                        "stateLine": "CI passed · your review",
                         "children": []
                     }
                 }
@@ -810,7 +816,7 @@
                 {
                     "title": "Troubleshooting",
                     "heading": "Usage limit",
-                    "url": "https://geocodio.github.io/yak/troubleshooting/#usage-limit",
+                    "url": "https://geocodio.github.io/yak/docs/troubleshooting/#usage-limit",
                     "snippet": [
                         {
                             "text": "The thread shows \"",
@@ -837,7 +843,7 @@
                 {
                     "title": "Claude accounts",
                     "heading": "Usage limits",
-                    "url": "https://geocodio.github.io/yak/claude-accounts/#usage-limits",
+                    "url": "https://geocodio.github.io/yak/docs/claude-accounts/#usage-limits",
                     "snippet": [
                         {
                             "text": "A ",

@@ -14,6 +14,7 @@ use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Linear\LinearTickets;
+use App\Services\Projects\ProjectMoves;
 use App\Services\Remote\ActionRuns;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
 use App\Services\Threads\ThreadAccountUnavailable;
@@ -41,8 +42,10 @@ class StoreThreadController extends Controller
         $attachments = TaskAttachment::storeFromRequest($request);
 
         $follows = $this->follows($request);
-        $idea = $this->idea($request);
         $visibility = $this->visibility($validated['visibility'] ?? ($request->isIdea() ? ThreadVisibility::Private->value : null), $follows, $starter);
+        $project = $request->project($follows, $visibility);
+        $visibility = $project !== null ? ThreadVisibility::Team : $visibility;
+        $idea = $this->idea($request);
 
         try {
             $thread = $threads->start(
@@ -62,8 +65,14 @@ class StoreThreadController extends Controller
                 context: ($ticketText['images'] ?? []) === [] ? null : ['linear_images' => $ticketText['images']],
                 isIdea: $request->isIdea(),
                 title: $ticketText['title'] ?? null,
-                claim: $idea === null ? null : function (YakTask $task) use ($idea, $validated): void {
-                    Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request'], 'idea_request_version' => $validated['idea_request_version'] ?? null]);
+                claim: function (YakTask $task) use ($project, $starter, $idea, $validated): void {
+                    if ($project !== null) {
+                        app(ProjectMoves::class)->startIn($task->thread()->firstOrFail(), $project, $starter);
+                    }
+
+                    if ($idea !== null) {
+                        Thread::query()->withoutGlobalScopes()->whereKey($task->thread_id)->update(['idea_thread_id' => $idea->id, 'idea_request' => $validated['idea_request'], 'idea_request_version' => $validated['idea_request_version'] ?? null]);
+                    }
                 },
             );
         } catch (Throwable $exception) {
@@ -76,7 +85,7 @@ class StoreThreadController extends Controller
 
         // An idea picks its own workspace and visibility, which say nothing about the next change.
         if (! $request->isIdea()) {
-            $this->rememberPicks($starter, $validated, $follows, $ticket !== null);
+            $this->rememberPicks($starter, $validated, $follows, $ticket !== null || $project !== null);
         }
 
         if ($ticket !== null) {
@@ -120,13 +129,13 @@ class StoreThreadController extends Controller
     /**
      * The next new-thread form starts where this one ended: the same repositories and visibility. The account
      * follows the repository, so it is not kept. A follow-up of a private thread had no visibility choice, and the team
-     * of a Linear ticket can make it, so those leave the visibility alone.
+     * of a Linear ticket or a project can make it, so those leave the visibility alone.
      *
      * @param  array<string, mixed>  $validated
      */
-    private function rememberPicks(User $starter, array $validated, ?Thread $follows, bool $isFromTicket): void
+    private function rememberPicks(User $starter, array $validated, ?Thread $follows, bool $hasNoVisibilityChoice): void
     {
-        $visibility = $isFromTicket || $follows?->isPrivate() === true ? null : ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? ''));
+        $visibility = $hasNoVisibilityChoice || $follows?->isPrivate() === true ? null : ThreadVisibility::tryFrom((string) ($validated['visibility'] ?? ''));
 
         $starter->forceFill([
             'last_thread_picks' => [

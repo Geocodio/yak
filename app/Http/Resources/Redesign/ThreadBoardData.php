@@ -20,6 +20,7 @@ use App\Services\Stacks\SubThreadState;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
@@ -302,9 +303,10 @@ final class ThreadBoardData
             return null;
         }
 
-        $sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->max('sequence');
+        $read = fn (): ?int => ($sequence = ThreadEvent::query()->where('thread_id', $thread->id)->where('created_at', '<=', $at)->max('sequence')) === null ? null : (int) $sequence;
 
-        return $sequence === null ? null : (int) $sequence;
+        // The answer reads every event of the thread and never changes once that moment is past, also for events that are stored a little late.
+        return $at->lt(now()->subMinute()) ? Cache::remember("thread-board-anchor:{$thread->id}:{$at->getTimestamp()}", now()->addWeek(), $read) : $read();
     }
 
     /**

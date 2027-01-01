@@ -24,7 +24,7 @@ class ThreadEventController extends Controller
         $after = max(0, $request->integer('after'));
         $limit = min(self::MAX_LIMIT, max(1, $request->integer('limit', self::MAX_LIMIT)));
 
-        return response()->json($feed->since($thread, $after, $limit, $request->user()));
+        return response()->json($feed->since($thread, $after, $limit, $request->user(), $request->filled('before') ? $request->integer('before') : null));
     }
 
     public function show(Request $request, Thread $thread, int $sequence, ThreadEventFeed $feed): JsonResponse

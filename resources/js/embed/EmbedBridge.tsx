@@ -16,9 +16,9 @@ function pageTitleOf(component: string, props: ThreadPage): string {
         case 'Deployments/Show':
             return props.deployment?.branch ?? 'Deployment';
         case 'PrReviews/ForPr':
-            return props.pr === undefined ? 'PR review' : `${props.pr.repoSlug}#${props.pr.number}`;
+            return props.pr === undefined ? 'Yak check' : `${props.pr.repoSlug}#${props.pr.number}`;
         case 'PrReviews/Index':
-            return 'PR reviews';
+            return "Yak's comments";
         case 'Deployments/Index':
             return 'Deployments';
         default:

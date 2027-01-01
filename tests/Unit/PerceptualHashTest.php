@@ -88,7 +88,26 @@ test('visually different images produce distant hashes', function () {
     expect(PerceptualHash::hamming($hashA, $hashB))->toBeGreaterThan(10);
 });
 
+test('dhash sets a bit where the pixel on the right is lighter', function (bool $lighterToTheRight, string $expected) {
+    $path = $this->tmp . '/gradient.png';
+    makePng($path, 90, 80, function ($img, $w, $h) use ($lighterToTheRight) {
+        for ($x = 0; $x < $w; $x++) {
+            $shade = (int) (($lighterToTheRight ? $x : $w - 1 - $x) * 255 / ($w - 1));
+            imagefilledrectangle($img, $x, 0, $x, $h, imagecolorallocate($img, $shade, $shade, $shade));
+        }
+    });
+
+    expect(PerceptualHash::dhash($path))->toBe($expected);
+})->with([[true, 'ffffffffffffffff'], [false, '0000000000000000']]);
+
+test('hamming counts the bits that differ', function () {
+    expect(PerceptualHash::hamming('0000000000000000', 'ffffffffffffffff'))->toBe(64)
+        ->and(PerceptualHash::hamming('000000000000000f', '0000000000000001'))->toBe(3);
+});
+
 test('hamming returns PHP_INT_MAX for malformed hashes', function () {
     expect(PerceptualHash::hamming('short', 'also-short'))->toBe(PHP_INT_MAX)
-        ->and(PerceptualHash::hamming('zzzzzzzzzzzzzzzz', '0000000000000000'))->toBe(PHP_INT_MAX);
+        ->and(PerceptualHash::hamming('zzzzzzzzzzzzzzzz', '0000000000000000'))->toBe(PHP_INT_MAX)
+        ->and(PerceptualHash::hamming('0000000000000000', 'zzzzzzzzzzzzzzzz'))->toBe(PHP_INT_MAX)
+        ->and(PerceptualHash::hamming('0000000000000000', '000000000000000000'))->toBe(PHP_INT_MAX);
 });

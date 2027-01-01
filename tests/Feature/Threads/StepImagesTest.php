@@ -14,15 +14,10 @@ require_once __DIR__ . '/Realtime/RealtimeRedis.php';
 const STEP_IMAGE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 beforeEach(function () {
-    config(['yak.threads.realtime_key_prefix' => parallelToken() . ':']);
-    useThrowawayRedis();
-    Event::fake([ThreadEventBroadcast::class]);
     Storage::fake('artifacts');
     $this->owner = User::factory()->create();
     $this->thread = Thread::factory()->private($this->owner)->create();
 });
-
-afterEach(fn () => stopThrowawayRedis());
 
 function imagePart(string $data = STEP_IMAGE): array
 {
@@ -30,25 +25,51 @@ function imagePart(string $data = STEP_IMAGE): array
 }
 
 /**
- * The stored event of a tool result with this content.
+ * A runner line with a tool result of this content.
  *
  * @param  list<array<string, mixed>>  $content
  * @return array<string, mixed>
  */
-function resultWith(Thread $thread, array $content): array
+function toolResultLine(array $content): array
 {
-    event(new ThreadActivity($thread, 1, 1, ['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_1', 'content' => $content]]]]));
+    return ['type' => 'user', 'message' => ['content' => [['type' => 'tool_result', 'tool_use_id' => 'toolu_1', 'content' => $content]]]];
+}
+
+/**
+ * The stored event of a tool result, published the way a runner line is.
+ *
+ * @param  list<array<string, mixed>>  $content
+ * @return array<string, mixed>
+ */
+function publishedResult(Thread $thread, array $content): array
+{
+    config(['yak.threads.realtime_key_prefix' => parallelToken() . ':']);
+    Event::fake([ThreadEventBroadcast::class]);
+    useThrowawayRedis();
+
+    try {
+        event(new ThreadActivity($thread, 1, 1, toolResultLine($content)));
+    } finally {
+        stopThrowawayRedis();
+    }
 
     return ThreadEvent::query()->where('thread_id', $thread->id)->latest('sequence')->firstOrFail()->payload;
 }
 
-it('keeps an image a tool returned and serves it to people who can read the thread', function () {
-    $payload = resultWith($this->thread, [imagePart()]);
+/** The URL of the one image kept for the thread. */
+function keptImageUrl(Thread $thread): string
+{
+    return app(StepImages::class)->keep($thread, toolResultLine([imagePart()]))['toolu_1'][0]['url'];
+}
 
-    expect($payload['text'])->toBe('')
-        ->and($payload['images'])->toHaveCount(1)
+it('publishes a tool image as a link that only people who can read the thread can open', function () {
+    $payload = publishedResult($this->thread, [['type' => 'text', 'text' => 'Took 2 screenshots.'], imagePart(), imagePart()]);
+
+    expect($payload['text'])->toBe('Took 2 screenshots.')
+        ->and($payload['images'])->toHaveCount(2)
         ->and($payload['images'][0])->toMatchArray(['width' => 1, 'height' => 1])
-        ->and(json_encode($payload))->not->toContain(STEP_IMAGE);
+        ->and(json_encode($payload))->not->toContain(STEP_IMAGE)
+        ->and(Storage::disk('artifacts')->allFiles(StepImages::DIRECTORY))->toHaveCount(1);
 
     $response = $this->actingAs($this->owner)->get($payload['images'][0]['url'])
         ->assertOk()
@@ -61,47 +82,37 @@ it('keeps an image a tool returned and serves it to people who can read the thre
 
 it('serves the image to the phone app', function () {
     [$user, $device] = embedPhone();
-    $url = resultWith(Thread::factory()->private($user)->create(), [imagePart()])['images'][0]['url'];
+    $url = keptImageUrl(Thread::factory()->private($user)->create());
 
     actingAsEmbed(embedSessionData($user, $device));
 
     $this->get($url)->assertOk();
 });
 
-it('keeps the text beside several images, and the same image once', function () {
-    $payload = resultWith($this->thread, [['type' => 'text', 'text' => 'Took 2 screenshots.'], imagePart(), imagePart()]);
-
-    expect($payload['text'])->toBe('Took 2 screenshots.')
-        ->and($payload['images'])->toHaveCount(2)
-        ->and(Storage::disk('artifacts')->allFiles(StepImages::DIRECTORY))->toHaveCount(1);
-});
-
 it('does not keep data that is not a raster image', function (string $bytes) {
-    $payload = resultWith($this->thread, [imagePart(base64_encode($bytes))]);
-
-    expect($payload)->not->toHaveKey('images')
+    expect(app(StepImages::class)->keep($this->thread, toolResultLine([imagePart(base64_encode($bytes))])))->toBe([])
         ->and(Storage::disk('artifacts')->allFiles())->toBe([]);
 })->with(['html' => '<script>alert(1)</script>', 'svg' => '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"/>', 'nothing' => '']);
 
 it('still publishes the result when the image cannot be stored', function () {
     Storage::shouldReceive('disk->put')->andReturnFalse();
 
-    expect(resultWith($this->thread, [['type' => 'text', 'text' => 'Done.'], imagePart()]))
+    expect(publishedResult($this->thread, [['type' => 'text', 'text' => 'Done.'], imagePart()]))
         ->toMatchArray(['text' => 'Done.'])
         ->not->toHaveKey('images');
 });
 
-it('still publishes the result when the folder of the thread cannot be created', function () {
+it('keeps no image, without an error, when the folder of the thread cannot be created', function () {
     // A file stands where the folder goes, so creating the folder throws.
     Storage::disk('artifacts')->put(StepImages::DIRECTORY, 'x');
 
-    expect(resultWith($this->thread, [['type' => 'text', 'text' => 'Done.'], imagePart()]))
-        ->toMatchArray(['text' => 'Done.'])
-        ->not->toHaveKey('images');
+    expect(app(StepImages::class)->keep($this->thread, toolResultLine([imagePart()])))->toBe([]);
 });
 
 it('deletes images by age, also in an open thread', function () {
-    $url = resultWith($this->thread, [imagePart()])['images'][0]['url'];
+    $url = keptImageUrl($this->thread);
+    // The file system stamps real time, so give the file the time of the test.
+    touch(Storage::disk('artifacts')->path(StepImages::path($this->thread, basename($url))), now()->getTimestamp());
 
     $this->travel(13)->days();
     $this->artisan('yak:prune-step-images')->assertSuccessful();

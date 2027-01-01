@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AutomationRunState;
+use App\Enums\RepositoryPermission;
 use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Http\Resources\AutomationBoard\BoardValueData;
 use App\Models\Automation;
@@ -11,6 +12,7 @@ use App\Models\AutomationSuggestion;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -234,4 +236,27 @@ it('shows fresh, paused, asking and built-in automations on the same page', func
 
         expect(Automation::query()->count())->toBe(1);
     })->call($this);
+});
+
+it('leads to the thread of a run only for a person who can open all its repositories', function (): void {
+    askGitHubWhoOpensRepositories();
+    $app = Repository::factory()->create(['slug' => 'acme/app']);
+    $secret = Repository::factory()->create(['slug' => 'acme/secret']);
+    $outsider = User::factory()->create();
+    letOpen($app, RepositoryPermission::Write, $this->owner, $outsider);
+    letOpen($secret, RepositoryPermission::Write, $this->owner);
+    $automation = Automation::factory()->active()->create(['created_by_user_id' => $this->owner->id, 'repository' => 'acme/app']);
+    $run = AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/app']);
+    $thread = Thread::factory()->create(['repo' => 'acme/app', 'title' => 'Rotate the key', 'automation_key' => 'rotate-key', 'started_by_run_id' => $run->id]);
+    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/app', 'pull_request_number' => 7, 'pull_request_url' => 'https://github.com/acme/app/pull/7', 'pull_request_state' => 'open']);
+    ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/secret']);
+    $run->update(['thread_id' => $thread->id]);
+
+    $hidden = boardAreaProps($automation, $outsider);
+    expect($hidden['runs'][0]['threads'][0])->toMatchArray(['id' => null, 'title' => null, 'key' => null, 'pullRequest' => null])
+        ->and($hidden['memory']['lockedBy']['acme/app'])->toBe(['runId' => $run->id, 'threadId' => null]);
+
+    $open = boardAreaProps($automation, $this->owner);
+    expect($open['runs'][0]['threads'][0])->toMatchArray(['id' => $thread->public_id, 'title' => 'Rotate the key', 'key' => 'rotate-key', 'pullRequest' => ['number' => 7, 'url' => 'https://github.com/acme/app/pull/7', 'state' => 'open']])
+        ->and($open['memory']['lockedBy']['acme/app'])->toBe(['runId' => $run->id, 'threadId' => $thread->public_id]);
 });

@@ -93,7 +93,7 @@ test.describe('the cards and the composer on a phone', () => {
         await expect(page.getByTestId('mobile-nav').getByRole('button', { name: 'New thread' })).toBeVisible();
         await expect(page.getByTestId('mobile-section-switcher')).toContainText('Settings');
         await page.getByTestId('mobile-section-settings').click();
-        await expect(page.getByTestId('mobile-nav')).toContainText('PR reviews');
+        await expect(page.getByTestId('mobile-nav')).toContainText("Yak's comments");
         await expect(page.getByTestId('mobile-nav').locator('nav')).toContainText('Repositories');
     });
 

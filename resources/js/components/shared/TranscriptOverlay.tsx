@@ -1,6 +1,7 @@
 import { Badge, Button, Dialog, Skeleton, cn, toast } from '@geocodio/console-ui';
 import { Search, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { Prose } from '@/components/Prose';
 import { AnsiText } from '@/components/shared/AnsiText';
 import { useTranscriptEntry } from '@/components/shared/useTranscriptEntry';
@@ -141,6 +142,7 @@ export function TranscriptOverlay({
     }, [runKey]);
 
     const current = useTranscriptEntry({ selectedLogId, entry, runKey });
+    const listEntrance = useContentEntrance(paging?.status === 'loading');
 
     const step = (offset: number) => {
         if (rows.length === 0) {
@@ -310,7 +312,7 @@ export function TranscriptOverlay({
                                 {rows.length === 0 ? 'No steps match.' : `${rows.length}${paging?.hasMore ? '+' : ''} ${rows.length === 1 && !paging?.hasMore ? 'step matches' : 'steps match'}`}
                             </div>
                         )}
-                        <ol ref={listRef} data-scroller className="min-h-0 flex-1 overflow-y-auto">
+                        <ol ref={listRef} data-scroller className={cn('min-h-0 flex-1 overflow-y-auto', listEntrance)}>
                             {paging?.status === 'loading' && (
                                 <li className="flex flex-col gap-2 p-3" data-testid="transcript-loading">
                                     {[0, 1, 2, 3, 4].map((line) => (

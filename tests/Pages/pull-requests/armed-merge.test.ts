@@ -123,7 +123,7 @@ test.describe('merge when ready', () => {
         await page.getByTestId('view-pull-request-menu').click();
 
         await expect(page.getByTestId('armed-merge')).toContainText('Squash and merge when ready: #418');
-        await expect(page.getByTestId('armed-merge-body')).toHaveText('Armed by Mathias · commit 4184184. Merges as Mathias once the checks pass.');
+        await expect(page.getByTestId('armed-merge-body')).toHaveText('Armed by Mathias · commit 4184184. Merges as Mathias once CI passes.');
         await expect(page.getByTestId('armed-merge-cancel')).toBeVisible();
         await expect(page.getByTestId('armed-merge-now')).toBeVisible();
     });
@@ -168,6 +168,7 @@ test.describe('merge when ready', () => {
             const rows = saved.answers![MENU].pullRequests;
             rows[0].armedMerge = armed({ keepsOpen: true });
             rows[0].merge.position = 2;
+            rows[0].mergeAll.mergesAfter = [2];
             rows.unshift({ ...structuredClone(rows[0]), rowId: 2, number: 417, armedMerge: null, merge: { ...rows[0].merge, position: 1 } });
         });
         const menu = yak.answers[MENU];
@@ -194,7 +195,7 @@ test.describe('merge when ready', () => {
 
         yak.append('armed_merge', armed({ state: 'held', reason: 'check_failed', detail: { checks: ['tests (8.5)'] } }));
         const card = page.getByTestId('armed-merge-card');
-        await expect(card).toContainText('Holding the merge of #418: a check failed');
+        await expect(card).toContainText('Holding the merge of #418: CI failed');
         await expect(card).toContainText('tests (8.5) failed on 4184184. Address it before Yak merges?');
         await card.getByTestId('armed-merge-address').click();
         await yak.waitForSent('POST', '/threads/thread01/pull-requests/1/armed-merge/address');

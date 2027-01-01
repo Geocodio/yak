@@ -11,8 +11,8 @@ const axe = readFileSync(join(root, 'vendor/pestphp/pest-plugin-browser/resource
 /** What WebKit writes to the console and Chromium does not: the icons of its own video controls on Linux, and a message to a sandboxed frame that has not loaded yet. */
 const webkitOnly = /^Button failed to load, iconName|Recipient has origin null/;
 
-/** The small pictures of an idea's pages run no script, and the browser says so for each one. */
-const noScriptInThumb = /^Blocked script execution in .*\/raw\?version=/;
+/** The small pictures of an idea's pages and of project files run no script, and the browser says so for each one. */
+const noScriptInThumb = /^Blocked script execution in .*\/(raw|projects\/\w+\/files\/\w+)\?version=/;
 
 /** The serious accessibility faults. The focus guards are out: Base UI gives them a button role in WebKit only, for VoiceOver. The contrast rule is off: the faint tokens of the shared theme are below the AA ratio. */
 async function seriousFaults(page: Page): Promise<string[]> {
@@ -25,10 +25,10 @@ async function seriousFaults(page: Page): Promise<string[]> {
     });
 }
 
-/** What is wider than the phone. Code, the findings table, the review graph, the row of an idea, the tabs of a thread and of the servers scroll on purpose. */
+/** What is wider than the phone. Code, the findings table, the review graph, the row of an idea, the tabs of a thread, of a review and of the servers scroll on purpose. */
 function whatIsTooWide(page: Page): Promise<string[]> {
     return page.evaluate(() => {
-        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="everything-so-far"], [data-testid="thread-phone-tabs"], [data-testid="server-tabs"], [data-pipeline-scroller]';
+        const scrollsOnPurpose = '[data-testid="findings-table"], [data-testid="everything-so-far"], [data-testid="thread-phone-tabs"], [data-testid="server-tabs"], [data-testid="review-about-tabs"], [data-pipeline-scroller]';
         const describe = (element: Element): string => `${element.tagName} in [${element.closest<HTMLElement>('[data-testid]')?.dataset.testid}] "${(element.textContent ?? '').trim().slice(0, 30)}"`;
         const isClipped = (element: Element): boolean => {
             for (let parent = element.parentElement; parent !== null && parent !== document.body; parent = parent.parentElement) {
@@ -54,6 +54,10 @@ for (const name of saved) {
         test('opens in light and dark without an error or a serious accessibility fault', async ({ yak, page }) => {
             const messages: string[] = [];
             page.on('console', (message) => message.type() === 'error' && !message.text().includes('404') && !webkitOnly.test(message.text()) && !noScriptInThumb.test(message.text()) && messages.push(message.text()));
+            // The small pictures of project files are pages of their own.
+            yak.answer('GET', /^\/projects\/\w+\/files\/\w+$/, { body: '<p>A file</p>', contentType: 'text/html' });
+            // The picture of a person who linked GitHub.
+            yak.answer('GET', /^https:\/\/github\.com\/person-\d+\.png$/, { body: '', contentType: 'image/png' });
             await yak.open(name);
             // The page sets its title a moment after it is drawn.
             await expect(page).not.toHaveTitle('');

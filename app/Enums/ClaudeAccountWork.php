@@ -12,6 +12,6 @@ enum ClaudeAccountWork: string
 
     public static function forMode(TaskMode $mode): self
     {
-        return $mode === TaskMode::Review ? self::Reviews : self::Setup;
+        return in_array($mode, TaskMode::reviewWork(), true) ? self::Reviews : self::Setup;
     }
 }

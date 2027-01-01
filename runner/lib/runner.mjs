@@ -338,7 +338,7 @@ export function createRunner({ query, tool, createSdkMcpServer, input, output, e
         trackTurn(message);
         holds.track(message);
         if (message.type === 'system' && message.subtype === 'permission_denied') holds.denied(message);
-        if (message.type === 'result') holds.reconcile(message);
+        if (message.type === 'result') { holds.reconcile(message); questions.endTurn(); }
         followPermissionMode(message);
         emit(message);
         if (message.type === 'system' && message.subtype === 'init') reportCommands(message);

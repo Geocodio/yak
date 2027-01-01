@@ -1,6 +1,7 @@
 import { Checkbox, Select } from '@geocodio/console-ui';
 import { Plus, X } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import type { ApiEndpoint, ApiEndpointParameter, ApiRow } from '@/types/api-requests';
 import { ListParameter } from './ListParameter';
 
@@ -117,7 +118,7 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
                     <Plus size={12} aria-hidden="true" />
                     {kind === 'header' ? 'Add header' : 'Add parameter'}
                 </button>
-                {isAdding && (
+                <Fold isOpen={isAdding}>
                     <div className="flex flex-col gap-1 rounded-chip border border-hair bg-panel p-2">
                         {known.length > 0 && (
                             <input
@@ -141,7 +142,7 @@ export function ParameterRows({ kind, rows, onChange, endpoint = null }: Props) 
                         </button>
                         {endpoint?.isCut === true && <p className="px-1.5 text-[12px] text-muted">This endpoint has more parameters than shown.</p>}
                     </div>
-                )}
+                </Fold>
             </div>
         </div>
     );

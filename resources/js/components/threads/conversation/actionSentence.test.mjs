@@ -51,7 +51,7 @@ test('stack.limit 0 reads as as many as fit', () => {
 test('tool action sentences', () => {
     const lineOf = (kind, text = null) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson: null, text })}`;
 
-    assert.equal(lineOf('review.requested'), 'Priya asked for a review');
+    assert.equal(lineOf('review.requested'), 'Priya asked for a check');
     assert.equal(lineOf('walkthrough.requested'), 'Priya asked for a walkthrough');
     assert.equal(lineOf('ci.fix_requested'), 'Priya asked Yak to fix CI');
     assert.equal(lineOf('conflicts.fix_requested'), 'Priya asked Yak to fix the merge conflicts');
@@ -65,6 +65,25 @@ test('tool action sentences', () => {
     assert.equal(lineOf('automation.run'), 'Priya ran an automation');
 });
 
+test('a project sentence names the project, the ticket that moved the thread and the file', () => {
+    const projectLine = (kind, text, from = undefined) => actionSentence({ kind, actor, forPerson: null, text, from });
+
+    assert.equal(projectLine('project.moved', 'Checkout'), 'moved this thread to Checkout');
+    assert.equal(projectLine('project.left', 'Checkout'), 'took this thread out of Checkout');
+    assert.equal(projectLine('project.made', 'Checkout'), 'made this thread the project Checkout');
+    assert.equal(projectLine('project.followed', 'Checkout', 'WEB-12'), 'moved this thread to Checkout, where WEB-12 is in Linear');
+    assert.equal(projectLine('project.unfollowed', 'Checkout', 'WEB-12'), 'took this thread out of Checkout, because WEB-12 left it in Linear');
+    assert.equal(projectLine('project.file-kept-both', 'sketch 2.html', 'Checkout'), 'kept both versions, because another thread changed the file too. This one is sketch 2.html in Checkout');
+});
+
 test('a rename says both names', () => {
     assert.equal(actionSentence({ kind: 'thread.renamed', actor, forPerson: null, from: 'Usage export', text: 'Export usage as CSV' }), 'renamed this thread from “Usage export” to “Export usage as CSV”');
+});
+
+test('a switch of the Claude account names both accounts, and a new conversation says what stays', () => {
+    const switched = (from, text) => actionSentence({ kind: 'account.switched', actor, forPerson: null, from, text });
+
+    assert.equal(switched("Jane's account", 'Yak Acme'), "switched this thread from Jane's account to Yak Acme");
+    assert.equal(switched("Jane's account", "Jane's account"), 'switched this thread to another of their Claude accounts');
+    assert.match(actionSentence({ kind: 'account.started_over', actor, forPerson: null, text: 'Yak Acme' }), /^started a new conversation on Yak Acme with a copy of the last messages/);
 });

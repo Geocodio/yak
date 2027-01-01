@@ -6,6 +6,7 @@ import { formatFullTimestamp, formatWhen } from '@/lib/format';
 import type { ObservationFact, ObservationFollowUp, ObservationRow, ObservationThread } from '@/types/observations';
 import { reasonIcon, sourceMark, THREAD_STATES } from './presentation';
 import { clock, followUpWhen, repeatLabel, sourceLinkLabel, type TimelineEntry } from './timeline';
+import { Fold } from '@/components/Fold';
 
 const FOLLOW_UPS_SHOWN = 2;
 
@@ -261,7 +262,7 @@ export function ObservationEntry({ entry, isOpen, onToggle, className }: { entry
                 </div>
             </div>
             <FollowUps row={latest} />
-            <div id={detailsId} hidden={!isOpen}>{isOpen && <Details entry={entry} />}</div>
+            <div id={detailsId}><Fold isOpen={isOpen}><Details entry={entry} /></Fold></div>
         </li>
     );
 }

@@ -10,6 +10,7 @@ use App\Enums\TaskMode;
 use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
+use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Events\RepositoryBecamePublic;
 use App\Exceptions\StackRuleViolation;
@@ -18,6 +19,7 @@ use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Models\Automation;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
+use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
@@ -90,36 +92,35 @@ function mixRefusal(callable $call): string
     return '';
 }
 
-it('keeps one public repo as a limited thread and private repos as they are', function () {
+it('keeps one public repo or private repos as they are, and makes the first private repo the primary with the public one as context', function (): void {
     $mix = app(RepositoryMix::class);
+    $queries = 0;
 
     expect($mix->arrange('acme/open', []))->toBe(['primary' => 'acme/open', 'extras' => []])
-        ->and($mix->arrange('acme/inner', [mixExtra('acme/vault', 'context')]))->toBe(['primary' => 'acme/inner', 'extras' => [mixExtra('acme/vault', 'context')]]);
-});
+        ->and($mix->arrange('acme/inner', [mixExtra('acme/vault', 'context')]))->toBe(['primary' => 'acme/inner', 'extras' => [mixExtra('acme/vault', 'context')]])
+        ->and($mix->arrange('acme/open', [mixExtra('acme/inner'), mixExtra('acme/vault', 'context')]))->toBe([
+            'primary' => 'acme/inner',
+            'extras' => [mixExtra('acme/open', 'context'), mixExtra('acme/vault', 'context')],
+        ])
+        ->and($mix->arrange('acme/unknown', [mixExtra('acme/inner')]))->toBe(['primary' => 'acme/inner', 'extras' => [mixExtra('acme/unknown', 'context')]]);
 
-it('makes the first private repo the primary and the public one context, and keeps the order of the rest', function () {
-    $mix = app(RepositoryMix::class);
+    foreach ([
+        ['acme/open', [mixExtra('acme/also-open', 'context')]],
+        ['acme/open', [mixExtra('acme/inner'), mixExtra('acme/also-open', 'context')]],
+        ['acme/unknown', [mixExtra('acme/open')]],
+    ] as [$primary, $extras]) {
+        expect(mixRefusal(fn () => $mix->arrange($primary, $extras)))->toBe('Start one thread for each public repo.');
+    }
 
-    expect($mix->arrange('acme/open', [mixExtra('acme/inner'), mixExtra('acme/vault', 'context')]))->toBe([
-        'primary' => 'acme/inner',
-        'extras' => [mixExtra('acme/open', 'context'), mixExtra('acme/vault', 'context')],
-    ])->and($mix->arrange('acme/inner', [mixExtra('acme/vault'), mixExtra('acme/open'), mixExtra('acme/ledger', 'context')]))->toBe([
+    DB::listen(function () use (&$queries): void {
+        $queries++;
+    });
+
+    expect($mix->arrange('acme/inner', [mixExtra('acme/vault'), mixExtra('acme/open'), mixExtra('acme/ledger', 'context')]))->toBe([
         'primary' => 'acme/inner',
         'extras' => [mixExtra('acme/vault'), mixExtra('acme/open', 'context'), mixExtra('acme/ledger', 'context')],
-    ]);
+    ])->and($queries)->toBe(2);
 });
-
-it('counts a repo of unknown visibility as public', function () {
-    expect(app(RepositoryMix::class)->arrange('acme/unknown', [mixExtra('acme/inner')]))->toBe(['primary' => 'acme/inner', 'extras' => [mixExtra('acme/unknown', 'context')]])
-        ->and(mixRefusal(fn () => app(RepositoryMix::class)->arrange('acme/unknown', [mixExtra('acme/open')])))->toBe('Start one thread for each public repo.');
-});
-
-it('refuses two public repos with or without private ones', function (array $extras) {
-    expect(mixRefusal(fn () => app(RepositoryMix::class)->arrange('acme/open', $extras)))->toBe('Start one thread for each public repo.');
-})->with([
-    'two public' => [[['repo' => 'acme/also-open', 'role' => 'context']]],
-    'two public and a private one' => [[['repo' => 'acme/inner', 'role' => 'changes'], ['repo' => 'acme/also-open', 'role' => 'context']]],
-]);
 
 it('arranges the repos of a thread started from the form, the app API and a teleport', function (string $way) {
     $user = User::factory()->create();
@@ -149,62 +150,63 @@ it('arranges the repos of a thread started from the form, the app API and a tele
         ->and($thread->repositories()->orderBy('id')->get()->map(fn (ThreadRepository $row): array => [$row->repo, $row->role])->all())->toBe([['acme/inner', RepositoryRole::Primary], ['acme/open', RepositoryRole::Context]]);
 })->with(['form', 'api', 'teleport']);
 
-it('starts a thread of one public repo as a limited thread', function () {
-    $user = User::factory()->create();
-    $account = ClaudeAccount::factory()->create(['owner_user_id' => $user->id]);
+it('counts a public or unknown repo as public however its name is spelled, and returns the names as given', function (): void {
+    $mix = app(RepositoryMix::class);
 
-    $thread = app(ThreadStarter::class)->start($user, 'acme/open', TaskMode::Fix, 'Fix it', $account->id, null);
-
-    expect($thread->hasPublicRepoLimits())->toBeTrue();
+    expect($mix->publicOf(['Acme/Open', 'ACME/INNER', 'acme/open', 'acme/ghost']))->toBe(['Acme/Open', 'acme/open', 'acme/ghost'])
+        ->and($mix->isPublic('ACME/OPEN'))->toBeTrue()
+        ->and($mix->isPublic('Acme/Inner'))->toBeFalse()
+        ->and($mix->publicOf([Repository::WORKSPACE_SLUG]))->toBe([])
+        ->and(Repository::publicAmongSlugs(['Acme/Open', 'acme/inner', 'acme/ghost']))->toBe(['Acme/Open', 'acme/ghost'])
+        ->and(Repository::isPublicByName('ACME/OPEN'))->toBeTrue()
+        ->and(Repository::isPublicByName('Acme/Inner'))->toBeFalse()
+        ->and(Repository::isPublicByName('acme/ghost'))->toBeTrue();
 });
 
-it('refuses a public repo with the role changes in a private thread', function () {
-    $thread = Thread::factory()->create(['repo' => 'acme/inner']);
-    $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
-
-    $outcome = app(AddRepository::class)->add($thread, 'acme/open', RepositoryRole::Changes, 'needs it');
-
-    expect($outcome->status)->toBe('invalid')
-        ->and($outcome->message)->toBe('acme/open counts as public. Add it with role context to read it, and give its work to a sub-thread.')
-        ->and($thread->repositories()->where('repo', 'acme/open')->exists())->toBeFalse();
-});
-
-it('refuses the role change of a public repo from context to changes', function () {
+it('refuses a public repo with the role changes in a private thread, whatever the spelling, also as a role change', function (): void {
     $user = User::factory()->create();
-    $thread = Thread::factory()->create(['repo' => 'acme/inner', 'owner_user_id' => $user->id, 'created_by_user_id' => $user->id]);
+    $thread = Thread::factory()->create(['repo' => 'acme/inner', 'owner_user_id' => $user->id, 'created_by_user_id' => $user->id, 'sandbox_state' => ThreadSandboxState::Running, 'branch' => 'yak/thread-branch']);
     $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
+    $refusal = 'acme/open counts as public. Add it with role context to read it, and give its work to a sub-thread.';
+
+    foreach (['acme/open', 'Acme/Open', 'ACME/OPEN'] as $spelling) {
+        $outcome = app(AddRepository::class)->add($thread, $spelling, RepositoryRole::Changes, 'needs it');
+
+        expect($outcome->status)->toBe('invalid')->and($outcome->message)->toBe($refusal);
+    }
+
+    expect($thread->repositories()->count())->toBe(1);
+
     $row = $thread->repositories()->create(['repo' => 'acme/open', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/open']);
 
-    $this->actingAs($user)->patch("/threads/{$thread->public_id}/repositories/{$row->id}", ['role' => 'changes'])
-        ->assertSessionHasErrors(['role' => 'acme/open counts as public. Add it with role context to read it, and give its work to a sub-thread.']);
+    // The stored name of the repo decides the duplicate check.
+    expect(app(AddRepository::class)->add($thread, 'Acme/Open', RepositoryRole::Context, '')->status)->toBe('duplicate')
+        ->and($thread->repositories()->count())->toBe(2);
 
-    expect($row->fresh()->role)->toBe(RepositoryRole::Context);
+    $this->actingAs($user)->patch("/threads/{$thread->public_id}/repositories/{$row->id}", ['role' => 'changes'])->assertSessionHasErrors(['role' => $refusal]);
+
+    expect($row->fresh()->role)->toBe(RepositoryRole::Context)
+        ->and(ThreadRepositoryPrompt::section($thread))->toContain('acme/open is public on GitHub. It is for reading only. Give its work to a sub-thread.');
 });
 
-it('refuses a role change in a limited thread', function () {
+it('gives a limited thread no other repo: no add, no role change and no setup', function (): void {
     $user = User::factory()->create();
     $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $user->id, 'created_by_user_id' => $user->id]);
+    $outcome = app(AddRepository::class)->add($thread, 'acme/inner', RepositoryRole::Context, '');
+
+    expect($thread->hasPublicRepoLimits())->toBeTrue()
+        ->and($outcome->status)->toBe('invalid')->and($outcome->message)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
+
     $row = $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/inner']);
 
     $this->actingAs($user)->patch("/threads/{$thread->public_id}/repositories/{$row->id}", ['role' => 'changes'])
         ->assertSessionHasErrors(['role' => RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS]);
-});
-
-it('refuses add_repository in a limited thread', function () {
-    $thread = Thread::factory()->create(['repo' => 'acme/open']);
-
-    $outcome = app(AddRepository::class)->add($thread, 'acme/inner', RepositoryRole::Context, '');
-
-    expect($outcome->status)->toBe('invalid')->and($outcome->message)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
-});
-
-it('gives an extra repo of a limited thread no setup', function () {
-    $thread = Thread::factory()->create(['repo' => 'acme/open']);
-    $row = $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/inner']);
 
     $result = app(ExtraRepositorySetup::class)->setUp($thread, $row);
 
-    expect($result->error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS)->and($row->fresh()->setup_error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
+    expect($result->error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS)
+        ->and($row->fresh()->setup_error)->toBe(RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS)
+        ->and($row->fresh()->role)->toBe(RepositoryRole::Context);
 });
 
 it('arranges the repos when a task waits for its repository and a channel reply picks several', function () {
@@ -220,7 +222,7 @@ it('arranges the repos when a task waits for its repository and a channel reply 
         ->and($thread->repositories()->where('repo', 'acme/open')->value('role'))->toBe(RepositoryRole::Context);
 });
 
-it('refuses a sub-thread in another repo from a limited thread, whatever the way it is spawned', function () {
+it('refuses a sub-thread in another repo from a limited thread, whatever the way it is spawned or started, and says why', function (): void {
     $parent = Thread::factory()->create(['repo' => 'acme/open', 'branch' => 'yak/parent']);
     $parent->repositories()->create(['repo' => 'acme/open', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
 
@@ -230,6 +232,17 @@ it('refuses a sub-thread in another repo from a limited thread, whatever the way
     expect($viaTool->isError)->toBeTrue()->and($viaTool->content)->toContain(RepositoryMix::SUB_THREADS_STAY)
         ->and($direct)->toThrow(StackRuleViolation::class, RepositoryMix::SUB_THREADS_STAY)
         ->and(Thread::query()->where('parent_thread_id', $parent->id)->count())->toBe(0);
+
+    $child = Thread::factory()->child($parent)->create(['repo' => 'acme/inner']);
+    YakTask::factory()->create(['thread_id' => $child->id]);
+
+    app(ChildSpawner::class)->start($child);
+
+    expect($child->fresh()->blocked_reason)->not->toBeNull()->and($child->runs()->exists())->toBeFalse();
+
+    $child->forceFill(['blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now()])->save();
+
+    expect(ThreadNoticeData::for($child->fresh())['body'] ?? null)->toBe(RepositoryMix::SUB_THREADS_STAY);
 });
 
 it('refuses a plan part in another repo from a limited thread', function () {
@@ -256,52 +269,37 @@ it('lets a private thread give a public repo to a limited sub-thread, and lets r
     expect(ThreadPlanPart::query()->sole()->start_error)->toBeNull();
 });
 
-it('tells a private thread to give the work of its public repo to a sub-thread', function () {
-    $thread = Thread::factory()->create(['repo' => 'acme/inner']);
-    $thread->repositories()->create(['repo' => 'acme/inner', 'role' => RepositoryRole::Primary, 'sandbox_path' => '/workspace']);
-    $thread->repositories()->create(['repo' => 'acme/open', 'role' => RepositoryRole::Context, 'sandbox_path' => '/home/yak/extras/open']);
-
-    expect(ThreadRepositoryPrompt::section($thread))->toContain('acme/open is public on GitHub. It is for reading only. Give its work to a sub-thread.');
-});
-
-it('tells every thread with private access to keep private facts out of text for a public repo, also when no such repo is in the thread', function (bool $isChild) {
-    $thread = $isChild ? Thread::factory()->child(Thread::factory()->create(['repo' => 'acme/inner']))->create(['repo' => 'acme/inner']) : Thread::factory()->create(['repo' => 'acme/inner']);
-    $limited = Thread::factory()->create(['repo' => 'acme/open', 'has_public_repo_limits' => true]);
+it('tells every thread with private access to keep private facts out of text for a public repo, and not a limited one', function (): void {
+    $main = Thread::factory()->create(['repo' => 'acme/inner']);
+    $child = Thread::factory()->child($main)->create(['repo' => 'acme/inner']);
+    $limited = Thread::factory()->create(['repo' => 'acme/open']);
+    $prompt = fn (Thread $thread): string => YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $thread->id]), $thread);
     $rule = 'Leave out everything private';
 
-    expect(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $thread->id]), $thread))->toContain($rule)
-        ->and(YakPromptBuilder::threadSystemPrompt(YakTask::factory()->create(['thread_id' => $limited->id]), $limited))->not->toContain($rule);
-})->with(['main thread' => false, 'sub-thread' => true]);
+    expect($prompt($main))->toContain($rule)
+        ->and($prompt($child))->toContain($rule)
+        ->and($prompt($limited))->not->toContain($rule);
+});
 
-it('refuses a connection check on a public repo when saved', function () {
+it('refuses a connection check on a public repo when saved, moved or run', function (): void {
     $user = User::factory()->create();
-    $check = ['connectionId' => 1, 'tool' => 'count', 'path' => 'n', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 5]];
+    $connection = Connection::factory()->create(['tools' => [['name' => 'count', 'description' => 'Counts.', 'inputSchema' => ['type' => 'object'], 'isReadOnly' => true]]]);
+    $check = ['connectionId' => $connection->id, 'tool' => 'count', 'path' => 'n', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 5]];
     $automation = Automation::factory()->create(['created_by_user_id' => $user->id, 'repository' => 'acme/open', 'is_active' => false]);
+
+    $this->actingAs($user)->post(route('automations.store'), ['name' => 'Count', 'prompt' => 'Look.', 'repository' => 'acme/open', 'check' => $check])->assertSessionHasErrors(['check' => RepositoryMix::AUTOMATION_CHECK]);
 
     $this->actingAs($user)->patch(route('automations.update', $automation), ['check' => $check])->assertSessionHasErrors(['check' => RepositoryMix::AUTOMATION_CHECK]);
 
     $private = Automation::factory()->create(['created_by_user_id' => $user->id, 'repository' => 'acme/inner', 'is_active' => false, 'check' => $check]);
     $this->actingAs($user)->patch(route('automations.update', $private), ['repository' => 'acme/open'])->assertSessionHasErrors(['repository' => RepositoryMix::AUTOMATION_CHECK]);
-});
 
-it('fails the run of an automation with a connection check when its repo became public', function () {
-    $person = User::factory()->create();
-    $check = ['connectionId' => 1, 'tool' => 'count', 'path' => 'n', 'everyMinutes' => 60, 'rule' => ['kind' => 'above', 'value' => 5]];
-    $automation = Automation::factory()->active()->time()->create(['created_by_user_id' => $person->id, 'repository' => 'acme/open', 'check' => $check, 'claude_account_id' => ClaudeAccount::factory()->system()->create()->id]);
+    // The repo became public after the automation was saved.
+    $active = Automation::factory()->active()->time()->create(['created_by_user_id' => $user->id, 'repository' => 'acme/open', 'check' => $check, 'claude_account_id' => ClaudeAccount::factory()->system()->create()->id]);
 
-    $run = app(AutomationRunner::class)->start($automation, AutomationRunReason::Time);
+    $run = app(AutomationRunner::class)->start($active, AutomationRunReason::Time);
 
     expect($run->state)->toBe(AutomationRunState::Failed)->and($run->headline)->toBe(RepositoryMix::AUTOMATION_CHECK)->and(Thread::query()->exists())->toBeFalse();
-});
-
-it('refuses to start a sub-thread of a limited thread in another repo', function () {
-    $parent = Thread::factory()->create(['repo' => 'acme/open', 'branch' => 'yak/parent']);
-    $child = Thread::factory()->child($parent)->create(['repo' => 'acme/inner']);
-    YakTask::factory()->create(['thread_id' => $child->id]);
-
-    app(ChildSpawner::class)->start($child);
-
-    expect($child->fresh()->blocked_reason)->not->toBeNull()->and($child->runs()->exists())->toBeFalse();
 });
 
 function mixTeleportEntry(string $repo, string $role = 'changes'): array
@@ -357,6 +355,24 @@ it('refuses a public primary for the new thread of a session whose closed thread
         ->assertStatus(422)->assertJsonPath('message', 'This session may hold private work and acme/open is public on GitHub. Start a separate thread for acme/open.');
 });
 
+it('answers a repeated begin call with the roles that the open teleport stored', function () {
+    [, $token] = makeDevice();
+    $begin = fn () => mixTeleportBegin($this, $token, [mixTeleportEntry('acme/inner', 'primary'), mixTeleportEntry('acme/open')], 'c2c2c2c2-0000-4000-8000-0000000000c1')->assertOk();
+
+    $begin()->assertJsonPath('repos.1.role', 'context');
+    $begin()->assertJsonPath('resumed', true)->assertJsonPath('repos.1.role', 'context');
+});
+
+it('adds no repo to a limited thread from an upload', function () {
+    [$device, $token] = makeDevice();
+    $session = 'c2c2c2c2-0000-4000-8000-0000000000b4';
+    mixTeleportBegin($this, $token, [mixTeleportEntry('acme/open', 'primary')], $session)->assertOk();
+    Teleport::query()->update(['state' => TeleportState::Cancelled]);
+
+    mixTeleportBegin($this, $token, [mixTeleportEntry('acme/open', 'primary'), mixTeleportEntry('acme/inner', 'context')], $session)
+        ->assertStatus(422)->assertJsonPath('message', RepositoryMix::LIMITED_THREAD_HAS_NO_EXTRAS);
+});
+
 it('checks the repo that arranging made the primary like any repo a person picks', function () {
     app()->instance(RepositoryAccess::class, new class extends RepositoryAccess
     {
@@ -384,17 +400,6 @@ it('checks the repo that arranging made the primary like any repo a person picks
         ->and(Thread::query()->count())->toBe(0);
 });
 
-it('looks up the account and the visibility of all repos with one query each', function () {
-    $queries = 0;
-    DB::listen(function () use (&$queries): void {
-        $queries++;
-    });
-
-    app(RepositoryMix::class)->arrange('acme/inner', [mixExtra('acme/vault'), mixExtra('acme/open', 'context'), mixExtra('acme/ledger')]);
-
-    expect($queries)->toBe(2);
-});
-
 function mixThreadWithPublicChangesExtra(): Thread
 {
     $thread = Thread::factory()->create(['repo' => 'acme/inner']);
@@ -404,43 +409,83 @@ function mixThreadWithPublicChangesExtra(): Thread
     return $thread;
 }
 
-it('never pushes or opens a pull request for a second repo that is public or unknown, and still does for the primary', function () {
+it('never pushes or opens a pull request for a second repo that is public or unknown, and still does for the primary', function (): void {
     $thread = mixThreadWithPublicChangesExtra();
-    $ran = [];
-    $run = function (string $name) use (&$ran): Closure {
-        return function () use (&$ran, $name): void {
-            $ran[] = $name;
-        };
-    };
+    $publishes = fn (Thread $thread, string $repo): bool => ThreadPublishGuard::publish($thread, fn () => null, $repo);
 
-    expect(ThreadPublishGuard::publish($thread, $run('primary'), 'acme/inner'))->toBeTrue()
-        ->and(ThreadPublishGuard::publish($thread, $run('private extra'), 'acme/vault'))->toBeTrue();
+    expect($publishes($thread, 'acme/inner'))->toBeTrue()
+        ->and($publishes($thread, 'acme/vault'))->toBeTrue()
+        // A thread of a public repo publishes to it, however the name is spelled.
+        ->and($publishes(Thread::factory()->create(['repo' => 'acme/open']), 'Acme/Open'))->toBeTrue()
+        // A name without a repository counts as public, and the thread's own repo is still its own.
+        ->and($publishes(Thread::factory()->create(['repo' => 'acme/ghost']), 'Acme/Ghost'))->toBeTrue();
 
-    Repository::query()->where('slug', 'acme/vault')->update(['github_visibility' => GitHubVisibility::Public]);
-    expect(ThreadPublishGuard::publish($thread, $run('public extra'), 'acme/vault'))->toBeFalse();
+    foreach ([[GitHubVisibility::Public, false], [null, false], [GitHubVisibility::Private, true]] as [$visibility, $isPublished]) {
+        Repository::query()->where('slug', 'acme/vault')->update(['github_visibility' => $visibility]);
+        $hasRun = false;
 
-    Repository::query()->where('slug', 'acme/vault')->update(['github_visibility' => null]);
-    expect(ThreadPublishGuard::publish($thread, $run('unknown extra'), 'acme/vault'))->toBeFalse();
-
-    Repository::query()->where('slug', 'acme/vault')->update(['github_visibility' => GitHubVisibility::Private]);
-    expect(ThreadPublishGuard::publish($thread, $run('known private again'), 'acme/vault'))->toBeTrue()
-        ->and($ran)->toBe(['primary', 'private extra', 'known private again']);
+        expect(ThreadPublishGuard::publish($thread, function () use (&$hasRun): void {
+            $hasRun = true;
+        }, 'acme/vault'))->toBe($isPublished)->and($hasRun)->toBe($isPublished);
+    }
 });
 
-it('makes a second repo that became public context only in the open threads without limits', function () {
+it('makes a second repo that became public context only, in every open thread without limits, on the queue, and goes on after a failed row', function (): void {
+    expect(DemoteExtrasOfPublicRepo::class)->toImplement(ShouldQueue::class);
+
     $thread = mixThreadWithPublicChangesExtra();
+    $hidden = Thread::factory()->private()->create(['repo' => 'acme/inner']);
+    $hiddenRow = $hidden->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
     $limited = Thread::factory()->create(['repo' => 'acme/open']);
     $limitedRow = $limited->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
+    $closed = Thread::factory()->create(['repo' => 'acme/inner', 'status' => ThreadStatus::Closed, 'closed_at' => now()]);
+    $closedRow = $closed->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
     $repository = Repository::query()->where('slug', 'acme/vault')->firstOrFail();
     $repository->update(['github_visibility' => GitHubVisibility::Public]);
+    $this->actingAs(User::factory()->create());
 
     app(DemoteExtrasOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
 
     $row = $thread->repositories()->where('repo', 'acme/vault')->sole();
 
     expect($row->role)->toBe(RepositoryRole::Context)->and($row->branch)->toBeNull()
+        ->and($hiddenRow->fresh()->role)->toBe(RepositoryRole::Context)
         ->and($thread->repositories()->where('repo', 'acme/inner')->value('role'))->toBe(RepositoryRole::Primary)
-        ->and($limitedRow->fresh()->role)->toBe(RepositoryRole::Changes);
+        ->and($limitedRow->fresh()->role)->toBe(RepositoryRole::Changes)
+        ->and($closedRow->fresh()->role)->toBe(RepositoryRole::Changes);
+
+    $hiddenRow->update(['role' => RepositoryRole::Changes]);
+    $thread->repositories()->where('repo', 'acme/vault')->update(['role' => RepositoryRole::Changes]);
+    $failing = new class extends ThreadRepositoryRoles
+    {
+        public bool $hasFailed = false;
+
+        public function demote(ThreadRepository $repository): ThreadRepository
+        {
+            if (! $this->hasFailed) {
+                $this->hasFailed = true;
+
+                throw new RuntimeException('one row fails');
+            }
+
+            return parent::demote($repository);
+        }
+    };
+
+    expect(fn () => (new DemoteExtrasOfPublicRepo($failing))->handle(new RepositoryBecamePublic($repository)))->toThrow(RuntimeException::class)
+        ->and(ThreadRepository::query()->where('repo', 'acme/vault')->whereIn('thread_id', [$thread->id, $hidden->id])->where('role', RepositoryRole::Context)->count())->toBe(1);
+});
+
+it('removes the previews of a repo that became public whoever is signed in', function () {
+    $repository = Repository::query()->where('slug', 'acme/vault')->firstOrFail();
+    $thread = Thread::factory()->private()->create(['repo' => 'acme/vault', 'owner_user_id' => User::factory()->create()->id]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/vault']);
+    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'yak_task_id' => $task->id]);
+    $this->actingAs(User::factory()->create());
+
+    app(DestroyPreviewsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
+
+    Queue::assertPushed(DestroyDeploymentJob::class, fn (DestroyDeploymentJob $job): bool => $job->deploymentId === $deployment->id);
 });
 
 it('never continues a check run in a thread with limits, or in a thread of another repo than the automation has now', function (string $change) {
@@ -460,78 +505,3 @@ it('never continues a check run in a thread with limits, or in a thread of anoth
 
     expect($second->state)->toBe(AutomationRunState::Running)->and($second->thread_id)->not->toBe($first->thread_id);
 })->with(['limits', 'repo']);
-
-it('says why a sub-thread of a limited parent in another repo cannot work', function () {
-    $parent = Thread::factory()->create(['repo' => 'acme/open']);
-    $child = Thread::factory()->child($parent)->create(['repo' => 'acme/inner', 'blocked_reason' => ThreadBlockReason::RepositoryBecamePublic, 'blocked_at' => now()]);
-
-    expect(ThreadNoticeData::for($child)['body'] ?? null)->toBe(RepositoryMix::SUB_THREADS_STAY);
-});
-
-it('answers a repeated begin call with the roles that the open teleport stored', function () {
-    [$device, $token] = makeDevice();
-    $session = 'c2c2c2c2-0000-4000-8000-0000000000c1';
-    $repos = [mixTeleportEntry('acme/inner', 'primary'), mixTeleportEntry('acme/open')];
-
-    $first = mixTeleportBegin($this, $token, $repos, $session)->assertOk();
-    $again = mixTeleportBegin($this, $token, $repos, $session)->assertOk();
-
-    expect($first->json('repos.1.role'))->toBe('context')
-        ->and($again->json('resumed'))->toBeTrue()
-        ->and($again->json('repos.1.repo'))->toBe('acme/open')
-        ->and($again->json('repos.1.role'))->toBe('context');
-});
-
-it('demotes the second repos on the queue, for every thread whoever is signed in, and goes on after a failed row', function () {
-    expect(DemoteExtrasOfPublicRepo::class)->toImplement(ShouldQueue::class);
-
-    $hidden = Thread::factory()->private()->create(['repo' => 'acme/inner', 'owner_user_id' => User::factory()->create()->id]);
-    $second = mixThreadWithPublicChangesExtra();
-    $hiddenRow = $hidden->repositories()->create(['repo' => 'acme/vault', 'role' => RepositoryRole::Changes, 'sandbox_path' => '/home/yak/extras/vault']);
-    $repository = Repository::query()->where('slug', 'acme/vault')->firstOrFail();
-    $repository->update(['github_visibility' => GitHubVisibility::Public]);
-    $this->actingAs(User::factory()->create());
-
-    app(DemoteExtrasOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
-
-    expect($hiddenRow->fresh()->role)->toBe(RepositoryRole::Context)
-        ->and($second->repositories()->where('repo', 'acme/vault')->value('role'))->toBe(RepositoryRole::Context);
-
-    $hiddenRow->update(['role' => RepositoryRole::Changes]);
-    $second->repositories()->where('repo', 'acme/vault')->update(['role' => RepositoryRole::Changes]);
-    $failing = new class extends ThreadRepositoryRoles
-    {
-        public bool $hasFailed = false;
-
-        public function demote(ThreadRepository $repository): ThreadRepository
-        {
-            if (! $this->hasFailed) {
-                $this->hasFailed = true;
-
-                throw new RuntimeException('one row fails');
-            }
-
-            return parent::demote($repository);
-        }
-    };
-
-    expect(fn () => (new DemoteExtrasOfPublicRepo($failing))->handle(new RepositoryBecamePublic($repository)))->toThrow(RuntimeException::class)
-        ->and(mixContextRowCount())->toBe(1);
-});
-
-function mixContextRowCount(): int
-{
-    return ThreadRepository::query()->where('repo', 'acme/vault')->where('role', RepositoryRole::Context)->count();
-}
-
-it('removes the previews of a repo that became public whoever is signed in', function () {
-    $repository = Repository::query()->where('slug', 'acme/vault')->firstOrFail();
-    $thread = Thread::factory()->private()->create(['repo' => 'acme/vault', 'owner_user_id' => User::factory()->create()->id]);
-    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/vault']);
-    $deployment = BranchDeployment::factory()->create(['repository_id' => $repository->id, 'yak_task_id' => $task->id]);
-    $this->actingAs(User::factory()->create());
-
-    app(DestroyPreviewsOfPublicRepo::class)->handle(new RepositoryBecamePublic($repository));
-
-    Queue::assertPushed(DestroyDeploymentJob::class, fn (DestroyDeploymentJob $job): bool => $job->deploymentId === $deployment->id);
-});

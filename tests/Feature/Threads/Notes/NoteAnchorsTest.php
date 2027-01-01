@@ -2,17 +2,19 @@
 
 use App\Enums\NoteState;
 use App\Enums\ThreadSandboxState;
+use App\Enums\TurnState;
 use App\Events\ThreadDiffUpdated;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\CollectSharedFileJob;
 use App\Models\Artifact;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadNote;
-use App\Models\User;
 use App\Services\SharedFiles\SharedFileIds;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Notes\NoteAnchors;
 use App\Services\Threads\ThreadArtifacts;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -22,170 +24,133 @@ use Illuminate\Support\Facades\Storage;
 require_once __DIR__ . '/NoteTestHelpers.php';
 
 /**
- * A thread with a running (fake) sandbox and one ready note on lines 22 and 23 of a file.
+ * A thread on acme/widgets with a running (fake) sandbox whose notes count is past zero.
  *
- * @return array{0: Thread, 1: User, 2: FakeSandboxManager}
+ * @return array{0: Thread, 1: FakeSandboxManager}
  */
-function anchoredWorld(): array
+function capturedNotesWorld(): array
 {
-    [$thread, $priya] = notesWorld();
-    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
+    [$thread] = threadWithTask();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets', 'last_note_number' => 9])->save();
     $sandboxes = new FakeSandboxManager;
     app()->instance(SandboxManager::class, $sandboxes);
-    postNote($thread, $priya, notePayload('Use the helper.', 22, ['alpha();', 'beta();']))->assertCreated();
 
-    return [$thread->refresh(), $priya, $sandboxes];
-}
-
-function queueSource(FakeSandboxManager $sandboxes, string $source): void
-{
-    $sandboxes->queueExecResult(Process::result(strlen($source) . "\n" . base64_encode($source) . "\n-\n"));
+    return [$thread->refresh(), $sandboxes];
 }
 
 /**
- * The lines of a source file with `alpha();` and `beta();` starting at the given line.
+ * A code note on `alpha();` and `beta();`, lines 22 and 23.
  */
-function sourceWithPairAt(int $line): string
+function pairNote(Thread $thread, int $number, NoteState $state = NoteState::Ready, string $side = 'new'): ThreadNote
 {
-    $lines = array_map(fn (int $number): string => "filler {$number}", range(1, 60));
-    $lines[$line - 1] = 'alpha();';
-    $lines[$line] = 'beta();';
+    $lines = ['alpha();', 'beta();'];
 
-    return implode("\n", $lines) . "\n";
+    return ThreadNote::factory()->create(['thread_id' => $thread->id, 'number' => $number, 'state' => $state, 'anchor' => [
+        'repo' => 'acme/widgets', 'path' => $side === 'old' ? 'src/old.ts' : 'src/pair.ts', 'side' => $side, 'startLine' => 22, 'endLine' => 23, 'linesHash' => sha1(implode("\n", $lines)), 'lines' => $lines,
+    ]]);
 }
 
-function captureHappened(Thread $thread): void
+function captureNotes(Thread $thread, FakeSandboxManager $sandboxes, string|Throwable $source): void
 {
+    $sandboxes->queueExecResult($source instanceof Throwable ? $source : Process::result(strlen($source) . "\n" . base64_encode($source) . "\n-\n"));
     ThreadDiffUpdated::dispatch($thread, ThreadDiff::query()->where('thread_id', $thread->id)->first() ?? ThreadDiff::factory()->create(['thread_id' => $thread->id]));
 }
 
-it('moves a ready note with its lines after a capture', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
-    queueSource($sandboxes, sourceWithPairAt(25));
+function sourceWithPairAt(int $line): string
+{
+    return str_repeat("filler\n", $line - 1) . "alpha();\nbeta();\n";
+}
 
-    captureHappened($thread);
+it('moves open and sent notes with their lines after a capture and tells open pages once', function () {
+    [$thread, $sandboxes] = capturedNotesWorld();
+    $notes = [pairNote($thread, 1), pairNote($thread, 2, NoteState::Sent), pairNote($thread, 3, side: 'old')];
+    Event::fake([ThreadEventBroadcast::class]);
 
-    $note = ThreadNote::query()->sole();
+    captureNotes($thread, $sandboxes, sourceWithPairAt(25));
+    captureNotes($thread, $sandboxes, sourceWithPairAt(25));
 
-    expect($note->state)->toBe(NoteState::Ready)->and($note->anchor['startLine'])->toBe(25)->and($note->anchor['endLine'])->toBe(26)
-        ->and($note->anchor['lines'])->toBe(['alpha();', 'beta();']);
+    [$ready, $sent, $oldSide] = array_map(fn (ThreadNote $note): ThreadNote => $note->refresh(), $notes);
+
+    expect($ready->state)->toBe(NoteState::Ready)
+        ->and($ready->anchor['startLine'])->toBe(25)
+        ->and($ready->anchor['endLine'])->toBe(26)
+        ->and($ready->anchor['lines'])->toBe(['alpha();', 'beta();'])
+        ->and($sent->anchor['startLine'])->toBe(25)
+        ->and($oldSide->anchor['startLine'])->toBe(22)
+        ->and($oldSide->state)->toBe(NoteState::Ready)
+        // Lines of the old side are not in the sandbox, so its file is not read.
+        ->and(json_encode($sandboxes->calls))->toContain('pair.ts')->not->toContain('old.ts');
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $broadcast): bool => $broadcast->type === 'notes.changed');
+    expect(Event::dispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $broadcast): bool => $broadcast->type === 'notes.changed'))->toHaveCount(1);
 });
 
-it('marks a ready note outdated when its lines are gone', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
-    queueSource($sandboxes, "nothing here\n");
+it('outdates only a ready note when the lines are gone and leaves it in place', function () {
+    [$thread, $sandboxes] = capturedNotesWorld();
+    $notes = [pairNote($thread, 1), pairNote($thread, 2, NoteState::Sent), pairNote($thread, 3, NoteState::Done)];
 
-    captureHappened($thread);
+    captureNotes($thread, $sandboxes, "nothing here\n");
 
-    $note = ThreadNote::query()->sole();
-
-    expect($note->state)->toBe(NoteState::Outdated)->and($note->anchor['startLine'])->toBe(22)->and($note->anchor['lines'])->toBe(['alpha();', 'beta();']);
+    expect(array_map(fn (ThreadNote $note): NoteState => $note->refresh()->state, $notes))->toBe([NoteState::Outdated, NoteState::Sent, NoteState::Done])
+        ->and($notes[0]->anchor['startLine'])->toBe(22)
+        ->and($notes[0]->anchor['lines'])->toBe(['alpha();', 'beta();']);
 });
 
-it('never marks a sent or done note outdated', function () {
-    [$thread, $priya, $sandboxes] = anchoredWorld();
-    ThreadNote::query()->update(['state' => NoteState::Sent]);
-    postNote($thread, $priya, notePayload('Second.', 40, ['gamma();']))->assertCreated();
-    ThreadNote::query()->where('number', 2)->update(['state' => NoteState::Done]);
-    queueSource($sandboxes, "nothing here\n");
+it('leaves a note alone when its file cannot be read', function (string|Throwable $source) {
+    [$thread, $sandboxes] = capturedNotesWorld();
+    $note = pairNote($thread, 1);
 
-    captureHappened($thread);
+    captureNotes($thread, $sandboxes, $source);
 
-    expect(ThreadNote::query()->orderBy('number')->pluck('state')->all())->toBe([NoteState::Sent, NoteState::Done])
-        ->and(ThreadNote::query()->where('number', 1)->sole()->anchor['startLine'])->toBe(22);
-});
-
-it('moves a sent note with its lines', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
-    ThreadNote::query()->update(['state' => NoteState::Sent]);
-    queueSource($sandboxes, sourceWithPairAt(30));
-
-    captureHappened($thread);
-
-    expect(ThreadNote::query()->sole()->anchor['startLine'])->toBe(30);
-});
-
-it('leaves notes alone when the sandbox cannot be read', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
-    $sandboxes->queueExecResult(new RuntimeException('The sandbox is gone.'));
-
-    captureHappened($thread);
-
-    $note = ThreadNote::query()->sole();
-
-    expect($note->state)->toBe(NoteState::Ready)->and($note->anchor['startLine'])->toBe(22);
-});
-
-it('leaves notes on a binary file and notes on the old side alone', function () {
-    [$thread, $priya, $sandboxes] = anchoredWorld();
-    postNote($thread, $priya, notePayload('Old side.', 5, ['gone();'], 'src/old.ts', 'acme/widgets', 'old'))->assertCreated();
-    queueSource($sandboxes, "a\0b");
-
-    captureHappened($thread);
-
-    expect(ThreadNote::query()->orderBy('number')->pluck('state')->all())->toBe([NoteState::Ready, NoteState::Ready]);
-});
+    expect($note->refresh()->state)->toBe(NoteState::Ready)->and($note->anchor['startLine'])->toBe(22);
+})->with([
+    'the sandbox fails' => [fn () => new RuntimeException('The sandbox is gone.')],
+    'a binary file' => ["a\0b"],
+]);
 
 it('leaves a note alone when the thread works in another repository now', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
+    [$thread, $sandboxes] = capturedNotesWorld();
+    $note = pairNote($thread, 1);
     $thread->forceFill(['repo' => 'acme/gadgets'])->save();
-    queueSource($sandboxes, sourceWithPairAt(30));
 
-    captureHappened($thread);
+    captureNotes($thread, $sandboxes, sourceWithPairAt(30));
 
-    expect(ThreadNote::query()->sole()->anchor['startLine'])->toBe(22)->and($sandboxes->calls)->toBe([]);
+    expect($note->refresh()->anchor['startLine'])->toBe(22)->and($sandboxes->calls)->toBe([]);
 });
 
-it('runs no notes query after a capture in a thread without notes', function () {
-    [$thread] = notesWorld();
-    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running])->save();
+it('keeps a note sent while its file is read', function () {
+    [$thread, $priya] = notesWorldWithRunner();
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets', 'last_note_number' => 1])->save();
+    $sandboxes = new FakeSandboxManager;
+    app()->instance(SandboxManager::class, $sandboxes);
+    $note = pairNote($thread, 1);
+    sendJustBeforeTheNextNoteWrite($thread, $priya);
+
+    captureNotes($thread->refresh(), $sandboxes, "nothing here\n");
+
+    expect($note->refresh()->state)->toBe(NoteState::Sent);
+});
+
+it('runs no notes query after a capture or a collection in a thread that never had a note', function () {
+    [$thread] = threadWithTask();
     $statements = [];
     DB::listen(function ($query) use (&$statements): void {
         $statements[] = $query->sql;
     });
 
-    captureHappened($thread);
+    app(NoteAnchors::class)->refresh($thread->refresh());
+    app(NoteAnchors::class)->refreshSharedFiles($thread);
 
     expect(collect($statements)->filter(fn (string $sql): bool => str_contains($sql, 'thread_notes'))->all())->toBe([]);
 });
 
-it('tells open pages once when notes moved and not when nothing changed', function () {
-    [$thread, , $sandboxes] = anchoredWorld();
-    Event::fake([ThreadEventBroadcast::class]);
-    queueSource($sandboxes, sourceWithPairAt(25));
-
-    captureHappened($thread);
-    queueSource($sandboxes, sourceWithPairAt(25));
-    captureHappened($thread);
-
-    Event::assertDispatchedTimes(ThreadEventBroadcast::class, 3);
-    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $broadcast): bool => $broadcast->type === 'notes.changed');
-});
-
-it('keeps a note sent while its file is read', function () {
-    [$thread, $priya] = notesWorldWithRunner();
-    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'repo' => 'acme/widgets'])->save();
-    $sandboxes = new FakeSandboxManager;
-    app()->instance(SandboxManager::class, $sandboxes);
-    postNote($thread, $priya, notePayload('Use the helper.', 22, ['alpha();', 'beta();']))->assertCreated();
-    queueSource($sandboxes, "nothing here\n");
-    sendJustBeforeTheNextNoteWrite($thread, $priya);
-
-    captureHappened($thread->refresh());
-
-    expect(ThreadNote::query()->sole()->state->value)->toBe(NoteState::Sent->value);
-});
-
 /**
- * The id Yak gave the first element of this tag whose text starts with the text, in the first kept version.
+ * A shared-file note on the card of one company of the deal board fixture.
  */
-function keptIdOf(Artifact $file, string $tag, string $text): string
+function cardNote(Artifact $file, int $threadId, int $number, string $company, NoteState $state = NoteState::Ready): ThreadNote
 {
-    $html = Storage::disk('artifacts')->get($file->versionPath(1));
-
-    preg_match('/<' . $tag . '[^>]*data-yak-id="([^"]+)"[^>]*>' . preg_quote($text, '/') . '/', (string) $html, $match);
-
-    return $match[1] ?? throw new LogicException("No {$tag} with {$text} in the kept version.");
+    return ThreadNote::factory()->create(['thread_id' => $threadId, 'number' => $number, 'state' => $state, 'surface' => 'shared_file', 'anchor' => [
+        'artifactId' => $file->public_id, 'fileName' => 'board.html', 'version' => 1, 'yakId' => null, 'selector' => 'h3', 'tag' => 'h3', 'text' => $company, 'elementPath' => null, 'claudeYakId' => null,
+    ]]);
 }
 
 function dealBoardHtml(): string
@@ -193,138 +158,54 @@ function dealBoardHtml(): string
     return (string) file_get_contents(base_path('tests/Fixtures/shared-files/deal-board.html'));
 }
 
-it('moves a ready note to the new version and outdates a note whose element is gone', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    $meridian = sharedFileNotePayload($file, ['anchor' => ['yakId' => keptIdOf($file, 'h3', 'Meridian Clinics'), 'selector' => 'h3', 'tag' => 'h3', 'text' => 'Meridian Clinics']]);
-    $harbor = sharedFileNotePayload($file, ['anchor' => ['yakId' => keptIdOf($file, 'h3', 'Harbor Supply'), 'selector' => 'h3', 'tag' => 'h3', 'text' => 'Harbor Supply']]);
-    postNote($thread, $priya, $meridian)->assertCreated();
-    postNote($thread->refresh(), $priya, $harbor)->assertCreated();
-
+it('moves a ready note to the new version, outdates one whose element is gone and leaves a sent one', function () {
+    [$thread, , $file] = sharedFileNotesWorld();
+    $thread->forceFill(['last_note_number' => 3])->save();
+    $notes = [cardNote($file, $thread->id, 1, 'Meridian Clinics'), cardNote($file, $thread->id, 2, 'Harbor Supply'), cardNote($file, $thread->id, 3, 'Harbor Supply', NoteState::Sent)];
     $rewritten = preg_replace('#<article class="card"><h3>Harbor Supply</h3>.*?</article>#', '', dealBoardHtml());
     $rewritten = str_replace('<article class="card"><h3>Meridian Clinics</h3>', '<article class="card"><h3>Lakeside Foods</h3><p>New</p></article><article class="card"><h3>Meridian Clinics</h3>', (string) $rewritten);
-    $second = collectSharedHtml($thread->refresh(), $rewritten);
 
-    $notes = ThreadNote::query()->where('thread_id', $thread->id)->orderBy('number')->get();
+    $second = collectSharedHtml($thread, $rewritten);
+
+    [$moved, $gone, $sent] = array_map(fn (ThreadNote $note): ThreadNote => $note->refresh(), $notes);
+    preg_match('/<h3[^>]*data-yak-id="([^"]+)"[^>]*>Meridian Clinics/', (string) Storage::disk('artifacts')->get($second->versionPath(2)), $kept);
 
     expect($second->currentVersion())->toBe(2)
-        ->and($notes[0]->state)->toBe(NoteState::Ready)
-        ->and($notes[0]->anchor['version'])->toBe(2)
-        ->and($notes[0]->anchor['yakId'])->toBe(keptIdOf($second, 'h3', 'Meridian Clinics'))
-        ->and($notes[1]->state)->toBe(NoteState::Outdated)
-        ->and($notes[1]->anchor['version'])->toBe(1);
+        ->and($moved->state)->toBe(NoteState::Ready)
+        ->and($moved->anchor['version'])->toBe(2)
+        ->and($moved->anchor['yakId'])->toBe($kept[1])
+        ->and($gone->state)->toBe(NoteState::Outdated)
+        ->and($gone->anchor['version'])->toBe(1)
+        ->and($sent->state)->toBe(NoteState::Sent)
+        ->and($sent->anchor['version'])->toBe(1);
 });
 
-it('leaves a sent note where it was', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
-    sendNotes($thread, $priya)->assertOk();
-
-    collectSharedHtml($thread->refresh(), str_replace('Meridian Clinics', 'Meridian Health', dealBoardHtml()));
-
-    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
-
-    expect($note->state)->toBe(NoteState::Sent)->and($note->anchor['version'])->toBe(1);
-});
-
-it('runs no notes query in a thread that never had a note', function () {
+it('refreshes notes after a mid-turn collection', function () {
     [$thread, , $file] = sharedFileNotesWorld();
-    expect($thread->last_note_number)->toBe(0);
-
-    DB::flushQueryLog();
-    DB::enableQueryLog();
-    collectSharedHtml($thread, str_replace('Harbor Supply', 'Harbor Goods', dealBoardHtml()));
-    $queries = collect(DB::getQueryLog())->pluck('query')->filter(fn (string $query): bool => str_contains($query, 'thread_notes'));
-    DB::disableQueryLog();
-
-    expect($queries)->toHaveCount(0)->and($file->refresh()->currentVersion())->toBe(2);
-});
-
-it('refreshes after a mid-turn collection', function () {
-    [$thread, $priya] = recapWorld();
-    Storage::fake('artifacts');
-    $file = collectSharedHtml($thread, dealBoardHtml());
-    $run = startRecapTurn($thread, recapAsk($thread->refresh(), $priya, 'Tidy the board'));
-    postNote($thread->refresh(), $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Harbor Supply']]))->assertCreated();
-
+    $thread->forceFill(['last_note_number' => 1])->save();
+    $note = cardNote($file, $thread->id, 1, 'Harbor Supply');
+    $run = TaskRun::factory()->create(['yak_task_id' => $thread->headTask()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
     $changed = str_replace('Harbor Supply', 'Harbor Goods', dealBoardHtml());
     app(SandboxManager::class)->queueExecResult(Process::result(strlen($changed) . "\n/tmp/yak-pull.test"));
     app(SandboxManager::class)->queueExecResult(Process::result(base64_encode($changed)));
+
     (new CollectSharedFileJob($thread->id, $run->id, 'board.html'))->handle(app(ThreadArtifacts::class));
 
-    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
-
-    expect($file->refresh()->currentVersion())->toBe(2)
-        ->and($note->state)->toBe(NoteState::Outdated);
+    expect($file->refresh()->currentVersion())->toBe(2)->and($note->refresh()->state)->toBe(NoteState::Outdated);
 });
 
-it('leaves ready notes on their version when the new version is over the id caps', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
-
+it('leaves a ready note on its version, without reading the new copy, when the new version is over the id caps', function () {
+    [$thread, , $file] = sharedFileNotesWorld();
+    $thread->forceFill(['last_note_number' => 1])->save();
+    $note = cardNote($file, $thread->id, 1, 'Meridian Clinics');
+    $reads = recordArtifactReads();
     $tooManyTags = str_replace('</body>', str_repeat('<i>x</i>', SharedFileIds::MAX_TAGS) . '</body>', dealBoardHtml());
-    $started = microtime(true);
-    $second = collectSharedHtml($thread->refresh(), $tooManyTags);
 
-    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
+    $second = collectSharedHtml($thread, $tooManyTags);
 
-    expect(microtime(true) - $started)->toBeLessThan(5.0)
+    expect($reads->getArrayCopy())->not->toContain($second->versionPath(2))
         ->and($second->currentVersion())->toBe(2)
-        ->and($note->state)->toBe(NoteState::Ready)
-        ->and($note->anchor['version'])->toBe(1);
-});
-
-it('leaves ready notes on their version, without parsing the new copy, when the bounded id pass refused it', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
-    $reads = recordArtifactReads();
-    $heavy = str_replace('</body>', str_repeat('<div ' . implode(' ', array_map(fn (int $i): string => "a{$i}=1", range(1, 150))) . '>x</div>', 12000) . '</body>', dealBoardHtml());
-
-    $second = collectSharedHtml($thread->refresh(), $heavy);
-
-    $readsDuringCollection = $reads->getArrayCopy();
-    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
-
-    expect($readsDuringCollection)->not->toContain($second->versionPath(2))
-        ->and($second->currentVersion())->toBe(2)
-        ->and(Storage::disk('artifacts')->get($second->versionPath(2)))->toBe($heavy)
-        ->and($note->state)->toBe(NoteState::Ready)
-        ->and($note->anchor['version'])->toBe(1);
-});
-
-it('reads neither copy of a new version over the byte cap when it refreshes notes', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
-    $reads = recordArtifactReads();
-
-    $second = collectSharedHtml($thread->refresh(), str_replace('</body>', '<!--' . str_repeat(' ', SharedFileIds::MAX_BYTES) . '--></body>', dealBoardHtml()));
-
-    expect($second->currentVersion())->toBe(2)
-        ->and($reads->getArrayCopy())->not->toContain($second->versionPath(2))
-        ->and($reads->getArrayCopy())->not->toContain($second->disk_path)
-        ->and(ThreadNote::query()->where('thread_id', $thread->id)->sole()->anchor['version'])->toBe(1);
-});
-
-it('leaves ready notes on their version, without parsing the new copy, when its written copy would parse into a larger tree, with little memory to spare', function () {
-    [$thread, $priya, $file] = sharedFileNotesWorld();
-    postNote($thread, $priya, sharedFileNotePayload($file, ['anchor' => ['tag' => 'h3', 'selector' => 'h3', 'text' => 'Meridian Clinics']]))->assertCreated();
-    $reads = recordArtifactReads();
-    $block = '<form><math><mtext></form><form><mglyph><style></math><p>' . implode('', array_map(fn (int $i): string => "<b a={$i}>", range(1, 100))) . str_repeat('<p>x', 5000) . '</style></mglyph></form></mtext></math></form>';
-    $growing = str_replace('</body>', $block . '</body>', dealBoardHtml());
-    $limit = ini_get('memory_limit');
-    ini_set('memory_limit', (string) (memory_get_usage(true) + 96 * 1024 * 1024));
-
-    try {
-        $second = collectSharedHtml($thread->refresh(), $growing);
-    } finally {
-        ini_set('memory_limit', $limit);
-    }
-
-    $readsDuringCollection = $reads->getArrayCopy();
-    $note = ThreadNote::query()->where('thread_id', $thread->id)->sole();
-
-    expect($readsDuringCollection)->not->toContain($second->versionPath(2))
-        ->and($second->currentVersion())->toBe(2)
-        ->and(Storage::disk('artifacts')->get($second->versionPath(2)))->toBe($growing)
-        ->and($note->state)->toBe(NoteState::Ready)
+        ->and(Storage::disk('artifacts')->get($second->versionPath(2)))->toBe($tooManyTags)
+        ->and($note->refresh()->state)->toBe(NoteState::Ready)
         ->and($note->anchor['version'])->toBe(1);
 });

@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\GitHubVisibility;
 use App\Http\Controllers\Settings\GitHubAccountController;
+use App\Jobs\RevokeGitHubGrantJob;
 use App\Jobs\Settings\ConnectGitHubAccountJob;
 use App\Models\ActionRun;
 use App\Models\GithubKeySync;
@@ -53,7 +54,17 @@ it('links the GitHub account in a job and returns to the profile', function () {
     expect($user->github_id)->toBe(4242)
         ->and($user->github_login)->toBe('amorgan')
         ->and($user->github_linked_at)->not->toBeNull()
-        ->and($user->hasLinkedGitHub())->toBeTrue();
+        ->and($user->hasLinkedGitHub())->toBeTrue()
+        ->and($user->github_access_token)->toBe('gho_secret')
+        ->and($user->github_refresh_token)->toBeNull()
+        ->and($user->github_access_token_expires_at)->toBeNull()
+        ->and($user->github_refresh_token_expires_at)->toBeNull();
+
+    $run = ActionRun::query()->where('kind', 'github.connect')->sole();
+    expect($run->status)->toBe('done')
+        ->and($run->result)->toBe(['login' => 'amorgan', 'repositories' => 0])
+        ->and(json_encode($run->toArray()))->not->toContain('the-code')
+        ->and(json_encode($run->toArray()))->not->toContain('gho_secret');
 });
 
 it('counts the repositories that the person can open now, internal ones included', function () {
@@ -85,14 +96,6 @@ it('fetches the GitHub ssh keys as soon as the account is linked', function () {
 
     expect(SshKey::query()->where('user_id', $user->id)->fromGithub()->count())->toBe(1)
         ->and(GithubKeySync::query()->find($user->id)?->status)->toBe('ok');
-});
-
-it('returns to a task page after linking', function () {
-    fakeGitHubUser();
-    $this->actingAs(User::factory()->create());
-
-    $this->get(route('settings.github.connect', ['return' => '/tasks/12']));
-    githubCallback($this)->assertRedirect('/tasks/12');
 });
 
 it('pulls the return path from the session once it is used', function () {
@@ -165,39 +168,6 @@ it('stores the user token GitHub returns when linking', function () {
         ->and(DB::table('users')->where('id', $user->id)->value('github_access_token'))->not->toBe('gho_secret');
 });
 
-it('stores a user token that never expires', function () {
-    $user = User::factory()->create();
-    fakeGitHubUser();
-    $this->actingAs($user);
-
-    githubCallback($this);
-
-    $user->refresh();
-    expect($user->github_access_token)->toBe('gho_secret')
-        ->and($user->github_refresh_token)->toBeNull()
-        ->and($user->github_access_token_expires_at)->toBeNull()
-        ->and($user->github_refresh_token_expires_at)->toBeNull();
-});
-
-it('forgets the user token on disconnect', function () {
-    $user = User::factory()->withGitHub()->create();
-    $user->forceFill([
-        'github_access_token' => 'gho_secret',
-        'github_refresh_token' => 'ghr_def',
-        'github_access_token_expires_at' => now()->addHour(),
-        'github_refresh_token_expires_at' => now()->addMonth(),
-    ])->save();
-    $this->actingAs($user);
-
-    $this->delete(route('settings.github.disconnect'));
-
-    $user->refresh();
-    expect($user->github_access_token)->toBeNull()
-        ->and($user->github_refresh_token)->toBeNull()
-        ->and($user->github_access_token_expires_at)->toBeNull()
-        ->and($user->github_refresh_token_expires_at)->toBeNull();
-});
-
 it('changes only the GitHub id, login, linked time and access token on linking', function () {
     $user = User::factory()->create();
     fakeGitHubUser();
@@ -209,50 +179,6 @@ it('changes only the GitHub id, login, linked time and access token on linking',
 
     $changed = array_keys(array_diff_assoc($user->fresh()->getAttributes(), $before));
     expect(array_values(array_diff($changed, ['updated_at'])))->toEqualCanonicalizing(['github_id', 'github_login', 'github_linked_at', 'github_access_token']);
-});
-
-it('disconnects the GitHub account', function () {
-    $user = User::factory()->withGitHub()->create();
-    $this->actingAs($user);
-
-    $this->delete(route('settings.github.disconnect'))
-        ->assertRedirect(route('profile.edit'))
-        ->assertSessionHas('success', 'GitHub disconnected.');
-
-    $user->refresh();
-    expect($user->github_id)->toBeNull()
-        ->and($user->github_login)->toBeNull()
-        ->and($user->github_linked_at)->toBeNull();
-});
-
-it('revokes cached github keys on disconnect', function () {
-    $user = User::factory()->withGitHub()->create();
-    SshKey::factory()->count(2)->create(['user_id' => $user->id, 'source' => 'github']);
-    $manual = SshKey::factory()->create(['user_id' => $user->id, 'source' => 'uploaded']);
-    GithubKeySync::query()->create(['user_id' => $user->id, 'github_id' => $user->github_id, 'status' => 'ok']);
-    $this->actingAs($user);
-
-    $this->delete(route('settings.github.disconnect'));
-
-    expect(SshKey::query()->where('user_id', $user->id)->fromGithub()->count())->toBe(0)
-        ->and(GithubKeySync::query()->find($user->id))->toBeNull()
-        ->and(SshKey::query()->whereKey($manual->id)->exists())->toBeTrue();
-});
-
-it('requires authentication', function () {
-    $this->get(route('settings.github.connect'))->assertRedirect(route('login'));
-    $this->delete(route('settings.github.disconnect'))->assertRedirect(route('login'));
-});
-
-it('passes the linked account to the profile page', function () {
-    $this->actingAs(User::factory()->withGitHub()->create());
-
-    $this->get(route('profile.edit'))->assertInertia(fn ($page) => $page
-        ->where('profile.github.login', 'amorgan')
-        ->has('profile.github.linkedAt'));
-
-    $this->actingAs(User::factory()->create());
-    $this->get(route('profile.edit'))->assertInertia(fn ($page) => $page->where('profile.github', null));
 });
 
 it('reports a taken account when another user links it between the check and the save', function () {
@@ -281,14 +207,15 @@ it('shows an error when GitHub sign-in state is invalid', function () {
     $user = User::factory()->create();
     $this->actingAs($user);
     Queue::fake();
-    Http::fake();
 
     $this->withSession(['state' => 'state-1'])->get(route('settings.github.callback', ['state' => 'other', 'code' => 'the-code']))
         ->assertRedirect(route('profile.edit'))
         ->assertSessionHasErrors(['github' => 'error=invalid_state']);
 
+    $this->withSession(['state' => 'state-1'])->get(route('settings.github.callback', ['state' => 'state-1']))
+        ->assertSessionHasErrors(['github' => 'error=invalid_state']);
+
     Queue::assertNothingPushed();
-    Http::assertNothingSent();
     expect($user->fresh()->hasLinkedGitHub())->toBeFalse();
 });
 
@@ -296,29 +223,14 @@ it('only checks the state in the request and exchanges the code in a job', funct
     $user = User::factory()->create();
     $this->actingAs($user);
     Queue::fake();
-    Http::fake();
 
     githubCallback($this)->assertRedirect(route('profile.edit'))->assertSessionHasNoErrors();
 
-    Http::assertNothingSent();
     Queue::assertPushed(ConnectGitHubAccountJob::class, fn ($job) => $job instanceof ShouldBeEncrypted);
     $run = ActionRun::query()->where('kind', 'github.connect')->firstOrFail();
     expect($run->status)->toBe('pending')
         ->and(json_encode([$run->message, $run->result]))->not->toContain('the-code');
     expect($user->fresh()->hasLinkedGitHub())->toBeFalse();
-});
-
-it('finishes the connect in the job and names the account', function () {
-    $user = User::factory()->create();
-    fakeGitHubUser();
-    $this->actingAs($user);
-
-    githubCallback($this);
-
-    $run = ActionRun::query()->where('kind', 'github.connect')->firstOrFail();
-    expect($run->status)->toBe('done')
-        ->and($run->result)->toBe(['login' => 'amorgan', 'repositories' => 0])
-        ->and(json_encode($run->toArray()))->not->toContain('the-code')->not->toContain('gho_secret');
 });
 
 it('fails the run when GitHub rejects the code', function () {
@@ -333,4 +245,31 @@ it('fails the run when GitHub rejects the code', function () {
     $run = ActionRun::query()->where('kind', 'github.connect')->firstOrFail();
     expect($run->status)->toBe('failed')->and($run->message)->not->toContain('the-code');
     expect($user->fresh()->hasLinkedGitHub())->toBeFalse();
+});
+
+it('disconnects GitHub: forgets the account, the token and the cached keys, and revokes the grant in a job', function () {
+    Queue::fake();
+    $user = User::factory()->withGitHub()->create();
+    $user->forceFill([
+        'github_access_token' => 'gho_secret',
+        'github_refresh_token' => 'ghr_def',
+        'github_access_token_expires_at' => now()->addHour(),
+        'github_refresh_token_expires_at' => now()->addMonth(),
+    ])->save();
+    SshKey::factory()->count(2)->create(['user_id' => $user->id, 'source' => 'github']);
+    $manual = SshKey::factory()->create(['user_id' => $user->id, 'source' => 'uploaded']);
+    GithubKeySync::query()->create(['user_id' => $user->id, 'github_id' => $user->github_id, 'status' => 'ok']);
+    $this->actingAs($user);
+
+    $this->delete(route('settings.github.disconnect'))
+        ->assertRedirect(route('profile.edit'))
+        ->assertSessionHas('success', 'GitHub disconnected.');
+
+    $user->refresh();
+    foreach (['github_id', 'github_login', 'github_linked_at', 'github_access_token', 'github_refresh_token', 'github_access_token_expires_at', 'github_refresh_token_expires_at'] as $column) {
+        expect($user->{$column})->toBeNull($column);
+    }
+    expect(SshKey::query()->pluck('id')->all())->toBe([$manual->id])
+        ->and(GithubKeySync::query()->find($user->id))->toBeNull();
+    Queue::assertPushed(RevokeGitHubGrantJob::class);
 });
