@@ -289,7 +289,9 @@ class ReviewBuilds
     private function giveUpEarlier(ReviewBuild $build): void
     {
         $earlier = $this->earlierThan($build);
-        $earlier->clone()->where('status', DeploymentStatus::Failed->value)->get()->each($this->giveUp(...));
+        $earlier->clone()->where('status', DeploymentStatus::Failed->value)->get()
+            ->reject(fn (ReviewBuild $failed): bool => $this->copiesWaitingFor($failed)->exists())
+            ->each($this->giveUp(...));
 
         if ($build->status !== DeploymentStatus::Hibernated) {
             return;
