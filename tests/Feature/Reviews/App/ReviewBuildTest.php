@@ -184,9 +184,12 @@ test('a build starts from the newest nightly build that the branch contains', fu
     }, ['c', 'd']);
     app(AppService::class)->shouldReceive('commitsBehind')->andReturnUsing(fn (int $installation, string $slug, string $base): int => $behind[$base[0]] ?? throw new RuntimeException('GitHub is down.'));
 
-    $start = $this->builds->startingPointOf(requestReviewBuild($this));
+    $build = requestReviewBuild($this);
+    $start = $this->builds->startingPointOf($build);
+    runReviewBuild($build);
 
-    expect($start?->id)->toBe($expected === null ? null : $nightly[$expected]->id);
+    expect($start?->id)->toBe($expected === null ? null : $nightly[$expected]->id)
+        ->and(implode("\n", $this->ran))->toContain('incus copy ' . ($start->container_name ?? 'yak-tpl-acme-widgets/ready-v4') . " {$build->container_name}");
 })->with([
     'the branch has both' => [['c' => 0, 'd' => 0], 1],
     'the branch is older than the last night' => [['c' => 0, 'd' => 3], 0],
