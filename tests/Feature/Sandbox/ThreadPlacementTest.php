@@ -963,6 +963,36 @@ test('no route is saved without a choice', function (): void {
     expect(ThreadPlacement::query()->pluck('thread_id')->all())->toBe([$asksTwice->id]);
 });
 
+test('a start that made no sandbox leaves no route, also after the next server took the thread', function (ThreadSandboxState $state): void {
+    threadRunner('runner-1');
+    threadRunner('runner-2', load: 2.0);
+    $thread = newThread(['sandbox_state' => $state]);
+    takesPlace($thread);
+    takesPlace($thread);
+    app(SandboxPlacement::class)->avoid($thread, 'runner-1');
+    app(SandboxCapacity::class)->leavePlace($thread);
+
+    expect(ThreadPlacement::query()->exists())->toBeFalse();
+
+    takesPlace($thread);
+    $thread->forceFill(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'yak-thread-1'])->save();
+    app(SandboxCapacity::class)->leavePlace($thread);
+
+    expect(ThreadPlacement::query()->pluck('server')->all())->toBe(['runner-2'])
+        ->and(routeOf($thread)[2]['runner-1'])->toBe('A start failed there before');
+})->with(['a first sandbox' => ThreadSandboxState::None, 'a new sandbox for an old thread' => ThreadSandboxState::Destroyed]);
+
+test('a first start whose worker died leaves no second route', function (): void {
+    threadRunner('runner-1');
+    $thread = newThread();
+    takesPlace($thread);
+    $this->travel(11)->minutes();
+    runnerReading('runner-1');
+    takesPlace($thread);
+
+    expect(ThreadPlacement::query()->where('thread_id', $thread->id)->count())->toBe(1);
+});
+
 test('a route that cannot be saved does not stop the start', function (): void {
     Exceptions::fake();
     threadRunner('runner-1');

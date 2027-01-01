@@ -18,6 +18,7 @@ use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Stacks\ChildAwakeLimit;
 use App\Services\Threads\Contracts\SandboxManager;
+use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Cache\Lock;
 use Illuminate\Database\Eloquent\Builder;
@@ -182,6 +183,11 @@ class SandboxCapacity
                 return;
             }
 
+            // A first sandbox that is asked for again never ran, so its earlier routes led nowhere.
+            if ($thread->sandbox_state === ThreadSandboxState::None) {
+                ThreadPlacement::query()->where('thread_id', $thread->id)->delete();
+            }
+
             ThreadPlacement::query()->create([
                 'thread_id' => $thread->id,
                 'server' => $server,
@@ -211,7 +217,25 @@ class SandboxCapacity
      */
     public static function withoutPlace(Thread $thread): Thread
     {
+        if ($thread->place_taken_at !== null && ! $thread->isBoundToServer()) {
+            self::forgetPlacement($thread, $thread->place_taken_at);
+        }
+
         return $thread->forceFill(['place_taken_at' => null, ...($thread->isBoundToServer() ? [] : ['sandbox_host' => null])]);
+    }
+
+    /**
+     * A place that led to no sandbox sent nothing to its server. The route can be older than the place, because a start takes
+     * again the place that the line gave.
+     */
+    private static function forgetPlacement(Thread $thread, CarbonInterface $takenAt): void
+    {
+        rescue(fn () => ThreadPlacement::query()
+            ->where('thread_id', $thread->id)
+            ->where('created_at', '>=', $takenAt->copy()->subMinutes(self::RUNNER_PLACE_MINUTES))
+            ->latest('id')
+            ->first()
+            ?->delete());
     }
 
     /** The server on which the thread took a place for a sandbox that is not awake yet. Null when it holds none. */
