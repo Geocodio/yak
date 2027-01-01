@@ -148,12 +148,14 @@ test.describe('a thread on a phone that folds', () => {
         await input.click();
         await expect(page.getByTestId('thread-send')).toBeVisible();
         await expect.poll(async () => (await boxOf(composer)).height).toBeGreaterThan(resting + 50);
+        // Not a tap on the title: that opens its field, which takes the focus a moment later.
+        const tapOutside = () => page.getByTestId('thread-conversation-scroller').click({ position: { x: 5, y: 5 } });
         await input.fill('Half a message');
-        await page.getByTestId('thread-title').click({ position: { x: 1, y: 1 } });
+        await tapOutside();
         await expect(composer).toHaveAttribute('data-collapsed', 'false');
 
         await input.fill('');
-        await page.getByTestId('thread-conversation-scroller').click({ position: { x: 5, y: 5 } });
+        await tapOutside();
         await expect(composer).toHaveAttribute('data-collapsed', 'true');
     });
 
