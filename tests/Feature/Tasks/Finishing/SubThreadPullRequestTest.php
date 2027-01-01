@@ -1,6 +1,7 @@
 <?php
 
 use App\DataTransferObjects\RepositoryAccessResult;
+use App\Enums\ConflictFixState;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadSandboxState;
@@ -102,6 +103,24 @@ it('pushes a sub-thread before its sandbox goes, and counts a repository without
 
     expect([$pushesWhenRemoved, $resultsWhenRemoved])->toBe([1, 1]);
     Queue::assertPushed(ProcessCIResultJob::class, fn (ProcessCIResultJob $job): bool => $job->passed === true);
+});
+
+it('checks that a conflict fix holds the base branch before the sandbox goes', function () {
+    Queue::fake();
+    $collaborators = fakeAfterTurnCollaborators();
+    [, $run, $child] = tasksG7SubThreadTurn(['ci_system' => 'none']);
+    $row = ThreadRepository::query()->updateOrCreate(['thread_id' => $child->id, 'repo' => $child->repo], [
+        ...ThreadRepository::factory()->withPullRequest(214)->raw(['thread_id' => $child->id, 'repo' => $child->repo]),
+        'branch' => 'yak/main-fix/docs', 'last_pushed_sha' => 'bbbbbbb2',
+        'conflict_fix_state' => ConflictFixState::Fixing, 'conflict_fix_run_id' => $run->id, 'conflict_fix_head_sha' => 'aaaaaaa1',
+    ]);
+    $sandboxes = app(SandboxManager::class);
+    $collaborators['sandbox']->shouldReceive('destroy')->once()->andReturnUsing(fn () => $sandboxes->destroy($child));
+
+    runFinisher($run, FinishRunYakTurnJob::class);
+
+    // A fix that counts as unresolved would keep the pushed commit here, and Yak would not try that commit again.
+    expect($row->refresh())->conflict_fix_state->toBeNull()->conflict_fix_head_sha->toBe('aaaaaaa1');
 });
 
 it('removes the sandbox also when the finisher fails', function () {
