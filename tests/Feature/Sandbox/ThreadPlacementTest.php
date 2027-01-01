@@ -1006,6 +1006,18 @@ test('a route in a repository that the admin cannot open has no title, repositor
         ->where('routing.threads.0.server', 'runner-1'));
 });
 
+test('a private thread that read a sensitive connection shows its title only to people who can open it', function (): void {
+    threadRunner('runner-1');
+    $owner = User::factory()->admin()->create();
+    $thread = readsSensitiveConnection(Thread::factory()->private()->create(['repo' => 'app', 'owner_user_id' => $owner->id, 'title' => 'Refund Jane Cooper']));
+    ThreadPlacement::factory()->for($thread)->create();
+
+    $this->actingAs(User::factory()->admin()->create())->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.title', 'Private thread')->where('routing.threads.0.url', null));
+    $this->actingAs($owner)->get(route('servers.index'))->assertInertia(fn (Assert $page) => $page
+        ->where('routing.threads.0.title', 'Refund Jane Cooper'));
+});
+
 test('routes are kept for 14 days', function (): void {
     ThreadPlacement::factory()->create(['created_at' => now()->subDays(15)]);
     $kept = ThreadPlacement::factory()->create(['created_at' => now()->subDays(13)]);

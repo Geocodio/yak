@@ -11,6 +11,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Sandboxes\SandboxPlacement;
 use App\Services\Threads\SandboxCapacity;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadNotificationGuard;
 use App\Services\Threads\WaitingPlace;
 
 /**
@@ -34,6 +35,7 @@ class ThreadRoutingData
         private readonly WaitingPlace $places,
         private readonly RepositoryPeople $people,
         private readonly ThreadAccess $access,
+        private readonly ThreadNotificationGuard $guard,
     ) {}
 
     /**
@@ -104,19 +106,25 @@ class ThreadRoutingData
     }
 
     /**
-     * An admin sees that a private thread is there. Only its repository can hide it.
+     * An admin sees the title of a private thread too, unless the thread read a sensitive connection: the title can hold its
+     * data. A repository that the admin cannot open hides everything.
      *
      * @return array{title: ?string, repo: ?string, isSubThread: bool, url: ?string}
      */
     private function thread(Thread $thread, User $viewer): array
     {
         $canSee = $this->people->canSeeThread($viewer, $thread);
+        $canOpen = $canSee && $this->access->canSee($viewer, $thread);
 
         return [
-            'title' => $canSee ? ($thread->title !== '' ? $thread->title : $thread->name) : null,
+            'title' => match (true) {
+                ! $canSee => null,
+                ! $canOpen && $this->guard->hidesContent($thread) => 'Private thread',
+                default => $thread->title !== '' ? $thread->title : $thread->name,
+            },
             'repo' => $canSee && ! $thread->isWorkspaceOnly() ? $thread->repo : null,
             'isSubThread' => $thread->isChild(),
-            'url' => $canSee && $this->access->canSee($viewer, $thread) ? route('threads.show', $thread) : null,
+            'url' => $canOpen ? route('threads.show', $thread) : null,
         ];
     }
 
