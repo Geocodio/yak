@@ -187,6 +187,7 @@ it('keeps the thread of a drafting run open when there is something else in it',
     expect($thread->refresh()->status)->toBe(ThreadStatus::Open);
 })->with([
     'no draft, only a report' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run) => $run->drafts()->delete()],
+    'the report of an earlier run' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run) => AutomationRun::factory()->result()->create(['automation_id' => $run->automation_id, 'thread_id' => $thread->id])],
     'a run that failed' => [fn (Thread $thread, TaskRun $turn, AutomationRun $run) => $run->update(['state' => AutomationRunState::Failed])],
     'a message of a person' => [fn (Thread $thread, TaskRun $turn) => ThreadTurnMessage::factory()->create(['task_run_id' => $turn->id, 'source' => 'thread', 'text' => 'Look again'])],
     'a comment of a teammate' => [fn (Thread $thread) => $thread->forceFill(['first_comment_at' => now()])->save()],

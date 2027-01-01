@@ -55,6 +55,8 @@ class NothingToDo
 
         return $run !== null
             && $run->drafts()->exists()
+            // A run can go on in the thread of an earlier one, whose report is read there.
+            && ! AutomationRun::query()->where('thread_id', $thread->id)->where('state', AutomationRunState::Result)->whereDoesntHave('drafts')->exists()
             && ! ThreadTurnMessage::query()->whereIn('task_run_id', $thread->runs()->select('id'))->whereIn('source', ['thread', ...TurnSpeaker::OUTSIDE_SOURCES])->exists()
             && $thread->first_comment_at === null
             && ! ThreadStar::query()->where('thread_id', $thread->id)->exists()
