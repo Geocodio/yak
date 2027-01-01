@@ -29,7 +29,7 @@ class ThreadPageRevision
             return;
         }
 
-        // Telling the pages is never a reason for the save that caused it to fail; they catch up by polling.
+        // Telling the pages is never a reason for the save that caused it to fail; they catch up with the next event.
         try {
             $holders = DB::table('thread_repositories')->where('pull_request_url', $pullRequestUrl)->pluck('thread_id')->unique()->all();
 

@@ -1,0 +1,59 @@
+import { expect, test } from '../support/yak.ts';
+
+/* A thread page reads its data again when an event says that it changed, and not on a timer. */
+
+const thread = '/threads/thread01';
+const stack = `${thread}/stack`;
+
+test('a page where nothing changes reads nothing again, also while sub-threads work', async ({ yak, page }) => {
+    await yak.open('thread/families/stack');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await page.clock.runFor(2_000);
+    await yak.waitForSent('GET', thread, 2);
+    const reads = () => [yak.sentTo('GET', thread).length, yak.sentTo('GET', stack).length];
+    const before = reads();
+
+    await page.clock.runFor(45_000);
+
+    expect(reads()).toEqual(before);
+});
+
+test('a published change reads the page and the stack again', async ({ yak, page }) => {
+    await yak.open('thread/families/stack');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await page.clock.runFor(2_000);
+    await yak.waitForSent('GET', thread, 2);
+    const before = [yak.sentTo('GET', thread).length, yak.sentTo('GET', stack).length];
+
+    await yak.announceChange();
+
+    await yak.waitForSent('GET', thread, before[0] + 1);
+    await yak.waitForSent('GET', stack, before[1] + 1);
+});
+
+test('the page of a sub-thread reads the stack again for a change of its main thread, and on a timer only while the socket is down', async ({ yak, page }) => {
+    const own = '/threads/cd000001/stack';
+    const parent = 'private-thread.thread01';
+    await yak.open('thread/families/sub-thread');
+    await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(true);
+    await page.clock.runFor(2_000);
+    const reads = () => yak.sentTo('GET', own).length;
+    const quiet = reads();
+    await page.clock.runFor(30_000);
+    expect(reads()).toBe(quiet);
+
+    const child = (state: string, step: string) => yak.live.send(parent, 'thread.event', { sequence: 900, type: 'child', data: { childThreadId: 'cd000002', state, step }, createdAt: '2026-03-02T09:31:00+00:00' });
+    child('working', 'Bash');
+    await yak.waitForSent('GET', own, quiet + 1);
+    // Another step of the same state changes no tab; the next state does, so its read is the only one that comes.
+    child('working', 'Read');
+    child('done', 'Read');
+    await yak.waitForSent('GET', own, quiet + 2);
+    await page.clock.runFor(1_000);
+    expect(reads()).toBe(quiet + 2);
+
+    await yak.live.goDown();
+    await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(false);
+    await page.clock.runFor(10_000);
+    await yak.waitForSent('GET', own, quiet + 3);
+});

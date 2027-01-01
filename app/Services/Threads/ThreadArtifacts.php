@@ -188,6 +188,11 @@ class ThreadArtifacts
         } catch (Throwable $exception) {
             report($exception);
         }
+
+        // Files of a turn are copied after the event that ended it, so open pages need an event of their own.
+        if ($shared !== []) {
+            ThreadShowChanged::publish($thread->id);
+        }
     }
 
     /**

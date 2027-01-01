@@ -144,7 +144,7 @@ Teleport uses the same store. Moving a thread to the user's computer commits the
 
 ## Realtime
 
-`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
+`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. A thread page reads its props, its stack and its pull requests again when an event says that they changed (`ThreadShowChanged`), not on a timer, so whatever changes what the page shows must publish one. Only open pull requests are also read once a minute, because GitHub can miss a webhook. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
 
 ## Channels and drivers
 

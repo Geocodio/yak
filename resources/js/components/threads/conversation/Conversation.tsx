@@ -329,8 +329,6 @@ export function Conversation({ lead = null, holds = NO_HOLDS, canAddDetails = tr
             jumpToNewest();
         }
     }, [unsent.length, jumpToNewest]);
-    // New files arrive after a turn ends; the card appears without a reload.
-    usePoll(10_000, { only: ['sharedFiles'] });
     const isWalkthroughWorking = walkthrough?.isRecording === true || walkthrough?.isRendering === true;
     const walkthroughPoll = usePoll(4000, { only: ['walkthrough', 'earlierWalkthroughs'] }, { autoStart: false });
 

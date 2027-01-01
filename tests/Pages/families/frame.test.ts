@@ -45,7 +45,7 @@ test('keeps the output closed in the address when a reload that started while it
     await frame.getByTestId('shared-file-open').click();
     await expect(frame.getByTestId('thread-dock')).toBeVisible();
 
-    // The poll of the shared files starts with the output open in the address, and its answer waits until after Back.
+    // The page reads its props again with the output open in the address, and the answer waits until after Back.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
     yak.answer('GET', '/threads/cd000001', async (sent) => {
@@ -54,8 +54,13 @@ test('keeps the output closed in the address when a reload that started while it
         }
     });
     const reloads = yak.sentTo('GET', '/threads/cd000001').length;
-    await page.clock.fastForward(10_000);
-    await expect.poll(() => yak.sentTo('GET', '/threads/cd000001').length).toBeGreaterThan(reloads);
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.cd000001')).toBe(true);
+    const { latestSequence } = savedPage('thread/families/sub-thread').answers!['/threads/cd000001/events'] as { latestSequence: number };
+    yak.live.send('private-thread.cd000001', 'thread.event', { sequence: latestSequence + 1, type: 'thread', data: { status: 'open', sandboxState: 'running', runnerState: 'idle', blockedReason: null, showKey: 'changed' }, createdAt: '2026-03-02T09:31:00+00:00' });
+    await expect(async () => {
+        await page.clock.runFor(500);
+        expect(yak.sentTo('GET', '/threads/cd000001').length).toBeGreaterThan(reloads);
+    }).toPass();
     await frame.getByTestId('panel-frame-back').click();
     await expect(frame.getByTestId('thread-composer-input')).toBeVisible();
     release();

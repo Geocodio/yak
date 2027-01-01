@@ -203,8 +203,7 @@ test.describe('with room for both', () => {
         const versions = yak.props.sharedFiles.find((file: { id: string }) => file.id === invoices).versions;
         versions.push({ ...versions.at(-1), version: versions.at(-1).version + 1, createdAt: new Date(Date.parse(versions.at(-1).createdAt) + 60_000).toISOString() });
         yak.append('entry', { role: 'assistant', messageId: 'reply-2', blocks: [{ type: 'text', text: 'Done', html: '<p>Done</p>' }] });
-        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-        await page.clock.runFor(30_000);
+        await yak.announceChange();
         await expect(page.getByTestId('thread-dock-new-picture')).toBeVisible();
         await expect(page.getByTestId('thread-dock')).toHaveCount(0);
 
