@@ -481,7 +481,7 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 
 | Requirement | Notes |
 |---|---|
-| Debian | Like the main server, x86-64. |
+| Debian | Like the main server, x86-64, with the `contrib` section enabled. |
 | Disk | A disk or partition of its own for sandboxes is recommended. Without one the runner uses a file pool. |
 | SSH | As `root`. |
 | Network | A public IPv4 address. UDP 51820 gets through in both directions between the two servers. The playbook opens it in UFW; open it in your provider's firewall too. |
@@ -523,6 +523,8 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
    A runner changes the settings of the containers. With an image that does not run yet, a new worker container starts beside the running one, and the run does not wait for it to stop. With the tag that already runs (or with no tag, after a run without one), the run replaces the only worker container: it waits for the running jobs, which can take up to an hour, and queued jobs do not start meanwhile.
 
    Adding or removing a runner also restarts Redis and the broker on the main server.
+
+The first run may reboot a new runner once. ZFS needs the headers of the running kernel, and Debian drops those of old kernels. The playbook then installs the current kernel, reboots and goes on. It never reboots the main server, or a runner that already has Incus or the sandbox pool: there it stops and says what to do.
 
 ### Check that it works
 
