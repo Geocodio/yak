@@ -641,21 +641,30 @@ class ThreadTurns
     {
         // Claude reads what follows `/compact` as wishes for the summary, so the news waits for the next message.
         if (preg_match('#^\s*/compact(\s|$)#', (string) $run->prompt) === 1) {
-            return $this->ownPromptWithAttachments($thread, $run);
+            return $this->withAttachments($thread, $run, (string) $run->prompt);
         }
 
         $fileNews = app(ProjectSandbox::class)->bringUpToDate($thread);
         $news = array_filter([ProjectRules::update($thread), $fileNews === null ? null : "[Yak: {$fileNews}]"]);
-        $prompt = $this->ownPromptWithAttachments($thread, $run);
+        $prompt = $this->withAttachments($thread, $run, (string) $run->prompt);
 
         // A slash command works only as the first word.
         return implode("\n\n", app(SlashCommands::class)->startsWithKnownCommand($thread, (string) $run->prompt) ? [$prompt, ...$news] : [...$news, $prompt]);
     }
 
-    private function ownPromptWithAttachments(Thread $thread, TaskRun $run): string
+    /**
+     * `$prompt` followed by the files of every message the turn started with, pushed into the sandbox. A waiting request
+     * and Yak's own notes keep their files on their own rows, which come before the prompt's row. A message steered into
+     * the turn comes after it and brings its own files.
+     */
+    public function withAttachments(Thread $thread, TaskRun $run, string $prompt): string
     {
-        $attachments = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->first()?->attachments->all() ?? [];
-        $prompt = (string) $run->prompt;
+        $promptId = ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('id');
+        $attachments = TaskAttachment::query()
+            ->whereIn('thread_turn_message_id', ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('id', '<=', $promptId ?? 0)->select('id'))
+            ->orderBy('id')
+            ->get()
+            ->all();
         $stager = new TaskAttachmentStager(ThreadShell::for($thread));
 
         // The prompt names files that were copied into the sandbox before the turn. A sandbox that was given up since took them along.
