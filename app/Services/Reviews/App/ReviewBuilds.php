@@ -235,9 +235,10 @@ class ReviewBuilds
             if ($build->status === DeploymentStatus::Destroyed || ($build->status === DeploymentStatus::Destroying && $changedAt->lt(now()->subMinutes(self::REMOVE_AFTER_MINUTES)))) {
                 RunReviewBuildJob::dispatch($build->id, 'remove');
             } elseif ($build->status === DeploymentStatus::Starting && $changedAt->lt(now()->subSeconds(ReviewStartLimit::LOST_SECONDS))) {
-                app(ReviewCopies::class)->fail($build, 'The build was interrupted.');
-                // Its worker was killed, so nothing stopped the sandbox. The row stays for its output.
+                // Its worker was killed, so nothing stopped the sandbox. It goes before a copy can be cloned from it, and the
+                // row stays for its output.
                 rescue(fn () => app(DeploymentContainerManager::class)->destroy($build));
+                app(ReviewCopies::class)->fail($build, 'The build was interrupted.');
                 $this->finished($build);
             } elseif ($isIdle && (
                 $build->template_version < (int) $build->repository->current_template_version

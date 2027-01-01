@@ -108,8 +108,9 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             // Read before the sandbox goes, which forgets what was killed.
             [$code, $note] = $this->explain($build, $exception, $deadline);
             $build->putState(['code' => $code, 'note' => $note]);
-            $copies->fail($build, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))));
+            // Before the build reads as failed, because a copy that waits is cloned from it then.
             $this->keepFailed($build, $containers);
+            $copies->fail($build, trim("{$note}\n\n" . ($code === 'too_slow' ? '' : ReviewCopyOutput::redact($exception->getMessage()))));
         }
 
         $builds->finished($build);
@@ -125,8 +126,8 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 
         $reason = sprintf('Yak stopped waiting after %s. “%s” was still busy.', self::minutes(now()->getTimestamp() - (int) ($build->review_state['started_at'] ?? now()->getTimestamp())), $this->busyStep($build));
         $build->putState(['code' => 'too_slow', 'note' => $reason]);
-        app(ReviewCopies::class)->fail($build, $reason);
         $this->keepFailed($build, app(DeploymentContainerManager::class));
+        app(ReviewCopies::class)->fail($build, $reason);
         app(ReviewBuilds::class)->finished($build);
     }
 

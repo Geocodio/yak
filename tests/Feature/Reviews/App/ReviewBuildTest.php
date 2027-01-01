@@ -27,6 +27,7 @@ use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\Reviews\App\ReviewCopyOutput;
 use App\Services\Reviews\App\ReviewStartLimit;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
@@ -514,6 +515,35 @@ test('a killed build names the busy step', function (): void {
 
     expect($build->fresh()->failure_reason)->toBe('Yak stopped waiting after 58 minutes. “Build this branch” was still busy.');
 });
+
+test('a build reads as failed only once its sandbox stopped', function (string $command, Closure $end): void {
+    $build = requestReviewBuild($this);
+    $during = null;
+    $this->commandAnswers["{$command} {$build->container_name}"] = function () use ($build, &$during): ProcessResult {
+        $during ??= $build->fresh()->status;
+
+        return Process::result('');
+    };
+
+    $end($this, $build);
+
+    expect($during)->toBe(DeploymentStatus::Starting)
+        ->and($build->fresh()->status)->toBe(DeploymentStatus::Failed);
+})->with([
+    'a command failed' => ['incus stop', function (object $test, ReviewBuild $build): void {
+        $test->commandFailures['make build'] = 'no space left';
+        runReviewBuild($build);
+    }],
+    'its worker was stopped' => ['incus stop', function (object $test, ReviewBuild $build): void {
+        app(ReviewCopies::class)->move($build, DeploymentStatus::Starting);
+        (new RunReviewBuildJob($build->id, 'build'))->failed(null);
+    }],
+    'its worker was lost' => ['incus delete --force', function (object $test, ReviewBuild $build): void {
+        app(ReviewCopies::class)->move($build, DeploymentStatus::Starting);
+        $test->travel(ReviewStartLimit::LOST_SECONDS + 1)->seconds();
+        $test->builds->sweep();
+    }],
+]);
 
 test('the previews of the team never see a build, and it goes with its pull request or when the repository becomes public', function (): void {
     $build = runReviewBuild(requestReviewBuild($this));
