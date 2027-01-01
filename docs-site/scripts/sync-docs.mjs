@@ -36,6 +36,7 @@ const DOCS_BASE = '/yak/docs';
 const PAGES = [
   { file: "concepts.md", title: "Concepts", description: "Threads, turns, tasks, sandboxes and Claude accounts, and how they relate.", group: "start", order: 1 },
   { file: "threads.md", title: "Threads", description: "Start a thread, steer Claude, read the thread page, and share or keep a thread private.", group: "work", order: 1 },
+  { file: "projects.md", title: "Projects", description: "Hold threads that belong together in one place, with shared files, instructions and decisions.", group: "work", order: 1.5 },
   { file: "multi-repo.md", title: "Multi-repo threads", description: "Work across several repositories in one thread, with one pull request per changed repository.", group: "work", order: 2 },
   { file: "sub-threads.md", title: "Sub-threads", description: "Split work into sub-threads that run side by side and report back to the parent.", group: "work", order: 3 },
   { file: "public-repos.md", title: "Public repos", description: "What a thread in a public repository can and cannot reach, and what the limits do not cover.", group: "work", order: 4 },
@@ -46,7 +47,7 @@ const PAGES = [
   { file: "claude-accounts.md", title: "Claude accounts", description: "Add Claude accounts, choose which one a thread uses, and handle usage limits.", group: "work", order: 9 },
   { file: "notifications.md", title: "Notifications", description: "Push notifications, Slack direct messages and email.", group: "work", order: 10 },
   { file: "mac-app.md", title: "Yak for Mac", description: "Install the Mac app, use Yak Quick and its hotkey, and get notifications and updates.", group: "work", order: 10.5 },
-  { file: "pr-review.md", title: "PR Review", description: "Let Yak review pull requests with line-level comments and a feedback dashboard.", group: "work", order: 11 },
+  { file: "pr-review.md", title: "PR Checks", description: "Let Yak check pull requests with line-level comments and a feedback dashboard.", group: "work", order: 11 },
   { file: "video-walkthroughs.md", title: "Video walkthroughs", description: "Recorded walkthroughs of UI, API, CLI and logic changes and the installation-wide video theme.", group: "work", order: 12 },
   { file: "dashboard.md", title: "Dashboard pages", description: "What each dashboard page shows.", group: "work", order: 13 },
   { file: "ask-yak.md", title: "Ask Yak", description: "Ask a quick question from any page, in a conversation that only you can read.", group: "work", order: 14 },

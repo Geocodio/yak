@@ -1,5 +1,5 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { Button } from '@geocodio/console-ui';
+import { Button, cn } from '@geocodio/console-ui';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useLiveProps } from '@/components/async/useLiveProps';
 import { ReviewListEmpty, ReviewListSkeleton, ReviewSections } from '@/components/reviews/ReviewRows';
@@ -15,6 +15,7 @@ import { connect as githubConnect } from '@/routes/settings/github';
 import { pollWhileVisible } from '@/threads/realtime/pollWhileVisible';
 import type { ReviewArrangement, ReviewFilterKey, ReviewListState, ReviewRow, SavedReviewView } from '@/types/reviewList';
 import type { PageProps } from '@/types/shared';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Picked = ReviewArrangement & { savedId: string | null };
 
@@ -87,7 +88,7 @@ export default function Index({ reviewList, savedViews }: Props) {
         field('repo', 'Repository', optionsOf(rows, (row) => [row.repo, row.repo], true)),
         field('author', 'Author', optionsOf(rows, (row) => [row.author.login, row.author.name])),
         field('state', 'State', optionsOf(rows, (row) => (row.isDraft ? ['draft', 'Draft'] : ['open', 'Open']))),
-        field('yak', "Yak's review", optionsOf(rows, (row) => [row.yakReview, YAK_REVIEWS[row.yakReview]])),
+        field('yak', "Yak's findings", optionsOf(rows, (row) => [row.yakReview, YAK_REVIEWS[row.yakReview]])),
     ];
     const filterNames = fields.filter((entry) => entry.value !== 'Any').map((entry) => `${entry.label}: ${entry.value}`);
     const clearFilters = () => change({ filters: {} });
@@ -121,6 +122,7 @@ export default function Index({ reviewList, savedViews }: Props) {
     ];
 
     const nobody = rows.filter((row) => row.isNobodys).length;
+    const entrance = useContentEntrance(reviewList.state === 'loading');
     const body = (): ReactNode => {
         if (reviewList.state === 'loading') {
             return <ReviewListSkeleton />;
@@ -172,7 +174,7 @@ export default function Index({ reviewList, savedViews }: Props) {
                 <h1 className="sr-only">Reviews</h1>
                 <ViewMenu title={title} sections={menu} filters={filterNames} onClearFilters={clearFilters} testId="reviews-view" />
             </header>
-            <div className="@container min-h-0 flex-1 overflow-auto">{body()}</div>
+            <div className={cn('@container min-h-0 flex-1 overflow-auto', entrance)}>{body()}</div>
             {isSaving && <SaveViewDialog arrangement={{ view, filters, group, order }} onSaved={(made) => setPicked({ view, filters, group, order, savedId: made.id })} onClose={() => setIsSaving(false)} />}
         </>
     );

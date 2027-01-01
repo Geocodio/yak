@@ -37,4 +37,6 @@ export type CapacitySuggestion = {
     from: string;
     to: string;
     series: { at: string; awake: number; memory: number }[];
+    /** How many servers take threads, when more than one does. The numbers here are about the main server. */
+    servers?: number;
 };

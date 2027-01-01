@@ -241,3 +241,10 @@ test('a new ask never deletes the sandbox of another person or a claimed one', f
     expect(SandboxWarmup::query()->orderBy('id')->pluck('id')->all())->toBe([$claimed->id, $someoneElses->id, $mine->id]);
     Queue::assertNotPushed(DeleteWarmSandboxJob::class);
 });
+
+test('threads on another server leave the room of the main server as it is', function () {
+    config(['yak.threads.awake_cap' => 2]);
+    Thread::factory()->count(2)->paused()->create(['sandbox_host' => 'runner-1']);
+
+    expect(app(WarmSandboxes::class)->request($this->person, $this->repository, 'tab-1'))->not->toBeNull();
+});

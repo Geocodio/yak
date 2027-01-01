@@ -4,7 +4,7 @@ use App\Http\Resources\Redesign\ThreadListTab;
 use App\Models\Thread;
 use App\Models\User;
 
-it('the open thread decides the tab', function () {
+it('the main thread of the open thread decides the tab', function () {
     $viewer = User::factory()->create();
     $mine = Thread::factory()->create(['created_by_user_id' => $viewer->id]);
     $theirs = Thread::factory()->create(['created_by_user_id' => User::factory()->create()->id]);
@@ -13,10 +13,8 @@ it('the open thread decides the tab', function () {
     expect(ThreadListTab::for($mine, $viewer))->toBe('mine')
         ->and(ThreadListTab::for($theirs, $viewer))->toBe('everyone')
         ->and(ThreadListTab::for($closed, $viewer))->toBe('closed');
-});
 
-it('a sub-thread is found under the tab of its main thread', function () {
-    $viewer = User::factory()->create();
+    // A sub-thread is found under the tab of its main thread.
     $root = Thread::factory()->create(['created_by_user_id' => $viewer->id]);
     $child = Thread::factory()->child($root)->create(['created_by_user_id' => null]);
     $strangersRoot = Thread::factory()->create(['created_by_user_id' => User::factory()->create()->id]);

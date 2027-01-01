@@ -10,7 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
 use Throwable;
 
 /**
- * Answers a `/yak review` comment: starts the review, or posts why none started. GitHub errors are retried, and
+ * Answers a `/yak check` comment: starts the review, or posts why none started. GitHub errors are retried, and
  * when every try fails the person is told to ask again, so the comment never goes unanswered.
  */
 class AnswerReviewRequestJob implements ShouldQueue
@@ -41,7 +41,7 @@ class AnswerReviewRequestJob implements ShouldQueue
         $pullRequest = $github->getPullRequestOrFail($installationId, $repository->github_full_name, $this->prNumber);
 
         $refusal = $pullRequest === null
-            ? 'No review started: GitHub did not return this pull request.'
+            ? 'No check started: GitHub did not return this pull request.'
             : $startSecondRound->forComment($repository, $pullRequest);
 
         if ($refusal !== null) {
@@ -60,7 +60,7 @@ class AnswerReviewRequestJob implements ShouldQueue
                 (int) config('yak.channels.github.installation_id'),
                 $repository->github_full_name,
                 $this->prNumber,
-                'No review started: GitHub did not answer. Try `/yak review` again in a few minutes.',
+                'No check started: GitHub did not answer. Try `/yak check` again in a few minutes.',
             );
         }
     }

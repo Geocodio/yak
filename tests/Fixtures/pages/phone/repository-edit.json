@@ -28,34 +28,9 @@
             "reviewCount": 0,
             "hasAnyThreads": true,
             "facets": {
-                "sources": [
-                    {
-                        "key": "sentry",
-                        "label": "Sentry",
-                        "count": 1
-                    }
-                ],
-                "starters": [
-                    {
-                        "key": "yak",
-                        "name": "Yak",
-                        "avatarUrl": null,
-                        "count": 1
-                    },
-                    {
-                        "key": "no_owner",
-                        "name": "No owner",
-                        "avatarUrl": null,
-                        "count": 1
-                    }
-                ],
-                "repos": [
-                    {
-                        "key": "a-repository-with-a-deliberately-long-slug-name",
-                        "count": 1,
-                        "workingCount": 0
-                    }
-                ]
+                "sources": [],
+                "starters": [],
+                "repos": []
             },
             "attentionCount": 0,
             "grouping": "state",
@@ -68,9 +43,13 @@
                 "state": "unreachable",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "errorFixes": [
                 {
-                    "id": "vxc3sf0k",
+                    "id": "wnr2a15d",
                     "title": "Fix flaky test: Tests\\Billing\\Integration\\Listeners\\SendMonthlyReportByEmailTest > it posts the alert",
                     "repo": "a-repository-with-a-deliberately-long-slug-name",
                     "workType": "change",
@@ -116,7 +95,6 @@
                     "errorOwner": null
                 }
             ],
-            "quietErrorCount": 0,
             "views": []
         },
         "nav": {
@@ -237,8 +215,8 @@
         "header": {
             "id": 2,
             "slug": "a-repository-with-a-deliberately-long-slug-name",
-            "name": "Quibusdam Itaque Ut",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "name": "Adipisci Quaerat",
+            "githubUrl": "https://github.com/acme/adipisci-quaerat",
             "isPublic": false,
             "isVisibilityUnknown": false,
             "isActive": true,
@@ -259,7 +237,7 @@
                 },
                 {
                     "slug": "review",
-                    "label": "PR review",
+                    "label": "Yak check",
                     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/settings/review"
                 },
                 {
@@ -301,11 +279,11 @@
         },
         "repository": {
             "slug": "a-repository-with-a-deliberately-long-slug-name",
-            "name": "Quibusdam Itaque Ut",
+            "name": "Adipisci Quaerat",
             "description": null,
             "agentInstructions": null,
-            "gitUrl": "https://github.com/acme/quibusdam-itaque-ut.git",
-            "path": "/home/yak/repos/quibusdam-itaque-ut",
+            "gitUrl": "https://github.com/acme/adipisci-quaerat.git",
+            "path": "/home/yak/repos/adipisci-quaerat",
             "defaultBranch": "main",
             "publicSiteUrl": null,
             "isActive": true,
@@ -322,7 +300,7 @@
             },
             "prReviewEnabled": false,
             "githubFullName": "acme/api",
-            "githubUrl": "https://github.com/acme/quibusdam-itaque-ut",
+            "githubUrl": "https://github.com/acme/adipisci-quaerat",
             "githubNameDiverged": true
         },
         "sentryDefaults": {
@@ -372,7 +350,7 @@
         },
         "publicLimits": null,
         "sandbox": {
-            "snapshot": "yak-tpl-quibusdam-itaque-ut/ready",
+            "snapshot": "yak-tpl-adipisci-quaerat/ready",
             "baseVersion": 15,
             "latestBaseVersion": 15
         },
@@ -411,7 +389,7 @@
                 "commitUrl": null,
                 "readAt": null,
                 "readError": null,
-                "directoryUrl": "https://github.com/acme/quibusdam-itaque-ut/tree/main/.yak",
+                "directoryUrl": "https://github.com/acme/adipisci-quaerat/tree/main/.yak",
                 "configPullRequest": null,
                 "files": [],
                 "values": {
@@ -434,7 +412,7 @@
         "actionRuns": []
     },
     "url": "/repos/a-repository-with-a-deliberately-long-slug-name/edit",
-    "version": "db4f9a26053727be33129224104db222",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",

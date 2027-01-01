@@ -186,6 +186,20 @@ test('the keys of the files do nothing while the app covers them', async ({ yak,
     await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
+test('a fold between parts with a gap opens from nothing, without a jump by the gap', async ({ yak, page }) => {
+    await openReview(yak);
+    const toggle = page.getByRole('button', { name: 'Why these cases?' });
+    await expect(toggle).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    const bar = page.getByTestId('review-cases');
+    const shut = (await bar.boundingBox())!.height;
+
+    await toggle.click();
+    await expect.poll(() => page.getByTestId('review-cases-why').evaluate((element) => element.closest('.fold')!.getAnimations().length)).toBeGreaterThan(0);
+
+    expect((await bar.boundingBox())!.height).toBeCloseTo(shut, 0);
+});
+
 test('a place in the app takes a question and a comment, which show below the app and under Questions', async ({ yak, page }) => {
     await openReview(yak);
     await expect(page.getByTestId('review-app-ask')).toBeEnabled();
@@ -205,7 +219,7 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-app-ask').click();
     await frame(page).getByRole('heading', { name: 'Monstera' }).click();
     await page.getByLabel('Comment', { exact: true }).fill('Show the nickname too.');
-    await page.getByRole('button', { name: 'Add to review' }).click();
+    await page.getByTestId('review-comment-editor').getByRole('button', { name: 'Add to review' }).click();
     expect((await yak.waitForSent('PUT', new RegExp('/comments/'))).body).toMatchObject({ quote: 'Monstera', is_kept: true });
     await expect(page.getByTestId('review-app-notes').getByTestId('review-draft-comment')).toContainText('Show the nickname too.');
 
@@ -215,6 +229,26 @@ test('a place in the app takes a question and a comment, which show below the ap
     await page.getByTestId('review-questions').getByRole('button', { name: 'App', exact: true }).click();
     await expect(tab(page, 'app')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('review-app-notes').getByTestId('review-question')).toBeVisible();
+});
+
+test('the notes below the app open smoothly to the height they keep, and scroll when they are long', async ({ yak, page }) => {
+    await openReview(yak, undefined, (props) => {
+        props.draft.comments = Array.from({ length: 12 }, (_, index) => ({ id: `note-${index}`, place: `app:/plants/${index}`, startLine: null, body: `Show nickname ${index} too.`, quote: `Plant ${index}`, state: 'kept', error: null }));
+    });
+    const notes = page.getByTestId('review-app-notes');
+    await expect(notes.getByRole('button', { name: /Show/ })).toBeVisible();
+    await page.addStyleTag({ content: ':root { --motion-fold: 1000s !important; }' });
+    await notes.getByRole('button', { name: /Show/ }).click();
+    const panel = notes.locator('.fold');
+    await expect.poll(() => panel.evaluate((element) => element.getAnimations().length)).toBeGreaterThan(0);
+    const target = await panel.evaluate((element) => parseFloat(getComputedStyle(element).getPropertyValue('--collapsible-panel-height')));
+
+    await panel.evaluate((element) => element.getAnimations().forEach((animation) => animation.finish()));
+
+    await expect.poll(async () => (await panel.boundingBox())!.height).toBeCloseTo(target, 0);
+    expect(target).toBeGreaterThan((await notes.boundingBox())!.height);
+    await notes.getByText('Show nickname 11 too.').scrollIntoViewIfNeeded();
+    await expect(notes.getByText('Show nickname 11 too.')).toBeInViewport();
 });
 
 test('the keyboard goes from the tabs to a case, and Escape leaves the pick and the editor', async ({ yak, page }) => {
@@ -304,7 +338,6 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     const state = await openReview(yak, undefined, (props) => {
         props.video = null;
     });
-    await expect(page.getByRole('button', { name: 'Watch it in the video' })).toHaveCount(0);
     yak.answer('POST', `${address}/video`, () => {
         state.video = { ...state.video, state: 'recording', step: 'film', startedAt: 1772443800 };
 
@@ -323,10 +356,22 @@ test('Yak records a video for a pull request that has none, and it shows on the 
     state.video = { ...state.video, state: 'ready', error: null, url: '/walkthroughs/k72fw102/video' };
     await page.clock.runFor(21_000);
     await expect(page.getByLabel('Video of this pull request')).toBeVisible();
+});
 
-    await tab(page, 'app').click();
-    await page.getByRole('button', { name: 'Watch it in the video' }).click();
-    await expect(tab(page, 'video')).toHaveAttribute('aria-selected', 'true');
+test('the row of links under the cases is there only when there is something to open', async ({ yak }) => {
+    await openReview(yak);
+    const { page } = yak;
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Why these cases?' })).toBeVisible();
+    await page.getByTestId('review-case').first().click();
+    await expect(page.getByTestId('review-cases-links').getByRole('button', { name: 'Show what Yak ran' })).toBeVisible();
+
+
+    await openReview(yak, (empty) => {
+        empty.cases = [];
+        empty.picking = { ...empty.picking, state: 'picking' };
+    });
+    await expect(page.getByTestId('review-cases-picking')).toBeVisible();
+    await expect(page.getByTestId('review-cases-links')).toHaveCount(0);
 });
 
 test('screenshots without a walkthrough stay, and Yak can record the video above them', async ({ yak, page }) => {

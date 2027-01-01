@@ -102,7 +102,7 @@ class StackListing
     }
 
     /**
-     * The threads whose last word is a failure. One that ran again after it, or whose checks passed since, has not failed.
+     * The threads whose last word is a failure. One that ran again after it, or whose CI passed since, has not failed.
      *
      * @param  array<int, int>  $ids
      * @return Collection<int, int>

@@ -3,11 +3,15 @@ import { Link, router } from '@inertiajs/react';
 import { Button, Menu, Skeleton, Tooltip, toast } from '@geocodio/console-ui';
 import { ChevronDown, ExternalLink, GitPullRequest, Globe, Video } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { SmoothHeight } from '@/components/SmoothHeight';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 import { NOTHING_TO_PUBLISH } from '@/commandPalette/pullRequestAvailability';
 import { RUN_KIND, useRunFailure, useThreadRun } from '@/components/threads/actions/threadActionRuns';
 import { OWN_MENU } from '@/components/threads/header/pullRequestFamily';
 import { usePullRequestFlow } from '@/components/threads/header/merge/PullRequestFlow';
 import { MenuLine, SinglePullRequestMenu } from '@/components/threads/header/merge/PullRequestMenu';
+import { ReviewPageLink } from '@/components/threads/header/merge/ReviewPageLink';
+import { reviewPageLabel } from '@/components/threads/header/merge/statusRows';
 import { ActionButton, Spinner } from '@/components/threads/header/merge/ui';
 import { show as showThread } from '@/routes/threads';
 import { store as storeMessage } from '@/routes/threads/messages';
@@ -165,13 +169,14 @@ export function PullRequestPill({ pullRequest, review, className }: { pullReques
 export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord = true, subThreadId, children }: { thread: ThreadData; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording: boolean; canRecord?: boolean; /** The sub-thread that has the pull request, when it is not this thread's own; null when nobody knows which. */ subThreadId?: string | null; /** More lines, before the small actions. */ children?: ReactNode }) {
     const flow = usePullRequestFlow();
     const row = flow.data?.pullRequests.find((candidate) => candidate.number === pullRequest.number) ?? null;
+    const entrance = useContentEntrance(row === null);
     const recordWalkthrough = () => {
         flow.setOpenMenu(null);
         requestWalkthrough(thread.id, 'record_walkthrough', false);
     };
 
     if (row !== null) {
-        return <SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu>;
+        return <div className={entrance}><SinglePullRequestMenu row={row} canDrive={flow.data?.canDrive ?? false} isRecording={isRecording} isRecordingBlocked={thread.runnerState === 'busy'} onRecordWalkthrough={canRecord ? recordWalkthrough : undefined}>{children}</SinglePullRequestMenu></div>;
     }
 
     // The server knows the pull requests that this thread can merge. One of a sub-thread in the same repository merges there.
@@ -203,6 +208,7 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
                 )}
             </div>
             )}
+            {pullRequest.state !== 'closed' && <ReviewPageLink url={pullRequest.url} label={reviewPageLabel(pullRequest.state ?? 'open')} className="w-full" wrapperClassName="flex px-3.5 pb-3 max-lg:px-5" />}
             {/* The phone's sheet stands on the bottom edge, so it keeps the height it will have. */}
             {flow.error === null && !isApart && (
                 <div aria-hidden className="hidden flex-col gap-4 px-5 pt-2 pb-4 max-lg:flex">
@@ -226,7 +232,7 @@ export function PullRequestDetails({ thread, pullRequest, isRecording, canRecord
 }
 
 /** The header action once a PR exists: the PR link, and the arrow that opens the menu to merge, draft, record a walkthrough or open it on GitHub. */
-export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false }: { thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
+export function ViewPullRequestButton({ thread, pullRequest, review = null, isRecording = false, canRecord = true }: { canRecord?: boolean; thread: ThreadData; review?: PullRequestReview | null; pullRequest: { number: number; url: string; state?: 'open' | 'merged' | 'closed' }; isRecording?: boolean }) {
     const flow = usePullRequestFlow();
     const isOpenMenu = flow.openMenu === OWN_MENU;
     const popupRef = useRef<HTMLDivElement>(null);
@@ -249,7 +255,9 @@ export function ViewPullRequestButton({ thread, pullRequest, review = null, isRe
                     <Popover.Positioner side="bottom" align="end" sideOffset={6} className="z-50 outline-none">
                         <Popover.Popup ref={popupRef} initialFocus={(openType) => openType === 'keyboard' || popupRef.current} className="ui-floating w-[20.625rem] max-w-[calc(100vw-24px)] overflow-hidden rounded-[10px] border border-hair-strong bg-panel text-[13px] text-body shadow-overlay outline-none" data-testid="pull-request-popup">
                             <Popover.Title className="sr-only">Pull request #{pullRequest.number}</Popover.Title>
-                            <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} />
+                            <SmoothHeight>
+                                <PullRequestDetails thread={thread} pullRequest={pullRequest} isRecording={isRecording} canRecord={canRecord} />
+                            </SmoothHeight>
                         </Popover.Popup>
                     </Popover.Positioner>
                 </Popover.Portal>

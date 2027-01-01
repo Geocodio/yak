@@ -13,6 +13,7 @@ import (
 type Handler struct {
 	Client        YakClient
 	Resolver      ContainerResolver
+	Networks      []SandboxNetwork // the network of the main server first, then those of the runner servers
 	Dial          func(address string) (net.Conn, error)
 	WaitTimeout   time.Duration // how long a sandbox may stay in "waiting"
 	PollEvery     time.Duration // wake re-ask interval
@@ -78,6 +79,10 @@ func (h *Handler) waitUntilReady(ctx context.Context, address string, client net
 			say(client, "this thread is closed")
 
 			return
+		case "server_unreachable":
+			say(client, "the server of this sandbox does not answer, try again shortly")
+
+			return
 		case "push_right_held":
 			say(client, "Yak could not lock the push right of this private thread, so no shell opened. Try again in a minute.")
 
@@ -97,7 +102,7 @@ func (h *Handler) spliceTo(ctx context.Context, address string, reply WakeReply,
 		return
 	}
 
-	ip, err := h.Resolver.Resolve(ctx, *reply.Container)
+	ip, err := h.sandboxAddress(ctx, reply)
 	if err != nil {
 		say(client, "could not find the sandbox address")
 
@@ -132,6 +137,28 @@ func (h *Handler) spliceTo(ctx context.Context, address string, reply WakeReply,
 	_ = client.Close()
 	_ = upstream.Close()
 	<-finished
+}
+
+// sandboxAddress asks Incus about a sandbox of the main server, also when Yak named an address there: Incus knows the
+// current one. A sandbox of a runner server is known by its address only, which must lie in the network of a runner.
+func (h *Handler) sandboxAddress(ctx context.Context, reply WakeReply) (string, error) {
+	if reply.Address == nil {
+		return h.Resolver.Resolve(ctx, *reply.Container)
+	}
+
+	ip := net.ParseIP(*reply.Address)
+	for index, network := range h.Networks {
+		if !network.Holds(ip) {
+			continue
+		}
+		if index == 0 {
+			return h.Resolver.Resolve(ctx, *reply.Container)
+		}
+
+		return ip.String(), nil
+	}
+
+	return "", errors.New("the address lies in no sandbox network")
 }
 
 func (h *Handler) dialWithRetry(ctx context.Context, target string) net.Conn {

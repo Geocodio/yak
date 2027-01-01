@@ -45,53 +45,32 @@ afterEach(function () {
     TaskContext::clear();
 });
 
-test('records usage with task attribution', function () {
+it('records one row for a prompt event, with the task, the tokens and the cost', function () {
     $task = YakTask::factory()->create();
     TaskContext::set($task);
 
-    app(RecordAiUsage::class)->handle(makeAgentPromptedEvent());
-
-    $row = AiUsage::latest('id')->first();
-    expect($row)->not->toBeNull();
-    expect($row->yak_task_id)->toBe($task->id);
-    expect($row->model)->toBe('claude-haiku-4-5-20251001');
-    expect($row->provider)->toBe('anthropic');
-    expect($row->agent_class)->toBe(PersonalityAgent::class);
-    expect($row->prompt_tokens)->toBe(1000);
-    expect($row->completion_tokens)->toBe(500);
-    expect($row->invocation_id)->toBe('inv_test_123');
-    // input = 1000 / 1M * 1.00 = 0.001
-    // output = 500 / 1M * 5.00 = 0.0025
-    // total = 0.0035
-    expect((float) $row->cost_usd)->toBe(0.0035);
-});
-
-test('records usage without task when context is empty', function () {
-    app(RecordAiUsage::class)->handle(makeAgentPromptedEvent());
-
-    $row = AiUsage::latest('id')->first();
-    expect($row)->not->toBeNull();
-    expect($row->yak_task_id)->toBeNull();
-});
-
-test('records zero cost and still persists row for unknown model', function () {
-    app(RecordAiUsage::class)->handle(makeAgentPromptedEvent(model: 'claude-not-a-model'));
-
-    $row = AiUsage::latest('id')->first();
-    expect($row->model)->toBe('claude-not-a-model');
-    expect((float) $row->cost_usd)->toBe(0.0);
-    expect($row->prompt_tokens)->toBe(1000);
-});
-
-test('listener is registered for AgentPrompted event', function () {
-    $listeners = app('events')->getRawListeners()[AgentPrompted::class] ?? [];
-    expect($listeners)->toContain(RecordAiUsage::class . '@handle');
-});
-
-test('an AgentPrompted event is recorded exactly once', function () {
-    // The listener is auto-discovered from app/Listeners; an explicit
-    // Event::listen() on top of that used to write every call twice.
     event(makeAgentPromptedEvent());
 
-    expect(AiUsage::count())->toBe(1);
+    expect(AiUsage::query()->count())->toBe(1)
+        ->and(AiUsage::query()->first())
+        ->yak_task_id->toBe($task->id)
+        ->model->toBe('claude-haiku-4-5-20251001')
+        ->provider->toBe('anthropic')
+        ->agent_class->toBe(PersonalityAgent::class)
+        ->prompt_tokens->toBe(1000)
+        ->completion_tokens->toBe(500)
+        ->invocation_id->toBe('inv_test_123')
+        // 1000 tokens in at $1 and 500 out at $5 per million.
+        ->and((float) AiUsage::query()->value('cost_usd'))->toBe(0.0035);
+});
+
+it('records a call of an unknown model outside a task, without a cost', function () {
+    app(RecordAiUsage::class)->handle(makeAgentPromptedEvent(model: 'claude-not-a-model'));
+
+    $row = AiUsage::query()->sole();
+
+    expect($row->yak_task_id)->toBeNull()
+        ->and($row->model)->toBe('claude-not-a-model')
+        ->and($row->prompt_tokens)->toBe(1000)
+        ->and((float) $row->cost_usd)->toBe(0.0);
 });

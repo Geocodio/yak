@@ -53,7 +53,7 @@ export function ReviewWaitTip({ status }: { status: ReviewStatus }) {
                 <Popover.Positioner anchor={besideSurface} side="top" sideOffset={8} collisionPadding={12} className="z-50 outline-none">
                     <Popover.Popup initialFocus={false} className="ui-floating w-[280px] max-w-[calc(100vw-24px)] rounded-card border border-hair bg-panel px-3 py-2 text-[12px] leading-[18px] text-muted shadow-overlay outline-none" data-testid="review-wait-tip">
                         <Popover.Title render={<div />}><TipTitle>Why wait?</TipTitle></Popover.Title>
-                        <Popover.Description render={<div />}>Yak reviews once the thread has been quiet for 10 minutes, so it checks finished work and not every push. A new push, message or turn restarts the wait.</Popover.Description>
+                        <Popover.Description render={<div />}>Yak checks once the thread has been quiet for 10 minutes, so it looks at finished work and not every push. A new push, message or turn restarts the wait.</Popover.Description>
                     </Popover.Popup>
                 </Popover.Positioner>
             </Popover.Portal>

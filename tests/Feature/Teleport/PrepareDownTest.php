@@ -140,19 +140,16 @@ it('reaches ready with a manifest on an idle thread', function () {
         'repo' => 'acme/widgets', 'role' => 'primary', 'branch' => 'yak/fix-it', 'head_sha' => DOWN_HEAD,
         'sandbox_path' => '/workspace', 'wip_commit_made' => true, 'pushed' => true, 'branch_created_by_yak' => true,
     ]);
-    expect($teleport->manifest['session']['session_id'])->toBe(DOWN_SESSION);
-
-    $this->getJson("/api/cli/v1/teleports/{$teleport->id}", cliHeaders($this->token))->assertOk()
-        ->assertJsonPath('teleport.state', 'ready')->assertJsonPath('repos.0.head_sha', DOWN_HEAD)->assertJsonPath('thread.slug', $this->thread->name);
-});
-
-it('commits with the person identity and the Yak trailer', function () {
-    runDown(downTeleport($this));
+    expect($teleport->manifest['session']['session_id'])->toBe(DOWN_SESSION)
+        ->and($teleport->manifest['last_up'])->toBeNull();
 
     $commit = collect($this->sandboxes->calls)->where('operation', 'exec')->map(fn (array $call): array => $call['arguments']['command'])
         ->first(fn (array $command): bool => in_array('commit', $command, true));
     expect($commit)->toContain('user.name=Ada')->toContain('user.email=ada@example.com')
         ->and(implode(' ', $commit))->toContain('WIP: teleport to local machine [skip ci]')->toContain('Co-authored-by: Yak <yak@trailer.test>');
+
+    $this->getJson("/api/cli/v1/teleports/{$teleport->id}", cliHeaders($this->token))->assertOk()
+        ->assertJsonPath('teleport.state', 'ready')->assertJsonPath('repos.0.head_sha', DOWN_HEAD)->assertJsonPath('thread.slug', $this->thread->name);
 });
 
 it('releases while a turn runs and proceeds after it ends', function () {
@@ -182,15 +179,21 @@ it('stops the turn and still commits and pushes first', function () {
         ->and($firstCommands[1])->toContain('status --porcelain');
 });
 
-it('fails on a push error and leaves the owner untouched', function () {
-    $this->sandboxes->pushFails = true;
+it('fails without moving the thread', function (Closure $arrange, string $code) {
+    $arrange($this);
     $before = $this->thread->only(['owner_side', 'owner_device_id']);
 
     $teleport = runDown(downTeleport($this));
 
-    expect($teleport->state)->toBe(TeleportState::Failed)->and($teleport->failure_code)->toBe('teleport_failed');
-    expect($this->thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before);
-});
+    expect($teleport->state)->toBe(TeleportState::Failed)
+        ->and($teleport->failure_code)->toBe($code)
+        ->and($this->thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before);
+})->with([
+    'the push is rejected' => [fn (object $test) => $test->sandboxes->pushFails = true, 'teleport_failed'],
+    'GitHub does not show the pushed head' => [fn (object $test) => $test->heads->shouldReceive('headOf')->andReturn('other'), 'teleport_failed'],
+    'the store is behind the transcript of the sandbox' => [fn (object $test) => $test->sandboxes->sha256Result = Process::result(output: hash('sha256', "more bytes\n") . "  file\n"), 'session_incomplete'],
+    'the transcript of the sandbox cannot be read' => [fn (object $test) => $test->sandboxes->sha256Result = Process::result(errorOutput: 'no such file', exitCode: 1), 'session_incomplete'],
+]);
 
 it('saves the moved worktrees before it tells the computer about them', function () {
     $worktree = ['path' => '.claude/worktrees/agent-a1', 'branch' => 'worktree-agent-a1', 'head_sha' => 'old', 'saved_branch' => null];
@@ -212,12 +215,6 @@ it('says which subagent worktree could not be saved', function () {
         ->and($teleport->failure_message)->toBe('Moving the subagent worktree .claude/worktrees/agent-a1 failed.');
 });
 
-it('fails when the pushed head is not visible on GitHub', function () {
-    $this->heads->shouldReceive('headOf')->andReturn('other');
-
-    expect(runDown(downTeleport($this))->state)->toBe(TeleportState::Failed);
-});
-
 it('lists only changed memory files and checkpoints every append file', function () {
     $this->store->putWhole($this->thread, SessionStore::MEMORY_SESSION_ID, 'memory/MEMORY.md', 'one');
     $this->store->putWhole($this->thread, SessionStore::MEMORY_SESSION_ID, 'memory/stable.md', 'same');
@@ -236,27 +233,6 @@ it('lists only changed memory files and checkpoints every append file', function
         ->and(collect($teleport->manifest['session']['files'])->every(fn (array $file): bool => $file['sha256'] !== null))->toBeTrue();
 });
 
-it('fails with session_incomplete when the store is behind the sandbox transcript', function () {
-    $this->sandboxes->sha256Result = Process::result(output: hash('sha256', "more bytes the store never received\n") . "  file\n");
-    $before = $this->thread->only(['owner_side', 'owner_device_id']);
-
-    $teleport = runDown(downTeleport($this));
-
-    expect($teleport->state)->toBe(TeleportState::Failed)->and($teleport->failure_code)->toBe('session_incomplete')
-        ->and($this->thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before)
-        ->and(SessionFile::query()->where('mode', 'append')->whereNotNull('sha256')->count())->toBe(0);
-});
-
-it('fails with session_incomplete when sha256sum cannot be read', function () {
-    $this->sandboxes->sha256Result = Process::result(errorOutput: 'no such file', exitCode: 1);
-
-    expect(runDown(downTeleport($this))->failure_code)->toBe('session_incomplete');
-});
-
-it('has a null last_up for a thread never teleported up', function () {
-    expect(runDown(downTeleport($this))->manifest['last_up'])->toBeNull();
-});
-
 it('lists forks in other_session_ids', function () {
     ThreadSession::factory()->create(['thread_id' => $this->thread->id, 'session_id' => 'f5f5f5f5-0000-4000-8000-000000000006', 'kind' => 'fork']);
     ThreadSession::query()->where('session_id', DOWN_SESSION)->update(['kind' => 'main']);
@@ -273,23 +249,24 @@ it('starts no new turn while preparing', function () {
     expect($teleport->refresh()->state)->toBe(TeleportState::Preparing);
 });
 
-it('stays preparing while no sandbox slot is free', function () {
-    $this->sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::waitingForSlot());
+it('stays preparing and says what holds the sandbox up', function (SandboxWake $wake, string $detail) {
+    $this->sandbox->shouldReceive('ensureAwake')->andReturn($wake);
     $this->thread->update(['sandbox_state' => ThreadSandboxState::Stopped]);
 
-    expect(runDown(downTeleport($this))->state)->toBe(TeleportState::Preparing);
-});
+    $teleport = runDown(downTeleport($this));
 
-it('shows the sandbox wake as running while no slot is free', function () {
-    $this->sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::waitingForSlot());
+    expect($teleport->state)->toBe(TeleportState::Preparing)
+        ->and($teleport->progress)->toContain(['step' => 'wake_sandbox', 'status' => 'running', 'detail' => $detail]);
+})->with([
+    'no free slot' => [fn () => SandboxWake::waitingForSlot(), 'waiting for a free sandbox'],
+    'another wake' => [fn () => SandboxWake::wakingElsewhere(), 'waiting for another wake of this sandbox to finish'],
+    'a restore' => [fn () => SandboxWake::restoring(), 'restoring the sandbox snapshot'],
+]);
 
-    expect(runDown(downTeleport($this))->progress)->toContain(['step' => 'wake_sandbox', 'status' => 'running', 'detail' => 'waiting for a free sandbox']);
-});
+it('says when the server of the sandbox holds it up', function () {
+    $this->sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::serverUnreachable());
 
-it('says when another wake of the sandbox holds it up', function () {
-    $this->sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::wakingElsewhere());
-
-    expect(runDown(downTeleport($this))->progress)->toContain(['step' => 'wake_sandbox', 'status' => 'running', 'detail' => 'waiting for another wake of this sandbox to finish']);
+    expect(runDown(downTeleport($this))->progress)->toContain(['step' => 'wake_sandbox', 'status' => 'running', 'detail' => 'waiting for the server of the sandbox, which does not answer']);
 });
 
 it('fails the teleport when the job times out, so the CLI stops waiting', function () {

@@ -2,9 +2,10 @@ import { Link, router, usePage } from '@inertiajs/react';
 import { ConfirmDialog, cn } from '@geocodio/console-ui';
 import { AlarmClock, ChevronRight, Hammer, Star, Sun, Trash2 } from 'lucide-react';
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Fold } from '@/components/Fold';
 import { YakAvatar } from '@/components/brand/YakAvatar';
+import { ProjectMark } from '@/components/projects/ProjectMark';
 import { PublicRepoBadge } from '@/components/repositories/PublicRepoBadge';
-import { ownerWords } from '@/components/errorFixes/errorFixes';
 import { formatTime } from '@/components/shell/formatTime';
 import { pullRequestsAtTheEnd, threadLine } from '@/components/shell/threadLine';
 import { buildsRest, familyRests, rowsUnder } from '@/components/shell/threadRowState';
@@ -152,7 +153,7 @@ function RowMarks({ row }: { row: ThreadListRow }) {
  * A main thread in the list: its title, and under it what happens now or what it asks of the person. A thread that ended
  * is one line. The tooltip has everything else, and the person can bring parts of that back into the row.
  */
-export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, teamOwner = null, listPart = 'row', details = DEFAULT_ARRANGEMENT.details, repoName }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; /** Who has it, on a row that the whole team sees. */ teamOwner?: { name: string; isYou: boolean } | null; /** Another name for the place of a row that a second group of the list has too. */ listPart?: string; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string }) {
+export function ThreadRow({ row, active = false, activeThreadId = null, isClaimable = false, details = DEFAULT_ARRANGEMENT.details, repoName, hidesProject = false }: { row: ThreadListRow; active?: boolean; activeThreadId?: string | null; isClaimable?: boolean; details?: readonly ThreadRowDetail[]; repoName: (slug: string) => string; hidesProject?: boolean }) {
     const shows = (detail: ThreadRowDetail) => details.includes(detail);
     const state = stateOf(row);
     const claim = useClaimThread(row.id);
@@ -181,21 +182,20 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const isDusty = row.isDusty === true;
     // An idea has its own rest, and a thread without an owner is claimed first.
     const canSnooze = !isClosed && !isClaimable && row.workType !== 'idea';
-    const needsStep = state === 'needs_you' && !isClaimable && teamOwner?.isYou !== false && !isDusty && !isSnoozed;
+    const needsStep = state === 'needs_you' && !isClaimable && !isDusty && !isSnoozed;
     const isQuiet = !active && (isDusty || state === 'merged' || state === 'closed');
     const isUnread = row.isUnread && !active;
     const pullRequests = shows('pull_request') ? row.pullRequests : [];
     const line = shows('status') || isSnoozed ? threadLine(row, shows('pull_request'), isClaimable) : null;
     const pullRequestsAtEnd = line === null ? pullRequestsAtTheEnd(pullRequests) : null;
     const repository = !shows('repo') ? null : isRepositorySlug(row.repo) ? repoName(row.repo) : line === null ? 'No repository' : null;
+    const project = hidesProject ? undefined : row.project;
     // The claim stands on the second line, so it stays while a row has one.
-    const hasSecondLine = line !== null || repository !== null || shows('source') || isClaimable;
+    const hasSecondLine = line !== null || repository !== null || project !== undefined || shows('source') || isClaimable;
 
     const person =
         others.length > 0 ? (
             <span className="-my-1 flex shrink-0"><PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} /></span>
-        ) : teamOwner !== null ? (
-            <span className={cn('-my-px inline-flex h-[18px] max-w-28 shrink-0 items-center rounded-pill px-1.5 text-[11px] font-medium', teamOwner.isYou ? 'bg-brand-soft text-brand' : 'bg-panel-2 text-muted')} data-testid={`thread-team-owner-${row.id}`}><span className="truncate">{ownerWords(teamOwner)}</span></span>
         ) : isStartedByMe || isClaimable || !shows('starter') ? null : (
             <span className="flex shrink-0" data-testid={`thread-starter-${row.id}`}>
                 {row.starter.key === 'yak' ? <YakAvatar className="size-4 rounded-[5px] [&>*]:size-3.5" /> : <PersonAvatar name={row.starter.name} avatarUrl={row.starter.avatarUrl} size={16} />}
@@ -219,7 +219,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     const buttonCount = 1 + Number(canSnooze) + Number(isSnoozed) + Number(isClosed && row.canDelete);
 
     return (
-        <div className="rounded-control" data-testid={`thread-row-${row.id}`} data-thread-row={row.id} data-list-part={`${listPart}:${row.id}`}>
+        <div className="rounded-control" data-testid={`thread-row-${row.id}`} data-thread-row={row.id} data-list-part={`row:${row.id}`}>
             <div className="group/row relative" style={{ '--buttons': `${buttonCount * BUTTON_WIDTH + (isToggleAtEnd ? TOGGLE_WIDTH : 0)}px` } as CSSProperties}>
                 <ThreadTip row={row} here={namesSentence(others)} isClaimable={isClaimable}>
                     <Link
@@ -266,6 +266,13 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                             <span className={cn('flex min-h-[17px] items-start gap-2 pl-6 text-[12px]/[17px] text-muted', hasChildren && 'pr-9', isClaimable && (claim.hasFailed ? 'pr-[68px]' : 'pr-[52px]'), isClaimable && hasChildren && (claim.hasFailed ? 'pr-[104px]' : 'pr-[88px]'))}>
                                 {shows('source') ? <RowMarks row={row} /> : null}
                                 <span className="flex min-w-0 flex-1 overflow-hidden">
+                                    {project === undefined ? null : (
+                                        <span className={cn('flex min-w-0 shrink-0 items-center gap-1.5 after:content-[\'\']', repository !== null || line !== null || claim.hasFailed ? 'max-w-[55%]' : 'max-w-full')} data-testid={`thread-project-${row.id}`}>
+                                            <ProjectMark tone={project.tone} size={13} />
+                                            <span className="relative truncate text-body"><span className="sr-only">Project </span>{project.name}</span>
+                                            {repository !== null || line !== null || claim.hasFailed ? <span className="text-faint" aria-hidden>·</span> : null}
+                                        </span>
+                                    )}
                                     {repository === null ? null : (
                                         // The repository, the dot and the space after them give all their room to the words when they must.
                                         <span className="flex min-w-0 items-center gap-1.5 overflow-hidden after:content-['']">
@@ -277,7 +284,7 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                     {claim.hasFailed ? (
                                         <span className="truncate text-fail" role="alert">Could not claim</span>
                                     ) : line === null ? null : (
-                                        <span className={cn('max-w-full shrink-0', needsStep ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate', line.tone !== null && !(isClaimable && line.tone === 'accent') && LINE_TONE[line.tone])} data-testid={`thread-state-line-${row.id}`}>
+                                        <span className={cn(project === undefined ? 'max-w-full shrink-0' : 'min-w-0', needsStep ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate', line.tone !== null && !(isClaimable && line.tone === 'accent') && LINE_TONE[line.tone])} data-testid={`thread-state-line-${row.id}`}>
                                             {line.number === null ? null : <><span className="tnum" data-testid={`thread-pull-requests-${row.id}`}>#{line.number}</span>, </>}
                                             {line.text}
                                         </span>
@@ -331,21 +338,23 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                     router.delete(destroy.url(row.id), { preserveScroll: true, onFinish: refreshThreadList });
                 }}
             />
-            {row.children.length > 0 && isExpanded ? (
-                <div className={cn(UNDER_ROW, 'mt-0.5', builds.length === 0 && 'mb-1')} data-testid={`thread-children-${row.id}`}>
-                    {row.children.map((child) => (
-                        <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
-                    ))}
-                </div>
-            ) : null}
-            {builds.length > 0 && isExpanded ? (
-                <div className={cn(UNDER_ROW, 'mt-0.5 mb-1 border-dashed')} data-testid={`thread-builds-${row.id}`}>
-                    <span aria-hidden className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-[11px] text-muted"><Hammer size={12} />Builds</span>
-                    <ul aria-label={`Builds of ${row.title}`} className="m-0 flex list-none flex-col gap-px p-0">
-                        {builds.map((build) => <BuildRow key={build.id} row={build} activeThreadId={activeThreadId} />)}
-                    </ul>
-                </div>
-            ) : null}
+            <Fold isOpen={hasChildren && isExpanded}>
+                {row.children.length > 0 ? (
+                    <div className={cn(UNDER_ROW, 'mt-0.5', builds.length === 0 && 'mb-1')} data-testid={`thread-children-${row.id}`}>
+                        {row.children.map((child) => (
+                            <SubThreadRow key={child.id} row={child} active={child.id === activeThreadId} />
+                        ))}
+                    </div>
+                ) : null}
+                {builds.length > 0 ? (
+                    <div className={cn(UNDER_ROW, 'mt-0.5 mb-1 border-dashed')} data-testid={`thread-builds-${row.id}`}>
+                        <span aria-hidden className="flex items-center gap-1.5 px-2 pt-1 pb-0.5 text-[11px] text-muted"><Hammer size={12} />Builds</span>
+                        <ul aria-label={`Builds of ${row.title}`} className="m-0 flex list-none flex-col gap-px p-0">
+                            {builds.map((build) => <BuildRow key={build.id} row={build} activeThreadId={activeThreadId} />)}
+                        </ul>
+                    </div>
+                ) : null}
+            </Fold>
         </div>
     );
 }

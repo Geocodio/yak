@@ -4,8 +4,13 @@
 
 <h1 align="center">Yak</h1>
 
+> [!IMPORTANT]
+> Yak is an internal tool that we build for our own team at Geocodio. You're more than welcome to install it and run it yourself, but the onboarding experience might be a bit rough. It's opinionated, because it's built around how we work, and we don't provide support for it.
+>
+> It's also in rapid development and changes a lot from day to day, so expect things to break or move without notice.
+
 <p align="center">
-  <strong>Yak is a coding agent for your team. It works through issues, fixes and features end to end and opens a pull request for review. It also reviews pull requests line by line and serves a preview for every branch. One shared sandbox fleet powers all three.</strong>
+  <strong>Yak is a coding agent for your team. It works through issues, fixes and features end to end and opens a pull request for review. It also checks pull requests line by line and serves a preview for every branch. One shared sandbox fleet powers all three.</strong>
 </p>
 
 <p align="center">
@@ -21,7 +26,7 @@
 - **Opens PRs for review.** Takes work from Slack, Linear, Sentry, GitHub, forwarded email and the dashboard; runs Claude in an isolated sandbox; opens a pull request and waits for CI
 - **Works in threads.** Each piece of work is a thread you can steer while Claude works, split into sub-threads, or spread across several repositories with one pull request per repository
 - **Moves between Yak and your computer.** Teleport a Claude Code session to Yak and back with the `yak` command, or open a shell in the sandbox with `yak ssh`
-- **Reviews pull requests.** Line-level comments, `suggestion` blocks, and a feedback dashboard
+- **Checks pull requests.** Line-level comments, `suggestion` blocks, and a feedback dashboard
 - **Serves previews.** A thread shows a live preview of its work, and every open PR gets its own URL behind sign-in that hibernates when idle
 - **Shared sandbox fleet.** One Incus + ZFS substrate, one GitHub App, one Inertia dashboard, one cost model across all workflows
 - **Uses your Claude accounts.** Each person adds their own Claude account, and each thread runs on one fixed account
@@ -43,7 +48,7 @@ See the [Setup Guide](https://geocodio.github.io/yak/docs/setup/) for provisioni
 | Slack    | Yes                   | Yes                          |
 | Linear   | Yes                   | Yes                          |
 | Sentry   | Yes                   | --                           |
-| GitHub   | Yes (PR review events)| Yes (PR reviews, comments)   |
+| GitHub   | Yes (PR review events)| Yes (PR checks, comments)    |
 | Email    | Yes                   | Yes                          |
 | Dashboard| Yes                   | Yes (push notifications)     |
 
@@ -68,7 +73,7 @@ Full documentation is hosted at **[geocodio.github.io/yak/docs](https://geocodio
 - [yak CLI](https://geocodio.github.io/yak/docs/cli/)
 - [Claude accounts](https://geocodio.github.io/yak/docs/claude-accounts/)
 - [Notifications](https://geocodio.github.io/yak/docs/notifications/)
-- [PR Review](https://geocodio.github.io/yak/docs/pr-review/)
+- [Pull Request Checks](https://geocodio.github.io/yak/docs/pr-review/)
 - [Channels](https://geocodio.github.io/yak/docs/channels/)
 - [Repositories](https://geocodio.github.io/yak/docs/repositories/)
 - [Repository config](https://geocodio.github.io/yak/docs/repo-config/)

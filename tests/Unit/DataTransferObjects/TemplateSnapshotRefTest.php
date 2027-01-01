@@ -2,40 +2,24 @@
 
 use App\DataTransferObjects\TemplateSnapshotRef;
 
-it('formats a snapshot name', function () {
-    $ref = new TemplateSnapshotRef('example-repo', 5);
-    expect($ref->name())->toBe('yak-tpl-example-repo/ready-v5');
-});
+it('formats a snapshot name with a safe slug', function (string $slug, int $version, string $name) {
+    expect((new TemplateSnapshotRef($slug, $version))->name())->toBe($name);
+})->with([
+    ['example-repo', 5, 'yak-tpl-example-repo/ready-v5'],
+    ['Acme/acme', 1, 'yak-tpl-acme-acme/ready-v1'],
+    ['Acme Corp/My_Repo.v2', 3, 'yak-tpl-acme-corp-my-repo-v2/ready-v3'],
+]);
 
-it('sanitizes the slug when formatting — owner/repo slugs become dash-joined', function () {
-    $ref = new TemplateSnapshotRef('Acme/acme', 1);
-    expect($ref->name())->toBe('yak-tpl-acme-acme/ready-v1');
-});
+it('parses a snapshot name, taking the last slash as the separator', function (string $name, string $slug, int $version) {
+    $ref = TemplateSnapshotRef::parse($name);
 
-it('sanitizes uppercase and unsafe characters', function () {
-    $ref = new TemplateSnapshotRef('Acme Corp/My_Repo.v2', 3);
-    expect($ref->name())->toBe('yak-tpl-acme-corp-my-repo-v2/ready-v3');
-});
+    expect($ref?->repoSlug)->toBe($slug)
+        ->and($ref->version)->toBe($version);
+})->with([
+    ['yak-tpl-example-repo/ready-v7', 'example-repo', 7],
+    ['yak-tpl-example-org/example-repo/ready-v3', 'example-org/example-repo', 3],
+]);
 
-it('parses a snapshot name', function () {
-    $ref = TemplateSnapshotRef::parse('yak-tpl-example-repo/ready-v7');
-    expect($ref->repoSlug)->toBe('example-repo');
-    expect($ref->version)->toBe(7);
-});
-
-it('returns null on malformed names', function () {
-    expect(TemplateSnapshotRef::parse('yak-tpl-foo/ready'))->toBeNull();
-    expect(TemplateSnapshotRef::parse('random-string'))->toBeNull();
-    expect(TemplateSnapshotRef::parse('yak-tpl-foo/ready-vABC'))->toBeNull();
-});
-
-it('parses names with slashes in repo slug', function () {
-    // Repository->slug is {owner}/{repo} format in this project
-    $ref = TemplateSnapshotRef::parse('yak-tpl-example-org/example-repo/ready-v3');
-    // Note: this is a known-ambiguous case because of the slash in slugs.
-    // We accept it as null if the parser can't disambiguate; test it actually
-    // parses the LAST slash as separator.
-    expect($ref)->not->toBeNull();
-    expect($ref->repoSlug)->toBe('example-org/example-repo');
-    expect($ref->version)->toBe(3);
-});
+it('returns null on malformed names', function (string $name) {
+    expect(TemplateSnapshotRef::parse($name))->toBeNull();
+})->with(['yak-tpl-foo/ready', 'random-string', 'yak-tpl-foo/ready-vABC']);

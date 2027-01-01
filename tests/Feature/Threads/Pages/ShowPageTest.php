@@ -239,8 +239,8 @@ it('sends the thread page exactly these props', function () {
             'runDetails', 'repositoryQuestion', 'earlyWarning', 'coOwner', 'stopped', 'actions', 'card', 'ciChecks', 'turnAnchors',
             'userActionRuns', 'isExpiredCoOwnerStop', 'queuedMessages', 'queue', 'runs', 'recap', 'repositoryAccess', 'agents',
             'slashCommands', 'openLog', 'board', 'steps', 'checklist', 'openQuestions', 'waitingForPlace', 'sendRun', 'settingsStop',
-            'claudeWait', 'closedInfo', 'connectionRequests', 'automationCard', 'listTab', 'lastReadSequence', 'familyPullRequests',
-            'familyLinearIssues', 'linearIssueCheck', 'isWithoutRepository',
+            'claudeWait', 'closedInfo', 'connectionRequests', 'automationCard', 'listTab', 'lastReadSequence', 'familyPullRequests', 'reviewPages',
+            'familyLinearIssues', 'linearIssueCheck', 'isWithoutRepository', 'project',
         ]);
     });
 });

@@ -1,5 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../wayfinder'
 import copies from './copies'
+import settings from './settings'
+import drain from './drain'
 /**
 * @see \App\Http\Controllers\ServersController::index
 * @see app/Http/Controllers/ServersController.php:21
@@ -110,6 +112,8 @@ const servers = {
     index: Object.assign(index, index),
     show: Object.assign(show, show),
     copies: Object.assign(copies, copies),
+    settings: Object.assign(settings, settings),
+    drain: Object.assign(drain, drain),
 }
 
 export default servers

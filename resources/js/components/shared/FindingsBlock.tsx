@@ -1,6 +1,7 @@
 import { Badge, cn } from '@geocodio/console-ui';
 import { ChevronRight } from 'lucide-react';
 import { useState, Fragment } from 'react';
+import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { FindingRating } from '@/components/prReviews/FindingRating';
 import type { FindingComment, FindingsData } from '@/types/tasks';
@@ -23,11 +24,11 @@ function CommentRow({ comment }: { comment: FindingComment }) {
                     {comment.line ? `:${comment.line}` : ''}
                 </span>
             </button>
-            {open && (
-                <div className="px-3 pb-3">
-                    <Prose html={comment.bodyHtml} className="text-[12px]" />
-                </div>
-            )}
+            <Fold isOpen={open}>
+                    <div className="px-3 pb-3">
+                        <Prose html={comment.bodyHtml} className="text-[12px]" />
+                    </div>
+            </Fold>
         </div>
     );
 }
@@ -37,7 +38,7 @@ type Risk = NonNullable<NonNullable<FindingsData>['riskAssessment']>;
 function RiskAssessment({ risk, className }: { risk: Risk; className?: string }) {
     return (
         <div className={cn('px-3 py-2 text-[12px]', className)} data-testid="review-risk-assessment">
-            <p className="font-medium text-body">GitHub review: {risk.event === 'APPROVE' ? 'Approved' : risk.event === 'REQUEST_CHANGES' ? 'Changes requested' : 'Comment only'}</p>
+            <p className="font-medium text-body">Posted on GitHub: {risk.event === 'APPROVE' ? 'Approved' : risk.event === 'REQUEST_CHANGES' ? 'Changes requested' : 'Comment only'}</p>
             {risk.mode === 'shadow' && (
                 <p className="text-muted">Shadow mode. Policy recommendation: {risk.candidate.replace(/_/g, ' ').toLowerCase()}.</p>
             )}
@@ -153,7 +154,7 @@ function FindingsTable({ findings }: { findings: NonNullable<FindingsData> }) {
             )}
             {findings.riskAssessment && (
                 <details className="rounded-[8px] border border-hair" data-testid="review-risk-details">
-                    <summary className="cursor-pointer px-3 py-2 text-[12px] font-medium text-body">GitHub review and risk</summary>
+                    <summary className="cursor-pointer px-3 py-2 text-[12px] font-medium text-body">GitHub verdict and risk</summary>
                     <RiskAssessment risk={findings.riskAssessment} className="border-t border-hair" />
                 </details>
             )}

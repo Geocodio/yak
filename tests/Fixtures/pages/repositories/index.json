@@ -186,7 +186,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 },
                 {
@@ -241,7 +241,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-02T09:30:00+00:00"
                 }
             ],
@@ -287,6 +287,10 @@
             "unthreadedPullRequests": {
                 "state": "loading",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "views": []
         },
@@ -517,6 +521,10 @@
             "collapsedGroups": [
                 "state:merged"
             ],
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "review": {
                 "needsGitHubLink": false,
                 "backToYou": [
@@ -572,7 +580,7 @@
                         "viewerState": "review_for_you",
                         "isDusty": false,
                         "idleDays": 0,
-                        "stateLine": "Checks passed · your review",
+                        "stateLine": "CI passed · your review",
                         "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "back_to_you",
@@ -647,7 +655,7 @@
                         "viewerState": "review_for_you",
                         "isDusty": false,
                         "idleDays": 0,
-                        "stateLine": "Checks passed · your review",
+                        "stateLine": "CI passed · your review",
                         "startedAt": "2026-03-02T09:30:00+00:00",
                         "review": {
                             "state": "not_reviewed",

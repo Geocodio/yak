@@ -13,6 +13,6 @@ class DeepReviewHeld extends RuntimeException
 {
     public function __construct(public readonly CarbonImmutable $until)
     {
-        parent::__construct("Deep review held until {$until->toIso8601String()}");
+        parent::__construct("Deep check held until {$until->toIso8601String()}");
     }
 }

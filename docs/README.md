@@ -9,6 +9,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 ## Work with Yak
 
 - **[Threads](threads.md)**: start a thread, steer Claude, read the thread page, share a thread or keep it private
+- **[Projects](projects.md)**: hold threads that belong together, with shared files, instructions and decisions
 - **[Ask Yak](ask-yak.md)**: ask a quick question from any page, in a conversation that only you can read
 - **[Multi-repo threads](multi-repo.md)**: several repositories in one thread, one pull request per changed repository
 - **[Sub-threads](sub-threads.md)**: split work into sub-threads that report back to the parent
@@ -20,7 +21,7 @@ Documentation for using and running Yak. These markdown files are the source. Th
 - **[Claude accounts](claude-accounts.md)**: add accounts, choose which one a thread uses, handle usage limits
 - **[Automations](automations.md)**: work that starts by itself at a time, on an event, on a call from another tool, or when a number looks wrong
 - **[Notifications](notifications.md)**: push notifications, Slack direct messages, email
-- **[PR Review](pr-review.md)**: let Yak review pull requests
+- **[Pull Request Checks](pr-review.md)**: let Yak check pull requests
 - **[Video walkthroughs](video-walkthroughs.md)**: recorded walkthroughs of UI, API, CLI and logic changes and the video theme
 - **[Dashboard pages](dashboard.md)**: what each dashboard page shows
 

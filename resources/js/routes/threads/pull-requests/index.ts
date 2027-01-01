@@ -128,7 +128,7 @@ order.put = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 export const fix = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -143,7 +143,7 @@ fix.definition = {
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.url = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions) => {
@@ -171,7 +171,7 @@ fix.url = (args: { thread: string | { public_id: string }, repository: string | 
 
 /**
 * @see \App\Http\Controllers\Threads\PullRequests\AskToFixController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:20
+* @see app/Http/Controllers/Threads/PullRequests/AskToFixController.php:21
 * @route '/threads/{thread}/pull-requests/{repository}/fix'
 */
 fix.post = (args: { thread: string | { public_id: string }, repository: string | number } | [thread: string | { public_id: string }, repository: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -450,59 +450,6 @@ updateBranch.post = (args: { thread: string | { public_id: string }, row: string
 })
 
 /**
-* @see \App\Http\Controllers\Threads\PullRequests\MarkReviewedController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/MarkReviewedController.php:19
-* @route '/threads/{thread}/pull-requests/{number}/mark-reviewed'
-*/
-export const markReviewed = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: markReviewed.url(args, options),
-    method: 'post',
-})
-
-markReviewed.definition = {
-    methods: ["post"],
-    url: '/threads/{thread}/pull-requests/{number}/mark-reviewed',
-} satisfies RouteDefinition<["post"]>
-
-/**
-* @see \App\Http\Controllers\Threads\PullRequests\MarkReviewedController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/MarkReviewedController.php:19
-* @route '/threads/{thread}/pull-requests/{number}/mark-reviewed'
-*/
-markReviewed.url = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions) => {
-    if (Array.isArray(args)) {
-        args = {
-            thread: args[0],
-            number: args[1],
-        }
-    }
-
-    args = applyUrlDefaults(args)
-
-    const parsedArgs = {
-        thread: typeof args.thread === 'object'
-        ? args.thread.public_id
-        : args.thread,
-        number: args.number,
-    }
-
-    return markReviewed.definition.url
-            .replace('{thread}', parsedArgs.thread.toString())
-            .replace('{number}', parsedArgs.number.toString())
-            .replace(/\/+$/, '') + queryParams(options)
-}
-
-/**
-* @see \App\Http\Controllers\Threads\PullRequests\MarkReviewedController::__invoke
-* @see app/Http/Controllers/Threads/PullRequests/MarkReviewedController.php:19
-* @route '/threads/{thread}/pull-requests/{number}/mark-reviewed'
-*/
-markReviewed.post = (args: { thread: string | { public_id: string }, number: string | number } | [thread: string | { public_id: string }, number: string | number ], options?: RouteQueryOptions): RouteDefinition<'post'> => ({
-    url: markReviewed.url(args, options),
-    method: 'post',
-})
-
-/**
 * @see \App\Http\Controllers\Threads\PullRequests\PullRequestActionsController::requestReview
 * @see app/Http/Controllers/Threads/PullRequests/PullRequestActionsController.php:88
 * @route '/threads/{thread}/pull-requests/{row}/request-review'
@@ -564,7 +511,6 @@ const pullRequests = {
     draft: Object.assign(draft, draft),
     ready: Object.assign(ready, ready),
     updateBranch: Object.assign(updateBranch, updateBranch),
-    markReviewed: Object.assign(markReviewed, markReviewed),
     requestReview: Object.assign(requestReview, requestReview),
     armedMerge: Object.assign(armedMerge, armedMerge),
 }

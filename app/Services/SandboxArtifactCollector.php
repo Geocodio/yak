@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Contracts\SandboxShell;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\YakTask;
 use FilesystemIterator;
 use Illuminate\Support\Facades\Cache;
@@ -40,8 +41,10 @@ class SandboxArtifactCollector
      *
      * Files are stored at {task_id}/{filename} on the artifacts disk,
      * ready for ProcessCIResultJob to process them.
+     *
+     * @param  bool  $isStrict  throws when the files cannot be pulled, for a caller that tries again
      */
-    public static function collect(SandboxShell $sandbox, string $containerName, YakTask $task, ?string $workspacePath = null): void
+    public static function collect(SandboxShell $sandbox, string $containerName, YakTask $task, ?string $workspacePath = null, bool $isStrict = false): void
     {
         $workspacePath ??= IncusSandboxManager::workspacePath();
         $remotePath = "{$workspacePath}/.yak-artifacts";
@@ -79,12 +82,19 @@ class SandboxArtifactCollector
                 'container' => $containerName,
                 'local_dir' => $localDir,
             ]);
+        } catch (SandboxServerUnreachable $unreachable) {
+            // The files are still in the sandbox. The caller collects them when the server is back.
+            throw $unreachable;
         } catch (\Throwable $e) {
             Log::channel('yak')->warning('Failed to collect artifacts from sandbox', [
                 'task_id' => $task->id,
                 'container' => $containerName,
                 'error' => $e->getMessage(),
             ]);
+
+            if ($isStrict) {
+                throw $e;
+            }
         } finally {
             $pulled = $staging . '/.yak-artifacts';
             self::removeLinks($pulled);

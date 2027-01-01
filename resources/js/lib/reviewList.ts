@@ -23,7 +23,7 @@ export const ORDERS: { key: ReviewOrder; label: string }[] = [
     { key: 'updated', label: 'Recently updated' },
 ];
 
-export const YAK_REVIEWS: Record<ReviewRow['yakReview'], string> = { ok: 'No problems found', notes: 'Yak has notes', none: 'Not reviewed by Yak' };
+export const YAK_REVIEWS: Record<ReviewRow['yakReview'], string> = { ok: 'No problems found', notes: 'Yak has notes', none: 'Not checked yet' };
 
 export const DEFAULT_ARRANGEMENT: ReviewArrangement = { view: 'for-me', filters: {}, group: 'step', order: 'oldest' };
 

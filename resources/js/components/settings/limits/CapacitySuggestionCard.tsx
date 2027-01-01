@@ -27,33 +27,45 @@ function dismiss(): void {
     }
 }
 
-const TONES: Record<CapacitySuggestion['state'], { surface: string; dot: string; title: string }> = {
-    up: { surface: 'bg-ok-soft', dot: 'bg-ok', title: 'The server can take more awake sandboxes' },
-    down: { surface: 'bg-fail-soft', dot: 'bg-fail', title: 'The limit may be too high for this server' },
-    fits: { surface: 'bg-panel', dot: 'bg-muted', title: 'The limit fits this server' },
-    wait: { surface: 'bg-panel', dot: 'bg-faint', title: 'No suggestion yet' },
+const TONES: Record<CapacitySuggestion['state'], { surface: string; dot: string }> = {
+    up: { surface: 'bg-ok-soft', dot: 'bg-ok' },
+    down: { surface: 'bg-fail-soft', dot: 'bg-fail' },
+    fits: { surface: 'bg-panel', dot: 'bg-muted' },
+    wait: { surface: 'bg-panel', dot: 'bg-faint' },
 };
+
+function title({ state, servers }: CapacitySuggestion): string {
+    const isMain = servers !== undefined;
+
+    return {
+        up: `The ${isMain ? 'main server' : 'server'} can take more awake sandboxes`,
+        down: `The limit may be too high for ${isMain ? 'the main server' : 'this server'}`,
+        fits: `The limit fits ${isMain ? 'the main server' : 'this server'}`,
+        wait: 'No suggestion yet',
+    }[state];
+}
 
 function explanation(suggestion: CapacitySuggestion, memoryFloorGb: number): string {
     const { state, cap, suggested, samplesAtLimit, memoryPeak, cpuPeak, evictions, highestAwake, measuredCap, totalSamples } = suggestion;
     const highest = Math.max(memoryPeak, cpuPeak);
     const peakName = memoryPeak >= cpuPeak ? 'memory' : 'CPU';
+    const server = suggestion.servers === undefined ? 'server' : 'main server';
 
     if (state === 'wait') {
         return totalSamples === 0
             ? 'Yak has not recorded any checks yet. It records one every 5 minutes, so a suggestion appears once the limit has been reached.'
-            : `Yak did not reach the limit of ${cap} in the last 7 days, so nothing shows how the server copes with that many. The most awake at once was ${highestAwake}.`;
+            : `Yak did not reach the limit of ${cap} in the last 7 days, so nothing shows how the ${server} copes with that many. The most awake at once was ${highestAwake}.`;
     }
 
     if (state === 'fits') {
-        return `At the limit of ${measuredCap}, the server used at most ${percent(memoryPeak)}% of its memory and ${percent(cpuPeak)}% of its CPU in the last 7 days.`;
+        return `At the limit of ${measuredCap}, the ${server} used at most ${percent(memoryPeak)}% of its memory and ${percent(cpuPeak)}% of its CPU in the last 7 days.`;
     }
 
     const expected = suggested === null ? 0.7 : Math.min(0.7, (highest * suggested) / Math.max(1, measuredCap));
     const target = Math.max(5, Math.ceil(expected * 20) * 5);
 
     if (state === 'up') {
-        return `In the last 7 days, Yak reached the limit of ${measuredCap} at ${samplesAtLimit.toLocaleString('en')} checks. At those times the server never used more than ${percent(memoryPeak)}% of its memory or ${percent(cpuPeak)}% of its CPU. A limit of ${suggested} should still keep it under about ${target}%.`;
+        return `In the last 7 days, Yak reached the limit of ${measuredCap} at ${samplesAtLimit.toLocaleString('en')} checks. At those times the ${server} never used more than ${percent(memoryPeak)}% of its memory or ${percent(cpuPeak)}% of its CPU. A limit of ${suggested} should still keep it under about ${target}%.`;
     }
 
     const reasons = [
@@ -114,10 +126,10 @@ export function CapacitySuggestionCard({ suggestion, memoryFloorGb }: { suggesti
     };
 
     return (
-        <div className={`flex flex-col gap-2.5 rounded-card border border-hair p-3.5 ${tone.surface}`} data-testid="capacity-suggestion" data-state={state}>
+        <div className={`content-enter flex flex-col gap-2.5 rounded-card border border-hair p-3.5 ${tone.surface}`} data-testid="capacity-suggestion" data-state={state}>
             <div className="flex items-baseline gap-2">
                 <span className={`size-2 flex-none -translate-y-px rounded-full ${tone.dot}`} aria-hidden="true" />
-                <span className="font-semibold">{tone.title}</span>
+                <span className="font-semibold">{title(suggestion)}</span>
             </div>
             <p>{explanation(suggestion, memoryFloorGb)}</p>
 
@@ -144,7 +156,7 @@ export function CapacitySuggestionCard({ suggestion, memoryFloorGb }: { suggesti
 
             <Disclosure label="How Yak works this out">
                 <ol className="mt-1.5 text-[12px] text-muted flex list-decimal flex-col gap-0.5 pl-[18px]">
-                    <li>Every 5 minutes, Yak records the number of awake sandboxes next to the server&rsquo;s memory and CPU use.</li>
+                    <li>Every 5 minutes, Yak records the number of awake sandboxes next to the {suggestion.servers === undefined ? 'server' : 'main server'}&rsquo;s memory and CPU use.</li>
                     <li>It looks only at the checks from the last 7 days where the number reached the limit.</li>
                     <li>It takes the highest memory and CPU use from those checks.</li>
                     <li>If both stay under 50%, it suggests a limit that would bring the higher of the two to about 70%, at most double the current limit.</li>

@@ -2,277 +2,175 @@
 
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadSandboxState;
+use App\Enums\ThreadShareMode;
 use App\Exceptions\ShellNotReady;
 use App\Jobs\PrepareShellUserJob;
+use App\Jobs\SyncSandboxKeysJob;
+use App\Models\Connection;
 use App\Models\SshKey;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
+use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Ssh\SandboxAuthorizedKeys;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Ssh\SshPublicKey;
 use App\Services\Ssh\SshWake;
 use App\Services\Ssh\TerminalSessions;
+use App\Services\Ssh\TerminalTokens;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Repos\ThreadGitHubCredentials;
+use App\Services\Threads\ThreadSharing;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
-function sshKeysRunningThread(array $state = []): Thread
+require_once __DIR__ . '/../../Support/SshAreaHelpers.php';
+
+function authorizedKeysThread(array $state = []): Thread
 {
     return Thread::factory()->paused()->create(['sandbox_state' => ThreadSandboxState::Running, ...$state]);
 }
 
-function ephemeralKey(): SshPublicKey
+/** A running private thread shared with one guest. */
+function authorizedKeysSharedThread(): array
 {
-    return SshPublicKey::parse('ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32)));
-}
-
-function writtenContent(Thread $thread): string
-{
-    $calls = array_values(array_filter(
-        app(SandboxManager::class)->calls,
-        fn (array $call): bool => $call['operation'] === 'exec' && $call['threadId'] === $thread->id,
-    ));
-
-    return (string) end($calls)['arguments']['stdin'];
-}
-
-it('writes only the keys of people who may drive the thread', function () {
     $owner = User::factory()->create();
+    $guest = User::factory()->create();
+    $thread = authorizedKeysThread(['visibility' => 'private', 'owner_user_id' => $owner->id]);
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $guest->id]);
+
+    return [$owner, $guest, $thread];
+}
+
+function authorizedKeysShortLived(): SshPublicKey
+{
+    return SshPublicKey::parse(sshAreaKeyLine());
+}
+
+it('writes only the keys of people who may drive a private thread', function () {
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
     $ownerKey = SshKey::factory()->forUser($owner)->create();
+    $guestKey = SshKey::factory()->forUser($guest)->create();
     $strangerKey = SshKey::factory()->create();
-    $thread = sshKeysRunningThread(['visibility' => 'private', 'owner_user_id' => $owner->id]);
 
     app(SandboxAuthorizedKeys::class)->sync($thread);
 
-    $content = writtenContent($thread);
-    expect($content)->toContain(SandboxShellUser::nameFor($owner) . " restrict,pty,agent-forwarding {$ownerKey->public_key}\n")
-        ->and($content)->not->toContain($strangerKey->public_key);
+    expect(sshAreaExecs()[0]['command'])->toBe(SandboxShellUser::keysCommand())
+        ->and(sshAreaExecs()[0]['command'][2])->toContain(base64_encode(SandboxShellUser::keysScript()))
+        ->and(sshAreaLastStdin())
+        ->toContain(SandboxShellUser::nameFor($owner) . " restrict,pty,agent-forwarding {$ownerKey->public_key}\n")
+        ->toContain(SandboxShellUser::nameFor($guest) . " restrict,pty,agent-forwarding {$guestKey->public_key}\n")
+        ->not->toContain($strangerKey->public_key);
 });
 
-it('writes every keyed user for a team thread', function () {
-    $first = SshKey::factory()->create();
-    $second = SshKey::factory()->create();
-    $thread = sshKeysRunningThread();
+it('writes a terminal key without agent forwarding, until it expires or is removed', function () {
+    $thread = authorizedKeysThread();
+    $person = User::factory()->create();
+    $key = authorizedKeysShortLived();
+    $removed = authorizedKeysShortLived();
+    $keys = app(SandboxAuthorizedKeys::class);
 
-    app(SandboxAuthorizedKeys::class)->sync($thread);
+    $keys->addEphemeral($thread, $key, 900, $person->id);
+    $keys->addEphemeral($thread, $removed, 900, $person->id);
+    expect(sshAreaLastStdin())->toContain(SandboxShellUser::nameFor($person) . " restrict,pty {$key->line()}");
 
-    expect(writtenContent($thread))->toContain(SandboxShellUser::nameFor($first->user_id) . " restrict,pty,agent-forwarding {$first->public_key}")
-        ->toContain(SandboxShellUser::nameFor($second->user_id) . " restrict,pty,agent-forwarding {$second->public_key}");
-});
-
-it('writes each person\'s keys into a root-owned file of their own and never inside a folder a user owns', function () {
-    $thread = sshKeysRunningThread();
-
-    app(SandboxAuthorizedKeys::class)->sync($thread);
-
-    $call = app(SandboxManager::class)->calls[0];
-    $script = SandboxShellUser::keysScript();
-    expect($call['arguments']['command'])->toBe(SandboxShellUser::keysCommand())
-        ->and($call['arguments']['command'][2])->toContain(base64_encode($script))
-        ->and($script)->toContain('staging=$(mktemp -d /etc/yak/ssh/.keys.XXXXXX)')
-        ->toContain('mv -f "$file" "/etc/yak/ssh/keys.d/$name"')
-        ->toContain('[ -e /etc/yak/shell-users-ready ] || exit 40')
-        ->toContain('useradd -m -s /bin/bash -G yakshell "$name"')
-        ->toContain('chmod 700 "/home/$name"')
-        ->toContain('setpriv --reuid="$name" --regid="$name" --init-groups env HOME="/home/$name" sh -c')
-        ->not->toContain('sudo')
-        ->not->toContain('usermod');
-});
-
-it('asks for the sandbox to be prepared when the keys cannot be written yet', function () {
-    Queue::fake();
-    $thread = sshKeysRunningThread();
-    app(SandboxManager::class)->queueExecResult(Process::result('', '', SandboxShellUser::NOT_READY));
-
-    expect(fn () => app(SandboxAuthorizedKeys::class)->sync($thread))->toThrow(ShellNotReady::class, 'being prepared');
-    Queue::assertPushed(PrepareShellUserJob::class, fn (PrepareShellUserJob $job): bool => $job->threadId === $thread->id);
-});
-
-it('points sshd at each person\'s root-owned key file and refuses every login as yak or the old dev', function () {
-    $config = SandboxShellUser::sshdConfig();
-
-    expect($config)->toContain("Match Group yakshell\n    AuthorizedKeysFile /etc/yak/ssh/keys.d/%u\n")
-        ->toContain("Match User yak\n    AuthorizedKeysFile none\n    PermitTTY no\n    DisableForwarding yes\n    ForceCommand echo " . SandboxShellUser::OLD_USER_MESSAGE . ' >&2; exit 1')
-        ->toContain("Match User dev\n    AuthorizedKeysFile none\n    PermitTTY no\n    DisableForwarding yes\n    ForceCommand echo " . SandboxShellUser::OLD_USER_MESSAGE . ' >&2; exit 1')
-        ->and(strpos($config, 'Match User dev'))->toBeLessThan(strpos($config, 'Match Group yakshell'));
-});
-
-it('prepares the sandbox in order: lock out yak, end its logins, then mark it ready as the last line', function () {
-    $script = SandboxShellUser::prepareScript();
-    $lines = array_values(array_filter(explode("\n", trim($script))));
-
-    expect(strpos($script, 'systemctl try-reload-or-restart ssh'))->toBeLessThan(strpos($script, "pkill -HUP -f '^sshd(-session)?: (yak|dev)(@| \\[)'"))
-        ->and(strpos($script, 'pkill'))->toBeLessThan(strpos($script, 'stamp=/run/yak-acl-heal-stamp'))
-        ->and(end($lines))->toBe('touch /etc/yak/shell-users-ready')
-        ->and($script)->toContain('flock 9')
-        ->toContain('setpriv --reuid=yak --regid=yak --init-groups rm -f /home/yak/.ssh/authorized_keys /home/yak/.ssh/authorized_keys2')
-        ->toContain('setpriv --reuid=dev --regid=dev --init-groups rm -f /home/dev/.ssh/authorized_keys /home/dev/.ssh/authorized_keys2')
-        ->toContain("pkill -HUP -f '^sshd(-session)?: (yak|dev)(@| \\[)'")
-        ->toContain('systemctl try-reload-or-restart ssh || systemctl try-reload-or-restart sshd')
-        ->not->toContain('if ! cmp -s "$tmp" "$conf"; then' . "\n" . '    mv -f "$tmp" "$conf"' . "\n" . '    sshd -t || { rm -f "$conf"; exit 1; }' . "\n" . '    systemctl')
-        ->toContain('apt-get update -qq </dev/null')
-        ->toContain('apt-get install -y -qq acl </dev/null')
-        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd-session: yak@pts/0'))->toBe(1)
-        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: yak [priv]'))->toBe(1)
-        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'incus exec box -- sudo -u yak sh'))->toBe(0)
-        ->and(preg_match('/^sshd(-session)?: yak(@| \[)/', 'sshd: dev@pts/0'))->toBe(0);
-});
-
-it('makes the folder that sshd needs before it checks the configuration, because a fresh boot may not have it yet', function () {
-    expect(SandboxShellUser::prepareScript())->toMatch('~install -d -m 755 /run/sshd\n\s+sshd -t ~');
-});
-
-it('stops before the ready marker when the agent sign-ins are not owner-only, and the owner-only steps stop on the first error', function () {
-    $script = SandboxShellUser::prepareScript();
-
-    expect($script)->toContain("sh -c 'set -e\nchmod o-w /home/yak")
-        ->toContain('for entry in /home/yak/.config /home/yak/.config/yak /home/yak/.ssh; do')
-        ->toContain('"$(stat -c %a "$entry")" != 700')
-        ->toContain('/home/yak/.gitconfig is not owner-only')
-        ->and(strpos($script, 'for entry in /home/yak/.config /home/yak/.config/yak /home/yak/.ssh; do'))
-        ->toBeGreaterThan(strpos($script, 'setpriv --reuid=yak --regid=yak --init-groups sh -c'))
-        ->and(strpos($script, '/home/yak/.gitconfig is not owner-only'))
-        ->toBeLessThan(strpos($script, 'touch /etc/yak/shell-users-ready'));
-});
-
-it('makes the sandbox ready for people\'s users: no sudo or docker, sign-ins closed, group ACLs that keep 0600 files owner-only', function () {
-    config()->set('yak.sandbox.workspace_path', '/srv/code');
-    $script = SandboxShellUser::prepareScript();
-
-    expect($script)->toContain('getent group yakshell >/dev/null || groupadd yakshell')
-        ->toContain('passwd -l dev')
-        ->toContain('/home/yak/.claude-*')
-        ->toContain('chmod 700 "$entry"')
-        ->toContain('chmod 600 /home/yak/.gitconfig')
-        ->toContain('setfacl -m g:yakshell:--x /home/yak')
-        ->toContain("'/srv/code' '/home/yak/extras'")
-        ->toContain('d:g:yakshell:rwX,d:u:yak:rwX')
-        ->toContain("previous=\nowners=")
-        ->toContain('GlobalKnownHostsFile /etc/yak/ssh/github_known_hosts')
-        ->toContain('github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl')
-        ->toContain('/etc/profile.d/yak-github-ssh.sh')
-        ->toContain('-perm -g+r ! -perm -g+w')
-        ->toContain('chmod g+rwX {} +')
-        ->toContain('PLAYWRIGHT_BROWSERS_PATH=/home/yak/.cache/ms-playwright')
-        ->not->toContain('usermod -aG')
-        ->not->toContain('NOPASSWD')
-        ->not->toContain('/workspace')
-        ->not->toContain('yak-shell-cg');
-});
-
-it('prepares a sandbox without the marker and leaves a prepared one alone', function () {
-    $thread = sshKeysRunningThread();
-    $sandboxes = app(SandboxManager::class);
-
-    SandboxShellUser::ensureReady($sandboxes, $thread);
-    expect($sandboxes->calls)->toHaveCount(1);
-
-    $sandboxes->calls = [];
-    $sandboxes->queueExecResult(Process::result('', '', 1));
-    SandboxShellUser::ensureReady($sandboxes, $thread);
-    expect($sandboxes->calls)->toHaveCount(2)
-        ->and($sandboxes->calls[1]['arguments']['command'][2])->toContain(base64_encode(SandboxShellUser::prepareScript()));
-});
-
-it('refuses a sandbox that could not be prepared', function () {
-    $thread = sshKeysRunningThread();
-    $sandboxes = app(SandboxManager::class);
-    $sandboxes->queueExecResult(Process::result('', '', 1));
-    $sandboxes->queueExecResult(Process::result('', 'E: no network', 100));
-
-    expect(fn () => SandboxShellUser::ensureReady($sandboxes, $thread))->toThrow(RuntimeException::class, 'E: no network');
-});
-
-it('adds an ephemeral key until its ttl passes', function () {
-    $thread = sshKeysRunningThread();
-    $key = ephemeralKey();
-
-    app(SandboxAuthorizedKeys::class)->addEphemeral($thread, $key, 900, User::factory()->create()->id);
-    expect(writtenContent($thread))->toContain("restrict,pty {$key->line()}");
+    $keys->removeEphemeral($thread, $removed->fingerprint);
+    expect(sshAreaLastStdin())->toContain($key->line())->not->toContain($removed->line());
 
     $this->travel(901)->seconds();
-    app(SandboxAuthorizedKeys::class)->sync($thread);
-    expect(writtenContent($thread))->not->toContain($key->line());
+    $keys->sync($thread);
+    expect(sshAreaLastStdin())->not->toContain($key->line());
 });
 
-it('removes an ephemeral key', function () {
-    $thread = sshKeysRunningThread();
-    $key = ephemeralKey();
+it('keeps a terminal key only for a person who can still drive the thread', function () {
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
+    $removedPerson = User::factory()->create();
+    ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $removedPerson->id]);
+    [$ownerKey, $guestKey, $removedKey] = [authorizedKeysShortLived(), authorizedKeysShortLived(), authorizedKeysShortLived()];
     $keys = app(SandboxAuthorizedKeys::class);
+    $keys->addEphemeral($thread, $ownerKey, 900, $owner->id);
+    $keys->addEphemeral($thread, $guestKey, 900, $guest->id);
+    $keys->addEphemeral($thread, $removedKey, 900, $removedPerson->id);
+    expect(sshAreaLastStdin())->toContain($removedKey->line());
 
-    $keys->addEphemeral($thread, $key, 900, User::factory()->create()->id);
-    $keys->removeEphemeral($thread, $key->fingerprint);
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$guest->id]);
+    $keys->sync($thread);
 
-    expect(writtenContent($thread))->not->toContain($key->line());
+    expect(sshAreaLastStdin())->toContain($ownerKey->line())->toContain($guestKey->line())->not->toContain($removedKey->line());
 });
 
-it('sweeps expired ephemeral keys and re-syncs only running sandboxes', function () {
-    $running = sshKeysRunningThread();
+it('drops a terminal key stored without a person, since it has no shell user to go to', function () {
+    $thread = authorizedKeysThread();
+    $key = authorizedKeysShortLived();
+    Cache::put("ssh:ephemeral:{$thread->id}", [$key->fingerprint => ['line' => $key->line(), 'expires_at' => now()->addMinutes(15)->getTimestamp(), 'user_id' => null]], 3600);
+
+    app(SandboxAuthorizedKeys::class)->sync($thread);
+
+    expect(sshAreaLastStdin())->not->toContain($key->line());
+});
+
+it('sweeps expired terminal keys once, from running sandboxes only', function () {
+    $running = authorizedKeysThread();
     $paused = Thread::factory()->paused()->create();
     $keys = app(SandboxAuthorizedKeys::class);
-    $keys->addEphemeral($running, ephemeralKey(), 60, User::factory()->create()->id);
-    $keys->addEphemeral($paused, ephemeralKey(), 60, User::factory()->create()->id);
+    $keys->addEphemeral($running, authorizedKeysShortLived(), 60, User::factory()->create()->id);
+    $keys->addEphemeral($paused, authorizedKeysShortLived(), 60, User::factory()->create()->id);
     app(SandboxManager::class)->calls = [];
 
     $this->travel(120)->seconds();
-    $keys->sweep();
-
-    $execs = array_column(app(SandboxManager::class)->calls, 'threadId');
-    expect($execs)->toBe([$running->id]);
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
+    expect(array_column(sshAreaExecs(), 'threadId'))->toBe([$running->id]);
 
     app(SandboxManager::class)->calls = [];
     $keys->sweep();
-    expect(app(SandboxManager::class)->calls)->toBe([]);
+    expect(sshAreaExecs())->toBe([]);
 });
 
-it('does not swallow a failed write', function () {
-    $thread = sshKeysRunningThread();
+it('goes on sweeping the other sandboxes when one cannot be written, and tries that one again', function () {
+    Queue::fake();
+    $failing = authorizedKeysThread();
+    $other = authorizedKeysThread();
+    $keys = app(SandboxAuthorizedKeys::class);
+    $keys->addEphemeral($failing, authorizedKeysShortLived(), 60, User::factory()->create()->id);
+    $keys->addEphemeral($other, authorizedKeysShortLived(), 60, User::factory()->create()->id);
+    app(SandboxManager::class)->calls = [];
+    app(SandboxManager::class)->queueExecResult(Process::result('', '', SandboxShellUser::NOT_READY));
+
+    $this->travel(120)->seconds();
+    $keys->sweep();
+    expect(array_column(sshAreaExecs(), 'threadId'))->toBe([$failing->id, $other->id]);
+
+    app(SandboxManager::class)->calls = [];
+    $keys->sweep();
+    expect(array_column(sshAreaExecs(), 'threadId'))->toBe([$failing->id]);
+});
+
+it('fails loudly when the write fails', function () {
     app(SandboxManager::class)->queueExecResult(Process::result(errorOutput: 'disk full', exitCode: 1));
 
-    app(SandboxAuthorizedKeys::class)->sync($thread);
+    app(SandboxAuthorizedKeys::class)->sync(authorizedKeysThread());
 })->throws(RuntimeException::class, 'disk full');
 
-it('keeps a terminal key out of the cache when the write fails', function () {
+it('asks for the sandbox to be prepared and keeps no terminal key when the keys cannot be written yet', function () {
     Queue::fake();
-    $thread = sshKeysRunningThread();
+    $thread = authorizedKeysThread();
     app(SandboxManager::class)->queueExecResult(Process::result('', '', SandboxShellUser::NOT_READY));
+    $key = authorizedKeysShortLived();
     $keys = app(SandboxAuthorizedKeys::class);
 
-    expect(fn () => $keys->addEphemeral($thread, ephemeralKey(), 60, User::factory()->create()->id))->toThrow(ShellNotReady::class);
+    expect(fn () => $keys->addEphemeral($thread, $key, 60, User::factory()->create()->id))->toThrow(ShellNotReady::class, 'being prepared');
+    Queue::assertPushed(PrepareShellUserJob::class, fn (PrepareShellUserJob $job): bool => $job->threadId === $thread->id);
 
-    app(SandboxManager::class)->calls = [];
     $keys->sync($thread);
-    expect(writtenContent($thread))->not->toContain('ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAA');
-    expect(Cache::get('ssh:ephemeral:' . $thread->id))->toBeNull();
-});
-
-it('goes on revoking the other sandboxes when one of them cannot be written', function () {
-    Queue::fake();
-    $failing = sshKeysRunningThread();
-    $other = sshKeysRunningThread();
-    $keys = app(SandboxAuthorizedKeys::class);
-    $keys->addEphemeral($failing, ephemeralKey(), 60, User::factory()->create()->id);
-    $keys->addEphemeral($other, ephemeralKey(), 60, User::factory()->create()->id);
-    app(SandboxManager::class)->calls = [];
-    app(SandboxManager::class)->queueExecResult(Process::result('', '', SandboxShellUser::NOT_READY));
-
-    $this->travel(120)->seconds();
-    $keys->sweep();
-
-    expect(array_column(app(SandboxManager::class)->calls, 'threadId'))->toContain($other->id)
-        ->and(Cache::get('ssh:ephemeral:' . $failing->id))->not->toBeNull()
-        ->and(Cache::get('ssh:ephemeral:' . $other->id))->toBeNull();
-
-    $keys->sweep();
-    expect(Cache::get('ssh:ephemeral:' . $failing->id))->toBeNull();
+    expect(sshAreaLastStdin())->not->toContain($key->line());
 });
 
 it('answers waiting while the sandbox is being prepared, over ssh and for the terminal', function () {
     config()->set('app.url', 'https://yak.example.test');
     Queue::fake();
-    $thread = sshKeysRunningThread(['sandbox_container' => 'yak-thread-prep']);
-    Cache::forget(SandboxShellUser::readyCacheKey($thread));
+    $thread = authorizedKeysThread();
 
     $terminal = app(TerminalSessions::class)->open(User::factory()->create(), $thread, 'https://yak.example.test');
     expect($terminal->outcome)->toBe(TerminalSessionResult::WAITING);
@@ -283,22 +181,80 @@ it('answers waiting while the sandbox is being prepared, over ssh and for the te
     expect($wake->state)->toBe('waiting')->and($wake->message)->toBe('The sandbox is being prepared.');
 });
 
-it('never runs the workspace or home steps as root over folders a user owns', function () {
-    $script = SandboxShellUser::prepareScript() . SandboxShellUser::healScript();
+it('queues a key sync for the thread and its sub-threads when the people it is shared with change', function (ThreadShareMode $mode) {
+    Queue::fake();
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
+    $child = Thread::factory()->child($thread)->paused()->create(['sandbox_state' => ThreadSandboxState::Running]);
+    $added = User::factory()->create();
 
-    expect($script)->toContain('owners="yak $(getent group yakshell | cut -d: -f4 | tr , \' \')"')
-        ->toContain('for owner in $owners; do')
-        ->toContain('setpriv --reuid="$owner" --regid="$owner" --init-groups sh -c')
-        ->toContain('-user "$owner"')
-        ->not->toContain('setfacl -R')
-        ->toContain("sh -c 'set -e\nchmod o-w /home/yak\nsetfacl -m g:yakshell:--x /home/yak")
-        ->and(preg_match('/^find /m', $script))->toBe(0);
+    app(ThreadSharing::class)->apply($thread, $owner, $mode, $mode === ThreadShareMode::People ? [$guest->id, $added->id] : []);
+
+    Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($thread));
+    Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($child));
+})->with([
+    'a person added' => [ThreadShareMode::People],
+    'a person removed' => [ThreadShareMode::OnlyMe],
+]);
+
+it('keeps the saved sharing change when the key sync cannot be queued', function () {
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
+    $this->mock(Dispatcher::class)->shouldReceive('dispatch')->andThrow(new RuntimeException('queue is down'));
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::OnlyMe);
+
+    expect(ThreadShare::query()->where('thread_id', $thread->id)->exists())->toBeFalse();
 });
 
-it('heals only what changed since the last pass and walks the whole tree once per boot', function () {
-    $script = SandboxShellUser::healScript();
+it('rewrites the sandbox without the key of a removed person', function () {
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
+    $guestKey = SshKey::factory()->forUser($guest)->create();
+    Queue::fake();
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::OnlyMe);
 
-    expect($script)->toContain('-cnewer "$stamp"')
-        ->toContain('/run/yak-acl-heal-stamp')
-        ->toContain('mv -f "$fresh" "$stamp"');
+    (new SyncSandboxKeysJob($thread))->handle(app(SandboxAuthorizedKeys::class));
+
+    expect(sshAreaLastStdin())->not->toContain($guestKey->public_key);
+});
+
+it('rewrites the keys even when GitHub is away', function () {
+    $thread = authorizedKeysThread();
+    $this->mock(ThreadGitHubCredentials::class)->shouldReceive('renew')->once()->andThrow(new RuntimeException('GitHub is away'));
+    $keys = $this->mock(SandboxAuthorizedKeys::class);
+    $keys->shouldReceive('sync')->once();
+
+    expect(fn () => (new SyncSandboxKeysJob($thread))->handle($keys))->toThrow(RuntimeException::class);
+});
+
+it('leaves a sandbox that is not running alone', function () {
+    $thread = Thread::factory()->stopped()->create();
+
+    (new SyncSandboxKeysJob($thread))->handle(app(SandboxAuthorizedKeys::class));
+
+    expect(app(SandboxManager::class)->calls)->toBe([]);
+});
+
+it('queues the key sync for after the commit when a sensitive connection makes the thread private', function () {
+    Queue::fake();
+    $owner = User::factory()->create();
+    $thread = authorizedKeysThread(['owner_user_id' => $owner->id]);
+
+    expect(app(ConnectionSensitivity::class)->guard($thread, Connection::factory()->sensitive()->create(), $owner))->toBeNull();
+
+    Queue::assertPushed(SyncSandboxKeysJob::class, fn (SyncSandboxKeysJob $job): bool => $job->thread->is($thread) && $job->afterCommit === true);
+});
+
+it('refuses the unredeemed terminal token of a removed person', function () {
+    config()->set('yak.deployments.internal.ingress_ip_cidr', '0.0.0.0/0');
+    config()->set('yak.ssh.internal_token', 'secret-token');
+    [$owner, $guest, $thread] = authorizedKeysSharedThread();
+    $token = app(TerminalTokens::class)->issue($guest, $thread, 'https://yak.example.test');
+    Queue::fake();
+
+    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::OnlyMe);
+
+    $this->withToken('secret-token')->postJson('/internal/ssh/terminal/redeem', [
+        'token' => $token,
+        'public_key' => sshAreaKeyLine(),
+        'origin' => 'https://yak.example.test',
+    ])->assertForbidden();
 });

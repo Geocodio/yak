@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ThreadSandboxState;
 use App\Models\Thread;
 use App\Services\IncusSandboxManager;
 use App\Services\Ssh\SandboxShellUser;
@@ -101,7 +100,6 @@ function repoTokenWorld(): object
     $sandboxes = Mockery::mock(IncusThreadSandboxManager::class)->shouldIgnoreMissing();
     $sandboxes->shouldReceive('availableMemoryBytes', 'totalMemoryBytes')->andReturn(64 * 1024 ** 3);
     $sandboxes->shouldReceive('cpuCores')->andReturn(16);
-    $sandboxes->shouldReceive('reconcile')->andReturnUsing(fn (Thread $thread): ThreadSandboxState => $thread->sandbox_state);
     $sandboxes->shouldReceive('containerName')->andReturnUsing(fn (Thread $thread): string => $thread->sandbox_container ?? "yak-thread-{$thread->id}");
     $sandboxes->shouldReceive('copyFrom')->andReturnUsing(function (Thread $source, Thread $target) use ($world): void {
         $world->git["yak-thread-{$target->id}"] = $world->git[$source->sandbox_container];

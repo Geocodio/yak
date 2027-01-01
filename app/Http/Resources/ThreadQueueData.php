@@ -109,6 +109,7 @@ final class ThreadQueueData
             ThreadBlockReason::UsageLimit => 'Paused: usage limit',
             ThreadBlockReason::AccountInvalid, ThreadBlockReason::AccountExpired => 'Paused: the Claude account needs attention',
             ThreadBlockReason::WaitingForSandbox, ThreadBlockReason::RestoreFailed => 'Paused: waiting for a sandbox',
+            ThreadBlockReason::ServerUnreachable => 'Paused: the server of the sandbox does not answer',
             ThreadBlockReason::WaitingForAccount => 'Paused: waiting for an account slot',
             ThreadBlockReason::WaitingForRepository, ThreadBlockReason::RepositorySetupFailed => 'Paused: the repository is not ready',
             ThreadBlockReason::CredentialExposure => 'Paused: blocked',

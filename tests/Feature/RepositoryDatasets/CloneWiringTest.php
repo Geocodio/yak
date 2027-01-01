@@ -258,7 +258,6 @@ it('writes no notice when the destroy itself fails after that day', function () 
     Cache::put("thread-sandbox:data-stuck:{$thread->id}", now()->subHours(25)->getTimestamp(), 3600);
     $incus->failOn = ['device remove'];
     $failing = Mockery::mock(SandboxManager::class)->shouldIgnoreMissing();
-    $failing->shouldReceive('reconcile')->andReturn(ThreadSandboxState::Stopped);
     $failing->shouldReceive('destroy')->andThrow(new RuntimeException('incus is down'));
     app()->instance(SandboxManager::class, $failing);
 

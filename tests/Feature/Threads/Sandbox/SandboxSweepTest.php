@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\SandboxWake;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
@@ -246,6 +247,24 @@ test('the sweep pushes what is due, and leaves early, spent and busy threads fla
         ->and($busy->fresh()->unpushed_commits_error)->toBe('push failed');
 });
 
+test('a refused pause after one push does not stop the pushes of the threads after it', function () {
+    Exceptions::fake();
+    $pushedBranch = Mockery::mock(EnsurePushedBranch::class);
+    $pushedBranch->shouldReceive('pushPrimaryIfBehind')->twice()->andReturnTrue();
+    app()->instance(EnsurePushedBranch::class, $pushedBranch);
+    $sandbox = Mockery::mock(ThreadSandbox::class);
+    $sandbox->shouldReceive('holdAwake', 'releaseHold');
+    $sandbox->shouldReceive('ensureAwake')->andReturn(SandboxWake::ready());
+    $sandbox->shouldReceive('pauseIfIdle')->twice()->andThrow(SandboxServerUnreachable::named('runner-1'));
+    app()->instance(ThreadSandbox::class, $sandbox);
+    $flagged = ['unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)];
+    $threads = Thread::factory()->paused()->count(2)->create($flagged);
+
+    app(UnpushedCommits::class)->retryDue();
+
+    expect($threads->map(fn (Thread $thread): ?string => $thread->fresh()->unpushed_commits_error)->all())->toBe([null, null]);
+});
+
 test('a server that does not answer gets no command and holds up no other thread', function () {
     Exceptions::fake();
     sweepWithIncus();
@@ -365,4 +384,49 @@ test('a full disk on the main server destroys no sandbox on a runner', function 
 
     expect($onLocal->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and($onRunner->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('a runner that goes silent while a failed push is retried holds up nothing else', function () {
+    Exceptions::fake();
+    sweepWithIncus();
+    reachableServer('runner-1');
+    $flagged = ['unpushed_commits_error' => 'push failed', 'unpushed_commits_attempts' => 1, 'unpushed_commits_at' => now()->subMinutes(10)];
+    Thread::factory()->paused()->create([...$flagged, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'last_activity_at' => now()->subHours(2)]);
+    $next = Thread::factory()->paused()->create([...$flagged, 'last_activity_at' => now()]);
+    $idle = Thread::factory()->paused()->create(['last_activity_at' => now()->subHours(2)]);
+    $this->mock(EnsurePushedBranch::class)->shouldReceive('pushPrimaryIfBehind')->twice()->andReturnUsing(function (Thread $thread): bool {
+        if ($thread->sandboxServer() === 'runner-1') {
+            app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+
+            throw new RuntimeException('connection lost');
+        }
+
+        return true;
+    });
+    Process::fake(fn ($process) => Process::result(str_contains(implode(' ', (array) $process->command), 'runner-1')
+        ? "Status: RUNNING\n"
+        : "Status: FROZEN\nspace used: \"0\"\ntotal space: \"100\"\n"));
+
+    runSandboxSweep();
+
+    expect($next->fresh()->unpushed_commits_error)->toBeNull()
+        ->and($idle->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('the sweep does not bring back a sandbox that was deleted while Incus answered', function () {
+    sweepWithIncus();
+    $thread = Thread::factory()->paused()->create(['last_activity_at' => now()]);
+    Process::fake(function ($process) use ($thread) {
+        if (is_array($process->command) && array_slice($process->command, 0, 2) === ['incus', 'info']) {
+            Thread::query()->whereKey($thread->id)->update(['sandbox_state' => ThreadSandboxState::Destroyed]);
+
+            return Process::result("Status: RUNNING\n");
+        }
+
+        return Process::result("space used: \"0\"\ntotal space: \"100\"\n");
+    });
+
+    runSandboxSweep();
+
+    expect($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
 });

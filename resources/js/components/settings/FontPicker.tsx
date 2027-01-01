@@ -68,7 +68,7 @@ export function FontPicker({
                     role="listbox"
                     aria-label={label}
                     data-testid={`font-picker-${role}-options`}
-                    className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-control border border-hair bg-panel py-1 shadow-overlay"
+                    className="floating-enter absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-control border border-hair bg-panel py-1 shadow-overlay"
                 >
                     {options.map((family) => (
                         <li

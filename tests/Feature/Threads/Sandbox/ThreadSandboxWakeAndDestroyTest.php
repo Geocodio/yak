@@ -129,25 +129,6 @@ test('a container that an unfinished start left running is stopped and started a
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
 });
 
-test('a stopped sandbox whose container is gone is built again on the next wake', function () {
-    $thread = previewSandboxThread(['sandbox_state' => ThreadSandboxState::Stopped, 'needs_sandbox_restart' => true]);
-    app(SandboxManager::class)->loseContainer($thread);
-
-    expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
-        ->and(array_slice(wakeDestroyCalls(), 0, 2))->toBe(['create', 'start'])
-        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running);
-});
-
-test('removing a sandbox whose container is gone already records it as deleted', function (ThreadSandboxState $recorded) {
-    $thread = previewSandboxThread(['sandbox_state' => $recorded]);
-    app(SandboxManager::class)->loseContainer($thread);
-
-    app(ThreadSandbox::class)->destroy($thread);
-
-    expect(wakeDestroyCalls())->toBe(['destroy'])
-        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed);
-})->with([ThreadSandboxState::Stopped, ThreadSandboxState::Running]);
-
 test('a start that fails leaves the sandbox stopped and gives the place and the lock back', function () {
     app()->instance(SandboxManager::class, new class extends FakeSandboxManager
     {

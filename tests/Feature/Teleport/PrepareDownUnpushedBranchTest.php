@@ -14,7 +14,7 @@ use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
-use Tests\Support\LocalGitSandboxManager;
+use Tests\Support\TeleportGitTemplate;
 
 require_once __DIR__ . '/CliTestHelpers.php';
 
@@ -23,8 +23,7 @@ beforeEach(function () {
     config()->set('yak.threads.session_store_path', $this->storePath);
     config()->set('yak.threads.session_store_key', base64_encode(sodium_crypto_secretbox_keygen()));
     $this->tempDir = sys_get_temp_dir() . '/yak-unpushed-' . uniqid();
-    mkdir($this->tempDir, 0777, true);
-    $this->git = LocalGitSandboxManager::withRepository($this->tempDir);
+    $this->git = TeleportGitTemplate::copyTo($this->tempDir);
     app()->instance(SandboxManager::class, $this->git);
 
     Repository::factory()->create(['slug' => 'acme/widgets', 'github_full_name' => 'acme/widgets']);

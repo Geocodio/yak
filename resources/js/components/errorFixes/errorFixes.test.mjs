@@ -1,14 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { NO_ERROR_FILTERS, closable, countErrors, filterErrors, ownerWords, quietKinds, reposOf, sortErrors, unclaimed } from './errorFixes.ts';
+import { NO_ERROR_FILTERS, closable, countErrors, filterErrors, ownerWords, quietKinds, reposOf, unclaimed } from './errorFixes.ts';
 
 const quiet = (id, kind, owner = null, repo = 'acme/web') => ({ id, title: id, repo, kind, at: null, owner });
-
-test('questions come first, and the newest stays first within a section', () => {
-    const rows = [{ id: 'fix', section: 'ready' }, { id: 'works', section: 'working' }, { id: 'asks', section: 'asks' }, { id: 'older fix', section: 'ready' }, { id: 'failed', section: 'look' }];
-
-    assert.deepEqual(sortErrors(rows).map(({ id }) => id), ['asks', 'failed', 'fix', 'older fix', 'works']);
-});
 
 test('the owner of an error is you, a teammate by first name, or nobody', () => {
     assert.equal(ownerWords({ name: 'Jane Cooper', isYou: true }), 'Yours');

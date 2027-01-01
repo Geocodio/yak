@@ -43,6 +43,10 @@
                 "state": "ready",
                 "items": []
             },
+            "projects": {
+                "yours": [],
+                "openCount": 0
+            },
             "views": []
         },
         "nav": {
@@ -224,8 +228,8 @@
                         "reasons": [
                             "the change is small (38 lines of code, the limit is 400)",
                             "it touches no risk area",
-                            "the first review found nothing that blocks the merge",
-                            "the first review did not ask for a closer look"
+                            "the first check found nothing that blocks the merge",
+                            "the first check did not ask for a closer look"
                         ]
                     },
                     "postFirst": {

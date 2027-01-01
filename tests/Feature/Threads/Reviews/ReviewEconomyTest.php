@@ -1,239 +1,207 @@
 <?php
 
-use App\Enums\TaskMode;
+use App\Channels\GitHub\AppService;
 use App\Enums\TaskStatus;
-use App\Http\Resources\ReviewStatusData;
+use App\Jobs\Threads\AdvanceReviewLoopJob;
 use App\Jobs\Threads\StartReviewOfHeadJob;
 use App\Jobs\Threads\UpdateReviewCheckJob;
-use App\Models\ClaudeAccount;
-use App\Models\PrReview;
-use App\Models\PrTeammateReview;
 use App\Models\Repository;
-use App\Models\ReviewAddressItem;
-use App\Models\ThreadRepository;
 use App\Models\YakTask;
 use App\Services\ReviewApprovalPolicy;
 use App\Services\ReviewCoverage;
 use App\Services\Threads\Reviews\ReviewLoop;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 
-require_once __DIR__ . '/../../../Support/ReviewAddressHelpers.php';
-require_once __DIR__ . '/../../../Support/ThreadTurnsHelpers.php';
+require_once __DIR__ . '/../../../Support/ReviewLoopCaseHelpers.php';
 
 beforeEach(function (): void {
     Queue::fake();
-    $fakes = fakeTurnCollaborators();
-    $fakes['commands']->shouldReceive('startRunner', 'turn', 'interrupt')->byDefault();
-    ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = addressScenario();
-    $this->thread->update(['claude_account_id' => ClaudeAccount::factory()->create()->id, 'model' => 'sonnet', 'branch' => 'yak/export']);
-    $this->url = 'https://github.com/acme/app/pull/214';
-    $this->row = fn (): ThreadRepository => ThreadRepository::query()->where('pull_request_url', $this->url)->firstOrFail();
-    $this->loop = fn (): ReviewLoop => app(ReviewLoop::class);
-    $this->reviewed = 'a41c9e2000000000000000000000000000000000';
-    $this->head = $this->reviewed;
-    $this->keys = fn (): array => array_column(($this->loop)()->itemsToFix(($this->row)()), 'key');
-    $this->pullRequest = fn (): array => ['state' => 'open', 'html_url' => $this->url, 'number' => 214, 'title' => 'Export', 'user' => ['login' => 'dependabot[bot]', 'type' => 'Bot', 'id' => 1], 'head' => ['sha' => $this->head, 'ref' => 'yak/export', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'base1', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']]];
-    useGitHubAppKey();
+    ['thread' => $this->thread, 'jane' => $this->jane, 'review' => $this->review] = loopCaseScenario();
 });
 
-function reviewTasks(): int
-{
-    return YakTask::query()->withoutGlobalScopes()->where('mode', TaskMode::Review)->where('status', TaskStatus::Pending)->count();
-}
-
 /**
- * GitHub after one merge of main into the branch.
+ * app/Money.php of seven lines with the given ones replaced, so changes to different lines merge without a conflict.
  *
- * @param  array<string, string>  $files  the content of app/Money.php at the merge base, on the branch, on main and in the merge
- * @param  bool  $isBranchChange  whether the branch changed the file itself too
+ * @param  array<int, string>  $changed
  */
-function fakeMergedHead(object $test, array $files, bool $isBranchChange, int $parents = 2): void
-{
-    $compare = fn (?string $content): array => ['status' => 'diverged', 'merge_base_commit' => ['sha' => 'base0'], 'files' => $content === null ? [] : [['filename' => 'app/Money.php', 'status' => 'modified', 'sha' => sha1($content)]]];
-    $test->head = 'merge1';
-    ($test->row)()->update(['pull_request_head_sha' => 'merge1', 'pull_request_head_moved_at' => now()]);
-
-    Http::fake([
-        ...gitHubTokenFake(),
-        'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($test->pullRequest)()),
-        'api.github.com/repos/acme/app/git/commits/merge1' => Http::response(['parents' => array_slice([['sha' => $test->reviewed], ['sha' => 'main2']], 0, $parents)]),
-        'api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'ahead']),
-        "api.github.com/repos/acme/app/compare/{$test->reviewed}...main2" => Http::response($compare($files['main'])),
-        "api.github.com/repos/acme/app/compare/main2...{$test->reviewed}" => Http::response($compare($isBranchChange ? $files['branch'] : null)),
-        "api.github.com/repos/acme/app/compare/{$test->reviewed}...merge1" => Http::response($compare($files['merge'])),
-        'api.github.com/repos/acme/app/contents/app/Money.php?ref=base0' => Http::response($files['base']),
-        "api.github.com/repos/acme/app/contents/app/Money.php?ref={$test->reviewed}" => Http::response($files['branch']),
-        'api.github.com/repos/acme/app/contents/app/Money.php?ref=main2' => Http::response($files['main']),
-        'api.github.com/repos/acme/app/contents/app/Money.php?ref=merge1' => Http::response($files['merge']),
-    ]);
-}
-
-/** Five lines, with the given ones replaced, so changes to different lines merge without a conflict. */
-function moneyFile(array $changed = []): string
+function loopCaseMoney(array $changed = []): string
 {
     return implode("\n", array_replace(['one', 'two', 'three', 'four', 'five', 'six', 'seven'], $changed)) . "\n";
 }
 
-it('leaves a pull request with only nits finished: no fix turn and nothing to fix', function (): void {
-    addressFinding($this->review, 'consider');
-    ($this->row)()->update(['review_rounds' => 1]);
+/**
+ * GitHub after one merge of main into the branch. Every answer reads the test's `merge` facts, so one fake serves many merges.
+ */
+function loopCaseMergeFake(object $test): void
+{
+    useGitHubAppKey();
+    $compare = function (string $side) use ($test): array {
+        $content = $test->merge[$side];
+        $files = $content === null ? [] : [['filename' => 'app/Money.php', 'status' => 'modified', 'sha' => sha1($content)]];
 
-    expect(($this->loop)()->advance($this->url))->toBeNull()
-        ->and(($this->keys)())->toBe([])
-        ->and(ReviewStatusData::for(($this->row)())['key'])->toBe('ready')
-        ->and(($this->row)()->review_rounds)->toBeNull();
-});
+        if ($content !== null && isset($test->merge['from'][$side])) {
+            $files = [['filename' => 'app/Money.php', 'previous_filename' => $test->merge['from'][$side], 'status' => 'renamed', 'sha' => 'same']];
+        }
 
-it('takes nits along only beside a must-fix or a should-fix', function (string $severity): void {
-    $nit = addressFinding($this->review, 'consider');
-    $other = addressFinding($this->review, $severity);
-
-    expect(($this->keys)())->toBe(["finding:{$nit->id}", "finding:{$other->id}"]);
-})->with(['must_fix', 'should_fix']);
-
-it('does not take nits along with a teammate alone', function (): void {
-    addressFinding($this->review, 'consider');
-    $teammate = PrTeammateReview::factory()->create(['pr_url' => $this->url, 'author_login' => 'jane', 'author_github_id' => 1, 'state' => 'changes_requested', 'body' => 'Please stream it.', 'author_permitted' => true]);
-
-    expect(($this->keys)())->toBe(["review:{$teammate->id}"]);
-});
-
-it('fixes a nit that a person pressed Fix it on', function (): void {
-    $nit = addressFinding($this->review, 'consider');
-    ReviewAddressItem::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'acme/app', 'pr_number' => 214, 'pr_url' => $this->url, 'item_key' => "finding:{$nit->id}", 'severity' => 'consider', 'request' => 'fix', 'requested_by_user_id' => $this->jane->id, 'task_run_id' => null, 'status' => 'queued']);
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
-
-    expect(($this->loop)()->advance($this->url))->toBe('fix');
-});
-
-it('keeps fixing new findings after many rounds, whatever their severity', function (string $severity): void {
-    addressFinding($this->review, $severity);
-    ($this->row)()->update(['review_rounds' => ReviewLoop::MAX_ROUNDS - 1]);
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
-
-    expect(($this->loop)()->advance($this->url))->toBe('fix')
-        ->and(($this->row)()->review_stopped_for)->toBeNull();
-})->with(['must_fix', 'should_fix']);
-
-it('reviews nothing when the commits since a clean review only merge main', function (bool $isBranchChange): void {
-    $branch = $isBranchChange ? moneyFile([0 => 'branch']) : moneyFile();
-    fakeMergedHead($this, [
-        'base' => moneyFile(), 'branch' => $branch, 'main' => moneyFile([6 => 'main']),
-        'merge' => moneyFile($isBranchChange ? [0 => 'branch', 6 => 'main'] : [6 => 'main']),
-    ], $isBranchChange);
-
-    expect(($this->loop)()->advance($this->url))->toBeNull()
-        ->and(reviewTasks())->toBe(0)
-        ->and($this->review->refresh()->merged_head_sha)->toBe('merge1')
-        ->and(ReviewStatusData::for(($this->row)())['key'])->toBe('ready');
-})->with(['only main changed the file' => false, 'both changed other lines of it' => true]);
-
-it('reviews the merge when it is more than a clean merge of main', function (array $branch, array $main, array $merge, bool $isBranchChange, int $parents): void {
-    fakeMergedHead($this, ['base' => moneyFile(), 'branch' => moneyFile($branch), 'main' => moneyFile($main), 'merge' => moneyFile($merge)], $isBranchChange, $parents);
-    $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
-
-    expect(($this->loop)()->advance($this->url))->toBe('review')
-        ->and($this->review->refresh()->merged_head_sha)->toBeNull();
-})->with([
-    'a resolved conflict' => [[3 => 'branch'], [3 => 'main'], [3 => 'main'], true, 2],
-    'a change the merge added' => [[], [6 => 'main'], [1 => 'sneaked', 6 => 'main'], false, 2],
-    'a line moved while merging' => [[0 => 'branch'], [6 => 'main'], [0 => 'branch', 4 => 'main', 6 => 'seven'], true, 2],
-    'the branch side dropped' => [[0 => 'branch'], [6 => 'main'], [6 => 'main'], true, 2],
-    'an ordinary commit' => [[], [6 => 'main'], [6 => 'main'], false, 1],
-]);
-
-it('reviews a merge that renames from another file than main did', function (): void {
-    $compare = fn (?string $source): array => ['status' => 'diverged', 'merge_base_commit' => ['sha' => 'base0'], 'files' => $source === null ? [] : [['filename' => 'app/Money.php', 'previous_filename' => $source, 'status' => 'renamed', 'sha' => 'same']]];
-    $this->head = 'merge1';
-    ($this->row)()->update(['pull_request_head_sha' => 'merge1', 'pull_request_head_moved_at' => now()]);
+        return ['status' => 'diverged', 'merge_base_commit' => ['sha' => 'base0'], 'files' => [...$files, ...($side === 'merge' ? $test->merge['extra'] ?? [] : [])]];
+    };
+    $sha = LOOP_CASE_SHA;
     Http::fake([
         ...gitHubTokenFake(),
-        'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)()),
-        'api.github.com/repos/acme/app/git/commits/merge1' => Http::response(['parents' => [['sha' => $this->reviewed], ['sha' => 'main2']]]),
-        'api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'ahead']),
-        "api.github.com/repos/acme/app/compare/{$this->reviewed}...main2" => Http::response($compare('app/Currency.php')),
-        "api.github.com/repos/acme/app/compare/main2...{$this->reviewed}" => Http::response($compare(null)),
-        "api.github.com/repos/acme/app/compare/{$this->reviewed}...merge1" => Http::response($compare('app/Secrets.php')),
+        'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(['state' => 'open', 'html_url' => LOOP_CASE_URL, 'number' => 214, 'title' => 'Export', 'user' => ['login' => 'dependabot[bot]', 'type' => 'Bot', 'id' => 1], 'head' => ['sha' => 'merge1', 'ref' => 'yak/export', 'repo' => ['full_name' => 'acme/app']], 'base' => ['sha' => 'base1', 'ref' => 'main', 'repo' => ['full_name' => 'acme/app']]]),
+        'api.github.com/repos/acme/app/git/commits/merge1' => fn () => Http::response(['parents' => array_slice([['sha' => $sha], ['sha' => 'main2']], 0, $test->merge['parents'] ?? 2)]),
+        'api.github.com/repos/acme/app/compare/main2...main' => fn () => Http::response(['status' => $test->merge['mainStatus'] ?? 'ahead']),
+        "api.github.com/repos/acme/app/compare/{$sha}...main2" => fn () => Http::response($compare('main')),
+        "api.github.com/repos/acme/app/compare/main2...{$sha}" => fn () => Http::response($compare('branch')),
+        "api.github.com/repos/acme/app/compare/{$sha}...merge1" => fn () => Http::response($compare('merge')),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=base0' => fn () => Http::response(loopCaseMoney()),
+        "api.github.com/repos/acme/app/contents/app/Money.php?ref={$sha}" => fn () => Http::response($test->merge['branch'] ?? loopCaseMoney()),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=main2' => fn () => Http::response($test->merge['main']),
+        'api.github.com/repos/acme/app/contents/app/Money.php?ref=merge1' => fn () => Http::response($test->merge['merge']),
+        'api.github.com/repos/acme/app/check-runs' => fn () => Http::response(['id' => 77]),
     ]);
-    $this->travel(ReviewLoop::QUIET_MINUTES + 1)->minutes();
-
-    expect(($this->loop)()->advance($this->url))->toBe('review');
-});
-
-it('never reads a commit twice by itself, and does when a person asks', function (): void {
-    Http::fake([...gitHubTokenFake()]);
-    $repository = Repository::query()->where('slug', 'acme/app')->firstOrFail();
-
-    expect(($this->loop)()->startReview($repository, ($this->pullRequest)()))->toBeNull()
-        ->and(($this->loop)()->startReview($repository, ($this->pullRequest)(), isAskedByPerson: true))->not->toBeNull();
-});
-
-/** A merge that git makes by itself: main changed the file, the branch did not. */
-function fakeCleanMerge(object $test): void
-{
-    fakeMergedHead($test, ['base' => moneyFile(), 'branch' => moneyFile(), 'main' => moneyFile([6 => 'main']), 'merge' => moneyFile([6 => 'main'])], false);
+    loopCaseRow()->update(['pull_request_head_sha' => 'merge1', 'pull_request_head_moved_at' => now()]);
 }
 
-function coversHead(object $test): bool
+/** @return array{0: bool, 1: ?string} whether the head counts as reviewed, and the merge the review now stands for */
+function loopCaseCovered(object $test, array $merge, ?Closure $before = null): array
 {
-    return app(ReviewCoverage::class)->coversHead(Repository::query()->where('slug', 'acme/app')->firstOrFail(), ($test->pullRequest)());
+    return loopCaseProbe(function () use ($test, $merge, $before): array {
+        Cache::flush();
+        $test->merge = $merge;
+        $before?->__invoke();
+        $isCovered = app(ReviewCoverage::class)->coversHead(Repository::query()->where('slug', 'acme/app')->firstOrFail(), app(AppService::class)->getPullRequestOrFail(42, 'acme/app', 214));
+
+        return [$isCovered, $test->review->fresh()->merged_head_sha];
+    });
 }
 
-it('reviews a merge that brings in code nobody reviewed', function (array $github): void {
-    // The first answer that fits a URL wins, so these stand in for the ones of the clean merge.
-    Http::fake($github);
-    fakeCleanMerge($this);
+it('counts only a clean merge of main as reviewed, and only after a review that answered for the pull request', function (): void {
+    $clean = ['branch' => null, 'main' => loopCaseMoney([6 => 'main']), 'merge' => loopCaseMoney([6 => 'main'])];
+    loopCaseMergeFake($this);
+    $covered = [true, 'merge1'];
+    $not = [false, null];
+    $both = ['branch' => loopCaseMoney([0 => 'branch']), 'main' => loopCaseMoney([6 => 'main'])];
 
-    expect(coversHead($this))->toBeFalse()
-        ->and($this->review->refresh()->merged_head_sha)->toBeNull();
-})->with([
-    'a file main did not change' => [fn (): array => ['api.github.com/repos/acme/app/compare/a41c9e2000000000000000000000000000000000...merge1' => Http::response(['status' => 'ahead', 'files' => [
-        ['filename' => 'app/Money.php', 'status' => 'modified', 'sha' => sha1(moneyFile([6 => 'main']))], ['filename' => 'app/Sneaked.php', 'status' => 'added', 'sha' => 'sneaked'],
-    ]])]],
-    'a branch that is not main' => [fn (): array => ['api.github.com/repos/acme/app/compare/main2...main' => Http::response(['status' => 'diverged'])]],
-]);
+    expect(loopCaseCovered($this, $clean))->toBe($covered)
+        ->and(loopCaseCovered($this, [...$both, 'merge' => loopCaseMoney([0 => 'branch', 6 => 'main'])]))->toBe($covered)
+        ->and(loopCaseCovered($this, [...$clean, 'from' => ['main' => 'app/Currency.php', 'merge' => 'app/Currency.php']]))->toBe($covered);
 
-it('lets a clean merge go without review only after a review that answered for the pull request', function (Closure $before, bool $isCovered): void {
-    $before($this->review);
-    fakeCleanMerge($this);
+    foreach ([
+        'a resolved conflict' => ['branch' => loopCaseMoney([3 => 'branch']), 'main' => loopCaseMoney([3 => 'main']), 'merge' => loopCaseMoney([3 => 'main'])],
+        'a change the merge added' => [...$clean, 'merge' => loopCaseMoney([1 => 'sneaked', 6 => 'main'])],
+        'a line moved while merging' => [...$both, 'merge' => loopCaseMoney([0 => 'branch', 4 => 'main', 6 => 'seven'])],
+        'the branch side dropped' => [...$both, 'merge' => loopCaseMoney([6 => 'main'])],
+        'an ordinary commit' => [...$clean, 'parents' => 1],
+        'a file main did not change' => [...$clean, 'extra' => [['filename' => 'app/Sneaked.php', 'status' => 'added', 'sha' => 'sneaked']]],
+        'a branch that is not main' => [...$clean, 'mainStatus' => 'diverged'],
+        'a rename from another file' => [...$clean, 'from' => ['main' => 'app/Currency.php', 'merge' => 'app/Secrets.php']],
+    ] as $name => $merge) {
+        expect(loopCaseCovered($this, $merge))->toBe($not, $name);
+    }
 
-    expect(coversHead($this))->toBe($isCovered);
-})->with([
-    'clean' => [fn (PrReview $review) => null, true],
-    'an open nit' => [fn (PrReview $review) => addressFinding($review, 'consider'), true],
-    'an open must-fix' => [fn (PrReview $review) => addressFinding($review, 'must_fix'), false],
-    'an approval that waits for a review of the new head' => [fn (PrReview $review) => $review->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::CHANGED_SINCE_REVIEW]]]), false],
-    'a later review that failed' => [fn (PrReview $review) => YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $review->pr_url, 'status' => TaskStatus::Failed]), false],
-]);
+    expect(loopCaseCovered($this, $clean, fn () => addressFinding($this->review, 'consider')))->toBe($covered)
+        ->and(loopCaseCovered($this, $clean, fn () => addressFinding($this->review, 'must_fix')))->toBe($not)
+        ->and(loopCaseCovered($this, $clean, fn () => $this->review->fresh()->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::CHANGED_SINCE_REVIEW]]])))->toBe($not)
+        ->and(loopCaseCovered($this, $clean, fn () => $this->review->fresh()->update(['risk_assessment' => ['event' => 'COMMENT', 'reasons' => [ReviewApprovalPolicy::FORMER_CHANGED_SINCE_REVIEW]]])))->toBe($not)
+        ->and(loopCaseCovered($this, $clean, fn () => loopCaseReviewTask(TaskStatus::Failed)))->toBe($not);
+});
 
-it('keeps the Yak review check on a merge that needs no review', function (): void {
+it('reviews nothing after a clean merge of main and keeps the check on the new head', function (): void {
+    $this->merge = ['branch' => null, 'main' => loopCaseMoney([6 => 'main']), 'merge' => loopCaseMoney([6 => 'main'])];
     addressFinding($this->review, 'consider');
-    ($this->row)()->update(['ci_status' => 'passing']);
-    Http::fake(['api.github.com/repos/acme/app/check-runs' => Http::response(['id' => 77])]);
-    fakeCleanMerge($this);
+    loopCaseMergeFake($this);
+    loopCaseRow()->update(['ci_status' => 'passing']);
 
-    ($this->loop)()->advance($this->url);
+    expect(app(ReviewLoop::class)->advance(LOOP_CASE_URL))->toBeNull()
+        ->and($this->review->refresh()->merged_head_sha)->toBe('merge1')
+        ->and(YakTask::query()->where('mode', 'review')->where('status', TaskStatus::Pending)->count())->toBe(0);
     Queue::assertPushed(UpdateReviewCheckJob::class);
-    app()->call([new UpdateReviewCheckJob($this->url), 'handle']);
+
+    app()->call([new UpdateReviewCheckJob(LOOP_CASE_URL), 'handle']);
 
     Http::assertSent(fn ($request): bool => str_ends_with($request->url(), '/check-runs') && $request['head_sha'] === 'merge1' && $request['conclusion'] === 'success');
 });
 
-it('reads the commit again on Continue after a repeated review of it failed', function (): void {
-    YakTask::factory()->create(['mode' => TaskMode::Review, 'repo' => 'acme/app', 'pr_url' => $this->url, 'external_id' => $this->url, 'status' => TaskStatus::Failed]);
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
-    $this->travel(1)->minutes();
-    ($this->loop)()->personActed($this->url, advances: false);
+it('reads a commit again only when a person asks: Review again, or Continue after it failed', function (): void {
+    loopCaseGitHub();
+    $reviews = fn (): int => YakTask::query()->where('mode', 'review')->where('status', TaskStatus::Pending)->count();
+    $repository = Repository::query()->where('slug', 'acme/app')->firstOrFail();
+    $pullRequest = app(AppService::class)->getPullRequestOrFail(42, 'acme/app', 214);
 
-    expect(($this->loop)()->advance($this->url))->toBe('review')
-        ->and(reviewTasks())->toBe(1);
+    expect(app(ReviewLoop::class)->startReview($repository, $pullRequest))->toBeNull()
+        ->and(loopCaseProbe(function () use ($reviews): int {
+            app()->call([new StartReviewOfHeadJob(LOOP_CASE_URL), 'handle']);
+
+            return $reviews();
+        }))->toBe(1);
+    Queue::assertPushed(AdvanceReviewLoopJob::class);
+
+    loopCaseReviewTask(TaskStatus::Failed);
+    $this->travel(1)->minutes();
+    app(ReviewLoop::class)->personActed(LOOP_CASE_URL, advances: false);
+
+    expect(app(ReviewLoop::class)->advance(LOOP_CASE_URL))->toBe('review')
+        ->and($reviews())->toBe(1);
 });
 
-it('reads a reviewed commit again when a person presses Review again', function (): void {
-    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/pulls/214' => fn () => Http::response(($this->pullRequest)())]);
+it('writes one check run for a head, updates it, and writes none for a head nobody reviewed', function (): void {
+    useGitHubAppKey();
+    $this->patched = 200;
+    Http::fake([...gitHubTokenFake(),
+        'api.github.com/repos/acme/app/check-runs' => fn () => Http::response(['id' => 77]),
+        'api.github.com/repos/acme/app/check-runs/*' => fn () => Http::response([], $this->patched),
+    ]);
+    $job = fn () => app()->call([new UpdateReviewCheckJob(LOOP_CASE_URL), 'handle']);
+    $queued = fn (): int => Queue::pushed(UpdateReviewCheckJob::class)->count();
+    $changed = function () use ($queued): int {
+        Cache::lock('laravel_unique_job:' . UpdateReviewCheckJob::class . ':' . LOOP_CASE_URL)->forceRelease();
+        UpdateReviewCheckJob::dispatchWhenChanged(loopCaseRow());
 
-    app()->call([new StartReviewOfHeadJob($this->url), 'handle']);
+        return $queued();
+    };
+    $sent = fn (string $method, string $path, array $body) => Http::assertSent(fn ($request): bool => $request->method() === $method && str_ends_with($request->url(), $path) && array_intersect_key($request->data(), $body) == $body);
+    loopCaseRow()->update(['ci_status' => 'passing']);
+    $this->review->update(['deep_review' => ['status' => 'failed']]);
 
-    expect(reviewTasks())->toBe(1);
+    expect($changed())->toBe(1);
+    $job();
+    $sent('POST', '/check-runs', ['name' => 'Yak check', 'head_sha' => LOOP_CASE_SHA, 'conclusion' => 'neutral']);
+    expect($changed())->toBe(1);
+
+    // Only the conclusion changes.
+    $this->review->update(['deep_review' => null]);
+    expect($changed())->toBe(2);
+    $job();
+    $sent('PATCH', '/check-runs/77', ['conclusion' => 'success']);
+
+    addressFinding($this->review, 'must_fix');
+    $job();
+    $sent('PATCH', '/check-runs/77', ['name' => 'Yak check', 'status' => 'in_progress']);
+
+    $this->patched = 422;
+    loopCaseRow()->update(['review_stopped_for' => 'rounds', 'review_rounds' => 8]);
+    $job();
+    Http::assertSentCount(6);
+
+    // A head nobody reviewed has no check, also when the loop stopped, and no head none at all.
+    loopCaseRow()->update(['pull_request_head_sha' => str_repeat('b', 40)]);
+    expect($changed())->toBe(2);
+    $job();
+    loopCaseRow()->update(['pull_request_head_sha' => null]);
+    expect($changed())->toBe(2);
+    Http::assertSentCount(6);
+});
+
+it('takes over the check run the deep review of this head made', function (): void {
+    useGitHubAppKey();
+    Http::fake([...gitHubTokenFake(), 'api.github.com/repos/acme/app/check-runs/88' => Http::response([])]);
+    loopCaseReviewTask(TaskStatus::Success, ['context' => json_encode(['head_sha' => LOOP_CASE_SHA, 'review_check_run_id' => 88])]);
+    loopCaseReviewTask(TaskStatus::Success, ['context' => json_encode(['head_sha' => 'other', 'review_check_run_id' => 99])]);
+
+    app()->call([new UpdateReviewCheckJob(LOOP_CASE_URL), 'handle']);
+
+    Http::assertSent(fn ($request): bool => $request->method() === 'PATCH' && str_ends_with($request->url(), '/check-runs/88'));
 });

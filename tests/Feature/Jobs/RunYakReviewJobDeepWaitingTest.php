@@ -67,7 +67,7 @@ it('holds the deep run until the usage window resets when the account is near it
         ->and($until->between(now()->addHours(2)->addMinute(), now()->addHours(2)->addMinutes(10)))->toBeTrue()
         ->and(TaskRun::where('kind', TaskRunKind::ReviewDeep)->exists())->toBeFalse()
         ->and(TaskLog::where('yak_task_id', $task->id)->where('level', 'warning')->latest('id')->value('message'))
-        ->toContain('Deep review waits: Claude account Shared is at 86% of its 5-hour limit')
+        ->toContain('Deep check waits: Claude account Shared is at 86% of its 5-hour limit')
         ->and(PrReviewPipelineData::for($task, $world->review())['lead']['held'])->toBe($held);
 });
 
@@ -79,7 +79,7 @@ it('keeps the name and the usage of a routed personal account out of the review 
 
     $world->run();
 
-    $log = TaskLog::where('yak_task_id', $world->task->id)->where('message', 'like', 'Deep review waits%')->sole();
+    $log = TaskLog::where('yak_task_id', $world->task->id)->where('message', 'like', 'Deep check waits%')->sole();
     expect($world->review()->deep_review['held'])->toMatchArray(['account' => "Jane's account", 'percent' => null])
         ->and($log->message)->toContain("Claude account Jane's account is near its 5-hour limit")
         ->and(json_encode([$world->review()->deep_review, $log->toArray()]))->not->toContain('Secret side project')->not->toContain('0.86')->not->toContain('86%');
@@ -189,7 +189,7 @@ it('says why the deep review failed when the job gives up while it is held', fun
     $world->job()->failed(new RuntimeException('retry window over'));
 
     expect($review->fresh()->deep_review)->toMatchArray([
-        'status' => 'failed', 'failure' => 'The Claude account stayed near its 5-hour limit, so the deep review never started.',
+        'status' => 'failed', 'failure' => 'The Claude account stayed near its 5-hour limit, so the deep check never started.',
         'failure_kind' => 'usage_limit', 'resets_at' => $until,
     ]);
 });
@@ -213,10 +213,10 @@ it('makes a plain first review final when its deep review died with the job', fu
         return;
     }
     expect($review->deep_review['status'])->toBe('failed')
-        ->and($review->deep_review['failure'])->toBe('The review job stopped before the deep review finished.')
+        ->and($review->deep_review['failure'])->toBe('The job stopped before the deep check finished.')
         ->and($review->deep_review['fast']['status_line'])->toBe('failed')
         ->and($world->statusEdits)->toHaveCount(1)
-        ->and($world->statusEdits[0][4])->toStartWith('**First pass.** The deeper review did not finish, so this review stands alone.')
+        ->and($world->statusEdits[0][4])->toStartWith('**First check.** The deep check did not finish, so this check stands alone.')
         ->and(ReviewBodyComposer::isFinal($review, 'first'))->toBeTrue();
     Queue::assertPushed(AddReviewGraphicsJob::class, fn (AddReviewGraphicsJob $job): bool => $job->which === 'first');
 })->with(['plain', 'labels']);

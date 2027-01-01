@@ -299,10 +299,10 @@ trait FinishesFollowUpRuns
             $pullRequest['head']['sha'] = $pushedSha;
 
             if (! app(ReviewCoverage::class)->coversHead($repository, $pullRequest) && app(EnqueuePrReview::class)->dispatchReReview($repository, $pullRequest) !== null) {
-                TaskLogger::info($this->task, 'Requested a review of the pushed changes');
+                TaskLogger::info($this->task, 'Requested a check of the pushed changes');
             }
         } catch (\Throwable $error) {
-            TaskLogger::warning($this->task, 'Review of the pushed changes could not be requested', ['error' => $error->getMessage()]);
+            TaskLogger::warning($this->task, 'Check of the pushed changes could not be requested', ['error' => $error->getMessage()]);
         }
     }
 

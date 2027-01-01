@@ -5,7 +5,9 @@ namespace App\Services\Threads\Preview;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Thread;
+use App\Services\Sandboxes\SandboxServers;
 
 /**
  * Describes where a thread's preview stands without waking or starting
@@ -16,6 +18,7 @@ class ThreadPreviewStatus
     public function __construct(
         private ThreadPreviewDevServer $devServer,
         private ThreadPreviewHosts $hosts,
+        private SandboxServers $servers,
     ) {}
 
     /**
@@ -26,6 +29,11 @@ class ThreadPreviewStatus
         $thread->refresh();
 
         $state = $this->state($thread);
+
+        // Whatever the dev server said last, nobody can open it now.
+        if (in_array($state, ['ready', 'waking_sandbox', 'starting_dev_server', 'failing', 'waiting_for_slot'], true) && ! $this->servers->isReachable($thread->sandboxServer())) {
+            return ['state' => 'failing', 'steps' => [], 'log' => [], 'error' => SandboxServerUnreachable::SENTENCE, 'url' => null];
+        }
 
         return [
             'state' => $state,

@@ -84,7 +84,7 @@ export default function Approvals({ header, yakConfig: fetchedYakConfig, actionR
                 <header>
                     <h2 className="text-[18px] font-bold">How much may Yak approve on its own?</h2>
                     <p className="mt-1 max-w-[720px] text-[14px] text-muted">
-                        Yak reviews every pull request. This lever sets which clean ones it may also approve, so people only review critical code. A human always merges.
+                        Yak checks every pull request. This lever sets which clean ones it may also approve, so people only review critical code. A human always merges.
                     </p>
                 </header>
                 <LevelHero approval={approval} draft={draft} isDirty={isDirty} />
@@ -106,7 +106,7 @@ export default function Approvals({ header, yakConfig: fetchedYakConfig, actionR
                 <div className="flex flex-wrap items-start gap-5">
                     <LevelLever liveLevel={live.level} draftLevel={draft.level} isArmed={isArmed} openCounts={openCounts} onPick={pickLevel} />
                     <LaunchControl repository={repository} requiredChecks={requiredChecks} concerns={concerns} shadow={shadow} draftLevel={draft.level} isArmed={isArmed} onArmedChange={setArmed}>
-                        {armRun?.status === 'pending' && <PendingAction run={armRun} status="Checking required status checks on GitHub before arming" />}
+                        {armRun?.status === 'pending' && <PendingAction run={armRun} status="Reading the required CI on GitHub before arming" />}
                         {armRun?.status === 'failed' && <JobFailure title="Could not arm" message={armRun.message} onRetry={save} isRetrying={form.processing} />}
                         <StandDown isAlreadyDown={live.level === 1} isPending={isStandingDown} isBusy={form.processing} onStandDown={standDown} />
                     </LaunchControl>

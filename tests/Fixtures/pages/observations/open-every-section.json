@@ -76,7 +76,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-01T12:00:00+00:00"
                 }
             ],
@@ -88,16 +88,6 @@
                     {
                         "key": "sentry",
                         "label": "Sentry",
-                        "count": 3
-                    },
-                    {
-                        "key": "github",
-                        "label": "GitHub",
-                        "count": 1
-                    },
-                    {
-                        "key": "preview_repair",
-                        "label": "Preview repair",
                         "count": 1
                     }
                 ],
@@ -106,24 +96,13 @@
                         "key": "yak",
                         "name": "Yak",
                         "avatarUrl": null,
-                        "count": 5
-                    },
-                    {
-                        "key": "no_owner",
-                        "name": "No owner",
-                        "avatarUrl": null,
-                        "count": 3
+                        "count": 1
                     }
                 ],
                 "repos": [
                     {
                         "key": "acme/api",
-                        "count": 3,
-                        "workingCount": 1
-                    },
-                    {
-                        "key": "acme/web",
-                        "count": 2,
+                        "count": 1,
                         "workingCount": 0
                     }
                 ]
@@ -138,6 +117,10 @@
             "unthreadedPullRequests": {
                 "state": "ready",
                 "items": []
+            },
+            "projects": {
+                "yours": [],
+                "openCount": 0
             },
             "errorFixes": [
                 {
@@ -192,7 +175,7 @@
                     "viewerState": "review_for_you",
                     "isDusty": false,
                     "idleDays": 0,
-                    "stateLine": "Checks passed · your review",
+                    "stateLine": "CI passed · your review",
                     "startedAt": "2026-03-01T12:00:00+00:00",
                     "section": "ready",
                     "errorKind": "alert",
@@ -401,7 +384,6 @@
                     }
                 }
             ],
-            "quietErrorCount": 4,
             "views": []
         },
         "nav": {
@@ -880,7 +862,7 @@
         }
     },
     "url": "/observations/open",
-    "version": "621aa571876fef402612843a3a91c6b0",
+    "version": "cb0c3c1ebf7c5e098939aac776a8e1f4",
     "sharedProps": [
         "errors",
         "userActionRuns",
