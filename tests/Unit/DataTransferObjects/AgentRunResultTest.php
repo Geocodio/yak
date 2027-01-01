@@ -2,7 +2,7 @@
 
 use App\DataTransferObjects\AgentRunResult;
 
-it('constructs a success result with all metric fields', function () {
+it('keeps the fields it is built with and asks for clarification only with questions', function () {
     $result = new AgentRunResult(
         sessionId: 'sess_1',
         resultSummary: 'Fixed the bug',
@@ -12,99 +12,41 @@ it('constructs a success result with all metric fields', function () {
         isError: false,
         rawOutput: '{"result":"Fixed the bug"}',
     );
+    $asking = new AgentRunResult('sess_2', 'Need more info', 0.3, 2, 15000, false, '{}', clarificationQuestions: [sampleQuestion()]);
 
-    expect($result->sessionId)->toBe('sess_1')
-        ->and($result->resultSummary)->toBe('Fixed the bug')
-        ->and($result->costUsd)->toBe(2.5)
-        ->and($result->numTurns)->toBe(15)
-        ->and($result->durationMs)->toBe(120000)
-        ->and($result->isError)->toBeFalse()
-        ->and($result->needsClarification())->toBeFalse();
+    expect([$result->sessionId, $result->resultSummary, $result->costUsd, $result->numTurns, $result->durationMs, $result->isError])
+        ->toBe(['sess_1', 'Fixed the bug', 2.5, 15, 120000, false])
+        ->and($result->needsClarification())->toBeFalse()
+        ->and($asking->needsClarification())->toBeTrue()
+        ->and($asking->clarificationQuestions[0]->labels())->toBe(['Option A', 'Option B']);
 });
 
-it('constructs a clarification result with options', function () {
-    $result = new AgentRunResult(
-        sessionId: 'sess_2',
-        resultSummary: 'Need more info',
-        costUsd: 0.3,
-        numTurns: 2,
-        durationMs: 15000,
-        isError: false,
-        rawOutput: '{}',
-        clarificationQuestions: [sampleQuestion()],
-    );
-
-    expect($result->needsClarification())->toBeTrue()
-        ->and($result->clarificationQuestions[0]->labels())->toBe(['Option A', 'Option B']);
-});
-
-it('failure() factory builds an error result', function () {
+it('builds an error result with no run numbers from failure()', function () {
     $result = AgentRunResult::failure('malformed output', 'not json');
 
-    expect($result->isError)->toBeTrue()
-        ->and($result->resultSummary)->toBe('malformed output')
-        ->and($result->rawOutput)->toBe('not json')
-        ->and($result->sessionId)->toBe('')
-        ->and($result->costUsd)->toBe(0.0)
-        ->and($result->numTurns)->toBe(0)
-        ->and($result->durationMs)->toBe(0)
+    expect([$result->isError, $result->resultSummary, $result->rawOutput, $result->sessionId, $result->costUsd, $result->numTurns, $result->durationMs])
+        ->toBe([true, 'malformed output', 'not json', '', 0.0, 0, 0])
         ->and($result->needsClarification())->toBeFalse();
 });
 
-it('withStderr() returns a copy carrying the stderr while preserving all other fields', function () {
+it('adds stderr to a copy and leaves it out of a failure message that has result text', function () {
     $result = AgentRunResult::failure('boom', 'raw');
-
-    $withStderr = $result->withStderr('No conversation found with session ID: abc');
+    $withStderr = $result->withStderr('some warning noise');
 
     expect($withStderr)->not->toBe($result)
-        ->and($withStderr->stderr)->toBe('No conversation found with session ID: abc')
-        ->and($withStderr->resultSummary)->toBe('boom')
-        ->and($withStderr->rawOutput)->toBe('raw')
-        ->and($withStderr->isError)->toBeTrue()
-        ->and($result->stderr)->toBe('');
+        ->and([$withStderr->stderr, $withStderr->resultSummary, $withStderr->rawOutput, $withStderr->isError])->toBe(['some warning noise', 'boom', 'raw', true])
+        ->and($result->stderr)->toBe('')
+        ->and($withStderr->failureMessage())->toBe('boom');
 });
 
-it('failureMessage() prefers Claude result text and does not append stderr to it', function () {
-    $result = AgentRunResult::failure('Claude explained the failure', '')
-        ->withStderr('some warning noise');
+it('reads a stale session resume from the error text of a failed run only', function (bool $isError, string $summary, string $stderr, bool $expected) {
+    $result = new AgentRunResult('', $summary, 0.0, 0, 0, $isError, '{}', errorSubtype: 'error_during_execution', stderr: $stderr);
 
-    expect($result->failureMessage())->toBe('Claude explained the failure');
-});
-
-it('isStaleSessionResume() detects the missing-session CLI error in stderr', function () {
-    $result = new AgentRunResult(
-        sessionId: '',
-        resultSummary: '',
-        costUsd: 0.0,
-        numTurns: 0,
-        durationMs: 0,
-        isError: true,
-        rawOutput: '{}',
-        errorSubtype: 'error_during_execution',
-        stderr: 'No conversation found with session ID: 98894ba5-8938-4237-b532-ca72c4fa97c7',
-    );
-
-    expect($result->isStaleSessionResume())->toBeTrue();
-});
-
-it('isStaleSessionResume() detects the missing-session error in the result summary', function () {
-    $result = AgentRunResult::failure('No conversation found with session ID: abc', '');
-
-    expect($result->isStaleSessionResume())->toBeTrue();
-});
-
-it('isStaleSessionResume() is false for unrelated errors and for successes', function () {
-    expect(AgentRunResult::failure('some other error', '')->isStaleSessionResume())->toBeFalse();
-
-    $success = new AgentRunResult(
-        sessionId: 'sess',
-        resultSummary: 'done',
-        costUsd: 1.0,
-        numTurns: 5,
-        durationMs: 1000,
-        isError: false,
-        rawOutput: '{}',
-    );
-
-    expect($success->isStaleSessionResume())->toBeFalse();
-});
+    expect($result->isStaleSessionResume())->toBe($expected);
+})->with([
+    'in stderr' => [true, '', 'No conversation found with session ID: 98894ba5-8938-4237-b532-ca72c4fa97c7', true],
+    'in the result text' => [true, 'No conversation found with session ID: abc', '', true],
+    'another error' => [true, 'some other error', '', false],
+    'a success' => [false, 'done', '', false],
+    'a success that quotes the message' => [false, 'No conversation found with session ID: abc', '', false],
+]);

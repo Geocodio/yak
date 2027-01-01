@@ -7,71 +7,45 @@ use ArtisanBuild\FatEnums\StateMachine\InvalidStateTransition;
 use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 
-it('creates a deployment via factory with defaults', function () {
-    $deployment = BranchDeployment::factory()->create();
+it('starts pending and clean, belongs to its repository and casts its values', function () {
+    $repository = Repository::factory()->create();
+    $deployment = BranchDeployment::factory()->for($repository)->create();
 
-    expect($deployment->status)->toBe(DeploymentStatus::Pending);
-    expect($deployment->dirty)->toBeFalse();
-    expect($deployment->template_version)->toBeGreaterThanOrEqual(0);
+    expect($deployment->status)->toBe(DeploymentStatus::Pending)
+        ->and($deployment->dirty)->toBeFalse()
+        ->and($deployment->template_version)->toBeGreaterThanOrEqual(0)
+        ->and($deployment->repository->is($repository))->toBeTrue();
+
+    $deployment->update(['last_accessed_at' => now(), 'public_share_expires_at' => now()->addDays(7), 'dirty' => true]);
+
+    expect($deployment->fresh())
+        ->last_accessed_at->toBeInstanceOf(CarbonInterface::class)
+        ->public_share_expires_at->toBeInstanceOf(CarbonInterface::class)
+        ->dirty->toBeTrue();
 });
 
-it('belongs to a repository', function () {
-    $repo = Repository::factory()->create();
-    $deployment = BranchDeployment::factory()->for($repo)->create();
-
-    expect($deployment->repository->is($repo))->toBeTrue();
-});
-
-it('casts status to the DeploymentStatus enum', function () {
-    $deployment = BranchDeployment::factory()->running()->create();
-
-    expect($deployment->status)->toBe(DeploymentStatus::Running);
-});
-
-it('blocks invalid status transitions', function () {
+it('blocks a status change that skips a step and saves an allowed one', function () {
     $deployment = BranchDeployment::factory()->pending()->create();
 
-    $deployment->status = DeploymentStatus::Running;
-    $deployment->save();
-})->throws(InvalidStateTransition::class);
+    expect(function () use ($deployment): void {
+        $deployment->status = DeploymentStatus::Running;
+        $deployment->save();
+    })->toThrow(InvalidStateTransition::class);
 
-it('allows a valid status transition', function () {
-    $deployment = BranchDeployment::factory()->pending()->create();
-
+    $deployment = $deployment->fresh();
     $deployment->status = DeploymentStatus::Starting;
     $deployment->save();
 
-    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Starting);
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Starting)
+        ->and(BranchDeployment::factory()->running()->create()->fresh()->status)->toBe(DeploymentStatus::Running);
 });
 
-it('enforces unique hostname', function () {
-    $repo = Repository::factory()->create();
-    BranchDeployment::factory()->for($repo)->create(['hostname' => 'a-b.yak.example.com']);
+it('keeps hostnames and the branches of a repository unique', function (array $second) {
+    $repository = Repository::factory()->create();
+    BranchDeployment::factory()->for($repository)->create(['branch_name' => 'feat/x', 'hostname' => 'a-b.yak.example.com']);
 
-    BranchDeployment::factory()->for($repo)->create([
-        'branch_name' => 'different',
-        'hostname' => 'a-b.yak.example.com',
-    ]);
-})->throws(QueryException::class);
-
-it('enforces unique (repository_id, branch_name)', function () {
-    $repo = Repository::factory()->create();
-    BranchDeployment::factory()->for($repo)->create(['branch_name' => 'feat/x']);
-
-    BranchDeployment::factory()->for($repo)->create([
-        'branch_name' => 'feat/x',
-        'hostname' => 'other-host.yak.example.com',
-    ]);
-})->throws(QueryException::class);
-
-it('casts last_accessed_at, public_share_expires_at, and dirty', function () {
-    $deployment = BranchDeployment::factory()->create([
-        'last_accessed_at' => now(),
-        'public_share_expires_at' => now()->addDays(7),
-        'dirty' => true,
-    ]);
-
-    expect($deployment->last_accessed_at)->toBeInstanceOf(CarbonInterface::class);
-    expect($deployment->public_share_expires_at)->toBeInstanceOf(CarbonInterface::class);
-    expect($deployment->dirty)->toBeTrue();
-});
+    BranchDeployment::factory()->for($repository)->create($second);
+})->with([
+    'same hostname' => [['branch_name' => 'different', 'hostname' => 'a-b.yak.example.com']],
+    'same branch' => [['branch_name' => 'feat/x', 'hostname' => 'other-host.yak.example.com']],
+])->throws(QueryException::class);

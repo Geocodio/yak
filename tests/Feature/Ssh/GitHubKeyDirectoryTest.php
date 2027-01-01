@@ -4,214 +4,177 @@ use App\Models\GithubKeySync;
 use App\Models\SshKey;
 use App\Models\User;
 use App\Services\Ssh\GitHubKeyDirectory;
-use Illuminate\Http\Client\Factory;
+use App\Services\Ssh\SshPublicKey;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schedule;
 
-function ed25519Line(): string
-{
-    return 'ssh-ed25519 ' . base64_encode(pack('N', 11) . 'ssh-ed25519' . pack('N', 32) . random_bytes(32));
-}
+require_once __DIR__ . '/../../Support/SshAreaHelpers.php';
 
-function githubUser(): User
-{
-    return User::factory()->create(['github_id' => 4242, 'github_login' => 'old-name']);
-}
-
-function fakeGitHub(string $keysBody = '', string $login = 'dana', int $keysStatus = 200): void
-{
-    Http::swap(new Factory);
+beforeEach(function () {
+    $this->user = User::factory()->create(['github_id' => 4242, 'github_login' => 'old-name']);
+    $this->directory = app(GitHubKeyDirectory::class);
+    // What GitHub answers; a test changes it between two refreshes.
+    $this->github = (object) ['login' => 'dana', 'accountStatus' => 200, 'keys' => sshAreaKeyLine(), 'keysStatus' => 200];
+    $github = $this->github;
     Http::fake([
-        'api.github.com/user/*' => Http::response(['login' => $login]),
-        "github.com/{$login}.keys" => Http::response($keysBody, $keysStatus),
+        'api.github.com/user/*' => fn () => Http::response(['login' => $github->login], $github->accountStatus),
+        'github.com/*.keys' => fn () => Http::response($github->keys, $github->keysStatus),
     ]);
-}
+});
 
-function directory(): GitHubKeyDirectory
-{
-    return app(GitHubKeyDirectory::class);
-}
-
-it('makes no http call while the cache is fresh', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-
-    directory()->refresh($user);
-    directory()->refresh($user);
-
+it('asks GitHub again only when forced or after five minutes', function () {
+    $this->directory->refresh($this->user);
+    $this->directory->refresh($this->user);
     Http::assertSentCount(2);
-});
 
-it('bypasses the cache when forced', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-
-    directory()->refresh($user);
-    directory()->refresh($user, true);
-
+    $this->directory->refresh($this->user, true);
     Http::assertSentCount(4);
-});
 
-it('refreshes again once the positive ttl has passed', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-
-    directory()->refresh($user);
     $this->travel(301)->seconds();
-    directory()->refresh($user);
-
-    Http::assertSentCount(4);
+    $this->directory->refresh($this->user);
+    Http::assertSentCount(6);
 });
 
-it('caches an account without keys negatively for fifteen minutes', function () {
-    $user = githubUser();
-    fakeGitHub('');
+it('remembers an account without keys for fifteen minutes', function () {
+    $this->github->keys = '';
 
-    expect(directory()->refresh($user)->status)->toBe('empty');
+    expect($this->directory->refresh($this->user)->status)->toBe('empty');
+
     $this->travel(600)->seconds();
-    directory()->refresh($user);
+    $this->directory->refresh($this->user);
     Http::assertSentCount(2);
 
     $this->travel(301)->seconds();
-    directory()->refresh($user);
+    $this->directory->refresh($this->user);
     Http::assertSentCount(4);
 });
 
-it('caches an unknown account negatively', function () {
-    $user = githubUser();
-    Http::fake(['api.github.com/user/*' => Http::response([], 404)]);
+it('takes an unknown account or an unsafe login for no account, builds no URL from it and remembers that', function (int $status, string $login) {
+    $this->github->accountStatus = $status;
+    $this->github->login = $login;
 
-    expect(directory()->refresh($user)->status)->toBe('unknown_account');
-    directory()->refresh($user);
+    expect($this->directory->refresh($this->user)->status)->toBe('unknown_account');
+    $this->directory->refresh($this->user);
 
     Http::assertSentCount(1);
-});
+})->with([
+    'not found' => [404, 'dana'],
+    'unsafe login' => [200, '../evil?x=1'],
+]);
 
 it('follows a renamed login through the numeric id', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line(), 'new-name');
+    $this->github->login = 'new-name';
 
-    $sync = directory()->refresh($user);
-
-    expect($sync->github_login)->toBe('new-name');
+    expect($this->directory->refresh($this->user)->github_login)->toBe('new-name');
+    Http::assertSent(fn ($request) => $request->url() === 'https://api.github.com/user/4242');
     Http::assertSent(fn ($request) => $request->url() === 'https://github.com/new-name.keys');
 });
 
-it('keeps stale keys and flags them when GitHub errors', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-    directory()->refresh($user);
+it('removes the keys that disappeared from GitHub', function () {
+    $kept = sshAreaKeyLine();
+    $this->github->keys = $kept . "\n" . sshAreaKeyLine();
+    $this->directory->refresh($this->user);
+    expect($this->user->sshKeys()->count())->toBe(2);
 
-    Http::swap(new Factory);
-    Http::fake(['*' => Http::response('', 502)]);
-    $sync = directory()->refresh($user, true);
+    $this->github->keys = $kept;
+    $this->directory->refresh($this->user, true);
+    expect($this->user->sshKeys()->pluck('public_key')->all())->toBe([$kept]);
+
+    $this->github->keys = '';
+    $this->directory->refresh($this->user, true);
+    expect($this->user->sshKeys()->count())->toBe(0);
+});
+
+it('keeps stale keys while GitHub errors, for seven days', function () {
+    $this->directory->refresh($this->user);
+    $this->github->accountStatus = 502;
+
+    $sync = $this->directory->refresh($this->user, true);
 
     expect($sync->status)->toBe('error')
         ->and($sync->stale_since)->not->toBeNull()
-        ->and($user->sshKeys()->fromGithub()->count())->toBe(1)
-        ->and(directory()->isStale($user))->toBeTrue();
-});
+        ->and($this->user->sshKeys()->fromGithub()->count())->toBe(1)
+        ->and($this->directory->isStale($this->user))->toBeTrue();
 
-it('drops stale keys after seven days of errors', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-    directory()->refresh($user);
-    Http::swap(new Factory);
-    Http::fake(['*' => Http::response('', 500)]);
+    $this->travel(6)->days();
+    $this->directory->refresh($this->user, true);
+    expect($this->user->sshKeys()->fromGithub()->count())->toBe(1);
 
-    directory()->refresh($user, true);
-    $this->travel(7)->days();
-    directory()->refresh($user, true);
+    $this->travel(2)->days();
+    $this->directory->refresh($this->user, true);
 
-    expect($user->sshKeys()->fromGithub()->count())->toBe(0);
+    expect($this->user->sshKeys()->fromGithub()->count())->toBe(0);
 });
 
 it('clears the stale flag after a good refresh', function () {
-    $user = githubUser();
-    GithubKeySync::factory()->forUser($user)->errored()->create();
-    fakeGitHub(ed25519Line());
+    GithubKeySync::factory()->forUser($this->user)->errored()->create();
 
-    directory()->refresh($user, true);
+    $this->directory->refresh($this->user, true);
 
-    expect(directory()->isStale($user))->toBeFalse();
+    expect($this->directory->isStale($this->user))->toBeFalse();
 });
 
-it('skips a key that another user already owns', function () {
-    $user = githubUser();
-    $line = ed25519Line();
-    $other = SshKey::factory()->create(['public_key' => $line, 'fingerprint' => 'SHA256:' . rtrim(base64_encode(hash('sha256', base64_decode(explode(' ', $line)[1]), true)), '=')]);
-    fakeGitHub($line . "\n" . ed25519Line());
+it('skips a key that another person already owns', function () {
+    $line = sshAreaKeyLine();
+    $other = SshKey::factory()->create(['public_key' => $line, 'fingerprint' => SshPublicKey::parse($line)->fingerprint]);
+    $own = sshAreaKeyLine();
+    $this->github->keys = $line . "\n" . $own;
 
-    directory()->refresh($user);
+    $this->directory->refresh($this->user);
 
-    expect($user->sshKeys()->count())->toBe(1)
-        ->and($other->fresh()->user_id)->not->toBe($user->id);
+    expect($this->user->sshKeys()->pluck('public_key')->all())->toBe([$own])
+        ->and($other->fresh()->user_id)->not->toBe($this->user->id);
 });
 
-it('never builds a url from a login that fails validation', function () {
-    $user = githubUser();
-    Http::fake(['api.github.com/user/*' => Http::response(['login' => '../evil?x=1'])]);
+it('forgets the GitHub keys of a person who unlinked GitHub and keeps the uploaded ones', function () {
+    $this->user->forceFill(['github_id' => null])->save();
+    SshKey::factory()->forUser($this->user)->fromGithub()->create();
+    $uploaded = SshKey::factory()->forUser($this->user)->create();
+    GithubKeySync::factory()->forUser($this->user)->create();
 
-    $sync = directory()->refresh($user);
-
-    expect($sync->status)->toBe('unknown_account');
-    Http::assertSentCount(1);
-});
-
-it('does nothing for a user without a linked GitHub account', function () {
-    Http::fake();
-    $user = User::factory()->create(['github_id' => null]);
-
-    expect(directory()->refresh($user)->status)->toBe('unknown_account');
+    expect($this->directory->refresh($this->user)->status)->toBe('unknown_account')
+        ->and(SshKey::pluck('id')->all())->toBe([$uploaded->id])
+        ->and(GithubKeySync::count())->toBe(0);
     Http::assertNothingSent();
-    expect(GithubKeySync::count())->toBe(0);
 });
 
-it('removes a key that disappeared from GitHub', function () {
-    $user = githubUser();
-    $kept = ed25519Line();
-    fakeGitHub($kept . "\n" . ed25519Line());
-    directory()->refresh($user);
-    expect($user->sshKeys()->count())->toBe(2);
+it('drops the keys of a previous GitHub identity, even when GitHub errors', function () {
+    SshKey::factory()->forUser($this->user)->fromGithub()->create();
+    GithubKeySync::factory()->create(['user_id' => $this->user->id, 'github_id' => 1]);
+    $this->github->accountStatus = 500;
 
-    fakeGitHub($kept);
-    directory()->refresh($user, true);
+    $this->directory->refresh($this->user);
 
-    expect($user->sshKeys()->count())->toBe(1);
+    expect($this->user->sshKeys()->fromGithub()->count())->toBe(0);
 });
 
-it('removes cached keys when the account has none left', function () {
-    $user = githubUser();
-    fakeGitHub(ed25519Line());
-    directory()->refresh($user);
+it('sweeps only the accounts whose cache time has passed', function () {
+    $this->github->accountStatus = 404;
+    $rows = [1 => ['ok', 60], 2 => ['ok', 400], 3 => ['error', 400], 4 => ['empty', 600], 5 => ['empty', 1000], 6 => ['unknown_account', 1000]];
+    foreach ($rows as $githubId => [$status, $secondsAgo]) {
+        $person = User::factory()->create(['github_id' => $githubId]);
+        GithubKeySync::factory()->forUser($person)->create(['status' => $status, 'checked_at' => now()->subSeconds($secondsAgo)]);
+    }
 
-    fakeGitHub('');
-    directory()->refresh($user, true);
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
 
-    expect($user->sshKeys()->count())->toBe(0);
+    expect(Http::recorded()->map(fn (array $pair) => basename($pair[0]->url()))->sort()->values()->all())->toBe(['2', '3', '5', '6']);
 });
 
-it('deletes cached github keys and the sync row when the user has no github id', function () {
-    $user = User::factory()->create(['github_id' => null]);
-    SshKey::factory()->count(2)->create(['user_id' => $user->id, 'source' => 'github']);
-    $manual = SshKey::factory()->create(['user_id' => $user->id, 'source' => 'uploaded']);
-    GithubKeySync::query()->create(['user_id' => $user->id, 'github_id' => 1, 'status' => 'ok']);
+it('sweeps at most fifty accounts in one run', function () {
+    $this->github->accountStatus = 404;
+    foreach (range(1, 51) as $githubId) {
+        $person = User::factory()->create(['github_id' => $githubId]);
+        GithubKeySync::factory()->forUser($person)->create(['checked_at' => now()->subSeconds(1000)]);
+    }
 
-    $sync = directory()->refresh($user);
+    $this->artisan('yak:ssh-sweep')->assertSuccessful();
 
-    expect($sync->status)->toBe('unknown_account')
-        ->and(SshKey::query()->where('user_id', $user->id)->fromGithub()->count())->toBe(0)
-        ->and(GithubKeySync::query()->find($user->id))->toBeNull()
-        ->and(SshKey::query()->whereKey($manual->id)->exists())->toBeTrue();
+    Http::assertSentCount(50);
 });
 
-it('drops the previous identity keys when the sync github id differs, even if GitHub errors', function () {
-    $user = githubUser();
-    SshKey::factory()->count(2)->create(['user_id' => $user->id, 'source' => 'github']);
-    GithubKeySync::query()->create(['user_id' => $user->id, 'github_id' => 1, 'status' => 'ok', 'checked_at' => now()]);
-    Http::swap(new Factory);
-    Http::fake(['*' => Http::response('', 500)]);
+it('schedules the sweep hourly', function () {
+    $event = collect(Schedule::events())->first(fn ($event) => str_contains((string) $event->command, 'yak:ssh-sweep'));
 
-    directory()->refresh($user);
-
-    expect(SshKey::query()->where('user_id', $user->id)->fromGithub()->count())->toBe(0);
+    expect($event?->expression)->toBe('0 * * * *');
 });

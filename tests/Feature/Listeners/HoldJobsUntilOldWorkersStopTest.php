@@ -25,7 +25,8 @@ it('takes no job until the deploy removes the file', function () {
 });
 
 it('takes jobs again when a deploy died and left the file behind', function () {
-    touch($this->file, time() - 901);
+    // The listener compares with the real clock, so the age counts from the moment the file got.
+    touch($this->file, filemtime($this->file) - 901);
 
     expect(mayTakeJob())->toBeTrue();
 });

@@ -13,92 +13,58 @@ use Symfony\Component\Process\Process as SymfonyProcess;
 const VALIDATION_SECRET = 'sk-ant-oat01-supersecretvalue1234567890';
 
 beforeEach(function () {
-    $this->placeholders = Mockery::mock(AuthProxyPlaceholders::class);
-    $this->placeholders->shouldReceive('issue')->andReturnUsing(function ($subject, ClaudeAccount $account, $ip) {
-        $this->issued = compact('subject', 'ip') + ['secretAtIssue' => $account->secret, 'rowExists' => ClaudeAccount::query()->whereKey($account->id)->exists()];
+    $placeholders = Mockery::mock(AuthProxyPlaceholders::class);
+    $placeholders->shouldReceive('issue')->once()->andReturnUsing(function (string $subject, ClaudeAccount $account, string $ip): string {
+        $this->issued = ['subject' => $subject, 'ip' => $ip, 'secret' => $account->secret, 'rowExists' => ClaudeAccount::query()->whereKey($account->id)->exists()];
 
         return 'yakph-placeholder';
     });
-    $this->placeholders->shouldReceive('revoke')->once()->andReturnUsing(function ($subject) {
+    $placeholders->shouldReceive('revoke')->once()->andReturnUsing(function (string $subject): void {
         $this->revoked = $subject;
     });
-    app()->instance(AuthProxyPlaceholders::class, $this->placeholders);
+    app()->instance(AuthProxyPlaceholders::class, $placeholders);
+    $this->check = fn (): AccountValidation => app(ClaudeAccountValidator::class)->validate(ClaudeAccountKind::SetupToken, VALIDATION_SECRET);
 });
 
-function validate(): AccountValidation
-{
-    return app(ClaudeAccountValidator::class)->validate(ClaudeAccountKind::SetupToken, VALIDATION_SECRET);
-}
-
-it('accepts a credential when the Haiku turn succeeds', function () {
+it('accepts a credential after one Haiku turn that only ever sees a placeholder', function () {
+    putenv('YAK_LEAK_CANARY=leak');
     Process::fake(['*' => Process::result('{"is_error":false,"result":"OK"}')]);
 
-    expect(validate()->valid)->toBeTrue();
-    expect($this->issued['ip'])->toBe(AuthProxyPlaceholders::VALIDATION_BINDING)
-        ->and($this->issued['rowExists'])->toBeTrue()
-        ->and($this->revoked)->toBe($this->issued['subject']);
-    expect(ClaudeAccount::query()->count())->toBe(0);
-});
+    try {
+        expect(($this->check)()->valid)->toBeTrue();
+    } finally {
+        putenv('YAK_LEAK_CANARY');
+    }
 
-it('rejects an is_error result', function () {
-    Process::fake(['*' => Process::result('{"is_error":true,"result":"Invalid API key, 401"}')]);
-
-    $result = validate();
-
-    expect($result->valid)->toBeFalse()->and($result->error)->toContain('401');
-});
-
-it('rejects a non-zero exit', function () {
-    Process::fake(['*' => Process::result('', 'boom', 1)]);
-
-    expect(validate()->valid)->toBeFalse();
-    expect(ClaudeAccount::query()->count())->toBe(0);
-});
-
-it('reports unreachable Claude on a timeout and cleans up', function () {
-    Process::fake(['*' => fn () => throw new ProcessTimedOutException(
-        new SymfonyTimeout(new SymfonyProcess(['claude']), SymfonyTimeout::TYPE_GENERAL),
-        Process::result(),
-    )]);
-
-    $result = validate();
-
-    expect($result->valid)->toBeFalse()->and($result->error)->toContain('could not reach Claude');
-    expect(ClaudeAccount::query()->count())->toBe(0);
-});
-
-it('never echoes the secret in the error', function () {
-    Process::fake(['*' => Process::result('{"is_error":true,"result":"bad credential ' . VALIDATION_SECRET . ' end"}')]);
-
-    $result = validate();
-
-    expect($result->error)->not->toContain(VALIDATION_SECRET)->toContain('[redacted]');
-});
-
-it('truncates long errors to 300 characters', function () {
-    Process::fake(['*' => Process::result('{"is_error":true,"result":"' . str_repeat('x', 900) . '"}')]);
-
-    expect(mb_strlen(validate()->error))->toBe(300);
-});
-
-it('runs with a cleared environment and only the placeholder', function () {
-    putenv('YAK_LEAK_CANARY=leak');
-    Process::fake(['*' => Process::result('{"is_error":false}')]);
-    $homes = [];
-
-    validate();
-
-    Process::assertRan(function ($process) use (&$homes) {
+    expect($this->issued)->toMatchArray(['ip' => AuthProxyPlaceholders::VALIDATION_BINDING, 'secret' => VALIDATION_SECRET, 'rowExists' => true])
+        ->and($this->revoked)->toBe($this->issued['subject'])
+        ->and(ClaudeAccount::query()->count())->toBe(0);
+    Process::assertRan(function ($process): bool {
         $env = $process->environment;
-        $homes = [$env['HOME'], $env['CLAUDE_CONFIG_DIR']];
 
-        return ($env['YAK_LEAK_CANARY'] ?? null) === false
+        return $env['YAK_LEAK_CANARY'] === false
             && $env['CLAUDE_CODE_OAUTH_TOKEN'] === 'yakph-placeholder'
-            && ! in_array(VALIDATION_SECRET, array_values(array_filter($env, 'is_string')), true)
+            && ! in_array(VALIDATION_SECRET, $env, true)
+            && ! is_dir($env['HOME'])
+            && ! is_dir($env['CLAUDE_CONFIG_DIR'])
             && $process->command === ['claude', '-p', '--model', 'haiku', '--max-turns', '1', '--output-format', 'json', 'Reply with OK'];
     });
-    foreach ($homes as $dir) {
-        expect(is_dir($dir))->toBeFalse();
-    }
-    putenv('YAK_LEAK_CANARY');
 });
+
+it('rejects a failed turn with a short error that never holds the secret, and keeps no account', function (Closure $answer, string $error) {
+    Process::fake(['*' => $answer]);
+
+    $result = ($this->check)();
+
+    expect($result->valid)->toBeFalse()
+        ->and($result->error)->toContain($error)
+        ->and($result->error)->not->toContain(VALIDATION_SECRET)
+        ->and(mb_strlen($result->error))->toBeLessThanOrEqual(300)
+        ->and(ClaudeAccount::query()->count())->toBe(0);
+})->with([
+    'error result' => [fn () => Process::result('{"is_error":true,"result":"Invalid API key, 401"}'), '401'],
+    'non-zero exit' => [fn () => Process::result('{"is_error":false}', 'boom', 1), 'boom'],
+    'secret echoed' => [fn () => Process::result('{"is_error":true,"result":"bad credential ' . VALIDATION_SECRET . ' end"}'), 'bad credential [redacted] end'],
+    'long error' => [fn () => Process::result('{"is_error":true,"result":"' . str_repeat('x', 900) . '"}'), str_repeat('x', 300)],
+    'timeout' => [fn () => throw new ProcessTimedOutException(new SymfonyTimeout(new SymfonyProcess(['claude']), SymfonyTimeout::TYPE_GENERAL), Process::result()), 'could not reach Claude'],
+]);

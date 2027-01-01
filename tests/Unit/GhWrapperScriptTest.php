@@ -59,6 +59,9 @@ it('refuses merges and deletes', function (array $arguments) {
     'repo delete' => [['repo', 'delete', 'o/r']],
     'merge endpoint' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/merge']],
     'merges endpoint' => [['api', 'repos/o/r/merges', '-f', 'base=main']],
+    'merge through the numeric repository path' => [['api', '-X', 'PUT', 'repositories/1/pulls/1/merge']],
+    'merge endpoint as a url with a query string' => [['api', '-X', 'PUT', 'https://api.github.com/repos/o/r/pulls/1/merge?x=1']],
+    'graphql branch merge' => [['api', 'graphql', '-f', 'query=mutation { mergeBranch(input: {}) { clientMutationId } }']],
     'ref delete' => [['api', '--method', 'DELETE', 'repos/o/r/git/refs/heads/x']],
     'joined -XDELETE' => [['api', '-XDELETE', 'repos/o/r/git/refs/heads/x']],
     'lowercase -X delete' => [['api', '-X', 'delete', 'repos/o/r/git/refs/heads/x']],
@@ -80,6 +83,8 @@ it('refuses to change the rules of a branch or to dismiss a review', function (a
     'attached field' => [['api', 'repos/o/r/rulesets', '-fname=x']],
     'review dismissal' => [['api', '-X', 'PUT', 'repos/o/r/pulls/1/reviews/9/dismissals', '-f', 'message=x']],
     'graphql protection' => [['api', 'graphql', '-f', 'query=mutation { updateBranchProtectionRule(input: {}) { clientMutationId } }']],
+    'graphql ruleset' => [['api', 'graphql', '-f', 'query=mutation { updateRepositoryRuleset(input: {}) { clientMutationId } }']],
+    'organization ruleset' => [['api', 'orgs/o/rulesets', '-f', 'name=x']],
     'graphql dismissal next to a comment review' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {event: COMMENT}) { clientMutationId } dismissPullRequestReview(input: {}) { clientMutationId } }']],
     'graphql dismissal' => [['api', 'graphql', '-f', 'query=mutation { dismissPullRequestReview(input: {}) { clientMutationId } }']],
 ]);
@@ -97,6 +102,9 @@ it('refuses a body it cannot read where one can merge or approve', function (arr
     'long attached query variable from a file' => [['api', 'graphql', '-f', 'query=mutation($e: X!) { a(e: $e) }', '--field=e=@event.txt']],
     'review input with a slash' => [['api', 'repos/o/r/pulls/1/reviews/?x=1', '--input', 'body.json']],
     'review input' => [['api', 'repos/o/r/pulls/1/reviews', '--input=-']],
+    'review events input' => [['api', 'repos/o/r/pulls/1/reviews/9/events', '--input', 'body.json']],
+    'review input by url' => [['api', 'https://api.github.com/repos/o/r/pulls/1/reviews', '--input', 'body.json']],
+    'graphql input by url' => [['api', 'https://api.github.com/graphql', '--input', 'body.json']],
 ]);
 
 it('refuses an approving review but passes other reviews', function (array $arguments, int $expected) {
@@ -121,6 +129,7 @@ it('refuses an approving review but passes other reviews', function (array $argu
     'approve through a query variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent!) { addPullRequestReview(input: {event: $e}) { clientMutationId } }', '-f', 'e=APPROVE'], 2],
     'approve through graphql on several lines' => [['api', 'graphql', '-f', "query=mutation {\n  submitPullRequestReview(input: {\n    event:\n      APPROVE\n  }) { clientMutationId }\n}"], 2],
     'approve through a default of a variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent = APPROVE) { addPullRequestReview(input: {event: $e}) { clientMutationId } }'], 2],
+    'approve through a default of a required variable' => [['api', 'graphql', '-f', 'query=mutation($e: PullRequestReviewEvent! = APPROVE) { addPullRequestReview(input: {event: $e}) { clientMutationId } }'], 2],
     'approve through graphql' => [['api', 'graphql', '-f', 'query=mutation { addPullRequestReview(input: {pullRequestId: "x", event: APPROVE}) { clientMutationId } }'], 2],
     'comment' => [['pr', 'review', '1', '--comment', '-b', 'looks off'], 0],
     'request changes' => [['pr', 'review', '1', '-r', '-b', 'no'], 0],

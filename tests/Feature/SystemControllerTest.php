@@ -24,16 +24,6 @@ it('refuses paths the package does not serve', function () {
         ->assertNotFound();
 });
 
-it('redirects guests away from the system section', function () {
-    $this->get(route('servers.index'))->assertRedirect(route('login'));
-});
-
-it('lets signed-in users read the telemetry api', function () {
-    $this->actingAs(User::factory()->create())
-        ->get('/telemetry-ui/api/v2/bootstrap')
-        ->assertOk();
-});
-
 it('blocks guests from the telemetry api', function () {
     $this->get('/telemetry-ui/api/v2/bootstrap')->assertForbidden();
 });

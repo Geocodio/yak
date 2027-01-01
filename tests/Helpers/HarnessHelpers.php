@@ -7,8 +7,8 @@ use PHPUnit\Framework\Assert;
 /** The moment at which every test of a rewritten area starts: a Wednesday, far from the edge of a day, a month or a clock change. */
 const TEST_NOW = '2026-03-11 10:00:00 UTC';
 
-/** Far above what a test needs: most take 0.01 s, and a slow CI machine must not fail one. */
-const SLOWEST_TEST_SECONDS = 3.0;
+/** Far above what a test needs: most take 0.01 s. A slow CI machine needs up to 2.5 times what a fast one does, and must not fail a test. */
+const SLOWEST_TEST_SECONDS = 6.0;
 
 /** Stops now() at the given moment, else at the one that tests/Harness/diagnose.php asks for, else at TEST_NOW. */
 function freezeTestClock(?DateTimeInterface $moment = null): void
