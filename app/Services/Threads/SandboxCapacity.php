@@ -43,6 +43,10 @@ class SandboxCapacity
     /** On another server the time limits of the commands that make a sandbox add up to more than that. */
     private const RUNNER_PLACE_MINUTES = 10;
 
+    private const string NO_FREE_PLACE = 'No free place';
+
+    private const string TOO_LITTLE_MEMORY = 'Too little memory';
+
     public function __construct(private SandboxManager $sandboxes) {}
 
     /** Used places: distinct awake containers, where a shared research sandbox counts once, and places taken for a start. Null counts every server. */
@@ -161,13 +165,15 @@ class SandboxCapacity
             return false;
         }
 
-        $server = $this->serverWithRoom($thread);
+        $placement = app(SandboxPlacement::class)->readingOnce();
+        $passed = [];
+        $server = $this->serverWithRoom($thread, placement: $placement, passed: $passed);
 
         if ($server instanceof EvictionReason) {
             return $server;
         }
 
-        $this->recordPlacement($thread, $server);
+        $this->recordPlacement($thread, $server, $placement, $passed);
 
         // The name of a sandbox that is gone would say on a runner that a container of the thread is there.
         $name = $server === SandboxReference::LOCAL || $thread->isBoundToServer() ? [] : ['sandbox_container' => null];
@@ -175,10 +181,14 @@ class SandboxCapacity
         return $thread->forceFill(['sandbox_host' => $server, 'place_taken_at' => now(), ...$name, ...$with])->save();
     }
 
-    /** Only where there was a choice: not for a thread that has its sandbox or its place there already. A failure stops no start. */
-    private function recordPlacement(Thread $thread, string $server): void
+    /**
+     * Only where there was a choice: not for a thread that has its sandbox or its place there already. A failure stops no start.
+     *
+     * @param  array<string, string>  $passed
+     */
+    private function recordPlacement(Thread $thread, string $server, SandboxPlacement $placement, array $passed): void
     {
-        rescue(function () use ($thread, $server): void {
+        rescue(function () use ($thread, $server, $placement, $passed): void {
             if (count(app(SandboxServers::class)->names()) === 1 || $thread->isBoundToServer() || $this->placeServer($thread) === $server) {
                 return;
             }
@@ -191,7 +201,7 @@ class SandboxCapacity
             ThreadPlacement::query()->create([
                 'thread_id' => $thread->id,
                 'server' => $server,
-                ...app(SandboxPlacement::class)->explain($thread, $server),
+                ...$placement->explain($thread, $server, $passed),
             ]);
         });
     }
@@ -297,8 +307,9 @@ class SandboxCapacity
      * The first server that may take the thread's sandbox now, or the reason why none does.
      *
      * @param  string|null  $ownServer  where a used place is the thread's own, by default the place that it took already
+     * @param  array<string, string>  $passed  receives the servers that came first, with the reason why they had no room
      */
-    private function serverWithRoom(Thread $thread, ?string $ownServer = null): EvictionReason|string
+    private function serverWithRoom(Thread $thread, ?string $ownServer = null, ?SandboxPlacement $placement = null, array &$passed = []): EvictionReason|string
     {
         $ownServer ??= $this->placeServer($thread);
         $own = $ownServer === null ? 0 : 1;
@@ -314,15 +325,28 @@ class SandboxCapacity
         $kept = $this->serversOfPrioritised($thread);
         $isAnyFull = false;
 
-        foreach (app(SandboxPlacement::class)->serversFor($thread) as $server) {
+        foreach (($placement ?? app(SandboxPlacement::class))->serversFor($thread) as $server) {
             if (! $this->hasFreePlace($server, $kept, $ownServer)) {
                 $isAnyFull = true;
+                $passed[$server] = $this->freePlaces($server, $ownServer) === 0 ? self::NO_FREE_PLACE : SandboxPlacement::KEPT_PLACE;
             } elseif (! $this->ramBelowFloor($server)) {
                 return $server;
+            } else {
+                $passed[$server] = self::TOO_LITTLE_MEMORY;
             }
         }
 
         return $isAnyFull ? EvictionReason::GlobalCap : EvictionReason::MemoryFloor;
+    }
+
+    /** In words for the list of routes. Null when the server has a free place and the memory for it. */
+    public function whyNoRoom(string $server): ?string
+    {
+        return match (true) {
+            $this->freePlaces($server, null) === 0 => self::NO_FREE_PLACE,
+            $this->ramBelowFloor($server) => self::TOO_LITTLE_MEMORY,
+            default => null,
+        };
     }
 
     /**

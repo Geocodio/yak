@@ -52,7 +52,10 @@ class SandboxPlacement
     private const int THREAD_AVOID_HOURS = 1;
 
     /** "Run next" keeps a free place for its thread. */
-    private const string KEPT_PLACE = 'Kept for another thread';
+    public const string KEPT_PLACE = 'Kept for another thread';
+
+    /** @var array<string, mixed>|null */
+    private ?array $kept = null;
 
     public function __construct(
         private readonly SandboxServers $servers,
@@ -114,37 +117,63 @@ class SandboxPlacement
         return in_array($warm, $servers, true) ? array_values(array_unique([$warm, ...$servers])) : $servers;
     }
 
+    /** This one reads each value once, so a choice and its reason come from the same numbers. Keep it for one decision only. */
+    public function readingOnce(): self
+    {
+        $placement = clone $this;
+        $placement->kept = [];
+
+        return $placement;
+    }
+
     /**
-     * Why the thread's new sandbox goes to the server, by the rules of {@see self::serversForNew()}. Ask before the thread
-     * takes its place, which would count in the numbers.
+     * @template TValue
      *
+     * @param  Closure(): TValue  $read
+     * @return TValue
+     */
+    private function keep(string $key, Closure $read): mixed
+    {
+        if ($this->kept === null) {
+            return $read();
+        }
+
+        if (! array_key_exists($key, $this->kept)) {
+            $this->kept[$key] = $read();
+        }
+
+        return $this->kept[$key];
+    }
+
+    /**
+     * Why the thread's new sandbox goes to the server, by the rules of {@see self::serversForNew()}. Ask the same
+     * {@see self::readingOnce()} that made the choice, before the thread takes its place, which would count in the numbers.
+     *
+     * @param  array<string, string>  $passed  the servers that came first and could not take it, with the reason
      * @return array{reason: PlacementReason, compared: list<Compared>}
      */
-    public function explain(Thread $thread, string $chosen): array
+    public function explain(Thread $thread, string $chosen, array $passed): array
     {
         if ($this->serversOfParent($thread) !== []) {
             return ['reason' => PlacementReason::Parent, 'compared' => []];
         }
 
         $isWarm = $this->warmServer($thread) === $chosen;
-        // Read once: the numbers of the main server are live.
         $measures = $this->measures();
-        $isAnyOpen = false;
-        $isAnyAhead = false;
+        $isAnyOpen = $passed !== [];
         $compared = [];
 
         foreach ($measures as $server => $measure) {
-            $closed = $server === $chosen ? null : $this->whyClosedTo($thread, $server);
-            $isAhead = $closed === null && $this->rank($server, $measure['full']) < $this->rank($chosen, $measures[$chosen]['full']);
+            $closed = $server === $chosen || isset($passed[$server]) ? null : $this->whyClosedTo($thread, $server);
             $isAnyOpen = $isAnyOpen || ($closed === null && $server !== $chosen);
-            $isAnyAhead = $isAnyAhead || $isAhead;
+            $order = $measure['full'] <=> $measures[$chosen]['full'];
 
             $compared[] = $this->compared($server, $measure, match (true) {
                 $server === $chosen => 'Chosen',
+                isset($passed[$server]) => $passed[$server],
                 $closed !== null => $closed,
-                $isAhead && ! $isWarm => $this->whyNoRoom($server) ?? self::KEPT_PLACE,
-                $measure['full'] === $measures[$chosen]['full'] => 'As full',
-                $isAhead => 'Less full, not warm',
+                $order === 0 => 'As full',
+                $order < 0 => 'Less full, not warm',
                 default => 'Fuller',
             });
         }
@@ -153,7 +182,7 @@ class SandboxPlacement
             'reason' => match (true) {
                 $isWarm => PlacementReason::WarmSandbox,
                 ! $isAnyOpen => PlacementReason::OnlyOption,
-                $isAnyAhead => PlacementReason::NextBest,
+                $passed !== [] => PlacementReason::NextBest,
                 default => PlacementReason::LeastFull,
             },
             'compared' => $compared,
@@ -175,7 +204,7 @@ class SandboxPlacement
         $compared = [];
 
         foreach ($this->measures() as $server => $measure) {
-            $compared[] = $this->compared($server, $measure, $this->whyClosedTo($thread, $server) ?? $this->whyNoRoom($server) ?? ($waitsForPlace ? self::KEPT_PLACE : 'Has room'));
+            $compared[] = $this->compared($server, $measure, $this->whyClosedTo($thread, $server) ?? $this->capacity->whyNoRoom($server) ?? ($waitsForPlace ? self::KEPT_PLACE : 'Has room'));
         }
 
         return $compared;
@@ -192,19 +221,10 @@ class SandboxPlacement
 
         return match (true) {
             $row === null => 'Takes no threads',
-            ($reason = $this->whyClosed($row, $this->servers->reading($server))) !== null => $reason,
+            ($reason = $this->whyClosed($row, $this->reading($server))) !== null => $reason,
             ($repository = $this->copiedRepository($thread->repo)) === null => 'Takes no thread of this repository',
             $this->copies->sourceFor($repository, $server) === null => 'No template of this repository',
             ! $this->mayTry($thread, $server) => 'A start failed there before',
-            default => null,
-        };
-    }
-
-    private function whyNoRoom(string $server): ?string
-    {
-        return match (true) {
-            $this->capacity->awakeCount($server) >= $this->capacity->awakeCap($server) => 'No free place',
-            $this->capacity->ramBelowFloor($server) => 'Too little memory',
             default => null,
         };
     }
@@ -219,7 +239,7 @@ class SandboxPlacement
         $measures = [];
 
         foreach ($this->servers->names() as $server) {
-            $reading = $server === SandboxReference::LOCAL ? $this->localReading() : $this->servers->reading($server);
+            $reading = $this->reading($server);
             $awake = $this->capacity->awakeCount($server);
             $cap = $this->capacity->awakeCap($server);
 
@@ -342,19 +362,10 @@ class SandboxPlacement
         }
 
         $servers = array_keys($fullness);
-        usort($servers, fn (string $a, string $b): int => $this->rank($a, $fullness[$a]) <=> $this->rank($b, $fullness[$b]));
+        // The main server also runs the app, so it comes last among equals.
+        usort($servers, fn (string $a, string $b): int => [$fullness[$a], $a === SandboxReference::LOCAL, $a] <=> [$fullness[$b], $b === SandboxReference::LOCAL, $b]);
 
         return $servers;
-    }
-
-    /**
-     * The lowest goes first. The main server also runs the app, so it comes last among equals.
-     *
-     * @return array{?float, bool, string}
-     */
-    private function rank(string $server, ?float $fullness): array
-    {
-        return [$fullness, $server === SandboxReference::LOCAL, $server];
     }
 
     /**
@@ -603,10 +614,17 @@ class SandboxPlacement
         return ($reading->memoryTotal - $reading->memoryAvailable) / max(1, $reading->memoryTotal);
     }
 
+    private function reading(string $server): ?HostReading
+    {
+        return $server === SandboxReference::LOCAL
+            ? $this->localReading()
+            : $this->keep("reading:{$server}", fn (): ?HostReading => $this->servers->reading($server));
+    }
+
     /** The numbers of the main server, whose load comes as a share already. */
     private function localReading(): HostReading
     {
-        return new HostReading(now()->getTimestamp(), $this->sandboxes->totalMemoryBytes(), $this->sandboxes->availableMemoryBytes(), $this->sandboxes->cpuUsedRatio(), 1, null, null);
+        return $this->keep('reading:local', fn (): HostReading => new HostReading(now()->getTimestamp(), $this->sandboxes->totalMemoryBytes(), $this->sandboxes->availableMemoryBytes(), $this->sandboxes->cpuUsedRatio(), 1, null, null));
     }
 
     /**
@@ -655,7 +673,7 @@ class SandboxPlacement
         $readings = [];
 
         foreach ($runners as $runner) {
-            $reading = $this->servers->reading($runner->name);
+            $reading = $this->reading($runner->name);
 
             if ($reading !== null && $this->whyClosed($runner, $reading) === null) {
                 $readings[$runner->name] = $reading;
