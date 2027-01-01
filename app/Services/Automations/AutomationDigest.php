@@ -11,6 +11,7 @@ use App\Models\AutomationRun;
 use App\Models\Repository;
 use App\Models\User;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
@@ -36,8 +37,10 @@ class AutomationDigest
      */
     public function automationsFor(User $person): Collection
     {
-        return $this->access->visibleTo(Automation::query()->where('is_draft', false), $person)->get()
-            ->filter(fn (Automation $automation): bool => $this->access->mayReadDetails($automation, $person) && ($automation->created_by_user_id === $person->id || in_array($person->id, $automation->tell_user_ids, true)))
+        // One query: every page load asks for the count.
+        return Automation::query()->where('is_draft', false)
+            ->where(fn (Builder $mine) => $mine->where('created_by_user_id', $person->id)->orWhereJsonContains('tell_user_ids', $person->id))->get()
+            ->filter(fn (Automation $automation): bool => $this->access->mayReadDetails($automation, $person) && ! $this->access->namesClosedRepository($automation, $person))
             ->values();
     }
 

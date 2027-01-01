@@ -39,7 +39,7 @@ it('saves the list with what needs the person, a setup run and custom and built-
     Repository::factory()->create(['slug' => 'acme/api', 'is_active' => true]);
     $upgrades = Automation::factory()->active()->time()->create(['name' => 'Dependency upgrades', 'created_by_user_id' => $this->jane->id, 'is_private' => false, 'repository' => 'acme/app', 'repositories' => ['acme/app'], 'schedule' => ['every' => 'week', 'at' => '07:00', 'daysOfWeek' => [2]]]);
     $thread = Thread::factory()->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'title' => 'Laravel 14 upgrade']);
-    AutomationRun::factory()->create(['automation_id' => $upgrades->id, 'thread_id' => $thread->id, 'state' => AutomationRunState::Quiet, 'headline' => 'Laravel 14 is out. Upgrade now, or wait for the first point release?', 'asked_at' => now()->subHour(), 'started_at' => now()->subHour(), 'finished_at' => now()->subHour()]);
+    AutomationRun::factory()->create(['automation_id' => $upgrades->id, 'thread_id' => $thread->id, 'state' => AutomationRunState::Running, 'headline' => 'Laravel 14 is out. Upgrade now, or wait for the first point release?', 'asked_at' => now()->subHour(), 'started_at' => now()->subHour(), 'finished_at' => now()->subHour()]);
     $flags = Automation::factory()->active()->time()->create(['name' => 'Stale flags', 'created_by_user_id' => $this->jane->id, 'is_private' => false, 'repository_mode' => 'list', 'repositories' => ['acme/app', 'acme/api']]);
     AutomationDraft::factory()->create(['automation_id' => $flags->id, 'title' => 'Remove the new-billing flag']);
     AutomationDraft::factory()->create(['automation_id' => $flags->id, 'title' => 'Remove the beta-export flag']);
