@@ -300,6 +300,27 @@ test('a new commit replaces the earlier build, except one that a person still lo
         ->and($before->fresh()->status)->toBe(DeploymentStatus::Hibernated);
 })->with([[false, DeploymentStatus::Destroying], [true, DeploymentStatus::Hibernated]]);
 
+test('an earlier build that still waits in the line goes when a newer commit is asked for or built, unless a reviewer waits for it', function (Closure $replace, bool $isWanted, DeploymentStatus $expected): void {
+    $earlier = requestReviewBuild($this, commit: str_repeat('e', 40));
+    $base = $this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base');
+
+    if ($isWanted) {
+        reviewCopyFor($this)->putState(['code' => 'building', 'build' => $earlier->id]);
+    }
+
+    $replace($this);
+
+    expect($earlier->fresh()->status)->toBe($expected)
+        ->and($this->builds->takePlace($earlier))->toBe($isWanted)
+        ->and($base->fresh()->status)->toBe(DeploymentStatus::Pending);
+})->with([
+    'asked for' => [fn (): mixed => app()->call([new RequestReviewBuildJob(test()->repository->id, 7, REVIEW_HEAD), 'handle'])],
+    'built' => [fn (object $test): mixed => runReviewBuild(requestReviewBuild($test))],
+])->with([
+    'nobody waits' => [false, DeploymentStatus::Destroying],
+    'a reviewer waits' => [true, DeploymentStatus::Pending],
+]);
+
 test('seven nightly builds stay', function (): void {
     foreach (range(1, 8) as $night) {
         $build = requestReviewBuild($this, number: null, commit: str_repeat((string) $night, 40));

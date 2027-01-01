@@ -54,7 +54,7 @@ class RequestReviewBuildJob implements ShouldQueue
         $recipe = $manifests->manifestFor(new ReviewBuild(['repository_id' => $repository->id, 'pr_number' => $this->number]), $commit);
 
         if (ReviewBuilds::saves($recipe)) {
-            $builds->request($repository, $this->number, $commit, $recipe);
+            $builds->giveUpPendingBefore($builds->request($repository, $this->number, $commit, $recipe));
         }
     }
 }

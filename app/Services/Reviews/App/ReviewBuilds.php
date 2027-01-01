@@ -191,6 +191,11 @@ class ReviewBuilds
     public function takePlace(ReviewBuild $build): bool
     {
         return Cache::lock('review-builds:places', 60)->block(30, function () use ($build): bool {
+            // A newer commit can have replaced it since the job read it.
+            if ($build->fresh()?->status !== DeploymentStatus::Pending) {
+                return false;
+            }
+
             $isWanted = $this->copiesWaitingFor($build)->exists();
             $running = ReviewBuild::query()->withoutGlobalScopes()->where('review_side', ReviewBuild::SIDE)->where('status', DeploymentStatus::Starting->value)->count();
 
@@ -209,6 +214,7 @@ class ReviewBuilds
     {
         $this->copiesWaitingFor($build)->get()->each(fn (ReviewCopy $copy) => RunReviewCopyJob::dispatch($copy->id, $copy->review_state['waits_for'] ?? 'start'));
         $this->giveUpEarlier($build);
+        $this->giveUpPendingBefore($build);
         $this->startPending();
     }
 
@@ -263,10 +269,21 @@ class ReviewBuilds
             ->pluck('id')->each(fn (int $id) => RunReviewBuildJob::dispatch($id, 'build'));
     }
 
+    /**
+     * The builds of earlier commits that still wait in the line, and that no reviewer waits for. On a full disk no build
+     * of a newer commit ends, so a request for one calls this too.
+     */
+    public function giveUpPendingBefore(ReviewBuild $build): void
+    {
+        // The lock of the places, so none of them starts meanwhile.
+        Cache::lock('review-builds:places', 60)->block(30, fn () => $this->earlierThan($build)->where('status', DeploymentStatus::Pending->value)->get()
+            ->reject(fn (ReviewBuild $earlier): bool => $this->copiesWaitingFor($earlier)->exists())
+            ->each($this->giveUp(...)));
+    }
+
     private function giveUpEarlier(ReviewBuild $build): void
     {
-        $side = Str::beforeLast($build->branch_name, ':');
-        $earlier = $this->of($build->repository)->whereKeyNot($build->id)->where('id', '<', $build->id)->where('branch_name', 'like', "{$side}:%");
+        $earlier = $this->earlierThan($build);
         $earlier->clone()->where('status', DeploymentStatus::Failed->value)->get()->each($this->giveUp(...));
 
         if ($build->status !== DeploymentStatus::Hibernated) {
@@ -284,6 +301,18 @@ class ReviewBuilds
         // A person who still looks at an earlier commit can ask for clean data.
         $inUse = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->where('repository_id', $build->repository_id)->where('pr_number', $build->pr_number)->pluck('current_commit_sha');
         $ready->whereNotIn('current_commit_sha', $inUse->filter()->all())->each($this->giveUp(...));
+    }
+
+    /**
+     * The builds that this one replaces.
+     *
+     * @return Builder<ReviewBuild>
+     */
+    private function earlierThan(ReviewBuild $build): Builder
+    {
+        $side = Str::beforeLast($build->branch_name, ':');
+
+        return $this->of($build->repository)->where('id', '<', $build->id)->where('branch_name', 'like', "{$side}:%");
     }
 
     /** No new clone starts from it, and the sweep removes it a little later. */
