@@ -40,6 +40,23 @@ const automations = (page: Page) => page.getByTestId('app-content').locator('a[h
 
 test.use(phone);
 
+test('a slow change of page shows the bar after a moment, and ends it when the page is there', async ({ yak, page }) => {
+    await openChangelog(yak);
+    const answer = hold(yak, '/automations');
+    await automations(page).click();
+    await yak.waitForSent('GET', '/automations');
+    await page.clock.runFor(50);
+    await expect(bar(page)).toHaveCount(0);
+
+    await page.clock.runFor(100);
+    await expect(bar(page)).toBeVisible();
+
+    await finish(page, '/automations', answer);
+    await expect(page).toHaveURL(/\/automations$/);
+    await page.clock.runFor(1_000);
+    await expect(bar(page)).toHaveCount(0);
+});
+
 test('the bar ends with the page, also when a page loaded ahead arrived before the bar started', async ({ yak, page }) => {
     const answerReviews = hold(yak, '/reviews');
     await openChangelog(yak);
