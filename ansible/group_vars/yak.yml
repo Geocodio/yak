@@ -76,8 +76,9 @@ yak_runner_ingest_token: "{{ ('yak-runner-telemetry:' ~ telemetryd_ingest_token)
 incus_zfs_pool_size: 250G     # Only used when no dedicated disk (file-backed pool)
 incus_zfs_arc_max: "8589934592"  # 8GB ZFS ARC cache (tune based on total RAM)
 
-# Incus release series the host is pinned to.
-incus_version_pin: "7.6"
+# Incus release series of every server. The next full run moves a server on another series to it.
+# The package repository keeps only the newest series, so setting up a server with an older one fails.
+incus_version_pin: "7.8"
 
 # yak-base image version. Bump this whenever the base template build
 # changes in a way repo templates need to inherit (new packages, swapped

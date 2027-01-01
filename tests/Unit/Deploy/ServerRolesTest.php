@@ -19,7 +19,7 @@ it('defines the broker and redis variables in group_vars', function () use ($ans
         'redis_data_path' => '/var/lib/yak/redis',
         'redis_container_uid' => 999,
         'redis_container_gid' => 1000,
-        'incus_version_pin' => '7.6',
+        'incus_version_pin' => '7.8',
     ]);
 });
 
@@ -342,12 +342,19 @@ it('inotify limits are raised', function () use ($roleTask) {
     expect($loop)->toContain('"8192"')->toContain('"1048576"');
 });
 
+it('installs security updates on Debian, where the archive is not named after the release', function () use ($roleTask) {
+    expect($roleTask('base', 'Configure unattended-upgrades (security only)')['ansible.builtin.copy']['content'])
+        ->toContain('"origin=Debian,codename=${distro_codename}-security,label=Debian-Security";')
+        ->toContain('"${distro_id}:${distro_codename}-security";');
+});
+
 it('incus is pinned to 7.x before it is installed', function () use ($roleTask) {
     $pin = $roleTask('incus', 'Pin Incus to the 7.x series')['ansible.builtin.copy'];
     $names = array_column(Yaml::parseFile(dirname(__DIR__, 3) . '/ansible/roles/incus/tasks/main.yml'), 'name');
 
     expect($pin['dest'])->toBe('/etc/apt/preferences.d/incus')
         ->and($pin['content'])->toContain('Pin: version 1:{{ incus_version_pin }}*')->toContain('Pin-Priority: 1001')
+        ->and($roleTask('incus', 'Install Incus')['ansible.builtin.apt']['name'])->toBe('incus=1:{{ incus_version_pin }}*')
         ->and(array_search('Pin Incus to the 7.x series', $names))->toBeLessThan(array_search('Install Incus', $names));
 });
 
