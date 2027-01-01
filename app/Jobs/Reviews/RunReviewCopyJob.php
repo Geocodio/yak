@@ -141,7 +141,7 @@ class RunReviewCopyJob implements ShouldQueue
                     throw new ReviewCopyRefused('no_recipe', 'This repository has no .yak/preview.yml, so Yak does not know how to start the app.');
                 }
 
-                if (ReviewBuilds::saves($recipe)) {
+                if (ReviewBuilds::saves($copy->repository, $recipe)) {
                     $build = $this->build($copy, $commit, $recipe, $builds);
 
                     if ($build->status !== DeploymentStatus::Hibernated) {

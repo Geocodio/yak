@@ -147,7 +147,7 @@ Yak runs only pull requests from the repository itself, by people who can write 
 
 ### Saved builds
 
-A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` ran and the app answered. A copy is a clone of it, so only `cold_start` and the health probe run again. A recipe without a `checkout_refresh` builds nothing, so its copies start from the sandbox template.
+A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` ran and the app answered. A copy is a clone of it, so only `cold_start` and the health probe run again. A repository with no `checkout_refresh` and no `.yak/preview.sh` builds nothing, so its copies start from the sandbox template.
 
 - **Pull requests.** Yak builds a pull request when it opens or becomes ready for review, and again 5 minutes after the last push. Drafts wait until somebody opens the review. This happens for a repository that had a review in Yak in the last 7 days. Without a saved build, the first copy waits for one, and everybody who opens the review meanwhile joins the same build and sees its output.
 - **The default branch.** Every night Yak builds the default branch of the same repositories. The build of a pull request starts from the newest nightly build that the branch contains, so Docker images and packages are recent. A branch that is older than all of them starts from the sandbox template, because the database of a newer build would be ahead of its code.

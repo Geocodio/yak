@@ -16,6 +16,7 @@ use App\Models\BranchDeployment;
 use App\Models\Dataset;
 use App\Models\DatasetClone;
 use App\Models\DatasetVersion;
+use App\Models\RepositoryConfigFile;
 use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Models\User;
@@ -236,6 +237,14 @@ test('a repository whose recipe builds nothing starts its copies from the templa
 
     expect(runReviewCopyJob(reviewCopyFor($this), 'start')->status)->toBe(DeploymentStatus::Running)
         ->and(ReviewBuild::query()->withoutGlobalScopes()->where('review_side', 'build')->exists())->toBeFalse();
+});
+
+test('a repository that builds with its own script gets a saved build too', function (): void {
+    $this->repository->update(['preview_manifest' => [...$this->recipe, 'checkout_refresh' => '']]);
+    RepositoryConfigFile::create(['repository_id' => $this->repository->id, 'name' => 'preview.sh', 'content' => 'make', 'data' => ['data' => 'make']]);
+
+    expect(runReviewCopyJob(reviewCopyFor($this), 'start')->status)->toBe(DeploymentStatus::Running)
+        ->and(ReviewBuild::query()->withoutGlobalScopes()->where('review_side', 'build')->sole()->status)->toBe(DeploymentStatus::Hibernated);
 });
 
 test('a pull request is built before somebody opens it, and after the last of its commits', function (string $action, bool $isDraft, bool $isInUse, ?int $minutes): void {

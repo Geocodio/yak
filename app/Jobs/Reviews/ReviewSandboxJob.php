@@ -202,7 +202,7 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         $number = (int) $this->context()['pr_number'];
         $manifestData = $this->recipe($repository, $commit);
         // Saved builds are on the main server only.
-        $build = $this->server === SandboxReference::LOCAL && ReviewBuilds::saves($manifestData) ? app(ReviewBuilds::class)->find($repository, $number, $commit, $manifestData) : null;
+        $build = $this->server === SandboxReference::LOCAL && ReviewBuilds::saves($repository, $manifestData) ? app(ReviewBuilds::class)->find($repository, $number, $commit, $manifestData) : null;
         $isBuilt = $build?->status === DeploymentStatus::Hibernated;
         $this->container = $sandbox->create($this->task, $repository, $repository->isPublicOnGitHub(), $this->server, $isBuilt ? $build->container_name : null);
         $sandbox->injectGitCredentials($this->container, $repository, needsWrite: false);

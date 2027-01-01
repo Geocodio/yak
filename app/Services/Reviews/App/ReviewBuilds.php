@@ -58,13 +58,14 @@ class ReviewBuilds
     ) {}
 
     /**
-     * A recipe without a refresh builds nothing, so there is nothing to save.
+     * A recipe without a refresh builds nothing, so there is nothing to save. A repository can also build with its
+     * `.yak/preview.sh`, as the last read of the default branch has it.
      *
      * @param  array<string, mixed>  $recipe
      */
-    public static function saves(array $recipe): bool
+    public static function saves(Repository $repository, array $recipe): bool
     {
-        return (string) ($recipe['checkout_refresh'] ?? '') !== '';
+        return $recipe !== [] && ((string) ($recipe['checkout_refresh'] ?? '') !== '' || $repository->storedSettings()->hasPreviewScript());
     }
 
     /**
@@ -147,7 +148,7 @@ class ReviewBuilds
      */
     public function isWorthWaiting(Repository $repository, int $number, string $commit, array $recipe): bool
     {
-        if (! self::saves($recipe)) {
+        if (! self::saves($repository, $recipe)) {
             return false;
         }
 
