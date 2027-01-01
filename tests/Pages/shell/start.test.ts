@@ -257,6 +257,18 @@ test.describe('the secrets of the mountains', () => {
         await expect(figure).toHaveAttribute('data-cuts', '0');
     });
 
+    test('the yak perks up under the pointer, and not under what stands over it', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('home/start');
+        const figure = page.locator('.land-yak');
+        const box = (await figure.boundingBox())!;
+
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        await expect(figure).toHaveAttribute('data-near', '');
+        await page.getByTestId('start-thread-description').hover();
+        await expect(figure).not.toHaveAttribute('data-near', '');
+    });
+
     test('a click on what stands over the yak is no cut', async ({ yak, page }) => {
         await page.setViewportSize({ width: 800, height: 420 });
         await yak.open('home/start');

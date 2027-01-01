@@ -1,7 +1,7 @@
 import { Search, SquarePlus, Wrench, type LucideIcon } from 'lucide-react';
 import { cn } from '@geocodio/console-ui';
 import { usePage } from '@inertiajs/react';
-import { useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties } from 'react';
 import { RepositoryAccessCard } from '@/components/repositoryAccess/RepositoryAccessCard';
 import { NO_REPOSITORY } from '@/components/threads/start/RepositoryPicker';
 import { StartThreadPanel } from '@/components/threads/start/StartThreadPanel';
@@ -32,6 +32,10 @@ const ROOM_FOR_TICKETS_PX = 900;
 const ROOM_FOR_OPEN_TICKET_PX = 980;
 
 type Props = Omit<ComponentProps<typeof StartThreadPanel>, 'example' | 'startWork' | 'pickedTicket' | 'onTicketDrop'> & { testId: string; /** Greets somebody who is new here by name, in place of the usual headline. */ welcomeName?: string; /** The day this Yak was set up, as YYYY-MM-DD. */ installedOn?: string | null; myPullRequests: Fetched<OpenPullRequest[]>; linearTickets: LinearTicketsData | null; /** A pull request to take over with its request filled in, as from a review page. */ addressStart?: { work: PickedWork; text: string } };
+
+function Greeting({ line }: { line: string }) {
+    return line.split(' ').map((word, index) => <Fragment key={index}>{index > 0 && ' '}<span className="greeting-word" style={{ '--word': index } as CSSProperties}>{word}</span></Fragment>);
+}
 
 /**
  * The start screen: the mountains behind a centred column with the headline, the composer, a few example requests and
@@ -90,7 +94,7 @@ export function StartScreen({ testId, myPullRequests, linearTickets, addressStar
                 <div className="relative min-h-0 min-w-0 flex-1 overflow-y-auto" data-testid={testId}>
                     <div className="relative flex min-h-full items-start justify-center overflow-hidden pb-8 pl-[max(16px,env(safe-area-inset-left))] pr-[max(16px,env(safe-area-inset-right))] lg:px-4 pt-[max(60px,calc(50svh-350px))]">
                         <div className="relative z-[2] flex w-full min-w-0 max-w-[700px] flex-col items-center" data-over-land data-testid="start-screen">
-                            <h1 className={cn('start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body', hasOnlyGreeting && 'mb-[26px]')}>{welcomeName === undefined ? 'Where to next?' : isBlocked ? `Welcome to Yak, ${welcomeName}` : greetingLine}</h1>
+                            <h1 className={cn('start-glow text-center text-[clamp(28px,5.4vw,40px)] font-semibold leading-[1.1] tracking-[-0.028em] text-balance text-body', hasOnlyGreeting && 'mb-[26px]')}>{welcomeName === undefined ? 'Where to next?' : isBlocked ? `Welcome to Yak, ${welcomeName}` : <Greeting key={greetingLine} line={greetingLine} />}</h1>
                             {!hasOnlyGreeting && <p className="start-glow mb-[26px] mt-3 max-w-[44ch] text-center text-[15px] leading-normal text-balance text-muted">Point Yak at a problem. You get a preview to click through and a pull request to review.</p>}
 
                             <div className="w-full">

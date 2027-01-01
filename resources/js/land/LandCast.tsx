@@ -20,11 +20,13 @@ const YETI_PX = 34;
 const YETI_RIDGE = 2;
 const YETI_WALK_MS = 30_000;
 const YETI_STEPS = 90;
+/** The land fades in first, then the yeti comes up behind its ridge, and then it walks. */
+const YETI_WAIT_MS = 1700;
 
 const today = () => new Date().toDateString();
 
 /**
- * Calls `onHit` for a click on the element. The land takes no clicks itself: the page scrolls over it. So a click counts
+ * Calls `onHit` for a click on the element, which has `data-near` while the pointer is on it. The land takes no clicks itself: the page scrolls over it. So a click counts
  * when it lands on the empty page around the content, never on something that stands over the land.
  */
 function useClickThrough(ref: RefObject<Element | null>, onHit: () => void): void {
@@ -32,19 +34,34 @@ function useClickThrough(ref: RefObject<Element | null>, onHit: () => void): voi
     latest.current = onHit;
 
     useEffect(() => {
-        const onClick = ({ target, clientX, clientY }: MouseEvent) => {
+        const pageOf = () => ref.current?.closest<HTMLElement>('.land')?.parentElement;
+        const isOn = ({ target, clientX, clientY }: MouseEvent): boolean => {
             const box = ref.current?.getBoundingClientRect();
-            const page = ref.current?.closest('.land')?.parentElement;
-            if (box === undefined || !(target instanceof Element) || page?.contains(target) !== true || target.closest('[data-over-land] > *') !== null) {
-                return;
+            if (box === undefined || !(target instanceof Element) || pageOf()?.contains(target) !== true || target.closest('[data-over-land] > *') !== null) {
+                return false;
             }
-            if (clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom) {
-                latest.current();
+
+            return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
+        };
+        const onClick = (event: MouseEvent) => isOn(event) && latest.current();
+        let isNear = false;
+        const setNear = (next: boolean) => {
+            const page = pageOf();
+            if (next !== isNear && page != null) {
+                isNear = next;
+                ref.current?.toggleAttribute('data-near', next);
+                page.style.cursor = next ? 'pointer' : '';
             }
         };
+        const onMove = (event: PointerEvent) => setNear(event.pointerType !== 'touch' && isOn(event));
         document.addEventListener('click', onClick);
+        document.addEventListener('pointermove', onMove, { passive: true });
 
-        return () => document.removeEventListener('click', onClick);
+        return () => {
+            setNear(false);
+            document.removeEventListener('click', onClick);
+            document.removeEventListener('pointermove', onMove);
+        };
     }, [ref]);
 }
 
@@ -93,7 +110,7 @@ function Yeti({ place, width, hasPumpkin }: { place: LandPlace; width: number; h
             return undefined;
         }
         const steps = Array.from({ length: YETI_STEPS + 1 }, (_, step) => step);
-        const animation = yeti.animate([...steps.map((step) => ({ transform: at(step / YETI_STEPS, 1, step) })), ...steps.map((step) => ({ transform: at(1 - step / YETI_STEPS, -1, step) }))], { duration: YETI_WALK_MS, fill: 'forwards' });
+        const animation = yeti.animate([...steps.map((step) => ({ transform: at(step / YETI_STEPS, 1, step) })), ...steps.map((step) => ({ transform: at(1 - step / YETI_STEPS, -1, step) }))], { delay: YETI_WAIT_MS, duration: YETI_WALK_MS, fill: 'both' });
         animation.onfinish = () => setState('hiding');
         walk.current = animation;
 
@@ -121,8 +138,8 @@ function Yeti({ place, width, hasPumpkin }: { place: LandPlace; width: number; h
             <svg viewBox="0 0 34 34">
                 <g fill="#e9eef3">
                     <rect x="8" y="5" width="18" height="24" rx="8" />
-                    <rect x="9" y="25" width="6" height="9" rx="3" />
-                    <rect x="19" y="25" width="6" height="9" rx="3" />
+                    <rect className="land-yeti-leg" x="9" y="25" width="6" height="9" rx="3" />
+                    <rect className="land-yeti-leg" x="19" y="25" width="6" height="9" rx="3" />
                     <rect x="4.5" y="14" width="5" height="13" rx="2.5" />
                     <rect className="land-yeti-arm" x="24" y="14" width="5" height="13" rx="2.5" />
                 </g>
@@ -155,6 +172,9 @@ export function LandCast({ place, width, time, installedOn }: { place: LandPlace
     const size = 74 * (0.43 + 0.37 * place.scale);
 
     useClickThrough(yakRef, () => {
+        if (!isCalm()) {
+            yakRef.current!.animate([{ transform: 'none' }, { transform: 'translateX(-2px) rotate(-4deg)' }, { transform: 'translateX(2px) rotate(3deg)' }, { transform: 'rotate(-1deg)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+        }
         if (cuts === SHAVED) {
             return;
         }
@@ -167,10 +187,10 @@ export function LandCast({ place, width, time, installedOn }: { place: LandPlace
             }
         }
         const [yak, sky] = [yakRef.current!.getBoundingClientRect(), yakRef.current!.closest('.land')!.getBoundingClientRect()];
-        throwParticles({ particleCount: 16, spread: 100, startVelocity: 9, gravity: 0.7, ticks: 55, scalar: 0.35, colors: HAIR, origin: { x: (yak.left + yak.width / 2 - sky.left) / sky.width, y: (yak.top + yak.height * 0.4 - sky.top) / sky.height } });
-        if (!isCalm()) {
-            yakRef.current!.animate([{ transform: 'none' }, { transform: 'translateX(-2px) rotate(-3deg)' }, { transform: 'translateX(2px) rotate(3deg)' }, { transform: 'none' }], 220);
-        }
+        const isCoat = cuts + 1 === SHAVED;
+        // A tuft falls where it hung: the five hang side by side over the face.
+        const hungAt = isCoat ? 0.5 : 0.5 + (cuts - 2) * 0.1;
+        throwParticles({ particleCount: isCoat ? 44 : 14, spread: isCoat ? 150 : 90, startVelocity: 9, gravity: 0.7, ticks: 55, scalar: 0.35, colors: HAIR, origin: { x: (yak.left + yak.width * hungAt - sky.left) / sky.width, y: (yak.top + yak.height * (isCoat ? 0.35 : 0.5) - sky.top) / sky.height } });
     });
 
     useEffect(() => {
@@ -179,7 +199,9 @@ export function LandCast({ place, width, time, installedOn }: { place: LandPlace
         }
         let count = 0;
         const timer = window.setInterval(() => {
-            throwParticles({ particleCount: 46, spread: 360, startVelocity: 20, gravity: 0.4, ticks: 90, scalar: 0.8, colors: [FIREWORKS[count % FIREWORKS.length]], origin: { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.35 } });
+            const burst = { spread: 360, gravity: 0.4, origin: { x: 0.12 + Math.random() * 0.76, y: 0.1 + Math.random() * 0.35 } };
+            throwParticles({ ...burst, particleCount: 46, startVelocity: 20, ticks: 90, scalar: 0.7, colors: [FIREWORKS[count % FIREWORKS.length]] });
+            throwParticles({ ...burst, particleCount: 16, startVelocity: 9, ticks: 65, scalar: 0.45, colors: [FIREWORKS[(count + 3) % FIREWORKS.length]] });
             if (++count === 9) {
                 window.clearInterval(timer);
             }
@@ -207,15 +229,17 @@ export function LandCast({ place, width, time, installedOn }: { place: LandPlace
             <span ref={yakRef} className={cn('land-yak', cuts === SHAVED && 'is-shaved')} data-cuts={cuts} style={{ width: size, left: place.summitX - size / 2, top: place.summitY + 3 * place.scale - size }}>
                 <YakMark className="block size-full" />
                 {cuts === SHAVED && (
-                    <svg viewBox={MARK_VIEW_BOX} className="absolute inset-0 size-full" data-testid="land-yak-shaved">
-                        <g fill="#fff"><circle cx="-6.5" cy="-36" r="4.2" /><circle cx="6.5" cy="-36" r="4.2" /></g>
-                        <g fill="#2b2a26"><circle cx="-6" cy="-35.4" r="2" /><circle cx="7" cy="-35.4" r="2" /></g>
+                    <svg viewBox={MARK_VIEW_BOX} className="land-yak-face" data-testid="land-yak-shaved">
+                        <g className="land-yak-eyes">
+                            <g fill="#fff"><circle cx="-6.5" cy="-36" r="4.2" /><circle cx="6.5" cy="-36" r="4.2" /></g>
+                            <g fill="#2b2a26"><circle cx="-6" cy="-35.4" r="2" /><circle cx="7" cy="-35.4" r="2" /></g>
+                        </g>
                         <path d="M-10 -43q3.5 -2.6 6.6 -.8M10 -43q-3.5 -2.6 -6.6 -.8" stroke="#48627a" strokeWidth="1.5" fill="none" strokeLinecap="round" />
                         <path d="M-9 -51q4 -3 9 -2.6" stroke="#c4d6e4" strokeWidth="1.7" fill="none" strokeLinecap="round" />
                     </svg>
                 )}
                 {hasHat && (
-                    <svg viewBox="0 0 30 30" className="absolute -top-[8%] left-[32%] w-[36%]" data-testid="land-yak-hat">
+                    <svg viewBox="0 0 30 30" className="land-yak-hat" data-testid="land-yak-hat">
                         <path d="M15 2 25 27H5z" fill="#b45c35" />
                         <path d="M10.5 14l11 5M8 21l8 4" stroke="#f6eed9" strokeWidth="2" />
                         <circle cx="15" cy="3" r="3" fill="#f6eed9" />

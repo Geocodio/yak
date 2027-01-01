@@ -115,3 +115,36 @@ test('there is no tab beside a list in the page, on a phone, or without Linear',
     await yak.open('shell/repositories', (props) => Reflect.deleteProperty(props.nav, 'hasLinearTickets'));
     await expect(tab(page)).toHaveCount(0);
 });
+
+test('the tickets slide away with their tab, and a click on the way brings them back', async ({ yak, page }) => {
+    await open(yak, page);
+    const drawer = page.getByTestId('linear-drawer');
+    await tab(page).click();
+    await expect(page.getByTestId('linear-ticket-ENG-244')).toBeVisible();
+    await expect.poll(() => drawer.evaluate((element) => element.getAnimations().length)).toBe(0);
+
+    await page.evaluate(() => {
+        const button = document.querySelector<HTMLElement>('[data-testid="linear-drawer-tab"]')!;
+        button.click();
+        requestAnimationFrame(() => button.click());
+    });
+    await expect(drawer).toHaveAttribute('data-state', 'open');
+    await expect.poll(() => drawer.evaluate((element) => element.getAnimations().length)).toBe(0);
+    await expect(panel(page)).toBeInViewport({ ratio: 1 });
+
+    await tab(page).click();
+    await expect(drawer).toHaveAttribute('data-state', 'closed');
+    const box = (await tab(page).boundingBox())!;
+    expect(Math.abs(box.x + box.width - 1440)).toBeLessThanOrEqual(1);
+});
+
+test('with reduced motion the tickets open and close at once', async ({ yak, page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(yak, page);
+    await tab(page).click();
+    await expect(page.getByTestId('linear-ticket-ENG-244')).toBeVisible();
+    expect(await page.getByTestId('linear-drawer').evaluate((element) => element.getAnimations().length)).toBe(0);
+
+    await tab(page).click();
+    await expect(panel(page)).toHaveCount(0);
+});

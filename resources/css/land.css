@@ -20,14 +20,89 @@
     aspect-ratio: 1;
 }
 
-/* Each cut takes one of the five tufts, which come first among the paths of the coat. */
+/* It perks up under the pointer. */
+.land-yak {
+    transform-origin: 50% 100%;
+    transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.land-yak[data-near] {
+    scale: 1.07 1.1;
+}
+
+.land-yak :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]) {
+    transform-box: fill-box;
+    transform-origin: center;
+    transition:
+        transform 0.42s cubic-bezier(0.4, 0, 0.9, 0.6),
+        opacity 0.42s ease-in,
+        visibility 0s 0.42s;
+}
+
+/* Each cut drops one of the five tufts, which come first among the paths of the coat. */
 .land-yak[data-cuts='1'] path[fill='#ecdfc1']:nth-of-type(-n + 1),
 .land-yak[data-cuts='2'] path[fill='#ecdfc1']:nth-of-type(-n + 2),
 .land-yak[data-cuts='3'] path[fill='#ecdfc1']:nth-of-type(-n + 3),
 .land-yak[data-cuts='4'] path[fill='#ecdfc1']:nth-of-type(-n + 4),
 .land-yak[data-cuts='5'] path[fill='#ecdfc1'],
 .land-yak.is-shaved :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]) {
-    display: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(18px) rotate(14deg);
+}
+
+.land-yak-face,
+.land-yak-hat {
+    position: absolute;
+}
+
+.land-yak-face {
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    animation: land-yak-face-in 0.3s 0.12s ease-out backwards;
+}
+
+/* It cannot believe it: a few blinks, and then the land stands still again. */
+.land-yak-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: land-yak-blink 2.2s 0.7s 3;
+}
+
+.land-yak-hat {
+    top: -8%;
+    left: 32%;
+    width: 36%;
+    animation: land-yak-hat-in 0.6s 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+@keyframes land-yak-face-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes land-yak-blink {
+    0%,
+    8%,
+    16%,
+    100% {
+        transform: none;
+    }
+
+    4%,
+    12% {
+        transform: scaleY(0.1);
+    }
+}
+
+@keyframes land-yak-hat-in {
+    from {
+        opacity: 0;
+        translate: 0 -24px;
+        rotate: -25deg;
+    }
 }
 
 /* Cuts off the yeti below the ridge when it ducks. */
@@ -42,7 +117,20 @@
 
 .land-yeti > svg {
     display: block;
-    transition: transform 0.45s ease-in;
+    transition: transform 0.45s cubic-bezier(0.5, -0.4, 0.8, 0.5);
+    animation: land-yeti-rise 0.6s 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+.land-yeti-leg {
+    animation: land-yeti-step 0.33s 1.7s infinite alternate ease-in-out;
+}
+
+.land-yeti-leg + .land-yeti-leg {
+    animation-delay: 1.37s;
+}
+
+.land-yeti:not([data-state='walking']) .land-yeti-leg {
+    animation: none;
 }
 
 .land-yeti[data-state='hiding'] > svg {
@@ -56,6 +144,18 @@
 .land-yeti[data-state='waving'] .land-yeti-arm {
     transform: rotate(-120deg);
     animation: land-yeti-wave 0.28s 4 alternate;
+}
+
+@keyframes land-yeti-rise {
+    from {
+        transform: translateY(110%);
+    }
+}
+
+@keyframes land-yeti-step {
+    to {
+        transform: translateY(-2.5px);
+    }
 }
 
 @keyframes land-yeti-wave {
@@ -80,11 +180,9 @@
         transition-duration: 0.15s;
     }
 
-    .land-yeti > svg {
-        transition: none;
-    }
-
-    .land-yeti-arm {
+    .land-yak,
+    .land :is(.land-yak, .land-yeti) :is(svg, svg *) {
         animation: none !important;
+        transition: none !important;
     }
 }
