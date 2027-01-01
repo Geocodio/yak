@@ -72,6 +72,19 @@ test.describe('the CI checks card', () => {
         await expect(page.getByTestId('ci-rerun')).toHaveCount(0);
     });
 
+    test('finds the new CI run after a sync without a live event', async ({ yak, page }) => {
+        await yak.open('thread/cards/ci-behind', (props) => {
+            Object.assign(props.ciChecks!.data!, { behindBy: 0, isSynced: true });
+        });
+        await expect(page.getByTestId('ci-sync')).toContainText('Synced with main');
+
+        Object.assign(yak.props.ciChecks.data, { state: 'running', isSynced: false });
+        await page.clock.runFor(11_000);
+
+        await expect(page.getByTestId('ci-checks-toggle')).toBeVisible();
+        await expect(page.getByTestId('ci-sync')).toHaveCount(0);
+    });
+
     test('hands the conflicts of a sync to Yak, and says why another sync failed', async ({ yak, page }) => {
         const failed = (reason: string, message: string) => ({ 'ci.sync-branch': { id: 41, kind: 'ci.sync-branch', status: 'failed' as const, message, result: { reason }, startedAt: '2026-03-11T09:00:00Z', finishedAt: '2026-03-11T09:00:04Z' } });
         await yak.open('thread/cards/ci-behind', (props) => {
