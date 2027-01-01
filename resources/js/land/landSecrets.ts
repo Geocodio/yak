@@ -1,8 +1,5 @@
 import type { TimeOfDay } from './landShape.ts';
 
-/** How many clicks take all the hair off the yak: five tufts, then the coat. */
-export const SHAVED = 6;
-
 export type LandSecrets = { hasFireworks: boolean; hasSnow: boolean; hasHat: boolean; yeti: 'plain' | 'pumpkin' | null };
 
 /** What hides in the mountains at this moment. `installedOn` is the day this Yak was set up, as YYYY-MM-DD. */

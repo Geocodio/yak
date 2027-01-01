@@ -15,58 +15,114 @@
     height: 100%;
 }
 
+/* While somebody shaves it, the yak stands in front of the page. The land is no stacking context, so this counts for the whole page. */
 .land-yak {
     position: absolute;
     aspect-ratio: 1;
+    transform-origin: 50% 100%;
+    transition: scale 0.45s cubic-bezier(0.3, 1.25, 0.5, 1);
 }
 
 /* It perks up under the pointer. */
-.land-yak {
-    transform-origin: 50% 100%;
-    transition: scale 0.35s cubic-bezier(0.3, 1.6, 0.5, 1);
-}
-
 .land-yak[data-near] {
     scale: 1.07 1.1;
 }
 
-.land-yak :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]) {
-    transform-box: fill-box;
-    transform-origin: center;
-    transition:
-        transform 0.42s cubic-bezier(0.4, 0, 0.9, 0.6),
-        opacity 0.42s ease-in,
-        visibility 0s 0.42s;
+.land-yak.is-close {
+    z-index: 3;
+    cursor: none;
+    touch-action: none;
+    pointer-events: auto;
 }
 
-/* Each cut drops one of the five tufts, which come first among the paths of the coat. */
-.land-yak[data-cuts='1'] path[fill='#ecdfc1']:nth-of-type(-n + 1),
-.land-yak[data-cuts='2'] path[fill='#ecdfc1']:nth-of-type(-n + 2),
-.land-yak[data-cuts='3'] path[fill='#ecdfc1']:nth-of-type(-n + 3),
-.land-yak[data-cuts='4'] path[fill='#ecdfc1']:nth-of-type(-n + 4),
-.land-yak[data-cuts='5'] path[fill='#ecdfc1'],
-.land-yak.is-shaved :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]) {
-    visibility: hidden;
-    opacity: 0;
-    transform: translateY(18px) rotate(14deg);
+.land-yak.is-close.is-shaved {
+    cursor: auto;
 }
 
-.land-yak-face,
-.land-yak-hat {
+.land-yak.is-close ~ :is(.land-shavings, .land-razor) {
+    z-index: 3;
+}
+
+.land-yak-pose,
+.land-yak-pose > svg:not(.land-yak-hat) {
     position: absolute;
-}
-
-.land-yak-face {
     inset: 0;
     width: 100%;
     height: 100%;
-    animation: land-yak-face-in 0.3s 0.12s ease-out backwards;
+}
+
+.land-yak-pose {
+    transform-origin: 50% 100%;
+}
+
+/* The same drawing twice: once without its hair, and above it only the hair, which the razor cuts holes in. */
+.land-yak-skin :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]),
+.land-yak-hair svg :is(path, rect, ellipse):not(defs *, g[clip-path] *, path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0']) {
+    display: none;
+}
+
+.land-yak-hair {
+    transition:
+        transform 0.3s ease-in,
+        opacity 0.2s,
+        visibility 0s 0.3s;
+}
+
+.is-shaved .land-yak-hair {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(10%);
+}
+
+/* Nothing peeks out between the tufts of a full coat. */
+.land-yak:not([data-shaved], .is-shaved) .land-yak-face {
+    visibility: hidden;
+}
+
+.land-yak-brows {
+    transition: transform 0.3s;
+}
+
+.is-shaved .land-yak-brows {
+    transform: translateY(-1.4px);
+}
+
+.land-yak-cheeks {
+    opacity: 0;
+    transition: opacity 0.7s 0.5s;
+}
+
+.is-shaved .land-yak-cheeks {
+    opacity: 0.75;
+}
+
+.land-razor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    opacity: 0;
+    /* The blade is at the pointer. */
+    transform: translateX(-50%) rotate(var(--tilt, 0deg));
+    transform-origin: 50% 0;
+    transition: opacity 0.15s;
+}
+
+.land-yak:is([data-near], [data-held]):not(.is-shaved) ~ .land-razor {
+    opacity: 1;
+}
+
+.land-yak-hat {
+    position: absolute;
 }
 
 /* It cannot believe it: a few blinks, and then the land stands still again. */
 .land-yak-eyes {
     transform-box: fill-box;
     transform-origin: center;
+}
+
+.is-shaved .land-yak-eyes {
     animation: land-yak-blink 2.2s 0.7s 3;
 }
 
@@ -75,12 +131,6 @@
     left: 32%;
     width: 36%;
     animation: land-yak-hat-in 0.6s 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
-}
-
-@keyframes land-yak-face-in {
-    from {
-        opacity: 0;
-    }
 }
 
 @keyframes land-yak-blink {
@@ -181,6 +231,7 @@
     }
 
     .land-yak,
+    .land-razor,
     .land :is(.land-yak, .land-yeti) :is(svg, svg *) {
         animation: none !important;
         transition: none !important;

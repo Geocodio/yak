@@ -1,16 +1,12 @@
 import confetti from 'canvas-confetti';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { isCalm } from '@/ask/motion';
-import { YakMark } from '@/components/brand/YakMark';
-import { MARK_VIEW_BOX } from '@/components/brand/markArtwork';
-import { browserStorage } from '@/lib/openInMacApp';
-import { cn } from '@geocodio/console-ui';
-import { SHAVED, secretsAt } from './landSecrets';
+import { secretsAt } from './landSecrets';
 import { ridgeTop, type LandPlace, type TimeOfDay } from './landShape';
+import { LandYak } from './LandYak';
 import land from './land.json' with { type: 'json' };
+import { useClickThrough } from './useClickThrough';
 
-const SHAVED_ON = 'yak:shaved-on';
-const HAIR = ['#ecdfc1', '#f6eed9'];
 const FIREWORKS = ['#e3976b', '#7f9a5e', '#8ba7be', '#f0c75e', '#c98bb9'];
 const SNOW = ['#b3c6d6', '#d3dfe9'];
 /** A page that stays open stands still again after this. */
@@ -22,48 +18,6 @@ const YETI_WALK_MS = 30_000;
 const YETI_STEPS = 90;
 /** The land fades in first, then the yeti comes up behind its ridge, and then it walks. */
 const YETI_WAIT_MS = 1700;
-
-const today = () => new Date().toDateString();
-
-/**
- * Calls `onHit` for a click on the element, which has `data-near` while the pointer is on it. The land takes no clicks itself: the page scrolls over it. So a click counts
- * when it lands on the empty page around the content, never on something that stands over the land.
- */
-function useClickThrough(ref: RefObject<Element | null>, onHit: () => void): void {
-    const latest = useRef(onHit);
-    latest.current = onHit;
-
-    useEffect(() => {
-        const pageOf = () => ref.current?.closest<HTMLElement>('.land')?.parentElement;
-        const isOn = ({ target, clientX, clientY }: MouseEvent): boolean => {
-            const box = ref.current?.getBoundingClientRect();
-            if (box === undefined || !(target instanceof Element) || pageOf()?.contains(target) !== true || target.closest('[data-over-land] > *') !== null) {
-                return false;
-            }
-
-            return clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom;
-        };
-        const onClick = (event: MouseEvent) => isOn(event) && latest.current();
-        let isNear = false;
-        const setNear = (next: boolean) => {
-            const page = pageOf();
-            if (next !== isNear && page != null) {
-                isNear = next;
-                ref.current?.toggleAttribute('data-near', next);
-                page.style.cursor = next ? 'pointer' : '';
-            }
-        };
-        const onMove = (event: PointerEvent) => setNear(event.pointerType !== 'touch' && isOn(event));
-        document.addEventListener('click', onClick);
-        document.addEventListener('pointermove', onMove, { passive: true });
-
-        return () => {
-            setNear(false);
-            document.removeEventListener('click', onClick);
-            document.removeEventListener('pointermove', onMove);
-        };
-    }, [ref]);
-}
 
 /** Throws particles over the land, on a canvas that exists only once something flies. */
 function useParticles(ref: RefObject<Element | null>): (options: confetti.Options) => void {
@@ -117,11 +71,13 @@ function Yeti({ place, width, hasPumpkin }: { place: LandPlace; width: number; h
         return () => animation.cancel();
     }, [summitX, summitY, scale, width]);
 
-    useClickThrough(ref, () => {
-        if (state === 'walking') {
-            walk.current?.pause();
-            setState('waving');
-        }
+    useClickThrough(ref, {
+        onHit: () => {
+            if (state === 'walking') {
+                walk.current?.pause();
+                setState('waving');
+            }
+        },
     });
 
     useEffect(() => {
@@ -166,32 +122,7 @@ function Yeti({ place, width, hasPumpkin }: { place: LandPlace; width: number; h
 export function LandCast({ place, width, time, installedOn }: { place: LandPlace; width: number; time: TimeOfDay; installedOn: string | null }) {
     const yakRef = useRef<HTMLSpanElement>(null);
     const throwParticles = useParticles(yakRef);
-    // The hair grows back overnight.
-    const [cuts, setCuts] = useState(() => (browserStorage('localStorage')?.getItem(SHAVED_ON) === today() ? SHAVED : 0));
     const { hasFireworks, hasSnow, hasHat, yeti } = useMemo(() => secretsAt(new Date(), time, installedOn), [time, installedOn]);
-    const size = 74 * (0.43 + 0.37 * place.scale);
-
-    useClickThrough(yakRef, () => {
-        if (!isCalm()) {
-            yakRef.current!.animate([{ transform: 'none' }, { transform: 'translateX(-2px) rotate(-4deg)' }, { transform: 'translateX(2px) rotate(3deg)' }, { transform: 'rotate(-1deg)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
-        }
-        if (cuts === SHAVED) {
-            return;
-        }
-        setCuts(cuts + 1);
-        if (cuts + 1 === SHAVED) {
-            try {
-                browserStorage('localStorage')?.setItem(SHAVED_ON, today());
-            } catch {
-                // A full storage: the hair is back on the next visit.
-            }
-        }
-        const [yak, sky] = [yakRef.current!.getBoundingClientRect(), yakRef.current!.closest('.land')!.getBoundingClientRect()];
-        const isCoat = cuts + 1 === SHAVED;
-        // A tuft falls where it hung: the five hang side by side over the face.
-        const hungAt = isCoat ? 0.5 : 0.5 + (cuts - 2) * 0.1;
-        throwParticles({ particleCount: isCoat ? 44 : 14, spread: isCoat ? 150 : 90, startVelocity: 9, gravity: 0.7, ticks: 55, scalar: 0.35, colors: HAIR, origin: { x: (yak.left + yak.width * hungAt - sky.left) / sky.width, y: (yak.top + yak.height * (isCoat ? 0.35 : 0.5) - sky.top) / sky.height } });
-    });
 
     useEffect(() => {
         if (!hasFireworks) {
@@ -226,26 +157,7 @@ export function LandCast({ place, width, time, installedOn }: { place: LandPlace
     return (
         <>
             {yeti !== null && <Yeti place={place} width={width} hasPumpkin={yeti === 'pumpkin'} />}
-            <span ref={yakRef} className={cn('land-yak', cuts === SHAVED && 'is-shaved')} data-cuts={cuts} style={{ width: size, left: place.summitX - size / 2, top: place.summitY + 3 * place.scale - size }}>
-                <YakMark className="block size-full" />
-                {cuts === SHAVED && (
-                    <svg viewBox={MARK_VIEW_BOX} className="land-yak-face" data-testid="land-yak-shaved">
-                        <g className="land-yak-eyes">
-                            <g fill="#fff"><circle cx="-6.5" cy="-36" r="4.2" /><circle cx="6.5" cy="-36" r="4.2" /></g>
-                            <g fill="#2b2a26"><circle cx="-6" cy="-35.4" r="2" /><circle cx="7" cy="-35.4" r="2" /></g>
-                        </g>
-                        <path d="M-10 -43q3.5 -2.6 6.6 -.8M10 -43q-3.5 -2.6 -6.6 -.8" stroke="#48627a" strokeWidth="1.5" fill="none" strokeLinecap="round" />
-                        <path d="M-9 -51q4 -3 9 -2.6" stroke="#c4d6e4" strokeWidth="1.7" fill="none" strokeLinecap="round" />
-                    </svg>
-                )}
-                {hasHat && (
-                    <svg viewBox="0 0 30 30" className="land-yak-hat" data-testid="land-yak-hat">
-                        <path d="M15 2 25 27H5z" fill="#b45c35" />
-                        <path d="M10.5 14l11 5M8 21l8 4" stroke="#f6eed9" strokeWidth="2" />
-                        <circle cx="15" cy="3" r="3" fill="#f6eed9" />
-                    </svg>
-                )}
-            </span>
+            <LandYak ref={yakRef} place={place} hasHat={hasHat} />
         </>
     );
 }

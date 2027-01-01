@@ -211,7 +211,7 @@ test.describe('the composer', () => {
         await page.clock.fastForward(61_000);
 
         await expect(land).toHaveAttribute('data-time', 'evening');
-        await expect.poll(() => land.locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width / canvas.clientWidth, canvas.getContext('2d')!.getTransform().a])).toEqual([2, 2]);
+        await expect.poll(() => land.locator('canvas').first().evaluate((canvas: HTMLCanvasElement) => [canvas.width / canvas.clientWidth, canvas.getContext('2d')!.getTransform().a])).toEqual([2, 2]);
     });
 
     test('a low window keeps the composer free', async ({ yak, page }) => {
@@ -236,25 +236,89 @@ test.describe('the secrets of the mountains', () => {
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     };
 
-    test('six clicks shave the yak, and its hair is back the next day', async ({ yak, page }) => {
+    /** One pull of the razor from the top of the head down over the hair; `x` goes from 0 at the left ear to 1. */
+    const shave = async (page: Page, x: number) => {
+        const box = (await page.locator('.land-yak').boundingBox())!;
+        const at = box.x + box.width * (0.25 + 0.5 * x);
+        await page.mouse.move(at, box.y + box.height * 0.18);
+        await page.mouse.down();
+        await page.mouse.move(at, box.y + box.height * 0.62, { steps: 6 });
+        await page.mouse.up();
+    };
+    const bringClose = async (page: Page) => {
+        const figure = page.locator('.land-yak');
+        await clickOn(page, figure);
+        await expect(figure).toHaveClass(/is-close/);
+        await expect.poll(async () => Math.round((await figure.boundingBox())!.width)).toBe(172);
+    };
+
+    test('a razor shaves the yak where it is dragged, and the hair is back the next day', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await yak.open('home/start');
+        const [figure, hair] = [page.locator('.land-yak'), page.getByTestId('land-yak-hair')];
+        const small = (await figure.boundingBox())!.width;
+
+        await bringClose(page);
+        await clickOn(page, figure);
+        await expect(figure, 'a click is no stroke').not.toHaveAttribute('data-shaved');
+        await expect(page.getByTestId('land-razor')).toHaveCSS('opacity', '1');
+
+        await shave(page, 0.1);
+        const shaved = Number(await figure.getAttribute('data-shaved'));
+        expect(shaved).toBeGreaterThan(10);
+        expect(shaved).toBeLessThan(45);
+        await expect(hair).toBeVisible();
+        for (const x of [0.35, 0.62, 0.9]) {
+            await shave(page, x);
+        }
+        await expect(hair).toBeHidden();
+        await expect(page.getByTestId('land-yak-face')).toBeVisible();
+        await expect(figure, 'it goes back to its summit').not.toHaveClass(/is-close/);
+        await expect.poll(async () => (await figure.boundingBox())!.width).toBeLessThan(small * 1.2);
+        // The pile of hair gets smaller with the yak.
+        await expect.poll(() => page.locator('.land-shavings').evaluate((canvas: HTMLCanvasElement) => {
+            const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+            const columns = Array.from({ length: canvas.width * canvas.height }, (_, index) => index).filter((index) => data[index * 4 + 3] > 0).map((index) => index % canvas.width);
+
+            return columns.length === 0 ? 0 : (columns.reduce((most, column) => Math.max(most, column)) - columns.reduce((least, column) => Math.min(least, column))) / canvas.width * canvas.clientWidth;
+        })).toBeLessThan(small * 1.6);
+
+        await yak.open('home/start');
+        await expect(hair).toBeHidden();
+        await yak.open('home/start', undefined, undefined, on('2026-03-03T09:30:00Z'));
+        await expect(hair).toBeVisible();
+    });
+
+    test('a half-shaved yak goes back to its summit on Escape, and when somebody goes on with the page', async ({ yak, page }) => {
         await page.setViewportSize({ width: 1440, height: 900 });
         await yak.open('home/start');
         const figure = page.locator('.land-yak');
-        const coat = figure.locator('path[fill$="-c)"]');
-        await expect(coat).toBeVisible();
+        await bringClose(page);
+        await shave(page, 0.1);
 
-        for (let cuts = 1; cuts <= 6; cuts++) {
-            await clickOn(page, figure);
-            await expect(figure).toHaveAttribute('data-cuts', String(cuts));
-            await expect(figure.locator('path[fill="#ecdfc1"]').filter({ visible: true })).toHaveCount(Math.max(0, 5 - cuts));
-        }
-        await expect(coat).toBeHidden();
-        await expect(page.getByTestId('land-yak-shaved')).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(figure).not.toHaveClass(/is-close/);
+        await expect(page.getByTestId('land-yak-hair')).toBeVisible();
+        await expect.poll(async () => (await figure.boundingBox())!.width).toBeLessThan(70);
 
+        await bringClose(page);
+        await page.getByTestId('start-thread-description').click();
+        await expect(figure).not.toHaveClass(/is-close/);
+        await expect(page.getByTestId('start-thread-description')).toBeFocused();
+        await expect(figure).toHaveAttribute('data-shaved', /\d+/);
+    });
+
+    test('with reduced motion the razor cuts and nothing flies', async ({ yak, page }) => {
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.emulateMedia({ reducedMotion: 'reduce' });
         await yak.open('home/start');
-        await expect(page.getByTestId('land-yak-shaved')).toBeVisible();
-        await yak.open('home/start', undefined, undefined, on('2026-03-03T09:30:00Z'));
-        await expect(figure).toHaveAttribute('data-cuts', '0');
+        await bringClose(page);
+
+        await shave(page, 0.1);
+
+        await expect(page.locator('.land-yak')).toHaveAttribute('data-shaved', /\d+/);
+        const isEmpty = await page.locator('.land-shavings').evaluate((canvas: HTMLCanvasElement) => !canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data.some((value) => value > 0));
+        expect(isEmpty).toBe(true);
     });
 
     test('the yak perks up under the pointer, and not under what stands over it', async ({ yak, page }) => {
@@ -269,7 +333,7 @@ test.describe('the secrets of the mountains', () => {
         await expect(figure).not.toHaveAttribute('data-near', '');
     });
 
-    test('a click on what stands over the yak is no cut', async ({ yak, page }) => {
+    test('a click on what stands over the yak does not bring it close', async ({ yak, page }) => {
         await page.setViewportSize({ width: 800, height: 420 });
         await yak.open('home/start');
         const [form, figure] = [(await page.getByTestId('start-thread-form').boundingBox())!, (await page.locator('.land-yak').boundingBox())!];
@@ -278,7 +342,7 @@ test.describe('the secrets of the mountains', () => {
 
         await page.mouse.click(point.x, point.y);
 
-        await expect(page.locator('.land-yak')).toHaveAttribute('data-cuts', '0');
+        await expect(page.locator('.land-yak')).not.toHaveClass(/is-close/);
     });
 
     test('a yeti walks by at night, waves when it is caught and ducks', async ({ yak, page }) => {
