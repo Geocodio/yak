@@ -146,15 +146,15 @@ export function MyPullRequests({ fetched, onContinue }: { fetched: Fetched<OpenP
             <div className="mb-2 flex items-center gap-2">
                 <h2 id="my-pull-requests-title" className="start-glow flex-1 text-[13px] font-semibold text-body">Or continue one of your pull requests</h2>
                 {fetched.state === 'refreshing' && fetched.updatedAt !== null && (
-                    <span role="status" className="flex items-center gap-1.5 text-[12px] text-faint" data-testid="my-pull-requests-refreshing">
+                    <span role="status" className="start-glow flex items-center gap-1.5 text-[12px] text-muted" data-testid="my-pull-requests-refreshing">
                         <RefreshCw size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         {formatAgo(fetched.updatedAt)}
                     </span>
                 )}
             </div>
             {fetched.state === 'unreachable' && fetched.data !== null && (
-                <div role="status" className="mb-2 flex items-center gap-2 rounded-card border border-hair bg-warn-soft px-3.5 py-2 text-[12.5px] text-warn" data-testid="my-pull-requests-stale">
-                    <WifiOff size={13} className="shrink-0" aria-hidden="true" />
+                <div role="status" className="mb-2 flex items-center gap-2 rounded-card border border-hair bg-panel bg-linear-to-r from-warn-soft to-warn-soft px-3.5 py-2 text-[12.5px] text-body" data-testid="my-pull-requests-stale">
+                    <WifiOff size={13} className="shrink-0 text-warn" aria-hidden="true" />
                     <span className="min-w-0 flex-1">Could not reach GitHub.{fetched.updatedAt !== null && ` List from ${formatAgo(fetched.updatedAt)}.`}</span>
                     <Button onClick={retry}>Retry</Button>
                 </div>

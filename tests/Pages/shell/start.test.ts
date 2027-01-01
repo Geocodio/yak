@@ -10,6 +10,18 @@ const at = (clock: string) => (saved: SavedPage): void => {
     saved.savedAt = `${saved.savedAt.slice(0, 10)}T${clock}:00Z`;
 };
 
+/** Whether the nearest background behind the words covers the land. */
+const isOnSolid = (element: Element): boolean => {
+    for (let box: Element | null = element; box !== null; box = box.parentElement) {
+        const color = getComputedStyle(box).backgroundColor;
+        if (!/^rgba\(.*, 0\)$/.test(color)) {
+            return !/^rgba|\//.test(color);
+        }
+    }
+
+    return false;
+};
+
 test.describe('home', () => {
     test('shows the splash and no checklist once a repository and an account exist', async ({ yak, page }) => {
         await yak.open('home/start');
@@ -157,17 +169,35 @@ test.describe('the composer', () => {
         const land = await page.getByTestId('start-land').boundingBox();
         expect(land!.y + land!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
         // Nothing see-through lies between the words and the land.
-        const isSolid = await last.evaluate((element) => {
-            for (let box: Element | null = element; box !== null; box = box.parentElement) {
-                const color = getComputedStyle(box).backgroundColor;
-                if (!/^rgba\(.*, 0\)$/.test(color)) {
-                    return !/^rgba|\//.test(color);
-                }
-            }
+        expect(await last.evaluate(isOnSolid)).toBe(true);
+    });
 
-            return false;
+    test('says over the land that GitHub did not answer, and how old the list is', async ({ yak, page }) => {
+        const updatedAt = '2026-03-02T09:00:00Z';
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'unreachable', data: [pullRequest(1)], updatedAt, error: null };
         });
-        expect(isSolid).toBe(true);
+        expect(await page.getByTestId('my-pull-requests-stale').getByText('Could not reach GitHub.').evaluate(isOnSolid)).toBe(true);
+    });
+
+    test('keeps the age of the list readable over the land while it loads again', async ({ yak, page }) => {
+        await yak.open('home/start', (props) => {
+            props.myPullRequests = { state: 'refreshing', data: [pullRequest(1)], updatedAt: '2026-03-02T09:00:00Z', error: null };
+        });
+
+        await expect(page.getByTestId('my-pull-requests-refreshing')).not.toHaveCSS('text-shadow', 'none');
+    });
+
+    test('draws the land at the density of the screen that the window moved to', async ({ yak, page }) => {
+        await yak.open('home/start', undefined, undefined, at('16:59'));
+        const land = page.getByTestId('start-land');
+        await expect(land).toHaveAttribute('data-time', 'day');
+
+        await page.evaluate(() => Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true }));
+        await page.clock.fastForward(61_000);
+
+        await expect(land).toHaveAttribute('data-time', 'evening');
+        await expect.poll(() => land.locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width / canvas.clientWidth, canvas.getContext('2d')!.getTransform().a])).toEqual([2, 2]);
     });
 
     test('a low window keeps the composer free', async ({ yak, page }) => {

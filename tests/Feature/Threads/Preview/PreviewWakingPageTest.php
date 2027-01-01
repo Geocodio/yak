@@ -14,6 +14,7 @@ it('raises a mountain for each finished step, marks the last step as current and
     expect($html)->toContain('data-testid="preview-land"')
         ->toContain('prefers-reduced-motion')
         ->toContain('.land[data-time=evening]')
+        ->toMatch('/\.land-steps \{[^}]*text-shadow/')
         ->toContain('d="' . LandRidges::paths()[0] . '"')
         ->toMatch('/<li\s+class="is-current">\s*Starting the dev server<\/li>/')
         ->toContain('/_yak/preview-status')

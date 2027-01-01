@@ -38,8 +38,9 @@
             .land { position: fixed; z-index: 0; left: 0; bottom: 0; width: 100%; height: min(42vh, 37vw); pointer-events: none; }
             .land-peak { transform: scaleY(0.05); transform-origin: 0 6px; opacity: 0; transition: transform 1s cubic-bezier(0.2, 1.3, 0.4, 1), opacity 0.5s ease-out; }
             .land-peak.is-raised { transform: none; opacity: 1; }
+            .land-steps { text-shadow: 0 0 14px var(--yak-cream), 0 0 5px var(--yak-cream), 0 0 2px var(--yak-cream); }
             .land-steps ul { list-style: none; margin: 4px 0 26px; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 14px; }
-            .land-steps li { color: color-mix(in srgb, var(--yak-slate) 80%, transparent); }
+            .land-steps li { color: var(--yak-slate); }
             .land-steps li.is-current { order: -1; font-size: 16px; font-weight: 500; color: var(--yak-slate); }
             .land-steps li:not(.is-current)::before { content: '\2713\00a0'; color: var(--yak-green); }
             @media (prefers-reduced-motion: reduce) { .land-peak { transition: none; } }

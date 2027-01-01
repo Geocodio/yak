@@ -56,12 +56,19 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
     const spot = size === null ? null : place(size.width, size.height);
 
     const paint = () => {
-        const context = canvasRef.current?.getContext('2d');
-        if (!context || size === null || spot === null) {
+        const canvas = canvasRef.current;
+        const context = canvas?.getContext('2d');
+        if (!canvas || !context || size === null || spot === null) {
             return;
         }
         const scene = sceneRef.current;
+        // A window can move to a screen of another density, so every drawing measures the canvas.
         const density = Math.min(2, window.devicePixelRatio || 1);
+        const [pixelWidth, pixelHeight] = [Math.round(size.width * density), Math.round(size.height * density)];
+        if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+            canvas.width = pixelWidth;
+            canvas.height = pixelHeight;
+        }
         context.setTransform(density, 0, 0, density, 0, 0);
         drawLand(context, { ...size, place: spot, palette: blendPalettes(scene.from, scene.to, scene.share), pan: scene.pan, raise: raise === undefined ? null : scene.raise.map(({ at }) => at), tint: tintRef.current });
     };
@@ -110,10 +117,6 @@ export function Land({ place, isPassing = false, raise, isTinted = false, hasYak
     const width = size?.width ?? 0;
     const height = size?.height ?? 0;
     useLayoutEffect(() => {
-        const canvas = canvasRef.current!;
-        const density = Math.min(2, window.devicePixelRatio || 1);
-        canvas.width = Math.round(width * density);
-        canvas.height = Math.round(height * density);
         tintRef.current = isTinted ? textColor(rootRef.current!) : null;
         latest.current.paint();
     }, [width, height, isTinted, look, place]);

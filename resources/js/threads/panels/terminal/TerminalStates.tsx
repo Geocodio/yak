@@ -174,7 +174,7 @@ function WaitingState({ state, phase, limit, restoring, personAwakeCap, sandboxS
                 </TerrainFieldHost>
             </div>
             {isWaitingForSlot && !restoring && limit !== null && (
-                <div className="activity-rise relative z-[1] mt-[18px] max-w-[62ch] rounded-card bg-warn-soft px-3.5 py-3 font-sans" data-testid="terminal-limit">
+                <div className="activity-rise relative z-[1] mt-[18px] max-w-[62ch] rounded-card bg-panel bg-linear-to-r from-warn-soft to-warn-soft px-3.5 py-3 font-sans" data-testid="terminal-limit">
                     <p className="flex items-center gap-[7px] text-[13.5px] font-medium text-body">
                         <span className="size-2 shrink-0 rounded-pill bg-warn" aria-hidden="true" />
                         {limit === 'person_share' ? `You have reached your limit of ${personAwakeCap} awake sandboxes` : LIMIT_COPY[limit]}
