@@ -1,12 +1,12 @@
 <?php
 
+use App\Channels\Linear\DemoLinearIssueClient;
 use App\Channels\Linear\LinearIssueClient;
 use App\Models\LinearOauthConnection;
 use App\Models\ThreadLinearIssue;
 use App\Models\User;
 use App\Services\Linear\LinearTickets;
 use App\Services\Threads\ThreadEventWindow;
-use Database\Seeders\Redesign\DemoLinearIssueClient;
 use Database\Seeders\RedesignDemoSeeder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;

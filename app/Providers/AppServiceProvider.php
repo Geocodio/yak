@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\DemoLinearIssueClient;
 use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
@@ -38,7 +39,6 @@ use App\Telemetry\Servers;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
 use Cbox\TelemetryUi\Panels\Builtin;
-use Database\Seeders\Redesign\DemoLinearIssueClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;

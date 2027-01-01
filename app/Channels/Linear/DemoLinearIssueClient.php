@@ -1,9 +1,7 @@
 <?php
 
-namespace Database\Seeders\Redesign;
+namespace App\Channels\Linear;
 
-use App\Channels\Linear\LinearIssueClient;
-use App\Channels\Linear\LinearIssueLookup;
 use App\DataTransferObjects\LinearIssueSnapshot;
 use App\Models\User;
 use App\Services\Linear\LinearTickets;

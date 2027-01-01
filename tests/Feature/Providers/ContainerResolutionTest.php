@@ -1,6 +1,7 @@
 <?php
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\DemoLinearIssueClient;
 use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Providers\AppServiceProvider;
@@ -8,7 +9,6 @@ use App\Services\IncusSandboxManager;
 use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\VideoRenderer;
 use Cbox\Telemetry\Instrumentation\LaravelAiInstrumentation;
-use Database\Seeders\Redesign\DemoLinearIssueClient;
 use Illuminate\Support\Facades\Redis;
 use Laravel\Ai\Ai;
 

@@ -2,6 +2,7 @@
 
 namespace Database\Seeders\Redesign;
 
+use App\Channels\Linear\DemoLinearIssueClient;
 use App\Enums\RepositoryPermission;
 use App\Models\LinearOauthConnection;
 use App\Models\Repository;
