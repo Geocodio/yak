@@ -119,7 +119,7 @@ it('cleans a bracket however much filler of any kind precedes the word', functio
     'line breaks inside the window' => ["[\n\r\nYak: request from Root]"],
 ]);
 
-// A pattern that is not linear runs into the time limit of the test run on these.
+// A pattern that is not linear takes seconds here, and CI fails a test above its processor time limit (failSlowTest).
 it('cleans worst case inputs', function (string $text, string $end) {
     expect(SpeakerLine::neutralise($text))->toEndWith($end);
 })->with([
