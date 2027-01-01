@@ -64,6 +64,9 @@ struct NoticeView: View {
         .onChange(of: failure) { _, failure in
             if failure != nil { AccessibilityNotification.Announcement(AttributedString(localized: title)).post() }
         }
+        .onChange(of: notice == .opening(isSlow: true)) { _, isSlow in
+            if isSlow { AccessibilityNotification.Announcement(AttributedString(localized: "notice.slow")).post() }
+        }
         .task(id: isTrying) {
             isPassing = false
             guard isTrying else { return }

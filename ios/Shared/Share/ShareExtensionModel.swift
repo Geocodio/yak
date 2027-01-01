@@ -66,12 +66,13 @@ final class ShareExtensionModel {
             typed: typed, inputs: importResult.inputs, target: target, form: form, model: model, context: context)
     }
 
-    /// The prepared pictures, in the order in which they are sent.
+    /// The pictures that are sent, in their order.
     var pictures: [URL] {
-        importResult.inputs.compactMap {
+        let all: [URL] = importResult.inputs.compactMap {
             guard case .image(let name) = $0 else { return nil }
             return try? files.fileURL("\(stagingFolder)/\(name)")
         }
+        return Array(all.prefix(context?.limits.maxFiles ?? 8))
     }
 
     var problem: ShareProblem? { draft?.problem }

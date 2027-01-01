@@ -534,8 +534,12 @@ final class AppModel {
     }
 
     func offerNotifications(for yak: Instance) async {
-        // The Yak says with its first answer whether it can push, so the stored one is asked.
-        let current = await instances.all().first { $0.id == yak.id } ?? yak
+        // The Yak says with its first answer whether it can push. One that did not answer yet is asked again.
+        var current = await instances.all().first { $0.id == yak.id } ?? yak
+        if current.push == nil {
+            await refresh(yak)
+            current = await instances.all().first { $0.id == yak.id } ?? yak
+        }
         if await push.paired(current) { notificationOffer = yak }
     }
 
@@ -571,7 +575,8 @@ final class AppModel {
     func scanAgain() {
         dismissLinkPairing()
         wantsScanner = true
-        if route != .connect { showsConnect = true }
+        // The settings open the scanner in their own pairing sheet. A second sheet would wait behind them.
+        if route != .connect, !showsSettings { showsConnect = true }
     }
 
     /// Gives up on a redeem that takes too long without asking the Yak anything else.

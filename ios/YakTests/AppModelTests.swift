@@ -112,6 +112,34 @@ struct AppModelTests {
         #expect(model.notificationOffer == nil)
     }
 
+    @Test func aYakThatDidNotSayWhetherItCanPushIsAskedBeforeTheOffer() async throws {
+        let rig = try await PushRig(.notDetermined)
+        let model = try await start(rig)
+        let new = try await rig.instances.add(
+            url: try #require(URL(string: "https://new.example.com")), name: "New Yak", userName: "Test person",
+            token: "new")
+        #expect(new.push == nil)
+        await model.offerNotifications(for: new)
+        #expect(model.notificationOffer == nil)
+        await rig.transport.on(
+            "GET me", status: 200, body: PushRig.me.replacingOccurrences(of: "yak.example.com", with: "new.example.com")
+        )
+        await model.offerNotifications(for: new)
+        #expect(model.notificationOffer?.id == new.id)
+    }
+
+    @Test func scanningAgainFromTheSettingsOpensNoSecondSheetBehindThem() async throws {
+        let rig = try await PushRig()
+        let model = try await start(rig)
+        model.showsSettings = true
+        model.scanAgain()
+        #expect(model.wantsScanner)
+        #expect(model.showsConnect == false)
+        model.showsSettings = false
+        model.scanAgain()
+        #expect(model.showsConnect)
+    }
+
     @Test func aPaneWindowStaysOnItsThreadAndSendsTheRestToTheMainWindow() async throws {
         let rig = try await PushRig()
         let model = try await start(rig)

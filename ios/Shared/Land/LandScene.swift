@@ -169,7 +169,7 @@ extension LandPlace {
     init?(answer: Any?) {
         guard let answer = answer as? [String: Any], let x = (answer["x"] as? NSNumber)?.doubleValue,
             let y = (answer["y"] as? NSNumber)?.doubleValue, let scale = (answer["scale"] as? NSNumber)?.doubleValue,
-            x.isFinite, y.isFinite, scale.isFinite, scale > 0
+            abs(x) < 100_000, abs(y) < 100_000, (0.01...10).contains(scale)
         else { return nil }
         self.init(summit: CGPoint(x: x, y: y), scale: scale)
     }

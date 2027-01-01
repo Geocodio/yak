@@ -51,6 +51,7 @@ struct SettingsScreen: View {
         .onAppear {
             if let active { notifications = NotificationSettingsModel(registrar: app.push.registrar, yak: active.id) }
         }
+        .onChange(of: app.wantsScanner) { _, wantsScanner in if wantsScanner { showsAdd = true } }
         .sheet(isPresented: $showsAdd) { ConnectSheet(app: app, sheetDepth: 2, onClose: { showsAdd = false }) }
         .removalConfirmation(
             name: confirmingRemoval?.name ?? "",

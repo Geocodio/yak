@@ -25,7 +25,7 @@ struct LiveLand: View {
     var body: some View {
         TimelineView(.animation(paused: !passes && !isSettling)) { timeline in
             LandCanvas(
-                place: place, light: light, haze: isHazy ? 1 : 0, countdown: countdown ?? 0,
+                place: place, light: light, haze: isHazy ? 1 : 0, countdown: countdown ?? 1,
                 panShare: isArriving ? 0 : 1, from: .of(lastTime), to: .of(time), hasCountdown: countdown != nil,
                 pan: clock.pan(at: timeline.date, isPassing: passes))
         }

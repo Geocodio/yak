@@ -136,8 +136,11 @@ final class ShellWebPage: NSObject, ShellPage {
     }
 
     func landOfPage() async -> LandPlace? {
-        let answer = try? await webView.callAsyncJavaScript(Self.findsLand, in: nil, contentWorld: .defaultClient)
-        return LandPlace(answer: answer ?? nil)
+        // A page that hangs or is replaced may never answer, and the cover waits for this.
+        await firstAnswer(within: .seconds(2)) { [webView] in
+            let answer = try? await webView.callAsyncJavaScript(Self.findsLand, in: nil, contentWorld: .defaultClient)
+            return LandPlace(answer: answer ?? nil)
+        }
     }
 
     func load(_ request: URLRequest) {
@@ -374,6 +377,25 @@ extension ShellWebPage: WKDownloadDelegate {
         }
         guard (error as NSError).code != NSURLErrorCancelled else { return }
         Task { _ = await ask(String(localized: "download.failed"), hasCancel: false) }
+    }
+}
+
+/// What `work` answers, or nil when that takes longer than `limit`. It does not wait for work that ignores a cancel.
+@MainActor
+func firstAnswer<Answer: Sendable>(within limit: Duration, of work: @escaping @MainActor () async -> Answer?) async
+    -> Answer?
+{
+    await withCheckedContinuation { continuation in
+        var waiting: CheckedContinuation<Answer?, Never>? = continuation
+        func finish(_ answer: Answer?) {
+            waiting?.resume(returning: answer)
+            waiting = nil
+        }
+        Task { finish(await work()) }
+        Task {
+            try? await Task.sleep(for: limit)
+            finish(nil)
+        }
     }
 }
 

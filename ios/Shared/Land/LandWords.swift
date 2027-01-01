@@ -41,7 +41,10 @@ struct LandPage<Words: View>: View {
             ScrollView {
                 words
                     .foregroundStyle(Color.onLand)
-                    .frame(maxWidth: isHigh ? 420 : 300, minHeight: isHigh ? max(0, size.height - above - below) : 0)
+                    .frame(
+                        maxWidth: isHigh || dynamicTypeSize.isAccessibilitySize ? 420 : 300,
+                        minHeight: isHigh ? max(0, size.height - above - below) : 0
+                    )
                     .padding(.leading, side.leading + 24)
                     .padding(.trailing, side.trailing + 24)
                     .padding(.top, above)

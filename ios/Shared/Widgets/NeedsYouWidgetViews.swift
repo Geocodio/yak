@@ -47,7 +47,8 @@ private struct WidgetHeader: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(.yakHead).resizable().scaledToFit().frame(height: 24).accessibilityHidden(true)
+            Image(.yakHead).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit().frame(height: 24)
+                .accessibilityHidden(true)
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(color).widgetLines(1)
         }
     }
@@ -293,7 +294,9 @@ struct WidgetStateView: View {
                 ZStack {
                     Color.clear
                     VStack(spacing: 8) {
-                        Image(.yakHead).resizable().scaledToFit().frame(height: 44).accessibilityHidden(true)
+                        Image(.yakHead).resizable().widgetAccentedRenderingMode(.desaturated).scaledToFit().frame(
+                            height: 44
+                        ).accessibilityHidden(true)
                         Text(WidgetStrings.stateText(state)).font(.footnote).multilineTextAlignment(.center)
                             .foregroundStyle(.secondary)
                     }

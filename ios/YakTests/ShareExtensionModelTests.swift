@@ -198,6 +198,13 @@ struct ShareExtensionModelTests {
         #expect(try rig.files.list(staging) == ["1-a.jpg"])
     }
 
+    @Test func onlyThePicturesThatAreSentShow() async throws {
+        let rig = try await Rig()
+        await rig.model.start((1...10).map { ImageProvider(name: "\($0).jpg") })
+        #expect(rig.model.pictures.count == 8)
+        #expect(rig.model.pictures.first?.lastPathComponent == "1-1.jpg")
+    }
+
     @Test func aSentShareLeavesNoPicturesBehind() async throws {
         let rig = try await Rig()
         await rig.model.start([ImageProvider(name: "a.jpg")])

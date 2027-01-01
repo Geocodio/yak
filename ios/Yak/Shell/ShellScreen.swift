@@ -40,13 +40,14 @@ struct ShellScreen: View {
     var body: some View {
         ZStack {
             ShellWebView(model: model, dataStore: WebStorage.store(for: instance.id))
-                .ignoresSafeArea(.container, edges: pageEdges)
-                .ignoresSafeArea(.keyboard)
+                // Measured inside the safe area modifiers: outside of them the frame is the smaller, safe one.
                 .onGeometryChange(for: CGPoint.self) {
                     $0.frame(in: .global).origin
                 } action: {
                     pageOrigin = $0
                 }
+                .ignoresSafeArea(.container, edges: pageEdges)
+                .ignoresSafeArea(.keyboard)
                 .accessibilityHidden(model.notice != nil)
                 .overlay(alignment: .topTrailing) {
                     if model.showsUpdatePage, model.notice == nil, model.kind == .yak, model.pane == nil {
@@ -81,6 +82,12 @@ struct ShellScreen: View {
             $0.size.width + $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing
         } action: {
             isNarrow = $0 < Self.twoPaneWidth
+        }
+        .onGeometryChange(for: CGSize.self) {
+            $0.size
+        } action: { _ in
+            // The land glides to a place that a fold or a turn has just moved.
+            if isLeaving { cover = nil }
         }
         .onChange(of: model.notice, initial: true) { _, notice in
             guard let notice else { return }

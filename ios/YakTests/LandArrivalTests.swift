@@ -21,6 +21,26 @@ import Testing
         #expect(LandPlace(answer: answer(x: Double.nan)) == nil)
         #expect(LandPlace(answer: answer(y: Double.infinity)) == nil)
         #expect(LandPlace(answer: answer(scale: 0.0)) == nil)
+        #expect(LandPlace(answer: answer(scale: 1e-310)) == nil)
+        #expect(LandPlace(answer: answer(scale: 1e9)) == nil)
+        #expect(LandPlace(answer: answer(x: 1e300)) == nil)
+    }
+
+    @MainActor @Test func aPageThatNeverAnswersDoesNotHoldTheCover() async {
+        let started = ContinuousClock.now
+        let answer: Int? = await firstAnswer(within: .milliseconds(50)) {
+            // Like a web view, this ignores that nobody waits any more.
+            await withCheckedContinuation { continuation in
+                Task.detached {
+                    try? await Task.sleep(for: .seconds(20))
+                    continuation.resume()
+                }
+            }
+            return 1
+        }
+        #expect(answer == nil)
+        #expect(started.duration(to: .now) < .seconds(10))
+        #expect(await firstAnswer(within: .seconds(20)) { 2 } == 2)
     }
 
     @Test(arguments: [

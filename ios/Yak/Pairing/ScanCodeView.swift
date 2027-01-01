@@ -18,6 +18,9 @@ struct ScanCodeView: View {
     @State private var code: CGRect?
     @State private var hasLight = AVCaptureDevice.default(for: .video)?.hasTorch ?? false
     @State private var isLightOn = false
+    /// Hands over the found code once the frame has closed on it.
+    @State private var handover: Task<Void, Never>?
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -36,8 +39,17 @@ struct ScanCodeView: View {
             }
         }
         .onChange(of: isLightOn) { _, isOn in setLight(isOn) }
-        .onChange(of: isPaused) { _, isPaused in if !isPaused { code = nil } }
-        .onDisappear { if isLightOn { setLight(false) } }
+        .onChange(of: isPaused) { _, isPaused in
+            guard !isPaused else { return }
+            code = nil
+            // iOS turns the light off when the camera starts again, and when the app leaves the screen.
+            isLightOn = false
+        }
+        .onChange(of: scenePhase) { _, phase in if phase == .background { isLightOn = false } }
+        .onDisappear {
+            handover?.cancel()
+            if isLightOn { setLight(false) }
+        }
         .task {
             if DataScannerViewController.isSupported, AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined
             {
@@ -56,8 +68,9 @@ struct ScanCodeView: View {
                 onLink: { link, place in
                     code = place
                     // The frame closes on the code before the question comes.
-                    Task {
+                    handover = Task {
                         try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 450))
+                        guard !Task.isCancelled else { return }
                         onLink(link)
                     }
                 }, onFailure: { isScannerAvailable = false }

@@ -188,7 +188,7 @@ struct ShareScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             if model.progress == nil, !model.pictures.isEmpty {
                 ScrollView(.horizontal) {
-                    HStack(spacing: 10) { ForEach(model.pictures, id: \.self) { SharePicture(file: $0) } }
+                    LazyHStack(spacing: 10) { ForEach(model.pictures, id: \.self) { SharePicture(file: $0) } }
                 }
                 .scrollIndicators(.hidden)
                 .scrollClipDisabled()
