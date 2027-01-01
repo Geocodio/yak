@@ -17,12 +17,14 @@ final class ResolveExistingWork
 {
     public static function start(Thread $thread, PendingExistingWork $continues, ?User $by): void
     {
+        $task = YakTask::query()->where('thread_id', $thread->id)->firstOrFail();
+
         ActionRuns::startAndDispatch(
             $thread,
             ResolveExistingWorkJob::KIND,
             $by,
-            fn (ActionRun $run) => ResolveExistingWorkJob::dispatch($thread->id, (int) YakTask::query()->where('thread_id', $thread->id)->value('id'), $run->id, $continues->pullRequest, $continues->branch),
-            ['pullRequest' => $continues->pullRequest, 'branch' => $continues->branch],
+            fn (ActionRun $run) => ResolveExistingWorkJob::dispatch($thread->id, $task->id, $run->id, $continues->pullRequest, $continues->branch),
+            ['pullRequest' => $continues->pullRequest, 'branch' => $continues->branch, 'isDefaultRequest' => PendingExistingWork::isDefaultRequest($continues->pullRequest, $task->description)],
         );
     }
 }
