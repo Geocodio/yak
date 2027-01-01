@@ -150,6 +150,22 @@ test('a question has two lines, and any other line ends in an ellipsis when it i
     expect(await line.evaluate((element) => element.scrollWidth > element.clientWidth && element.getBoundingClientRect().right <= element.parentElement!.getBoundingClientRect().right + 0.01)).toBe(true);
 });
 
+for (const [beside, values, details] of [['project', { project: { id: 'prjct011', name: 'Software Factory', tone: 1, isClosed: false } }, ['source', 'status']], ['repo', { repo: 'acme/app' }, ['source', 'status', 'repo']]] as const) {
+    test(`a question stands on its own line under the ${beside} of its thread`, async ({ yak, page }) => {
+        await yak.open('threads/new', (props) => {
+            props.threadList.arrangement = { details };
+            changeRow(props, 'blocked1', { ...values, needsYouReason: 'question', needsYouLabel: 'Asked you a question', needsYouDetail: 'Does the new flow in the deploy checks replace the old one, or should both run until Monday?', stateLine: 'Asked you a question' });
+        });
+        const [name, source, question, title] = await Promise.all([`thread-${beside}-blocked1`, 'thread-source-blocked1', 'thread-state-line-blocked1', 'thread-title-blocked1'].map(async (id) => (await page.getByTestId(id).boundingBox())!));
+
+        expect(Math.abs(name.y + name.height / 2 - source.y - source.height / 2)).toBeLessThan(2);
+        expect(question.y).toBeGreaterThanOrEqual(name.y + name.height);
+        expect(question.x).toBeCloseTo(title.x, 0);
+        await expect(page.getByTestId(`thread-${beside}-blocked1`)).not.toContainText('·');
+        expect(await linesOf(page.getByTestId('thread-state-line-blocked1'))).toBe(2);
+    });
+}
+
 test('a row that needs the person has a tint over its whole surface, a failed one its own, and the open row keeps its colour', async ({ yak, page }) => {
     await yak.open('threads/new', (props) => {
         changeRow(props, 'unread01', { viewerState: 'needs_you', stateLine: 'Failed', needsYouDetail: 'The disk is full', isFailed: true });
