@@ -66,24 +66,22 @@ function Glyph({ shape }: { shape: Shape }) {
             );
         case 'working':
             return (
-                <svg width="14" height="14" viewBox="0 0 14 14">
+                <svg className="state-icon-spin" width="14" height="14" viewBox="0 0 14 14">
                     <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="1.75" />
-                    <circle className="state-icon-spin" cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeDasharray="9 24" />
+                    <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeDasharray="9 24" />
                 </svg>
             );
         case 'queued':
             return (
-                <svg width="14" height="14" viewBox="0 0 14 14">
-                    <circle className="state-icon-crawl" cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1.6 2.52" />
+                <svg className="state-icon-crawl" width="14" height="14" viewBox="0 0 14 14">
+                    <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeDasharray="1.6 2.52" />
                 </svg>
             );
         case 'checks':
             return (
-                <svg width="14" height="14" viewBox="0 0 14 14">
+                <svg className="state-icon-orbit" width="14" height="14" viewBox="0 0 14 14">
                     <circle cx="7" cy="7" r="5.25" fill="none" stroke="currentColor" strokeOpacity=".35" strokeWidth="1.5" />
-                    <g className="state-icon-orbit">
-                        <circle cx="7" cy="1.75" r="2" fill="currentColor" />
-                    </g>
+                    <circle cx="7" cy="1.75" r="2" fill="currentColor" />
                 </svg>
             );
         case 'people':

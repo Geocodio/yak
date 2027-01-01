@@ -4,6 +4,7 @@ import { Fragment, useId, type ReactNode } from 'react';
 import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
+import { Sheen } from '@/components/activity/Sheen';
 import { Elapsed } from '@/components/activity/Elapsed';
 import { OpenKeysProvider } from '@/components/activity/openKeys';
 import { StepList } from '@/components/activity/StepGroup';
@@ -31,10 +32,10 @@ function LiveWords({ item }: { item: ConversationItem }) {
         const prefix = stepPrefix(step);
 
         return (
-            <>
-                {prefix && <span className="font-mono text-[12px] text-faint">{prefix} </span>}
-                <span className="activity-sheen font-mono text-[12px]">{step.label}</span>
-            </>
+            <span className="flex items-baseline font-mono text-[12px]">
+                {prefix && <span className="shrink-0 whitespace-pre text-faint">{prefix} </span>}
+                <Sheen words={step.label} />
+            </span>
         );
     }
     if (newest?.kind === 'edits' && newest.files !== undefined && newest.files.length > 0) {
