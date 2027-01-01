@@ -1,6 +1,7 @@
 import { ConfirmDialog, Menu, cn, toast } from '@geocodio/console-ui';
 import { ChevronDown, GitCompareArrows, MessageSquare } from 'lucide-react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fold } from '@/components/Fold';
 import { THREAD_GROUP } from '@/commandPalette/threadPageActions';
 import type { PaletteAction } from '@/commandPalette/types';
 import { useCommandPaletteActions } from '@/commandPalette/useCommandPaletteActions';
@@ -211,7 +212,9 @@ export function ResponseView({ request, requests, response, context, isChanged, 
                     This response is from before your changes. Send the request to update it.
                 </p>
             )}
-            {isNoting && canNote && <ResponseNote response={response} notes={notes} onClose={() => setIsNoting(false)} />}
+            <Fold isOpen={isNoting && canNote}>
+                {isNoting && canNote && <ResponseNote response={response} notes={notes} onClose={() => setIsNoting(false)} />}
+            </Fold>
             {hasStateCard ? stateCard : words.text !== '' && <p className="text-[12.5px] text-muted">{words.text}</p>}
             {!hasStateCard && words.cutText !== '' && (
                 <p className="text-[12.5px] text-muted" data-testid="api-response-cut">

@@ -2,15 +2,19 @@
 
 namespace App\Services\Threads;
 
+use App\DataTransferObjects\SandboxReference;
 use App\Enums\QueuePauseReason;
 use App\Enums\RunnerState;
 use App\Enums\ThreadLockHolder;
 use App\Enums\TurnState;
 use App\Events\TurnCompleted;
 use App\Events\TurnFailed;
+use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\ClaudeAccounts\AccountConcurrency;
+use App\Services\Projects\ProjectFiles;
+use App\Services\Projects\ProjectSandbox;
 use App\Services\Threads\Contracts\SessionFileSync;
 use App\Services\Threads\Notes\ThreadNotes;
 use App\Services\Walkthroughs\WalkthroughTurn;
@@ -99,8 +103,23 @@ class TurnFinisher
 
         if ($wasRunning) {
             $events[] = function () use ($thread, $run, $to): void {
+                // One process drives all threads, and a server that hangs would hold it up for minutes.
+                if ($thread->sandboxServer() !== SandboxReference::LOCAL) {
+                    // The job that finishes the turn copies its files first, so the two do not wait for each other.
+                    if ($run->refresh()->completion_dispatched_at === null) {
+                        CollectTurnArtifactsJob::queueFor($thread, $run);
+                    }
+
+                    // It reads only the database, so it does not wait for the server.
+                    $this->isolated(fn () => app(ProjectSandbox::class)->recordReads($thread, $run));
+
+                    return;
+                }
+
                 $this->isolated(fn () => $this->sessions->syncFromSandbox($thread));
                 $this->isolated(fn () => $this->artifacts->collect($thread, $run));
+                $this->isolated(fn () => app(ProjectFiles::class)->followThread($thread));
+                $this->isolated(fn () => app(ProjectSandbox::class)->recordReads($thread, $run));
 
                 if ($to === TurnState::Completed) {
                     $this->isolated(fn () => $this->artifacts->openPullRequestIfRequested($thread, $run));

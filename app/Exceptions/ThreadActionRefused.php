@@ -36,6 +36,12 @@ final class ThreadActionRefused extends RuntimeException
 
     public const NOTHING_TO_RESTORE = 'nothing_to_restore';
 
+    public const SERVER_ANSWERS = 'server_answers';
+
+    public const UNPUBLISHED_WORK = 'unpublished_work';
+
+    public const SERVER_ANSWERS_SENTENCE = 'The server of this sandbox answers again. Nothing is lost, and the thread continues.';
+
     public const NOT_YOUR_MESSAGE = 'not_your_message';
 
     public const QUESTION_CLOSED = 'question_closed';
@@ -101,6 +107,9 @@ final class ThreadActionRefused extends RuntimeException
     public const GITHUB_TOKEN_NEEDED = 'github_token_needed';
 
     public const REVIEW_ADDRESS = 'review_address';
+
+    /** Somebody changed the project, or the project of the thread, a moment ago. */
+    public const PROJECT_CHANGED = 'project_changed';
 
     /**
      * @param  array<string, mixed>  $details

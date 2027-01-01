@@ -48,7 +48,7 @@ it('leaves the default visibility and the last picks alone', function () {
         ->and($this->person->fresh()->last_thread_picks['repo'])->toBe('acme/app');
 });
 
-it('starts a change as before', function () {
+it('starts a change in the picked repository, not an idea', function () {
     $this->post(route('threads.store'), ['mode' => 'fix', 'description' => 'Fix the login', 'repo' => 'acme/app'])->assertSessionHasNoErrors();
 
     expect(Thread::query()->sole()->is_idea)->toBeFalse()->and(Thread::query()->sole()->repo)->toBe('acme/app');

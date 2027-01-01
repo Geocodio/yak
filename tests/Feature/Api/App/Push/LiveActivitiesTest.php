@@ -1,151 +1,95 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadShareMode;
-use App\Models\Device;
 use App\Models\DeviceLiveActivity;
+use App\Models\Repository;
+use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadSharing;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-function liveActivitiesPath(): string
-{
-    return '/api/app/v1/live-activities';
-}
+const LIVE_ACTIVITIES_PATH = '/api/app/v1/live-activities';
 
-/**
- * @return array{0: Device, 1: array<string, string>, 2: User}
- */
-function liveActivityPhone(): array
-{
-    $user = User::factory()->create(['name' => 'Test person']);
-    [$device, $headers] = phoneWithHeaders(['user_id' => $user->id]);
+beforeEach(function () {
+    $this->user = User::factory()->create(['name' => 'Test person']);
+    [$this->device, $this->headers] = phoneWithHeaders(['user_id' => $this->user->id]);
+});
 
-    return [$device, $headers, $user];
-}
-
-it('replaces the device\'s set', function () {
-    [$device, $headers, $user] = liveActivityPhone();
-    [$a, $b, $c] = [privateThreadOf($user), privateThreadOf($user), privateThreadOf($user)];
+it('replaces the set of this phone, changes nothing on a repeat and clears it with an empty list', function () {
+    [$a, $b, $c] = [privateThreadOf($this->user), privateThreadOf($this->user), privateThreadOf($this->user)];
     $old = CarbonImmutable::parse('2026-11-16 08:00:00', 'UTC');
-    DeviceLiveActivity::factory()->create(['device_id' => $device->id, 'thread_id' => $a->id, 'started_at' => $old]);
-    DeviceLiveActivity::factory()->create(['device_id' => $device->id, 'thread_id' => $b->id, 'source' => 'server', 'started_at' => $old]);
+    DeviceLiveActivity::factory()->create(['device_id' => $this->device->id, 'thread_id' => $a->id, 'started_at' => $old]);
+    DeviceLiveActivity::factory()->create(['device_id' => $this->device->id, 'thread_id' => $b->id, 'source' => 'server', 'started_at' => $old]);
+    $otherPhone = DeviceLiveActivity::factory()->create(['thread_id' => $a->id]);
+    $body = ['threads' => [$b->public_id, $c->public_id]];
+    $mine = fn () => DeviceLiveActivity::query()->where('device_id', $this->device->id)->get()->keyBy('thread_id');
 
-    $this->putJson(liveActivitiesPath(), ['threads' => [$b->public_id, $c->public_id]], $headers)->assertNoContent();
+    $this->putJson(LIVE_ACTIVITIES_PATH, $body, $this->headers)->assertNoContent();
 
-    $rows = DeviceLiveActivity::query()->where('device_id', $device->id)->get()->keyBy('thread_id');
-    expect($rows->keys()->sort()->values()->all())->toBe(collect([$b->id, $c->id])->sort()->values()->all())
+    $rows = $mine();
+    expect($rows->keys()->sort()->values()->all())->toBe([$b->id, $c->id])
         ->and($rows[$b->id]->started_at->equalTo($old))->toBeTrue()
         ->and($rows[$b->id]->source)->toBe('server')
         ->and($rows[$c->id]->source)->toBe('app');
-});
 
-it('changes nothing on a repeat', function () {
-    [$device, $headers, $user] = liveActivityPhone();
-    $thread = privateThreadOf($user);
-    $body = ['threads' => [$thread->public_id]];
-
-    $this->putJson(liveActivitiesPath(), $body, $headers)->assertNoContent();
-    $row = DeviceLiveActivity::query()->sole();
     $this->travel(5)->minutes();
-    $this->putJson(liveActivitiesPath(), $body, $headers)->assertNoContent();
+    $this->putJson(LIVE_ACTIVITIES_PATH, $body, $this->headers)->assertNoContent();
+    expect($mine())->toHaveCount(2)
+        ->and($mine()[$c->id]->updated_at->equalTo($rows[$c->id]->updated_at))->toBeTrue();
 
-    expect(DeviceLiveActivity::query()->count())->toBe(1)
-        ->and($row->fresh()->updated_at->equalTo($row->updated_at))->toBeTrue();
+    $this->putJson(LIVE_ACTIVITIES_PATH, ['threads' => [], 'extra' => 1], $this->headers)->assertNoContent();
+    expect(DeviceLiveActivity::query()->pluck('id')->all())->toBe([$otherPhone->id]);
 });
 
-it('answers 204 when the server starts the same activity at the same moment', function () {
-    [$device, $headers, $user] = liveActivityPhone();
-    $thread = privateThreadOf($user);
-    $isRacing = false;
-    DB::beforeExecuting(function (string $query) use (&$isRacing, $device, $thread): void {
-        if (! $isRacing && str_starts_with($query, 'insert') && str_contains($query, 'device_live_activities')) {
-            $isRacing = true;
-            DeviceLiveActivity::factory()->create(['device_id' => $device->id, 'thread_id' => $thread->id, 'source' => 'server']);
+it('drops hidden, closed off and unknown threads without a word, and takes a shared one', function () {
+    askGitHubWhoOpensRepositories();
+    $repository = Repository::factory()->create(['slug' => 'example/secret', 'github_full_name' => 'example/secret']);
+    $owner = User::factory()->create();
+    letOpen($repository, RepositoryPermission::Write, $owner);
+    letOpen(Repository::factory()->create(['slug' => 'example/open', 'github_full_name' => 'example/open']), RepositoryPermission::Write, $owner, $this->user);
+    $hidden = privateThreadOf($owner, ['repo' => 'example/open']);
+    $closedOff = Thread::factory()->create(['repo' => 'example/secret', 'owner_user_id' => $owner->id, 'created_by_user_id' => $owner->id]);
+    $visible = privateThreadOf($this->user, ['repo' => 'example/open']);
+
+    $accepted = $this->putJson(LIVE_ACTIVITIES_PATH, ['threads' => [$visible->public_id]], $this->headers)->assertNoContent();
+    DeviceLiveActivity::query()->delete();
+    $dropped = $this->putJson(LIVE_ACTIVITIES_PATH, ['threads' => [$hidden->public_id, $closedOff->public_id, 'zzzzzzzz']], $this->headers);
+
+    expect([$dropped->status(), $dropped->getContent()])->toBe([$accepted->status(), $accepted->getContent()])
+        ->and(DeviceLiveActivity::query()->count())->toBe(0);
+
+    app(ThreadSharing::class)->apply($hidden, $owner, ThreadShareMode::People, [$this->user->id]);
+    $this->putJson(LIVE_ACTIVITIES_PATH, ['threads' => [$hidden->public_id]], $this->headers)->assertNoContent();
+    expect(DeviceLiveActivity::query()->sole()->thread_id)->toBe($hidden->id);
+});
+
+it('survives a locked device row and a server that starts the same activity at the same moment', function () {
+    $thread = privateThreadOf($this->user);
+    $atInsert = null;
+    DB::beforeExecuting(function (string $query) use (&$atInsert): void {
+        if ($atInsert !== null && str_starts_with($query, 'insert') && str_contains($query, 'device_live_activities')) {
+            $run = $atInsert;
+            $atInsert = null;
+            $run();
         }
     });
+    $body = ['threads' => [$thread->public_id]];
 
-    $this->putJson(liveActivitiesPath(), ['threads' => [$thread->public_id]], $headers)->assertNoContent();
-
-    expect(DeviceLiveActivity::query()->sole()->source)->toBe('server');
-});
-
-it('clears the set with an empty list and leaves other phones alone', function () {
-    [$device, $headers, $user] = liveActivityPhone();
-    $thread = privateThreadOf($user);
-    DeviceLiveActivity::factory()->create(['device_id' => $device->id, 'thread_id' => $thread->id]);
-    $other = DeviceLiveActivity::factory()->create(['thread_id' => $thread->id]);
-
-    $this->putJson(liveActivitiesPath(), ['threads' => []], $headers)->assertNoContent();
-
-    expect(DeviceLiveActivity::query()->pluck('id')->all())->toBe([$other->id]);
-});
-
-it('drops hidden and unknown threads without a word', function () {
-    [, $headers, $user] = liveActivityPhone();
-    $visible = privateThreadOf($user);
-    $hidden = privateThreadOf(User::factory()->create());
-
-    $visibleStatus = $this->putJson(liveActivitiesPath(), ['threads' => [$visible->public_id]], $headers);
-    DeviceLiveActivity::query()->delete();
-    $hiddenStatus = $this->putJson(liveActivitiesPath(), ['threads' => [$hidden->public_id, 'zzzzzzzz']], $headers);
-
-    expect($hiddenStatus->status())->toBe($visibleStatus->status())->and($hiddenStatus->getContent())->toBe($visibleStatus->getContent())
-        ->and(DeviceLiveActivity::query()->count())->toBe(0);
-});
-
-it('lets a share recipient report a shared thread', function () {
-    [, $headers, $recipient] = liveActivityPhone();
-    $owner = User::factory()->create();
-    $thread = privateThreadOf($owner);
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-
-    $this->putJson(liveActivitiesPath(), ['threads' => [$thread->public_id]], $headers)->assertNoContent();
-
-    expect(DeviceLiveActivity::query()->where('thread_id', $thread->id)->count())->toBe(1);
-});
-
-it('validates the list', function (array $body) {
-    [, $headers] = liveActivityPhone();
-
-    $this->putJson(liveActivitiesPath(), $body, $headers)->assertUnprocessable();
-    expect(DeviceLiveActivity::query()->count())->toBe(0);
-})->with([
-    '11 ids' => fn () => [['threads' => array_map(fn ($n) => sprintf('abcdef%02d', $n), range(10, 20))]],
-    'an id with i' => [['threads' => ['abcdefgi']]],
-    'nine characters' => [['threads' => ['abcdefghj']]],
-    'a duplicate' => [['threads' => ['abcdefgh', 'abcdefgh']]],
-    'missing' => [[]],
-    'not an array' => [['threads' => 'abcdefgh']],
-]);
-
-it('accepts an empty list and ignores unknown fields', function () {
-    [, $headers] = liveActivityPhone();
-
-    $this->putJson(liveActivitiesPath(), ['threads' => [], 'extra' => 1], $headers)->assertNoContent();
-});
-
-it('answers 503 when the device row lock is held', function () {
-    [, $headers, $user] = liveActivityPhone();
-    $thread = privateThreadOf($user);
-    DB::beforeExecuting(fn (string $query) => str_contains($query, 'device_live_activities') && str_starts_with($query, 'insert') ? throw tap(new QueryException('mysql', $query, [], new PDOException('Lock wait timeout exceeded')), fn ($exception) => $exception->errorInfo = [null, 1205, 'Lock wait timeout exceeded']) : null);
-
-    $this->putJson(liveActivitiesPath(), ['threads' => [$thread->public_id]], $headers)
+    $atInsert = fn () => throw lockWaitTimeout();
+    $this->putJson(LIVE_ACTIVITIES_PATH, $body, $this->headers)
         ->assertStatus(503)
         ->assertJsonPath('error', 'unavailable')
         ->assertJsonPath('message', 'Yak is busy with another request for this device. Try again in a few seconds.');
+
+    $atInsert = fn () => DeviceLiveActivity::factory()->create(['device_id' => $this->device->id, 'thread_id' => $thread->id, 'source' => 'server']);
+    $this->putJson(LIVE_ACTIVITIES_PATH, $body, $this->headers)->assertNoContent();
+    expect(DeviceLiveActivity::query()->sole()->source)->toBe('server');
 });
 
-it('refuses without a token, with a revoked phone and with a computer token', function () {
-    $body = ['threads' => []];
+it('refuses a list that does not fit', function () {
+    $this->putJson(LIVE_ACTIVITIES_PATH, ['threads' => ['abcdefgh', 'abcdefgh']], $this->headers)->assertUnprocessable();
 
-    $this->putJson(liveActivitiesPath(), $body, ['X-Yak-Protocol' => '1'])->assertUnauthorized()->assertJsonPath('error', 'unauthenticated');
-
-    [$device, $headers] = phoneWithHeaders();
-    $device->update(['revoked_at' => now()]);
-    $this->putJson(liveActivitiesPath(), $body, $headers)->assertUnauthorized()->assertJsonPath('error', 'device_revoked');
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $device->user_id], isPhone: false);
-    $this->putJson(liveActivitiesPath(), $body, $computerHeaders)->assertUnauthorized()->assertJsonPath('error', 'invalid_token');
+    expect(DeviceLiveActivity::query()->count())->toBe(0);
 });

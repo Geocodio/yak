@@ -2,6 +2,7 @@
 
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Stacks\ChildAwakeLimit;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Queue;
 use Tests\Support\BusyRow;
@@ -47,6 +48,17 @@ it('says the real maximum: the whole host while nobody else waits', function () 
     $response = $this->patchJson(limitPath($world->root), ['limit' => 6], phoneHeadersFor($world->owner))->assertOk();
 
     expect($response->json('limit'))->toMatchArray(['current' => 6, 'max' => 8]);
+});
+
+it('accepts every number up to the maximum that the app was told, which counts all servers', function () {
+    Queue::fake();
+    $world = StackWorld::build();
+    $this->mock(ChildAwakeLimit::class)->makePartial()->shouldReceive('maximum')->andReturn(9);
+    $headers = phoneHeadersFor($world->owner);
+
+    $this->patchJson(limitPath($world->root), ['limit' => 9], $headers)->assertOk()->assertJsonPath('limit.current', 9)->assertJsonPath('limit.max', 9);
+    $this->patchJson(limitPath($world->root), ['limit' => 10], $headers)->assertUnprocessable()
+        ->assertJsonPath('details.errors.limit.0', 'Choose between 0 (as many as fit) and 9.');
 });
 
 it('answers the same on a repeat', function () {

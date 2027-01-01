@@ -1,5 +1,6 @@
 import { cn } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
+import { useLayoutEffect, useRef } from 'react';
 import { StateIcon } from '@/components/threads/board/StateIcon';
 import { readableName } from '@/components/threads/conversation/stackLine';
 import { ChildStateDot, CHILD_STATE_LABEL } from '@/components/threads/stack/ChildStateDot';
@@ -22,13 +23,27 @@ export function ChildMark({ child, stack }: { child: StackChild; stack: StackDat
 }
 
 /** The sub-threads of one parent as tabs, so a person moves between siblings in one click. Hidden when there is nobody to switch to. */
-export function SiblingTabs({ stack, currentId, isInFrame = false }: { stack: StackData | null; currentId: string; isInFrame?: boolean }) {
+export function SiblingTabs({ stack, currentId, isInFrame = false, className }: { stack: StackData | null; currentId: string; isInFrame?: boolean; className?: string }) {
+    const tabs = useRef<HTMLElement>(null);
+    const hasTabs = stack !== null && !stack.isRoot && stack.children.length >= 2;
+
+    // The current tab stands in the middle of a row that is too long. Only the row scrolls, never the page around it.
+    useLayoutEffect(() => {
+        const row = tabs.current;
+        const current = row?.querySelector('[aria-current]')?.getBoundingClientRect();
+
+        if (row !== null && current !== undefined) {
+            const { left, width } = row.getBoundingClientRect();
+            row.scrollLeft += current.left + current.width / 2 - left - width / 2;
+        }
+    }, [currentId, hasTabs]);
+
     if (stack === null || stack.isRoot || stack.children.length < 2) {
         return null;
     }
 
     return (
-        <nav aria-label="Sub-threads of the same main thread" className="flex min-w-0 shrink-0 gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:thin]" data-testid="sibling-tabs">
+        <nav ref={tabs} aria-label="Sub-threads of the same main thread" className={cn('flex min-w-0 shrink-0 gap-1 overflow-x-auto px-3 py-1.5 [scrollbar-width:thin]', className)} data-testid="sibling-tabs">
             {stack.children.map((child) => {
                 const isCurrent = child.id === currentId;
 

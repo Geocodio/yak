@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\AutomationRunState;
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadStatus;
 use App\Http\Resources\AutomationNeedsYouData;
 use App\Models\Automation;
@@ -9,6 +10,7 @@ use App\Models\AutomationRun;
 use App\Models\AutomationSuggestion;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -182,4 +184,20 @@ it('shows nothing of private automations and private threads of somebody else', 
 
         expect(array_column(boardAreaList()['needsYou'], 'text'))->toBe(['drafted a thread for you to start: A draft from a private thread', 'suggests a change, from a private thread you cannot open']);
     })->call($this);
+});
+
+it('links a waiting question to its thread only for a person who can open all its repositories', function (): void {
+    askGitHubWhoOpensRepositories();
+    $app = Repository::factory()->create(['slug' => 'acme/app']);
+    $secret = Repository::factory()->create(['slug' => 'acme/secret']);
+    $outsider = User::factory()->create();
+    letOpen($app, RepositoryPermission::Write, $this->person, $outsider);
+    letOpen($secret, RepositoryPermission::Write, $this->person);
+    $asking = boardAreaAutomation('Dependency upgrades', ['repository' => 'acme/app']);
+    $thread = Thread::factory()->create(['repo' => 'acme/app']);
+    ThreadRepository::factory()->context()->create(['thread_id' => $thread->id, 'repo' => 'acme/secret']);
+    AutomationRun::factory()->create(['automation_id' => $asking->id, 'repository' => 'acme/app', 'thread_id' => $thread->id, 'asked_at' => now()]);
+
+    expect(boardAreaList($outsider)['needsYou'][0])->toMatchArray(['kind' => 'question', 'threadId' => null])
+        ->and(boardAreaList($this->person)['needsYou'][0])->toMatchArray(['kind' => 'question', 'threadId' => $thread->public_id]);
 });

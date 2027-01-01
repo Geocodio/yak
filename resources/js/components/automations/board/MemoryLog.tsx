@@ -8,6 +8,7 @@ import type { AutomationBoardProps } from '@/types/automationBoard';
 import { DiffChip, DiffView } from './DiffView';
 import { SectionHead } from './parts';
 import { runHeadline } from './runs.ts';
+import { Fold } from '@/components/Fold';
 
 type Entry = { key: string; at: string; who: string; text: string; before: string; after: string; restoreId: number | null };
 
@@ -34,16 +35,18 @@ export function MemoryLog({ automation, runs, edits, repository }: Pick<Automati
                             <span className="min-w-0 flex-1 basis-48 break-words">{entry.text}</span>
                             <button type="button" aria-expanded={openKey === entry.key} onClick={() => setOpenKey(openKey === entry.key ? null : entry.key)} className="cursor-pointer rounded-chip bg-panel-2 px-1.5 py-0.5 text-[12px] font-medium hover:bg-panel-2/70">Memory <DiffChip before={entry.before} after={entry.after} /></button>
                         </div>
-                        {openKey === entry.key && (
-                            <div className="ab-rise mt-2">
-                                <DiffView before={entry.before} after={entry.after} label={`What ${entry.who} changed`} />
-                                {automation.canEdit && entry.restoreId !== null && (
-                                    <div className="mt-2 flex justify-end">
-                                        <Button variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => router.post(restore.url({ automation: automation.id, repository, memoryVersion: entry.restoreId as number }), {}, { preserveScroll: true })}>Restore the version before it</Button>
-                                    </div>
-                                )}
-                            </div>
-                        )}
+                        <Fold isOpen={openKey === entry.key}>
+                            {openKey === entry.key && (
+                                <div className="mt-2">
+                                    <DiffView before={entry.before} after={entry.after} label={`What ${entry.who} changed`} />
+                                    {automation.canEdit && entry.restoreId !== null && (
+                                        <div className="mt-2 flex justify-end">
+                                            <Button variant="tertiary" icon={<RotateCcw size={12} />} onClick={() => router.post(restore.url({ automation: automation.id, repository, memoryVersion: entry.restoreId as number }), {}, { preserveScroll: true })}>Restore the version before it</Button>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </Fold>
                     </li>
                 ))}
             </ul>

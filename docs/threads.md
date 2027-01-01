@@ -97,7 +97,9 @@ The groups below the line ask nothing of you. **Done today**, **Snoozed** and **
 
 A thread stays out of **Your turn** while Yak still fixes or checks its own findings. When Yak stops and leaves findings open, a thread you approved is in **Your turn** until they are fixed or dismissed. A thread you approved is in **Waiting on others** while a teammate you asked still has to review, also when GitHub would let you merge. A main thread stays out of **Your turn** while a sub-thread works, starts or waits for a free place, unless something else needs you, for example failed CI, a decision or work to publish. A thread on your computer stays in **On your computer**, also when its pull request waits for your review or its CI fails. Only something that asks you for an answer, such as a question or an access request, moves it to **Needs you**. A thread that stays open after its pull requests merged goes to **Done today** too, unless something is left: work that is still to do, a request that failed, a reply you did not read yet, a change without a pull request, or a sub-thread that works, asks something, failed or is on a computer. An idle sub-thread does not count, whoever asked for it.
 
-In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list says "No threads yet" and has no menu. Filters without a result say "No threads match these filters".
+**Your projects** stands above the groups. See [Projects](projects.md#find-a-project).
+
+In each group the thread that started last comes first. New activity does not move a thread within its group, but a thread changes group when its state changes or, grouped by last activity, when it becomes active on a later day. **Starred** threads sit on top, sorted by state first and then by start, so a starred thread moves within that group when its state changes. The search icon button beside **New** opens the command palette, which finds threads by title, repository or branch, closed ones included (see [Command palette](dashboard.md#command-palette-and-keyboard-shortcuts)). Sub-threads sit under their parent (see [Sub-threads](sub-threads.md)). Closed threads leave the list. While you can see no thread at all, the list says "Your threads come here." and has no menu. Filters without a result say "No threads match these filters".
 
 The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 
@@ -110,7 +112,7 @@ The title of the list, such as **Mine**, is its menu. Pick a view at the top:
 Below the views, the menu changes what the list shows:
 
 - **Filter**: state, pull request, repository, source, who started the thread, last activity, unread and no owner. Pick as many values as you like. The filters that are on stand in a line under the title; click them to remove them all.
-- **Group**: by state, last activity, repository, source or who started the thread, and then by a second one of these inside each group.
+- **Group**: by state, last activity, repository, project, source or who started the thread, and then by a second one of these inside each group.
 - **Sort**: newest first, latest activity or A to Z, inside each group.
 - **Row details**: what a row shows besides its title. At first that is what happens now, the pull request, and who started the thread when it was not you. See [The thread list](dashboard.md#the-thread-list) for how to read a row.
 
@@ -275,7 +277,7 @@ When a limit is hit the status becomes **Stopped** and the conversation shows a 
 
 ## The thread page
 
-The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, **Teleport to your computer** (or **Teleport to Yak**), the links to copy and the ways to close the thread. A linked ticket gets a button of its own.
+The header shows the title, the status and who can see the thread: **Only you**, **Team** or **Shared with 2 people**. Select that to change it. Next to it stands only what helps now, such as the pull request once there is one. The **…** menu has the rest: **Star thread**, **Snooze**, **Rename**, **Link a Linear ticket**, **Teleport to your computer** (or **Teleport to Yak**), the links to copy and the ways to close the thread. A linked ticket gets a button of its own. The project of the thread stands above the title, with a menu to move the thread (see [Projects](projects.md#move-a-thread)).
 
 Panels sit in two places.
 
@@ -492,6 +494,8 @@ A thread started on Yak is visible to the team by default: to everyone who can o
 | **People I pick** | You, and the people you pick (the whole conversation, the changes and the details) | You and the people you pick |
 | **Everyone on the team** | Anyone with a Yak account on the team | Anyone on the team |
 
+A thread in a [project](projects.md) is always for the team.
+
 A private thread (**Only me** or **People I pick**) is hidden from everyone else, administrators included. It does not appear in their list. The thread shows a **Private** badge.
 
 A signed-in teammate who opens the link of a private thread sees that it exists and who owns it, but not its title, repository or content. They can select **Request access**. The owner gets an email, the thread moves to **Needs you** in the owner's list, and a card at the top of the thread offers **Give access** and **Decline**. Access covers the thread and its sub-threads and is the same as **People I pick**. A link to a file in the thread shows the same page, and opens the file once the owner gives access. After a decline, the person can ask again the next day. Someone who is not signed in only sees the sign-in page.
@@ -675,6 +679,10 @@ If a step fails, the status becomes **Rebuild failed**, the card shows the faile
 
 ![The rebuild card with the failed step and Retry from this step](screenshot-thread-rebuild.png)
 
+### The server of a sandbox does not answer
+
+With [sandbox servers](operations.md#sandbox-servers), a sandbox can be on a server that stops answering. The thread then says **The server of this sandbox does not answer** and waits. It continues by itself when the server is back. **Rebuild on another server** starts it elsewhere from the last saved work, and loses what exists only in the old sandbox. For a private thread with unpublished work, only the owner can do that. See [A server that does not answer](operations.md#a-server-that-does-not-answer).
+
 ## Capacity limits
 
 Yak runs a limited number of awake sandboxes. A thread that cannot get a slot waits (**Waiting for a sandbox**) and starts when one frees up. Yak stops a paused sandbox after the idle minutes set in `YAK_THREADS_EVICTION_GRACE_MINUTES` (10 by default) to make room. A waiting thread shows its place in line, and **Run next** moves it to the front and keeps the next free place for it.
@@ -686,6 +694,8 @@ Yak runs a limited number of awake sandboxes. A thread that cannot get a slot wa
 | Awake sandboxes, automation work (kept below the cap for all people) | 3 | `YAK_THREADS_AWAKE_CAP_AUTOMATION` |
 | Awake sub-threads of one parent | 0 (as many as fit) | `YAK_THREADS_CHILD_AWAKE_LIMIT` |
 | Turns running at once on one Claude account | 16 | Set per account, from 1 to 64 (see [Claude accounts](claude-accounts.md#turn-limit-per-account)) |
+
+With [sandbox servers](operations.md#sandbox-servers), each server has its own limit of awake sandboxes, and the limits for one person and for automation work count over all servers together, without the idle sandboxes on a server that does not answer.
 
 You see them in the **Environment** panel (**Awake sandboxes**, **Your share** and **Turns on** the account) and on the waiting card in the conversation. The waiting card shows which sandboxes are running and which are paused, with their idle minutes. Admins can change the account limit per account (see [Claude accounts](claude-accounts.md)).
 

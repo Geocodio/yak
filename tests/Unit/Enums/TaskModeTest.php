@@ -2,12 +2,9 @@
 
 use App\Enums\TaskMode;
 
-it('has a Review case with value "review"', function () {
-    expect(TaskMode::Review->value)->toBe('review');
-});
-
-it('exposes all current cases', function () {
-    $values = array_map(fn (TaskMode $m) => $m->value, TaskMode::cases());
-
-    expect($values)->toContain('fix', 'research', 'setup', 'review');
+it('has the fix, research, setup and review modes, and groups the review and threadless work', function () {
+    expect(TaskMode::Review->value)->toBe('review')
+        ->and(array_column(TaskMode::cases(), 'value'))->toContain('fix', 'research', 'setup', 'review')
+        ->and(TaskMode::reviewWork())->toBe([TaskMode::Review, TaskMode::ReviewCases, TaskMode::ReviewVideo])
+        ->and(TaskMode::withoutThread())->toBe([TaskMode::Setup, TaskMode::Review, TaskMode::ReviewCases, TaskMode::ReviewVideo]);
 });

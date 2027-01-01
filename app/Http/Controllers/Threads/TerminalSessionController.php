@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Threads;
 
 use App\DataTransferObjects\TerminalSessionResult;
 use App\Exceptions\PushRightNotTaken;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Http\Controllers\Controller;
 use App\Jobs\RefreshGitHubKeysJob;
 use App\Models\Thread;
@@ -21,6 +22,7 @@ class TerminalSessionController extends Controller
         'sandbox_destroyed' => 409,
         'no_sandbox' => 409,
         PushRightNotTaken::CODE => 503,
+        SandboxServerUnreachable::CODE => 503,
     ];
 
     /**

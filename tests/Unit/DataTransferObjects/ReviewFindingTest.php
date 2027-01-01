@@ -11,11 +11,20 @@ it('builds from a structurer array', function () {
         'body' => "...\n\n```original\nX\n```\n```suggestion\nA\n```",
     ]);
 
-    expect($finding->line)->toBe(140)
-        ->and($finding->file)->toBe('tests/Foo.php')
-        ->and($finding->body)->toContain('```original');
+    expect([$finding->file, $finding->line, $finding->severity, $finding->category, $finding->repeatsCommentId])
+        ->toBe(['tests/Foo.php', 140, 'should_fix', 'Test Quality', null])
+        ->and($finding->body)->toBe("...\n\n```original\nX\n```\n```suggestion\nA\n```");
 });
 
-it('throws when a required key is missing', function () {
-    ReviewFinding::fromArray(['file' => 'x', 'line' => 1, 'severity' => 'consider', 'category' => 'X']);
-})->throws(RuntimeException::class, 'Finding missing required key: body');
+it('keeps the id of the comment it repeats only when it is a positive number', function (mixed $repeats, ?int $expected) {
+    $raw = ['file' => 'x', 'line' => 1, 'severity' => 'consider', 'category' => 'X', 'body' => 'b', 'repeats' => $repeats];
+
+    expect(ReviewFinding::fromArray($raw)->repeatsCommentId)->toBe($expected);
+})->with([['77', 77], [0, null], [-3, null], [null, null]]);
+
+it('throws when a required key is missing', function (string $key) {
+    $raw = ['file' => 'x', 'line' => 1, 'severity' => 'consider', 'category' => 'X', 'body' => 'b'];
+    unset($raw[$key]);
+
+    expect(fn () => ReviewFinding::fromArray($raw))->toThrow(RuntimeException::class, "Finding missing required key: {$key}");
+})->with(['file', 'line', 'severity', 'category', 'body']);

@@ -44,7 +44,7 @@ These switches apply to every device you turned push on for. All start on.
 | Decisions | Your work waits for a decision, or the team made one about it | The people whose requests it is about |
 | Pull requests and CI | Yak opens a pull request, or its CI fails or passes | The thread's owner |
 
-Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A push about a private thread shows its title and message like any other. Only a private thread that read a connection with [sensitive data](connections.md#sensitive-data) says just "Private thread. Open Yak to read it." A Live Activity on a phone shows no title or step for a private thread. A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
+Yak skips a push when you have that thread open at the moment, and for a thread you cannot see. A push about a private thread shows its title and message like any other. Only a private thread that read a connection with [sensitive data](connections.md#sensitive-data) says just "Private thread. Open Yak to read it." The same goes for a Live Activity on a phone: it hides the title and the step only for such a thread. A usage limit, an invalid token or an expiring token on one of your Claude accounts also pushes to you, regardless of these toggles (see [Claude accounts](claude-accounts.md)).
 
 ### Your devices
 

@@ -39,6 +39,10 @@ export function StatusCard({ thread, notice, composerState }: { thread: ThreadDa
         );
     }
 
+    if (notice?.kind === 'server_unreachable') {
+        return <Card title={notice.title} body="The sandbox goes on when its server is back." />;
+    }
+
     if (notice?.kind === 'waiting_for_account') {
         return <Card title="Waiting for the account" body="The sandbox starts once a turn on this account finishes." />;
     }

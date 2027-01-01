@@ -1,6 +1,7 @@
 import { cn } from '@geocodio/console-ui';
-import { ChevronDown, ChevronRight, Folder } from 'lucide-react';
+import { ChevronRight, Folder } from 'lucide-react';
 import { useState } from 'react';
+import { Fold } from '@/components/Fold';
 import type { TreeNode } from './buildFileTree';
 import type { FileMark } from './compareDiffs';
 import { StatusTile } from './StatusTile';
@@ -49,11 +50,13 @@ function DirectoryRow({ node, viewed, onOpen, depth, marks }: Omit<Props, 'nodes
     return (
         <li>
             <button type="button" onClick={() => setIsOpen(!isOpen)} className="flex w-full cursor-pointer items-center gap-1.5 py-1 text-left text-[13px] text-muted" style={{ paddingLeft: depth * 12 }} aria-expanded={isOpen}>
-                {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                <ChevronRight size={13} className={cn('transition-[rotate] duration-150 motion-reduce:transition-none', isOpen && 'rotate-90')} />
                 <Folder size={13} />
                 {node.name}
             </button>
-            {isOpen && <FileTree nodes={node.children} viewed={viewed} onOpen={onOpen} depth={depth + 1} marks={marks} />}
+            <Fold isOpen={isOpen}>
+                <FileTree nodes={node.children} viewed={viewed} onOpen={onOpen} depth={depth + 1} marks={marks} />
+            </Fold>
         </li>
     );
 }

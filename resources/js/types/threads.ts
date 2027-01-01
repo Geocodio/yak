@@ -1,3 +1,4 @@
+import type { ThreadProject } from '@/types/projects';
 import type { StepView } from '@/components/activity/types';
 import type { Appearance, ModelFamily, PickerAccount } from '@/types/claudeAccounts';
 import type { AttachmentData, QuestionData } from '@/types/tasks';
@@ -397,6 +398,8 @@ export type ThreadResearchReport = ResearchReport & { earlier: ResearchReport[] 
 
 /** Props of the `Threads/Show` page; mirrors `App\Http\Resources\ThreadPageData`. */
 export type ThreadPageData = {
+    /** The project of the thread; a page of an older release leaves it out. */
+    project?: ThreadProject;
     accessRequests: ThreadAccessRequests | null;
     thread: ThreadData;
     canDrive: boolean;
@@ -702,6 +705,7 @@ export type ThreadNoticeKind =
     | 'repository_became_public'
     | 'credential_exposure'
     | 'restore_failed'
+    | 'server_unreachable'
     | 'guard_turns'
     | 'guard_time'
     | 'restoring'
@@ -722,6 +726,8 @@ export type ThreadWaiting = {
     ownSlotsCap: number | null;
     stoppableThreadId: string | null;
     awakeCap: number;
+    /** Set when the thread's next sandbox may go to more than one server. */
+    servers?: number;
     idleGraceMinutes: number;
     reason: 'person_share' | 'global_cap' | 'memory_floor' | null;
 };
@@ -769,6 +775,16 @@ export type ThreadNotice = {
     failedSetupRunUrl?: string | null;
     /** The viewer's confirmation on this thread publishes the waiting commits; set with `kind: 'publish_held'`. */
     canPublish?: boolean;
+    /** The server that gives no answer: when it answered last, and the last push of the thread's work. Set with `kind: 'server_unreachable'`. */
+    server?: {
+        name: string;
+        lostAt: string;
+        savedAt: string | null;
+        /** The sandbox has work of a private thread that is nowhere else, so a rebuild needs a confirmation. */
+        holdsOnlyCopy: boolean;
+        /** The first name of the owner when only they may rebuild and the viewer is somebody else. */
+        onlyOwner: string | null;
+    };
     /** The repository a moved request continues in; null while it waits for one. Set with `kind: 'moved'`, and with `restore_failed` when the sandbox is the main thread's. */
     repo?: string | null;
     /** The branch of the main thread whose sandbox failed to rebuild; set beside `repo` on a research sub-thread. */

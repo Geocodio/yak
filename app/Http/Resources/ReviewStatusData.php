@@ -69,6 +69,7 @@ final class ReviewStatusData
         'closed' => 'The thread is closed',
         'account' => 'Waits for a Claude account',
         'on_computer' => 'The thread runs on a computer',
+        'server_unreachable' => 'The server of its sandbox does not answer',
         'no_push_access' => 'Yak cannot push',
         'paused' => 'The queue is paused',
         'question' => 'The thread waits for an answer',
@@ -167,7 +168,7 @@ final class ReviewStatusData
                 'request_waits' => $make('fixing', why: 'After your message'),
                 'busy' => $make('fixing'),
                 'question' => $hasOpenQuestion ? $make('needs_you') : $make('blocked', why: self::BLOCKED_REASONS['question']),
-                'closed', 'account', 'on_computer', 'no_push_access', 'paused' => $make('blocked', why: self::BLOCKED_REASONS[$reason]),
+                'closed', 'account', 'on_computer', 'server_unreachable', 'no_push_access', 'paused' => $make('blocked', why: self::BLOCKED_REASONS[$reason]),
                 default => null,
             };
 

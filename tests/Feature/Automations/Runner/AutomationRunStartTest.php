@@ -6,6 +6,7 @@ use App\Enums\AutomationRunState;
 use App\Enums\BuiltInAutomation;
 use App\Enums\ClaudeAccountStatus;
 use App\Enums\RepositoryMode;
+use App\Enums\RepositoryPermission;
 use App\Enums\ThreadSource;
 use App\Enums\ThreadTitleSource;
 use App\Enums\ThreadVisibility;
@@ -19,6 +20,7 @@ use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Automations\AutomationRunner;
 use App\Services\Automations\AutomationStepGate;
@@ -215,4 +217,18 @@ it('starts, continues or skips a run by what the automation and its thread are n
                 ->toBe($hasCheck ? [$checked->id, $stepped->id] : [$stepped->id]);
         }),
     ], [$this->person, $this->shared, $this->automation], fn () => app()->forgetInstance(AutomationStepGate::class));
+});
+
+it('gets a thread of its own when its person cannot open all repositories of the open one', function () {
+    $first = ($this->start)();
+    ($this->settle)($first);
+    askGitHubWhoOpensRepositories();
+    letOpen(Repository::query()->where('slug', 'acme/app')->sole(), RepositoryPermission::Write, $this->person);
+    $secret = Repository::factory()->create(['slug' => 'acme/secret']);
+    ThreadRepository::factory()->context()->create(['thread_id' => $first->thread_id, 'repo' => $secret->slug]);
+
+    $second = ($this->start)();
+
+    expect($second->state)->toBe(AutomationRunState::Running)
+        ->and($second->thread_id)->not->toBe($first->thread_id);
 });

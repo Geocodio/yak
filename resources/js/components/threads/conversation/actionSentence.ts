@@ -80,6 +80,8 @@ export function actionSentence(action: Action): string {
             return `found no conflicts left with ${action.text ?? 'the base branch'}`;
         case 'merge.continued':
             return `continues after the merge${action.text === null ? '' : `: ${action.text}`}`;
+        case 'changes.lost':
+            return `lost the changes that were not pushed, which were on ${action.text ?? 'a server that stopped answering'}`;
         case 'refresh.requested':
             return 'asked for a refresh';
         case 'automation.run':
@@ -92,5 +94,25 @@ export function actionSentence(action: Action): string {
             return 'reset the settings';
         case 'settings.accepted':
             return 'accepted the settings change';
+        case 'project.moved':
+            return `moved this thread to ${action.text ?? 'a project'}`;
+        case 'project.left':
+            return `took this thread out of ${action.text ?? 'its project'}`;
+        case 'project.made':
+            return `made this thread the project ${action.text ?? ''}`.trimEnd();
+        case 'project.followed':
+            return `moved this thread to ${action.text ?? 'a project'}, where ${action.from ?? 'its ticket'} is in Linear`;
+        case 'project.unfollowed':
+            return `took this thread out of ${action.text ?? 'its project'}, because ${action.from ?? 'its ticket'} left it in Linear`;
+        case 'project.left-private':
+            return `took this thread out of ${action.text ?? 'its project'}, because it is private now`;
+        case 'project.file-added':
+            return `added ${action.text ?? 'a file'} to ${action.from ?? 'the project'}`;
+        case 'project.file-updated':
+            return `updated ${action.text ?? 'a file'} in ${action.from ?? 'the project'}`;
+        case 'project.file-kept-both':
+            return `kept both versions, because another thread changed the file too. This one is ${action.text ?? 'a new file'} in ${action.from ?? 'the project'}`;
+        case 'project.file-read':
+            return `read ${action.text ?? 'a file'} from the project`;
     }
 }

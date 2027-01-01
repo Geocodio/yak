@@ -2,28 +2,37 @@
 
 use App\Support\AppEmbedRoutes;
 
-it('accepts only a path whose embed page route exists', function (string $path, bool $isEmbedPath) {
-    expect(AppEmbedRoutes::isEmbedPath($path))->toBe($isEmbedPath);
-})->with([
-    'thread' => ['/app/embed/threads/d0e515ef', true],
-    'deployments list' => ['/app/embed/deployments', true],
-    'deployment' => ['/app/embed/deployments/abcd1234', true],
-    'deployment by a legacy numeric id' => ['/app/embed/deployments/42', false],
-    'deployments list with a slash' => ['/app/embed/deployments/', false],
-    'pr reviews list' => ['/app/embed/pr-reviews', true],
-    'pr review' => ['/app/embed/pr-reviews/example/web.app/17', true],
-    'pr review with a one-segment slug' => ['/app/embed/pr-reviews/my-repo/17', true],
-    'pr review with three segments' => ['/app/embed/pr-reviews/a/b/c/17', false],
-    'pr review with an empty segment' => ['/app/embed/pr-reviews/my-repo//17', false],
-    'pr review with a dot segment slug' => ['/app/embed/pr-reviews/a/../17', false],
-    'pr review with a trailing slash' => ['/app/embed/pr-reviews/my-repo/17/', false],
-    'pr review with an encoded slash' => ['/app/embed/pr-reviews/a%2Fb/17', false],
-    'pr review without a number' => ['/app/embed/pr-reviews/example/web.app', false],
-    'pr review with the web path' => ['/app/embed/pr-reviews/for/example/web.app/17', false],
-    'dot segments' => ['/app/embed/pr-reviews/../../123', false],
-    'single dot segment' => ['/app/embed/pr-reviews/./x/1', false],
-    'trailing dot segment' => ['/app/embed/threads/..', false],
-    'parent of the thread' => ['/app/embed/threads/d0e515ef/..', false],
-    'another page' => ['/threads/d0e515ef', false],
-    'protocol relative' => ['//evil.test/app/embed/threads/d0e515ef', false],
-]);
+it('accepts only a path whose embed page route exists', function () {
+    $paths = [
+        '/app/embed/threads/d0e515ef' => true,
+        '/app/embed/deployments' => true,
+        '/app/embed/deployments/abcd1234' => true,
+        '/app/embed/pr-reviews' => true,
+        '/app/embed/pr-reviews/example/web.app/17' => true,
+        '/app/embed/pr-reviews/my-repo/17' => true,
+        '/app/embed/deployments/42' => false,
+        '/app/embed/deployments/abcd123' => false,
+        '/app/embed/deployments/' => false,
+        '/app/embed/deployments?status=all' => false,
+        '/app/embed/pr-reviews#x' => false,
+        '/app/embed/pr-reviews/a/b/c/17' => false,
+        '/app/embed/pr-reviews/my-repo//17' => false,
+        '/app/embed/pr-reviews/a/../17' => false,
+        '/app/embed/pr-reviews/my-repo/17/' => false,
+        '/app/embed/pr-reviews/a%2Fb/17' => false,
+        '/app/embed/pr-reviews/example/web.app' => false,
+        '/app/embed/pr-reviews/example/web.app/17/log' => false,
+        '/app/embed/pr-reviews/for/example/web.app/17' => false,
+        '/app/embed/pr-reviews/../../123' => false,
+        '/app/embed/pr-reviews/./x/1' => false,
+        '/app/embed/threads/..' => false,
+        '/app/embed/threads/d0e515ef/..' => false,
+        "/app/embed/threads/d0e515ef\n" => false,
+        '/threads/d0e515ef' => false,
+        '//evil.test/app/embed/threads/d0e515ef' => false,
+    ];
+
+    foreach ($paths as $path => $isEmbedPath) {
+        expect(AppEmbedRoutes::isEmbedPath($path))->toBe($isEmbedPath, json_encode($path));
+    }
+});

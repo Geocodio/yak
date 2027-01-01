@@ -12,6 +12,7 @@ use App\Models\YakTask;
 use App\Services\Automations\AutomationOutcomes;
 use App\Services\Push\LiveActivities\LiveActivities;
 use App\Services\Push\Widgets\WidgetReloads;
+use App\Services\Sandboxes\LostServers;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\Contracts\BrokerStreams;
 use Illuminate\Database\Eloquent\Builder;
@@ -46,10 +47,17 @@ class ThreadDeleter
         $waitingSince = $threads->whereNotNull('queued_for_slot_at')->pluck('queued_for_slot_at', 'id');
         Thread::query()->withoutGlobalScopes()->whereKey($waitingSince->keys())->update(['queued_for_slot_at' => null]);
 
+        // Named before the sandboxes go, because a thread forgets its server with its sandbox.
+        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
+
         try {
             foreach ($threads as $member) {
                 app(ThreadTurns::class)->endForRemoval($member);
-                $this->sandbox->destroy($member, preserveWork: false);
+
+                // A server that never comes back must not keep the thread. A job deletes the container if it does.
+                app(LostServers::class)->isLost($member) && ! $member->sharesParentSandbox()
+                    ? $this->sandbox->abandon($member, isRemoval: true)
+                    : $this->sandbox->destroy($member, preserveWork: false);
 
                 if (! in_array($member->refresh()->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroyed], true)) {
                     throw new ThreadSandboxNotDestroyed;
@@ -66,7 +74,6 @@ class ThreadDeleter
 
         app(AutomationOutcomes::class)->threadGoesAway($thread);
         $ids = $threads->pluck('id')->all();
-        $channels = $threads->map(fn (Thread $member): string => ThreadChannel::for($member));
 
         DB::transaction(function () use ($thread, $ids): void {
             $this->markHistoryUnknown($thread);

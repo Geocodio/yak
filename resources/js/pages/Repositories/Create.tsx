@@ -19,6 +19,7 @@ import repos from '@/routes/repos';
 import type { Fetched } from '@/types/async';
 import type { PageProps } from '@/types/shared';
 import type { AddableCatalog, AddableRepository, RepositoryDocsLinks, SentryProjectOption, RepositoryOptions } from '@/types/repositories';
+import { useContentEntrance } from '@/lib/useContentEntrance';
 
 type Props = PageProps<{
     options: RepositoryOptions;
@@ -96,6 +97,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
 
     useLiveProps({ channel: userId === undefined ? null : `user.${userId}`, props: ['catalog', 'sentryProjects'], isWaiting: isWaitingOn([sentryProjects]) || catalog.state === 'loading' || catalog.state === 'refreshing' });
 
+    const entrance = useContentEntrance(catalog.state === 'loading');
     const [choices, setChoices] = useState<Record<string, RowChoice>>({});
     const [filter, setFilter] = useState<RepositoryFilter>('active');
     const [search, setSearch] = useState('');
@@ -338,7 +340,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                     <SkeletonRows />
                                 ) : (
                                     catalog.error ? (
-                                        <div className="m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]" role="alert" data-testid="catalog-error">
+                                        <div className={cn('m-4 flex items-start gap-2 rounded-lg bg-fail/10 px-3 py-3 text-[13px]', entrance)} role="alert" data-testid="catalog-error">
                                             <AlertTriangle size={15} className="mt-0.5 shrink-0 text-fail" aria-hidden />
                                             <p>
                                                 {catalog.error}{' '}
@@ -346,7 +348,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                             </p>
                                         </div>
                                     ) : (
-                                        <>
+                                        <div className={entrance}>
                                             <div className={`${ROW_GRID} border-b border-hair px-4 py-2 text-[11px] font-medium tracking-wide text-muted uppercase`}>
                                                 <Checkbox label="Select all shown" hideLabel checked={isAllShownSelected ? true : shown.some((repository) => selected.has(repository.fullName)) ? 'indeterminate' : false} onCheckedChange={toggleEveryShown} />
                                                 <span>Repository</span>
@@ -376,7 +378,7 @@ export default function Create({ options, currentUserId, installationUrl, added,
                                                     ))}
                                                 </ul>
                                             )}
-                                        </>
+                                        </div>
                                     )
                                 )}
 

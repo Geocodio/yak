@@ -280,6 +280,12 @@ class Repository extends Model
         return $this->hasOne(Dataset::class);
     }
 
+    /** True when a sandbox of the repository gets a data copy, which exists on the main server only. */
+    public function hasDatasetVersion(): bool
+    {
+        return $this->dataset()->whereNotNull('current_version_id')->exists();
+    }
+
     /** @return HasMany<RepositoryConfigFile, $this> */
     public function configFiles(): HasMany
     {

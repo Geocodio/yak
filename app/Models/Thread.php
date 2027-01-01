@@ -33,6 +33,7 @@ use Carbon\CarbonImmutable;
 use Database\Factories\ThreadFactory;
 use Illuminate\Database\Eloquent\Attributes\ScopedBy;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -78,6 +79,8 @@ use Illuminate\Support\Str;
  * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
+ * @property int|null $project_id the project of a main thread; a sub-thread is in the project of its main thread
+ * @property string|null $runner_project_fingerprint what the live runner knows of the project, see ProjectRules::fingerprint()
  * @property int|null $parent_thread_id
  * @property string|null $spawn_key
  * @property int|null $root_thread_id
@@ -157,6 +160,8 @@ use Illuminate\Support\Str;
  * @property int $failure_retries
  * @property CarbonImmutable|null $waiting_priority_at
  * @property CarbonImmutable|null $place_taken_at
+ * @property CarbonImmutable|null $work_saved_at the last push of its work to GitHub
+ * @property array<string, int>|null $left_sandbox_servers when a sandbox on a lost server was given up (Unix time), by server
  * @property CarbonImmutable|null $walkthrough_requested_at
  * @property int $walkthrough_interruptions
  * @property CarbonImmutable|null $walkthrough_filming_skipped_at A person chose screenshots without a video for the recording in progress.
@@ -170,7 +175,8 @@ use Illuminate\Support\Str;
  * @property bool $is_automation_setup A read-only thread that proposes an automation.
  * @property int $page_revision
  * @property bool $has_public_repo_limits
- * @property bool $holds_text_of_another_thread Claude wrote its first request in another thread, or it goes on from a thread that may hold private text.
+ * @property bool $holds_text_of_another_thread Claude wrote its first request or a message to it in another thread outside its stack, it goes on from a thread that may hold private text, or it is or was in a project.
+ * @property CarbonImmutable|null $outside_text_at When Claude last sent it a message from a thread that a text from outside had set off.
  * @property bool $is_idea
  * @property int|null $idea_thread_id the idea that this thread builds, when a person started it from the text of one
  * @property string|null $idea_request the file of that text, such as `build.md`
@@ -287,10 +293,13 @@ class Thread extends Model
             'open_questions' => 'array',
             'waiting_priority_at' => 'immutable_datetime',
             'place_taken_at' => 'immutable_datetime',
+            'work_saved_at' => 'immutable_datetime',
+            'left_sandbox_servers' => 'array',
             'walkthrough_requested_at' => 'immutable_datetime',
             'walkthrough_filming_skipped_at' => 'immutable_datetime',
             'all_ready_notified_at' => 'immutable_datetime',
             'holds_text_of_another_thread' => 'boolean',
+            'outside_text_at' => 'immutable_datetime',
             'is_idea' => 'boolean',
             'idea_let_go_at' => 'immutable_datetime',
             'idea_rested_at' => 'immutable_datetime',
@@ -301,7 +310,14 @@ class Thread extends Model
 
     protected static function booted(): void
     {
-        static::saving(fn (self $thread) => $thread->settlePublicRepoLimits());
+        static::saving(function (self $thread): void {
+            $thread->settlePublicRepoLimits();
+
+            // Other threads write the text of a project, and the session keeps it after the thread left.
+            if ($thread->isDirty('project_id') && $thread->project_id !== null) {
+                $thread->holds_text_of_another_thread = true;
+            }
+        });
         static::saved(function (self $thread): void {
             if ($thread->wasRecentlyCreated || $thread->wasChanged(['repo', 'root_thread_id', 'owner_user_id'])) {
                 app(RepositoryPeople::class)->forgetFamilies();
@@ -363,10 +379,43 @@ class Thread extends Model
             || $this->runs()->exists();
     }
 
+    /**
+     * Set while a sub-thread that could not copy its parent gets a sandbox from the template, so it is placed like a new
+     * thread. No column: the next start tries the copy again.
+     */
+    public bool $startsFromTemplate = false;
+
     /** The Incus server the sandbox lives on; the main server counts when none is stored. */
     public function sandboxServer(): string
     {
         return $this->sandbox_host === null || $this->sandbox_host === '' ? SandboxReference::LOCAL : $this->sandbox_host;
+    }
+
+    /**
+     * True while a container of the thread is or can be on its server: its sandbox, one that a first start was making, or
+     * one that could not be deleted. The host of a sandbox that is gone says nothing.
+     */
+    public function isBoundToServer(): bool
+    {
+        return ! $this->isWithoutSandbox()
+            || $this->hasUndeletedCopy()
+            || ($this->sandbox_state === ThreadSandboxState::None && $this->sandbox_container !== null);
+    }
+
+    /**
+     * A thread without a sandbox names a container on another server only from just before the copy that makes it until
+     * the sandbox runs or the container is deleted. No turn ran in it, so it holds no work, but it can hold private files.
+     */
+    public function hasUndeletedCopy(): bool
+    {
+        return $this->isWithoutSandbox()
+            && $this->sandbox_container !== null
+            && $this->sandboxServer() !== SandboxReference::LOCAL;
+    }
+
+    public function isWithoutSandbox(): bool
+    {
+        return in_array($this->sandbox_state, [ThreadSandboxState::None, ThreadSandboxState::Destroying, ThreadSandboxState::Destroyed], true);
     }
 
     private function primaryRepositoryRow(): ?Repository
@@ -378,6 +427,20 @@ class Thread extends Model
     public function sandboxParent(): ?self
     {
         return $this->isResearchChild() ? self::query()->withoutGlobalScopes()->find($this->parent_thread_id) : null;
+    }
+
+    /**
+     * The threads that work in the sandbox of this one: itself and its research sub-threads. Also after it lost that sandbox.
+     *
+     * @return Collection<int, self>
+     */
+    public function sandboxUsers(): Collection
+    {
+        return self::query()->withoutGlobalScopes()
+            ->whereKey($this->id)
+            ->orWhere(fn (Builder $query) => $query->where('parent_thread_id', $this->id)->where('kind', ThreadKind::Research))
+            ->orderBy('id')
+            ->get();
     }
 
     /**
@@ -437,8 +500,11 @@ class Thread extends Model
         return $query->withoutGlobalScope(VisibleThreadScope::class);
     }
 
+    /** The blocks of a sandbox that keep a turn from its start, also the turn of a research sub-thread that works in it. */
+    public const SANDBOX_BLOCKS = [ThreadBlockReason::RestoreFailed, ThreadBlockReason::ServerUnreachable];
+
     /**
-     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent needs a Retry.
+     * Keeps the threads that nothing blocks. A research sub-thread waits too while the sandbox of its parent is blocked.
      *
      * @param  Builder<covariant Thread>  $query
      * @return Builder<covariant Thread>
@@ -447,7 +513,7 @@ class Thread extends Model
     {
         return $query->whereNull('blocked_reason')->whereNot(fn (Builder $waiting) => $waiting
             ->where('kind', ThreadKind::Research)
-            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->where('blocked_reason', ThreadBlockReason::RestoreFailed)));
+            ->whereHas('parent', fn (Builder $parent) => $parent->withoutGlobalScopes()->whereIn('blocked_reason', self::SANDBOX_BLOCKS)));
     }
 
     /**
@@ -924,8 +990,10 @@ class Thread extends Model
      * True while a turn is running in this thread's sandbox or in any thread
      * sharing its container, or while a human holds the sandbox. A turn that
      * waits for a person to retry a failed restore keeps nothing busy.
+     *
+     * @param  bool  $ignoresWaitingTurn  A turn that waits in the line for a place keeps nothing busy either.
      */
-    public function isSandboxBusy(): bool
+    public function isSandboxBusy(bool $ignoresWaitingTurn = false): bool
     {
         $sharing = self::query()->withoutGlobalScopes()
             ->when(
@@ -934,12 +1002,13 @@ class Thread extends Model
                 fn (Builder $query) => $query->whereKey($this->id),
             );
 
-        $needsRetry = ($this->sandboxParent() ?? $this)->blocked_reason === ThreadBlockReason::RestoreFailed;
+        $blockedReason = ($this->sandboxParent() ?? $this)->blocked_reason;
+        $isTurnIdle = $blockedReason === ThreadBlockReason::RestoreFailed || ($ignoresWaitingTurn && $blockedReason === ThreadBlockReason::WaitingForSandbox);
         $locked = (clone $sharing)
             ->where('lock_holder', '!=', ThreadLockHolder::None->value)
-            ->when($needsRetry, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
+            ->when($isTurnIdle, fn (Builder $query) => $query->whereDoesntHave('runs', fn (Builder $run) => $run->whereIn('turn_state', ThreadTurns::WAITING_STATES)));
 
-        if (($this->lock_holder !== ThreadLockHolder::None && ! $needsRetry) || $locked->exists()) {
+        if (($this->lock_holder !== ThreadLockHolder::None && ! $isTurnIdle) || $locked->exists()) {
             return true;
         }
 
@@ -1040,6 +1109,24 @@ class Thread extends Model
     }
 
     /**
+     * @return BelongsTo<Project, $this>
+     */
+    public function project(): BelongsTo
+    {
+        return $this->belongsTo(Project::class);
+    }
+
+    /**
+     * The project of the whole family, which hangs on the main thread.
+     */
+    public function currentProject(): ?Project
+    {
+        $projectId = $this->rootThread()->project_id;
+
+        return $projectId === null ? null : Project::query()->find($projectId);
+    }
+
+    /**
      * The top of this thread's stack; the thread itself when it has no parent.
      */
     public function rootThread(): self
@@ -1082,7 +1169,7 @@ class Thread extends Model
      */
     protected function threadStateColumns(): array
     {
-        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at'];
+        return ['status', 'owner_side', 'owner_device_id', 'blocked_reason', 'sandbox_state', 'last_activity_at', 'last_pull_request_event_at', 'closed_at', 'close_reason', 'current_step', 'title', 'owner_user_id', 'queued_for_slot_at', 'start_requested_at', 'stack_stopped_at', 'queue_paused_reason', 'unpushed_commits_error', 'publish_acknowledged_at', 'idea_let_go_at', 'idea_rested_at', 'idea_wakes_at', 'project_id'];
     }
 
     protected function threadIdForStates(): ?int

@@ -85,3 +85,13 @@ it('does not take ordinary text and code for a drawing', function (string $previ
     'file tree' => ["```\napp\n├── Models\n└── Jobs\n```"],
     'shared file' => ['![Wide chat](wide-chat.html)'],
 ]);
+
+it('finds a picture drawn with characters in the question, a description or a preview', function (string $question, string $description, string $preview) {
+    $question = ClarificationQuestion::fromArray(['id' => 'q1', 'question' => $question, 'options' => [['label' => 'A', 'description' => $description, 'preview' => $preview], ['label' => 'B']]]);
+
+    expect($question->hasTextDrawing())->toBeTrue();
+})->with([
+    'ascii box in the question' => ['+-----+', '', ''],
+    'frame in a description' => ['Which?', '┌─┐', ''],
+    'bar in a preview' => ['Which?', '', '████'],
+]);

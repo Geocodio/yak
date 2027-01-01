@@ -175,6 +175,9 @@ class ThreadFactory
 
         app(ConnectionSensitivity::class)->copyUses($from, $to);
 
+        // The conversation stays in its project. That opens no closed project, because this is not new work.
+        $to->forceFill(['project_id' => $from->rootThread()->project_id])->save();
+
         // The files go on in the new thread, so the Ideas page does not list the old one too.
         if ($from->is_idea) {
             $from->forceFill(['is_idea' => false])->save();

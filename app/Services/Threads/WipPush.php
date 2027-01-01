@@ -22,6 +22,37 @@ class WipPush
     }
 
     /**
+     * Whether the checkout has commits that no branch on GitHub has. A count that git cannot give is a failure: taken
+     * for zero, the only copy of the work would be deleted.
+     *
+     * @param  Closure(list<string>): ProcessResult  $git
+     * @param  Closure(string, ProcessResult): \Throwable  $failure
+     * @param  list<string>  $except  Branches on GitHub that do not count.
+     */
+    public static function hasLocalCommits(Closure $git, Closure $failure, array $except = []): bool
+    {
+        $count = $git(['rev-list', '--count', 'HEAD', '--not', ...array_map(fn (string $branch): string => "--exclude=origin/{$branch}", $except), '--remotes=origin']);
+
+        if ($count->failed() && ! self::isWithoutCommits($git)) {
+            throw $failure('rev-list', $count);
+        }
+
+        return $count->successful() && (int) trim($count->output()) > 0;
+    }
+
+    /**
+     * Whether nobody made a commit in the checkout yet, so that git knows no HEAD.
+     *
+     * @param  Closure(list<string>): ProcessResult  $git
+     */
+    public static function isWithoutCommits(Closure $git): bool
+    {
+        $status = $git(['status', '--porcelain', '--branch']);
+
+        return $status->successful() && str_starts_with($status->output(), '## No commits yet on ');
+    }
+
+    /**
      * @param  Closure(list<string>): ProcessResult  $git  Runs git in the checkout being pushed.
      * @param  Closure(string, ProcessResult): \Throwable  $failure  Builds the error for a failed operation.
      * @param  list<string>  $identity  The `-c user.name=... -c user.email=...` arguments for the rebase.

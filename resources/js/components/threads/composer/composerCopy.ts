@@ -19,6 +19,7 @@ export function composerCopy(notice: ThreadNotice | null, state: ThreadComposer[
     }
     switch (notice?.kind) {
         case 'restoring':
+        case 'server_unreachable':
             return savedFor('once the sandbox is back');
         case 'usage_limit':
             return savedFor('after the limit resets');

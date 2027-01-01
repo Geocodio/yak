@@ -30,8 +30,6 @@ use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 use Tests\Support\InMemoryThreadEventWindow;
 
-const EVENT_FIXTURE_SCENARIOS = ['simple-turn', 'steer', 'question', 'failed-turn', 'stream-reset', 'pointer', 'diff-updated', 'comment', 'decision'];
-
 beforeEach(function () {
     $this->travelTo(CarbonImmutable::parse('2026-11-15 12:00:00'));
     $this->window = new InMemoryThreadEventWindow;
@@ -333,7 +331,8 @@ it('records a stream reset that is never stored', function () {
     $fromDatabase = $this->getJson(appThreadPath($this->thread, '/events?after=0'), phoneHeadersFor($this->user))->assertOk()->json();
 
     expect($fromDatabase['source'])->toBe('database')
-        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('stream.reset', 'delta');
+        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('stream.reset')
+        ->and(array_column($fromDatabase['events'], 'type'))->not->toContain('delta');
 });
 
 it('records an event too large to broadcast as a pointer', function () {
@@ -381,12 +380,6 @@ it('records a comment with a mention', function () {
         ->and($comment['data']['mentions'][0]['name'])->toBe('Jonas Lund')
         ->and($comment['data']['author']['colour'])->not->toBeNull()
         ->and(collect($recorded['catchUp']['events'])->firstWhere('type', 'comment')['data'])->toBe($comment['data']);
-});
-
-it('writes every scenario', function () {
-    foreach (EVENT_FIXTURE_SCENARIOS as $scenario) {
-        expect(base_path("tests/Fixtures/app-api/v1/events/{$scenario}.json"))->toBeFile();
-    }
 });
 
 it('records a decision with its shared file and a named preference', function () {

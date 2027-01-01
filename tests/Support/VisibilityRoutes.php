@@ -36,6 +36,10 @@ class VisibilityRoutes
         'threads.claim' => ['POST', '/threads/{thread}/claim', [], 302],
         'threads.draft.update' => ['PUT', '/threads/{thread}/draft', ['body' => 'A reply'], 204],
         'threads.title.update' => ['PATCH', '/threads/{thread}/title', ['title' => 'Renamed'], 302],
+        'threads.project.update' => ['PUT', '/threads/{thread}/project', [], 302],
+        'threads.project.make' => ['POST', '/threads/{thread}/project', ['name' => 'A project'], 302],
+        'threads.project.linear' => ['POST', '/threads/{thread}/project/linear', [], 302],
+        'threads.project.files.retry' => ['POST', '/threads/{thread}/project/files/retry', [], 302],
         'threads.close' => ['POST', '/threads/{thread}/close', [], 302],
         'threads.reopen' => ['POST', '/threads/{thread}/reopen', [], 302],
         'threads.destroy' => ['DELETE', '/threads/{thread}', [], 302],
@@ -90,6 +94,7 @@ class VisibilityRoutes
         'threads.claude.try-now' => ['POST', '/threads/{thread}/claude/try-now'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
+        'threads.rebuild-elsewhere' => ['POST', '/threads/{thread}/rebuild-elsewhere'],
         'threads.repositories.update' => ['PATCH', '/threads/{thread}/repositories/{repository}', ['role' => 'context'], 302],
         'threads.repositories.retry' => ['POST', '/threads/{thread}/repositories/{repository}/retry', [], 302],
         'threads.repository-access.ask' => ['POST', '/threads/{thread}/repository-access/ask', ['repo' => 'acme/docs'], 302],
@@ -287,7 +292,7 @@ class VisibilityRoutes
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
             // One server and its template copies, with the totals that the swept servers.index shows; ServersPageTest covers that members see no repository name.
-            'servers.show', 'servers.copies.retry',
+            'servers.show', 'servers.copies.retry', 'servers.settings.update', 'servers.drain.store', 'servers.drain.destroy',
             // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
             'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.apply-prompts', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
