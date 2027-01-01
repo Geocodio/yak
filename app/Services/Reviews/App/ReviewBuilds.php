@@ -212,8 +212,13 @@ class ReviewBuilds
     public function finished(ReviewBuild $build): void
     {
         $this->copiesWaitingFor($build)->get()->each(fn (ReviewCopy $copy) => RunReviewCopyJob::dispatch($copy->id, $copy->review_state['waits_for'] ?? 'start'));
-        $this->giveUpEarlier($build);
-        $this->giveUpPendingBefore($build);
+
+        // A case search or a copy can ask again for an earlier commit, and that build is newer than the one of the newest commit.
+        if ($build->pr_number === null || ($build->review_state['is_newest'] ?? false) === true) {
+            $this->giveUpEarlier($build);
+            $this->giveUpPendingBefore($build);
+        }
+
         $this->startPending();
     }
 

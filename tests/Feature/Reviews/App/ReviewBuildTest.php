@@ -340,11 +340,27 @@ test('a new commit replaces the earlier build, except one that a person still lo
         ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);
     }
 
+    $this->pullRequest['head']['sha'] = str_repeat('f', 40);
     runReviewBuild(requestReviewBuild($this, commit: str_repeat('f', 40)));
 
     expect($first->fresh()->status)->toBe($expected)
         ->and($before->fresh()->status)->toBe(DeploymentStatus::Hibernated);
 })->with([[false, DeploymentStatus::Destroying], [true, DeploymentStatus::Hibernated]]);
+
+test('an earlier commit that is built again replaces nothing of the newest one', function (bool $isReady): void {
+    $newest = requestReviewBuild($this);
+
+    if ($isReady) {
+        runReviewBuild($newest);
+    }
+
+    $base = runReviewBuild($this->builds->request($this->repository, 7, REVIEW_BASE, $this->recipe, 'base'));
+    $again = runReviewBuild(requestReviewBuild($this, commit: str_repeat('e', 40)));
+
+    expect($again->status)->toBe(DeploymentStatus::Hibernated)
+        ->and($newest->fresh()->status)->toBe($isReady ? DeploymentStatus::Hibernated : DeploymentStatus::Pending)
+        ->and($base->fresh()->status)->toBe(DeploymentStatus::Hibernated);
+})->with(['the newest is ready' => true, 'the newest waits in the line' => false]);
 
 test('an earlier build that still waits in the line goes when a newer commit is asked for or built, unless a reviewer waits for it', function (Closure $replace, bool $isWanted, DeploymentStatus $expected): void {
     $earlier = requestReviewBuild($this, commit: str_repeat('e', 40));

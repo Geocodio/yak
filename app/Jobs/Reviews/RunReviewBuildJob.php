@@ -86,7 +86,8 @@ class RunReviewBuildJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
         try {
             if ($build->pr_number !== null) {
                 // The author can have lost their access, or the pull request can be closed, since the build was asked for.
-                $pullRequests->read($build->repository, $build->pr_number);
+                $pullRequest = $pullRequests->read($build->repository, $build->pr_number);
+                $build->putState(['is_newest' => in_array($build->current_commit_sha, [$pullRequest['headSha'], $pullRequest['baseSha']], true)]);
             }
 
             $build->putState(['step' => 'copy', 'started_at' => now()->getTimestamp(), 'allowed' => $allowed]);
