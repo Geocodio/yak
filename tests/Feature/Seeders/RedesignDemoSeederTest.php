@@ -19,7 +19,7 @@ use Tests\Support\InMemoryThreadEventWindow;
 
 /*
  * Seeding the demo is by far the dearest step here, so each test seeds once and checks everything that one seed shows.
- * Opening every thread page takes more than one test may use, so eight tests share them.
+ * Opening every thread page takes more than one test may use, so sixteen tests share them.
  */
 beforeEach(function (): void {
     Storage::fake('artifacts');
@@ -126,10 +126,10 @@ it('opens the page of every demo thread', function (int $slice) {
     seedRedesignDemo();
     $this->actingAs(demoPerson());
 
-    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(8, $slice) as $thread) {
+    foreach (Thread::query()->withoutGlobalScopes()->whereNull('parent_thread_id')->orderBy('id')->get()->nth(16, $slice) as $thread) {
         $this->get(route('threads.show', $thread))->assertOk();
     }
-})->with(range(0, 7));
+})->with(range(0, 15));
 
 it('shows an idea in every state on the Ideas page, also just after midnight', function () {
     seedRedesignDemo('2026-03-02 00:10:00');
