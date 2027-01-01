@@ -6,7 +6,6 @@ use App\DataTransferObjects\SandboxReference;
 use App\Enums\EvictionReason;
 use App\Models\CapacitySample;
 use App\Models\SandboxEviction;
-use App\Models\SandboxServer;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\SandboxCapacity;
@@ -25,7 +24,7 @@ class RecordCapacitySampleCommand extends Command
     {
         $total = $sandboxes->totalMemoryBytes();
 
-        $this->record(SandboxReference::LOCAL, $capacity->awakeCount(SandboxReference::LOCAL), (int) config('yak.threads.awake_cap'), $total, max(0, $total - $sandboxes->availableMemoryBytes()), $sandboxes->cpuUsedRatio());
+        $this->record(SandboxReference::LOCAL, $capacity->awakeCount(SandboxReference::LOCAL), $capacity->awakeCap(SandboxReference::LOCAL), $total, max(0, $total - $sandboxes->availableMemoryBytes()), $sandboxes->cpuUsedRatio());
 
         foreach ($servers->names() as $server) {
             $reading = $server === SandboxReference::LOCAL ? null : $servers->reading($server);
@@ -38,7 +37,7 @@ class RecordCapacitySampleCommand extends Command
                 $this->record(
                     $server,
                     $capacity->awakeCount($server),
-                    SandboxServer::query()->where('name', $server)->value('awake_cap') ?? (int) config('yak.threads.awake_cap'),
+                    $capacity->awakeCap($server),
                     $reading->memoryTotal,
                     max(0, $reading->memoryTotal - $reading->memoryAvailable),
                     $reading->cpuThreads > 0 ? min(1.0, max(0.0, $reading->load1 / $reading->cpuThreads)) : 0.0,

@@ -14,4 +14,6 @@ enum ThreadBlockReason: string
     case WaitingForRepository = 'waiting_for_repository';
     case RepositorySetupFailed = 'repository_setup_failed';
     case RepositoryBecamePublic = 'repository_became_public';
+    /** The server of the sandbox gives no answer. The thread goes on when it does, or in a new sandbox on another server. */
+    case ServerUnreachable = 'server_unreachable';
 }

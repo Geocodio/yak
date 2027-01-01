@@ -119,7 +119,7 @@ it('takes only a Redis that asks for a password as started', function (string $r
     expect($result->exitCode())->toBe($exit);
 })->with([['NOAUTH Authentication required.', 0], ['PONG', 1]]);
 
-it('closes Redis to every address but those of the runners', function () use ($ansible, $role) {
+it('closes Redis to every address but those of the runners', function (array $sources, array $gone) use ($ansible, $role) {
     $rule = fn (string $from): string => "ufw allow in on wg-yak from {$from} to 10.90.0.1 port 6379 proto tcp comment 'Yak Redis link'";
     $added = implode("\n", [$rule('10.90.0.2'), $rule('10.90.0.3'), "ufw allow from 198.51.100.2 to any port 51820 proto udp comment 'Yak link'"]);
     $stubs = ['ufw' => "if [ \"\$1\" = show ]; then cat <<'END'\n{$added}\nEND\nelse echo \"\$*\" >> \"\$(dirname \"\$0\")/../deleted\"; fi"];
@@ -129,9 +129,12 @@ it('closes Redis to every address but those of the runners', function () use ($a
         $stubs,
     )['deleted'];
 
-    expect($close(['10.90.0.2']))->toBe("delete allow in on wg-yak from 10.90.0.3 to 10.90.0.1 port 6379 proto tcp\n")
-        ->and($close([]))->toContain('from 10.90.0.2 ')->toContain('from 10.90.0.3 ')->not->toContain('51820');
-})->skip($withoutAnsible);
+    // The rules are deleted in no fixed order.
+    expect(explode("\n", trim($close($sources))))->toEqualCanonicalizing(array_map(fn (string $from): string => "delete allow in on wg-yak from {$from} to 10.90.0.1 port 6379 proto tcp", $gone));
+})->with([
+    'one runner left' => [['10.90.0.2'], ['10.90.0.3']],
+    'no runner left' => [[], ['10.90.0.2', '10.90.0.3']],
+])->skip($withoutAnsible);
 
 it('keeps Redis open to exactly the link addresses of the runners', function () use ($ansible, $role) {
     $tasks = collect(Yaml::parseFile($role('tasks/runners.yml')))->keyBy('name');

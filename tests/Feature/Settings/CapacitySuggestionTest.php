@@ -54,29 +54,28 @@ it('suggests a higher limit when memory and CPU stay under half at the limit', f
         ->and($result['memoryTotalGb'])->toBe(100);
 });
 
-it('never suggests more than double the limit', function (): void {
-    sampleAt(8, 0.05, 0.02);
+it('turns the peaks at the limit into a verdict and a new limit', function (): void {
+    $cases = [
+        // [limit, memory, cpu, limit of the sample, verdict, suggested]
+        'no more than double' => [8, 0.05, 0.02, 8, 'up', 16],
+        'at least one more' => [2, 0.45, 0.1, 2, 'up', 3],
+        'between half and 90 percent' => [8, 0.68, 0.51, 8, 'fits', null],
+        'over 90 percent' => [8, 0.4, 0.93, 8, 'down', 6],
+        'never below one' => [1, 0.99, 0.99, 1, 'down', 1],
+        'the limit already came down far enough' => [9, 0.5, 0.95, 13, 'fits', null],
+    ];
 
-    $result = app(CapacitySuggestion::class)->compute();
+    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'wait', 'totalSamples' => 0, 'series' => []]);
 
-    expect($result['state'])->toBe('up')->and($result['suggested'])->toBe(16);
-});
+    foreach ($cases as $name => [$limit, $memory, $cpu, $sampleLimit, $state, $suggested]) {
+        CapacitySample::query()->delete();
+        config(['yak.threads.awake_cap' => $limit]);
+        sampleAt($sampleLimit, $memory, $cpu, cap: $sampleLimit);
 
-it('suggests at least one more sandbox when a small limit leaves room', function (): void {
-    config(['yak.threads.awake_cap' => 2]);
-    sampleAt(2, 0.45, 0.1, cap: 2);
+        $result = app(CapacitySuggestion::class)->compute();
 
-    $result = app(CapacitySuggestion::class)->compute();
-
-    expect($result['state'])->toBe('up')->and($result['suggested'])->toBe(3);
-});
-
-it('suggests a lower limit when either peak goes over 90 percent', function (): void {
-    sampleAt(8, 0.4, 0.93);
-
-    $result = app(CapacitySuggestion::class)->compute();
-
-    expect($result['state'])->toBe('down')->and($result['suggested'])->toBe((int) floor(8 * 0.7 / 0.93));
+        expect([$result['state'], $result['suggested']])->toBe([$state, $suggested], $name);
+    }
 });
 
 it('suggests a lower limit after a memory floor eviction even when the peaks are low', function (): void {
@@ -90,21 +89,6 @@ it('suggests a lower limit after a memory floor eviction even when the peaks are
         ->and($result['suggested'])->toBeGreaterThanOrEqual(1);
 });
 
-it('never suggests a limit below one', function (): void {
-    config(['yak.threads.awake_cap' => 1]);
-    sampleAt(1, 0.99, 0.99, cap: 1);
-
-    expect(app(CapacitySuggestion::class)->compute()['suggested'])->toBe(1);
-});
-
-it('says the limit fits when a peak lies between half and 90 percent', function (): void {
-    sampleAt(8, 0.68, 0.51);
-
-    $result = app(CapacitySuggestion::class)->compute();
-
-    expect($result['state'])->toBe('fits')->and($result['suggested'])->toBeNull();
-});
-
 it('waits when no sample reached the limit and reports the highest awake count', function (): void {
     sampleAt(5, 0.9, 0.9);
     sampleAt(3, 0.2, 0.2);
@@ -114,10 +98,6 @@ it('waits when no sample reached the limit and reports the highest awake count',
     expect($result['state'])->toBe('wait')
         ->and($result['suggested'])->toBeNull()
         ->and($result['highestAwake'])->toBe(5);
-});
-
-it('waits with no samples at all', function (): void {
-    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'wait', 'totalSamples' => 0, 'series' => []]);
 });
 
 it('uses the cap each sample was taken under and ignores samples older than 7 days', function (): void {
@@ -152,13 +132,6 @@ it('reads only the most recent limit when the current one was never reached', fu
     sampleAt(13, 0.30, 0.50, cap: 13);
 
     expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['measuredCap' => 13, 'samplesAtLimit' => 1, 'cpuPeak' => 0.5, 'state' => 'fits']);
-});
-
-it('does not ask for a lower limit again after the limit came down far enough', function (): void {
-    config(['yak.threads.awake_cap' => 9]);
-    sampleAt(13, 0.5, 0.95, cap: 13);
-
-    expect(app(CapacitySuggestion::class)->compute())->toMatchArray(['state' => 'fits', 'suggested' => null]);
 });
 
 it('downsamples the series to one point per hour with the highest values', function (): void {

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\Threads\RestoreThreadPreviewJob;
 use App\Jobs\Threads\WakeThreadPreviewJob;
 use App\Models\Thread;
@@ -96,6 +97,27 @@ it('reports the state, the address of a ready preview and a running restore with
         ->assertJsonPath('url', null)
         ->assertJsonPath('isRestoring', true);
 });
+
+it('says that the server of the sandbox does not answer, whatever the dev server said last, until it answers', function (string $devServer, ThreadSandboxState $sandbox) {
+    config(['yak.sandbox.servers' => 'runner-1']);
+    reachableServer('runner-2');
+    $this->thread->update(['sandbox_host' => 'runner-1', 'sandbox_state' => $sandbox]);
+    Cache::put("thread-preview:state:{$this->thread->id}", $devServer);
+
+    foreach (['web', 'app'] as $surface) {
+        previewApiCall($surface, 'status', $this->thread, $this->owner)->assertOk()
+            ->assertJsonPath('state', 'failing')
+            ->assertJsonPath('error', SandboxServerUnreachable::SENTENCE)
+            ->assertJsonPath('url', null);
+    }
+
+    reachableServer('runner-1');
+    expect(previewApiCall('web', 'status', $this->thread, $this->owner)->json('error'))->toBeNull();
+})->with([
+    'starting' => ['starting', ThreadSandboxState::Running],
+    'ready' => ['ready', ThreadSandboxState::Running],
+    'asleep' => ['starting', ThreadSandboxState::Paused],
+]);
 
 it('records activity on a heartbeat', function (string $surface, int $status) {
     $this->thread->update(['last_activity_at' => now()->subHour()]);

@@ -29,6 +29,6 @@ class SandboxServerFactory extends Factory
 
     public function draining(): static
     {
-        return $this->state(['state' => SandboxServerState::Draining]);
+        return $this->state(fn (): array => ['state' => SandboxServerState::Draining, 'draining_since' => now()]);
     }
 }

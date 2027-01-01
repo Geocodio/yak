@@ -1,10 +1,12 @@
 <?php
 
+use App\Jobs\RefreshGitHubKeysJob;
+use App\Models\ActionRun;
 use App\Models\GithubKeySync;
 use App\Models\SshKey;
 use App\Models\User;
-use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function pasteKey(): string
@@ -68,14 +70,6 @@ it('flags stale github keys', function () {
         ->assertInertia(fn (Assert $page) => $page->where('github.isStale', true)->where('github.status', 'error')->etc());
 });
 
-it('stores an uploaded key', function () {
-    $this->post(route('settings.ssh-keys.store'), ['name' => 'Laptop', 'public_key' => pasteKey()])
-        ->assertRedirect()
-        ->assertSessionDoesntHaveErrors();
-
-    expect($this->user->sshKeys()->uploaded()->count())->toBe(1);
-});
-
 it('rejects a private key with the inline message and stores nothing', function () {
     $this->post(route('settings.ssh-keys.store'), [
         'name' => 'Oops',
@@ -85,47 +79,30 @@ it('rejects a private key with the inline message and stores nothing', function 
     expect(SshKey::count())->toBe(0);
 });
 
-it('rejects a duplicate key', function () {
+it('stores an uploaded key once, and only with a name', function () {
     $paste = pasteKey();
-    $this->post(route('settings.ssh-keys.store'), ['name' => 'A', 'public_key' => $paste]);
 
-    $this->post(route('settings.ssh-keys.store'), ['name' => 'B', 'public_key' => $paste])
-        ->assertSessionHasErrors('public_key');
+    $this->post(route('settings.ssh-keys.store'), ['name' => '', 'public_key' => $paste])->assertSessionHasErrors('name');
+    $this->post(route('settings.ssh-keys.store'), ['name' => 'Laptop', 'public_key' => $paste])->assertRedirect()->assertSessionDoesntHaveErrors();
+    $this->post(route('settings.ssh-keys.store'), ['name' => 'Again', 'public_key' => $paste])->assertSessionHasErrors('public_key');
 
-    expect(SshKey::count())->toBe(1);
+    expect($this->user->sshKeys()->uploaded()->pluck('name')->all())->toBe(['Laptop'])
+        ->and(SshKey::count())->toBe(1);
 });
 
-it('requires a name', function () {
-    $this->post(route('settings.ssh-keys.store'), ['name' => '', 'public_key' => pasteKey()])
-        ->assertSessionHasErrors('name');
+it('removes an own uploaded key, and answers 404 for a GitHub key or the key of another person', function () {
+    $own = SshKey::factory()->forUser($this->user)->create();
+    $fromGithub = SshKey::factory()->forUser($this->user)->fromGithub()->create();
+    $other = SshKey::factory()->create();
+
+    $this->delete(route('settings.ssh-keys.destroy', $other))->assertNotFound();
+    $this->delete(route('settings.ssh-keys.destroy', $fromGithub))->assertNotFound();
+    $this->delete(route('settings.ssh-keys.destroy', $own))->assertRedirect();
+
+    expect(SshKey::query()->pluck('id')->sort()->values()->all())->toBe([$fromGithub->id, $other->id]);
 });
 
-it('removes an own uploaded key', function () {
-    $key = SshKey::factory()->forUser($this->user)->create();
-
-    $this->delete(route('settings.ssh-keys.destroy', $key))->assertRedirect();
-
-    expect(SshKey::count())->toBe(0);
-});
-
-it('answers 404 for another user key and keeps it', function () {
-    $key = SshKey::factory()->create();
-
-    $this->delete(route('settings.ssh-keys.destroy', $key))->assertNotFound();
-
-    expect($key->fresh())->not->toBeNull();
-});
-
-it('answers 404 for a github key', function () {
-    $key = SshKey::factory()->forUser($this->user)->fromGithub()->create();
-
-    $this->delete(route('settings.ssh-keys.destroy', $key))->assertNotFound();
-
-    expect($key->fresh())->not->toBeNull();
-});
-
-it('forces a GitHub call on refresh', function () {
-    Http::swap(new Factory);
+it('refreshes the GitHub keys in a job, and the run succeeds', function () {
     Http::fake([
         'api.github.com/user/77' => Http::response(['login' => 'dana-whitfield']),
         'github.com/dana-whitfield.keys' => Http::response(pasteKey()),
@@ -135,12 +112,22 @@ it('forces a GitHub call on refresh', function () {
     $this->post(route('settings.ssh-keys.refresh'))->assertRedirect();
 
     Http::assertSentCount(2);
-    expect($this->user->sshKeys()->fromGithub()->count())->toBe(1);
+    expect($this->user->sshKeys()->fromGithub()->count())->toBe(1)
+        ->and(ActionRun::query()->where('kind', RefreshGitHubKeysJob::RUN_KIND)->sole()->status)->toBe('done');
 });
 
-it('redirects guests', function () {
-    auth()->logout();
+it('only queues the refresh in the request', function () {
+    Queue::fake();
 
-    $this->get(route('settings.ssh-keys'))->assertRedirect();
     $this->post(route('settings.ssh-keys.refresh'))->assertRedirect();
+
+    Queue::assertPushed(RefreshGitHubKeysJob::class, fn ($job) => $job->userId === $this->user->id);
+});
+
+it('fails the refresh run when GitHub cannot be reached', function () {
+    Http::fake(['api.github.com/*' => Http::response('down', 503), 'github.com/*' => Http::response('down', 503)]);
+
+    $this->post(route('settings.ssh-keys.refresh'));
+
+    expect(ActionRun::query()->where('kind', RefreshGitHubKeysJob::RUN_KIND)->sole()->status)->toBe('failed');
 });

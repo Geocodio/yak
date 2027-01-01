@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Thread;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
@@ -46,6 +47,10 @@ class InstallThreadGhTokenJob implements ShouldBeUniqueUntilProcessing, ShouldQu
             return;
         }
 
-        $credentials->install($thread);
+        try {
+            $credentials->install($thread);
+        } catch (SandboxServerUnreachable) {
+            // A failed write leaves the tokens marked as expired, so the next wake or turn writes them once the server is back.
+        }
     }
 }

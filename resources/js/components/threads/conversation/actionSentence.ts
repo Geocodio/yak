@@ -80,6 +80,8 @@ export function actionSentence(action: Action): string {
             return `found no conflicts left with ${action.text ?? 'the base branch'}`;
         case 'merge.continued':
             return `continues after the merge${action.text === null ? '' : `: ${action.text}`}`;
+        case 'changes.lost':
+            return `lost the changes that were not pushed, which were on ${action.text ?? 'a server that stopped answering'}`;
         case 'refresh.requested':
             return 'asked for a refresh';
         case 'automation.run':

@@ -7,12 +7,15 @@ use App\DataTransferObjects\TurnSpeaker;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
+use App\Exceptions\SandboxCommandFailed;
+use App\Exceptions\SandboxServerUnreachable;
 use App\Models\Repository;
 use App\Models\StepHold;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Sandboxes\SandboxServers;
 use App\Services\TaskAttachmentStager;
 use App\Services\ThreadBuilder;
 use App\Services\Threads\HeldStepWaits;
@@ -71,6 +74,7 @@ trait StartsThreadTurns
         $pickedUpAt = now();
         $queuedAt = $this->task->dispatched_at ?? $this->queuedAt;
         $held = null;
+        $secondTry = "start:{$this->task->id}";
 
         try {
             $thread = app(ThreadFactory::class)->forTask($this->task);
@@ -90,6 +94,7 @@ trait StartsThreadTurns
             $sandboxStartedAt = hrtime(true);
 
             if (! app(ThreadSandbox::class)->ensureAwake($thread)->ready) {
+                app(SandboxServers::class)->isReachable($thread->sandboxServer()) || app(SandboxServers::class)->endSecondTry($secondTry);
                 $this->task->update(['status' => $statusWhileWaiting]);
                 $this->release(60);
 
@@ -139,12 +144,20 @@ trait StartsThreadTurns
             }
 
             app(WarmSandboxes::class)->recordAdoption($thread, $run);
+            app(SandboxServers::class)->endSecondTry($secondTry);
 
             return true;
         } catch (HeldStepWaits) {
             // A held step waits for its answer, however long that takes: the job runs again from the thread's queue after it.
             $this->task->update(['status' => $statusWhileWaiting]);
             app(ThreadTurns::class)->queueHeldStart($thread, $this, Str::headline($kind->value), TurnSpeaker::forTask($this->task));
+
+            return false;
+        } catch (SandboxServerUnreachable) {
+            // The server went silent after the sandbox was found awake. The next try blocks the thread while it stays so.
+            app(SandboxServers::class)->endSecondTry($secondTry);
+            $this->task->update(['status' => $statusWhileWaiting]);
+            $this->release(60);
 
             return false;
         } catch (ThreadBusy) {
@@ -160,8 +173,16 @@ trait StartsThreadTurns
                 return false;
             }
 
+            if ($held !== null && ThreadTurns::activeTurn($held) === null && app(SandboxServers::class)->deservesSecondTry($held->sandboxServer(), $secondTry)) {
+                report($e);
+                $this->task->update(['status' => $statusWhileWaiting]);
+                $this->release(60);
+
+                return false;
+            }
+
             Log::error(class_basename($this) . ' could not start its turn', ['task_id' => $this->task->id, 'error' => $e->getMessage()]);
-            $this->handleError($e->getMessage());
+            $this->handleError($held === null ? $e->getMessage() : SandboxCommandFailed::sentenceFor($e, $held->sandboxServer()));
 
             return false;
         } finally {

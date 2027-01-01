@@ -104,25 +104,26 @@ it('tolerates missing optional keys, a null proof script and a numeric string li
         ->and($parsed->raisedBy)->toBe([]);
 });
 
-it('rejects a file that is not JSON', function () {
-    DeepReviewResult::fromJson('not json at all');
-})->throws(InvalidDeepReviewResult::class, 'not valid JSON');
-
-it('rejects truncated JSON', function () {
-    DeepReviewResult::fromJson(substr(deepResultJson([deepCandidate()]), 0, 120));
-})->throws(InvalidDeepReviewResult::class, 'not valid JSON');
-
-it('rejects a wrong version', function () {
-    DeepReviewResult::fromJson(deepResultJson([deepCandidate()], 2));
-})->throws(InvalidDeepReviewResult::class, 'version');
-
-it('rejects a refuted candidate without evidence', function () {
-    DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'refuted', 'evidence' => ' '])]));
-})->throws(InvalidDeepReviewResult::class, 'evidence');
-
-it('rejects an unproven candidate without a question', function () {
-    DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'unproven', 'question' => null])]));
-})->throws(InvalidDeepReviewResult::class, 'question');
+it('rejects an invalid result, and says what is wrong', function (string $json, string $message) {
+    expect(fn () => DeepReviewResult::fromJson($json))->toThrow(InvalidDeepReviewResult::class, $message);
+})->with([
+    'not JSON' => ['not json at all', 'not valid JSON'],
+    'truncated JSON' => [fn () => substr(deepResultJson([deepCandidate()]), 0, 120), 'not valid JSON'],
+    'not an object' => ['5', 'must be a JSON object'],
+    'wrong version' => [fn () => deepResultJson([deepCandidate()], 2), 'version'],
+    'no summary' => ['{"version":1,"candidates":[]}', '"summary"'],
+    'no candidates' => ['{"version":1,"summary":"s"}', '"candidates"'],
+    'a candidate that is no object' => ['{"version":1,"summary":"s","candidates":["x"]}', 'Candidate 0 must be an object'],
+    'unknown source' => [fn () => deepResultJson([deepCandidate(['source' => 'x'])]), 'unknown source'],
+    'unknown severity' => [fn () => deepResultJson([deepCandidate(['severity' => 'x'])]), 'unknown severity'],
+    'unknown outcome' => [fn () => deepResultJson([deepCandidate(['outcome' => 'maybe'])]), 'unknown outcome'],
+    'no file' => [fn () => deepResultJson([deepCandidate(['file' => ' '])]), 'file must be a non-empty string'],
+    'no claim' => [fn () => deepResultJson([deepCandidate(['claim' => ''])]), 'claim must be a non-empty string'],
+    'refuted without evidence' => [fn () => deepResultJson([deepCandidate(['outcome' => 'refuted', 'evidence' => ' '])]), 'needs evidence'],
+    'unproven without a question' => [fn () => deepResultJson([deepCandidate(['outcome' => 'unproven', 'question' => null])]), 'needs a question'],
+    'fast without fast_finding' => [fn () => deepResultJson([deepCandidate(['source' => 'fast', 'fast_finding' => null])]), 'fast_finding'],
+    'over 2 MB' => [fn () => str_repeat(' ', 2 * 1024 * 1024 + 1), 'too large'],
+]);
 
 it('rejects an unsafe file path', function (string $file) {
     DeepReviewResult::fromJson(deepResultJson([deepCandidate(), deepCandidate(['file' => $file])]));
@@ -135,18 +136,6 @@ it('rejects an unsafe file path', function (string $file) {
     'backslash parent segment' => ['app\\..\\x.php'],
 ])->throws(InvalidDeepReviewResult::class, 'Candidate 1: file must be a plain relative path');
 
-it('rejects a fast candidate without fast_finding', function () {
-    DeepReviewResult::fromJson(deepResultJson([deepCandidate(['source' => 'fast', 'fast_finding' => null])]));
-})->throws(InvalidDeepReviewResult::class, 'fast_finding');
-
-it('rejects an unknown outcome', function () {
-    DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'maybe'])]));
-})->throws(InvalidDeepReviewResult::class, 'outcome');
-
-it('rejects an oversized file', function () {
-    DeepReviewResult::fromJson(str_repeat(' ', 2 * 1024 * 1024 + 1));
-})->throws(InvalidDeepReviewResult::class, 'too large');
-
 it('cuts long proof output and scripts', function () {
     $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate([
         'proof_output' => str_repeat('é', 5000),
@@ -157,17 +146,12 @@ it('cuts long proof output and scripts', function () {
         ->and(mb_strlen((string) $parsed->proofScript))->toBe(20000);
 });
 
-it('keeps Ticket Alignment as a category', function () {
-    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['category' => 'Ticket Alignment'])]))->candidates[0];
-
-    expect($parsed->category)->toBe('Ticket Alignment');
-});
-
-it('maps an unknown category to Correctness', function () {
-    $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['category' => 'Deployment'])]))->candidates[0];
-
-    expect($parsed->category)->toBe('Correctness');
-});
+it('keeps a known category and maps any other to Correctness', function (string $category, string $expected) {
+    expect(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['category' => $category])]))->candidates[0]->category)->toBe($expected);
+})->with([
+    ...array_map(fn (string $category): array => [$category, $category], ['Correctness', 'Security', 'Data', 'Compatibility', 'Tests', 'Performance', 'Conventions', 'Ticket Alignment']),
+    'unknown' => ['Deployment', 'Correctness'],
+]);
 
 it('downgrades a reproduced candidate that has no command or no output to traced', function (array $overrides) {
     $parsed = DeepReviewResult::fromJson(deepResultJson([deepCandidate(['outcome' => 'reproduced', 'evidence' => 'The path was traced.', ...$overrides])]))->candidates[0];
@@ -250,38 +234,28 @@ it('splits the candidates into findings, questions, fast outcomes and counts', f
         ->and($result->fastOutcomes())->toHaveCount(1)
         ->and($result->fastOutcomes()[0]->fastFinding)->toBe(2)
         ->and($result->fastOutcomes()[0]->isSerious())->toBeFalse()
+        ->and(DeepReviewResult::fromJson(deepResultJson([deepCandidate(['severity' => 'should_fix'])]))->candidates[0]->isSerious())->toBeTrue()
         ->and($result->counts())->toBe(['reproduced' => 1, 'traced' => 2, 'refuted' => 1, 'unproven' => 1]);
 });
 
-it('reads a bare JSON reply', function () {
-    expect(DeepReviewResult::fromAgentReply(deepResultJson([deepCandidate()]))->candidates)->toHaveCount(1);
-});
-
-it('reads a fenced reply with prose around it', function () {
-    $reply = "Done.\n\n```json\n" . deepResultJson([deepCandidate()]) . "\n```\n\nThat is all.";
-
-    expect(DeepReviewResult::fromAgentReply($reply)->candidates)->toHaveCount(1);
-});
-
-it('reads a reply that follows progress markers in the same text', function () {
-    $reply = "[[yak:proved 1 traced]]\n[[yak:candidates 1]]\n```json\n" . deepResultJson([deepCandidate()]) . "\n```";
-
-    expect(DeepReviewResult::fromAgentReply($reply)->candidates)->toHaveCount(1);
-});
-
-it('reads a reply whose JSON strings contain triple backticks', function () {
+it('reads the result from the reply of the agent', function (string $reply) {
     $candidate = deepCandidate(['proof_output' => "output:\n```\nFAILED\n```\nend"]);
-    $reply = "```json\n" . deepResultJson([$candidate]) . "\n```";
+    $result = DeepReviewResult::fromAgentReply(str_replace('RESULT', deepResultJson([$candidate]), $reply));
 
-    expect(DeepReviewResult::fromAgentReply($reply)->candidates[0]->proofOutput)->toBe("output:\n```\nFAILED\n```\nend");
-});
+    expect($result->candidates)->toHaveCount(1)
+        ->and($result->candidates[0]->proofOutput)->toBe("output:\n```\nFAILED\n```\nend");
+})->with([
+    'bare JSON' => ['RESULT'],
+    'bare JSON with prose that has no brace' => ['Done. RESULT That is all.'],
+    'a fence with prose around it' => ["Done.\n\n```json\nRESULT\n```\n\nThat is all {really}."],
+    'progress markers before it' => ["[[yak:proved 1 traced]]\n[[yak:candidates 1]]\n```json\nRESULT\n```"],
+    'an example fence before it' => ["```json\n{\"example\": true}\n```\n```json\nRESULT\n```"],
+]);
 
 it('rejects an empty reply', function () {
     DeepReviewResult::fromAgentReply('   ');
 })->throws(InvalidDeepReviewResult::class, 'The deep check reply did not contain a result.');
 
 it('rejects a truncated reply', function () {
-    $json = deepResultJson([deepCandidate()]);
-
-    DeepReviewResult::fromAgentReply("```json\n" . substr($json, 0, 120));
-})->throws(InvalidDeepReviewResult::class);
+    DeepReviewResult::fromAgentReply("```json\n" . substr(deepResultJson([deepCandidate()]), 0, 120));
+})->throws(InvalidDeepReviewResult::class, 'not valid JSON');

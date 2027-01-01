@@ -51,7 +51,7 @@ interface SandboxManager
 
     public function state(Thread $thread): ThreadSandboxState;
 
-    /** The state the container is really in, which the thread's row can lag behind. */
+    /** The state the container is really in, which the thread's row can lag behind. The state of the row when nobody can say. */
     public function reconcile(Thread $thread): ThreadSandboxState;
 
     public function availableMemoryBytes(): int;

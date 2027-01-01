@@ -7,6 +7,7 @@ use App\Enums\TemplateCopyStatus;
 use App\Jobs\Sandboxes\CopyTemplateToServerJob;
 use App\Jobs\Sandboxes\DeleteTemplateCopyJob;
 use App\Models\Repository;
+use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -33,14 +34,14 @@ class TemplateCopyQueue
     }
 
     /**
-     * Syncs every runner that answers and queues what is due, up to the limit over all of them:
+     * Syncs every runner that answers and does not drain, and queues what is due, up to the limit over all of them:
      * the base image first, then the most recently used repositories.
      */
     public function copiesEverywhere(): void
     {
         $due = [];
 
-        $reachable = $this->reachableRunners();
+        $reachable = array_values(array_filter($this->reachableRunners(), fn (string $server): bool => ! SandboxServer::isDraining($server)));
 
         $templates = $reachable === [] ? [] : $this->copies->templates();
 
