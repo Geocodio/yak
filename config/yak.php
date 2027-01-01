@@ -488,6 +488,8 @@ return [
 
         'linear' => [
             'driver' => 'linear',
+            // Sample tickets in place of linear.app, for a preview. Only a local app reads it.
+            'demo' => (bool) env('YAK_LINEAR_DEMO', false),
             'webhook_secret' => env('YAK_LINEAR_WEBHOOK_SECRET'),
             'done_state_id' => env('YAK_LINEAR_DONE_STATE_ID'),
             'cancelled_state_id' => env('YAK_LINEAR_CANCELLED_STATE_ID'),

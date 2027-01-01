@@ -14,6 +14,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\Redesign\BuildsDemoThreads;
 use Database\Seeders\Redesign\MakesDemoFiles;
 use Database\Seeders\Redesign\SeedsDemoIdeas;
+use Database\Seeders\Redesign\SeedsDemoLinear;
 use Database\Seeders\Redesign\SeedsDemoReviews;
 use Database\Seeders\Redesign\SeedsDemoSettings;
 use Database\Seeders\Redesign\SeedsDemoStack;
@@ -34,6 +35,7 @@ class RedesignDemoSeeder extends Seeder
     use BuildsDemoThreads;
     use MakesDemoFiles;
     use SeedsDemoIdeas;
+    use SeedsDemoLinear;
     use SeedsDemoReviews;
     use SeedsDemoSettings;
     use SeedsDemoStack;
@@ -78,6 +80,7 @@ class RedesignDemoSeeder extends Seeder
 
             $this->demoReviews();
             $this->demoIdeas();
+            $this->demoLinear();
         } finally {
             $this->setNow(null);
         }

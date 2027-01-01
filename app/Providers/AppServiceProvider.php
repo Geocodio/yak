@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
@@ -37,6 +38,7 @@ use App\Telemetry\Servers;
 use Carbon\CarbonImmutable;
 use Cbox\TelemetryUi\Facades\TelemetryUi;
 use Cbox\TelemetryUi\Panels\Builtin;
+use Database\Seeders\Redesign\DemoLinearIssueClient;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
@@ -86,6 +88,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(SandboxServers::class);
 
         $this->app->bind(AgentRunner::class, BrokerAgentRunner::class);
+
+        if ($this->app->environment('local') && config('yak.channels.linear.demo')) {
+            $this->app->bind(LinearIssueClient::class, DemoLinearIssueClient::class);
+        }
 
         // VideoRenderer's constructor takes a primitive `string $videoDir`
         // which Laravel's container can't auto-resolve; without a binding,
