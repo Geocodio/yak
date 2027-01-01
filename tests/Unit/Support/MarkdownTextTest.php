@@ -16,7 +16,9 @@ it('keeps an injected heading on one line', function () {
 });
 
 it('truncates with an ellipsis', function () {
-    expect(MarkdownText::inline(str_repeat('a', 300), 10))->toBe(str_repeat('a', 10) . '…');
+    expect(MarkdownText::inline(str_repeat('a', 300), 10))->toBe(str_repeat('a', 10) . '…')
+        ->and(MarkdownText::inline('abcdefghij', 10))->toBe('abcdefghij')
+        ->and(MarkdownText::inline('abcdefghijk', 10))->toBe('abcdefghij…');
 });
 
 it('renders a code span without backticks, newlines or table breaks', function () {
