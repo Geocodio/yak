@@ -15,9 +15,12 @@ export function ExistingWorkCard({ threadId, run }: { threadId: string; run: Act
     if (run.status === 'failed') {
         return (
             <JobFailure title="Could not continue the pull request or branch" message={run.message} onRetry={() => action.run('continue-work', 'post', retry.url(threadId))} isRetrying={action.isPending('continue-work')}>
-                <Button variant="secondary" onClick={() => action.run('continue-work-skip', 'post', skip.url(threadId))} pending={action.isPending('continue-work-skip')}>
-                    Start on a new branch instead
-                </Button>
+                {/* Without a request of the person there is nothing to do on a new branch. */}
+                {run.result?.isDefaultRequest !== true && (
+                    <Button variant="secondary" onClick={() => action.run('continue-work-skip', 'post', skip.url(threadId))} pending={action.isPending('continue-work-skip')}>
+                        Start on a new branch instead
+                    </Button>
+                )}
             </JobFailure>
         );
     }

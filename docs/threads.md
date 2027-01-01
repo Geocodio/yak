@@ -30,6 +30,7 @@ The thread opens as soon as you start it. The first start takes longer with extr
 To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
 
 - The pull request belongs to the thread from the start. Yak waits for its CI, fixes what fails and answers its reviews.
+- The description is optional for a **Change** on a pull request. Without one, Yak fixes failed CI and addresses the open feedback. When there is nothing to fix, Yak changes nothing and tells you where the pull request stands.
 - Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
 - A branch without a pull request gets one after the first turn.
 - **Research** reads the branch, changes nothing and does not answer reviews.
