@@ -1,5 +1,6 @@
 <?php
 
+use App\DataTransferObjects\TurnTrackerChange;
 use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use App\Services\ClaudeAccounts\ClaudeApiError;
@@ -435,7 +436,7 @@ it('keeps the turn open while Claude\'s agents run and a request waits', functio
 
 it('keeps the agent count after the state is stored and restored', function () {
     $tracker = new TurnTracker(30, ignoresAgentTasks: true);
-    $tracker->apply(turnTrackerBackgroundTasks('local_agent', 'local_workflow', 'local_bash'), turnTrackerAt(0));
+    $tracker->apply(turnTrackerBackgroundTasks('local_agent', 'local_workflow'), turnTrackerAt(0));
     $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
     $restored = TurnTracker::fromState($tracker->state());
     $restored->requestWaiting(true);
@@ -450,4 +451,10 @@ it('ends under running agents when nothing waits', function () {
     $tracker->apply(turnTrackerResultLine(), turnTrackerAt(1));
 
     expect($tracker->tick(turnTrackerAt(60))->ended)->toBeTrue();
+});
+
+it('reports no change as nothing ended, counted or failed', function () {
+    expect(get_object_vars(TurnTrackerChange::none()))->toBe([
+        'ended' => false, 'uuidStates' => [], 'resultCount' => 0, 'failure' => null, 'costDeltaUsd' => 0.0, 'waitingOnBackgroundTask' => false, 'modelUsage' => [], 'apiError' => null,
+    ]);
 });

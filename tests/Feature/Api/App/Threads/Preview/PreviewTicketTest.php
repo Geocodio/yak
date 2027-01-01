@@ -104,7 +104,7 @@ it('mints on the host of the asked app', function () {
     $devServer = app(ThreadPreviewDevServer::class);
     $devServer->cacheManifest($this->thread, PreviewManifest::fromArray([
         'port' => 3000,
-        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000]],
+        'apps' => [['name' => 'web', 'default' => true], ['name' => 'api', 'port' => 4000], ['name' => str_repeat('a', 64), 'port' => 4001]],
     ]));
 
     $parts = phoneTicketParts(($this->ticket)(['app' => 'api', 'path' => '/health'])->assertOk()->json('url'));

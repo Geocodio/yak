@@ -133,6 +133,10 @@ it('records preview activity on a heartbeat, at most every 30 seconds', function
     $this->postJson($heartbeat, [], $this->headers)->assertNoContent();
     expect($this->thread->fresh()->preview_last_request_at->equalTo(now()->subSeconds(10)))->toBeTrue();
 
+    $this->travel(21)->seconds();
+    $this->postJson($heartbeat, [], $this->headers)->assertNoContent();
+    expect($this->thread->fresh()->preview_last_request_at->equalTo(now()))->toBeTrue();
+
     $this->thread->update(['preview_hostname' => null, 'sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null]);
     $this->postJson($heartbeat, [], $this->headers)->assertNoContent();
 });
@@ -143,5 +147,5 @@ it('answers a heartbeat while the cache is down', function () {
 
     $this->postJson(appThreadPath($this->thread, '/preview/heartbeat'), [], $this->headers)->assertNoContent();
 
-    Exceptions::assertReported(RuntimeException::class);
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'cache down');
 });

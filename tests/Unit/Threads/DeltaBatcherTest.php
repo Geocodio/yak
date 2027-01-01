@@ -26,7 +26,7 @@ it('hands over everything buffered for one thread early', function () {
 it('splits a large buffer into ordered chunks of at most 6000 bytes', function () {
     $batcher = new DeltaBatcher;
     $batcher->add(1, 'm1', 0, 'text', str_repeat('a', 14000), 0.0);
-    $batcher->add(2, 'm2', 0, 'text', str_repeat('é', 10000), 0.0);
+    $batcher->add(2, 'm2', 0, 'text', 'a' . str_repeat('é', 10000), 0.0);
     $ascii = $batcher->takeThread(1);
     $multibyte = $batcher->takeThread(2);
 
@@ -34,7 +34,8 @@ it('splits a large buffer into ordered chunks of at most 6000 bytes', function (
         ->and(implode('', array_column($ascii, 'text')))->toBe(str_repeat('a', 14000))
         ->and(count($multibyte))->toBeGreaterThan(3)
         ->and(max(array_map(fn (array $chunk): int => strlen($chunk['text']), $multibyte)))->toBeLessThanOrEqual(6000)
-        ->and(implode('', array_column($multibyte, 'text')))->toBe(str_repeat('é', 10000));
+        ->and(implode('', array_column($multibyte, 'text')))->toBe('a' . str_repeat('é', 10000))
+        ->and(array_filter($multibyte, fn (array $chunk): bool => ! mb_check_encoding($chunk['text'], 'UTF-8')))->toBe([]);
 });
 
 it('tracks an open block until the thread is closed', function () {

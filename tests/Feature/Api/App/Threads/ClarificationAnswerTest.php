@@ -91,6 +91,9 @@ it('refuses answers that do not fit the questions or the limits', function () {
         $this->postJson(appAnswersPath($thread), $body, $headers)->assertStatus(422)->assertJsonStructure(['details' => ['errors' => [$field]]]);
     }
 
+    // Eleven unknown questions are refused either way, so the limit is told apart by its message.
+    expect(json_encode($this->postJson(appAnswersPath($thread), $cases[4][0], $headers)->json('details.errors.answers')))->toContain('more than 10 items');
+
     Queue::assertNothingPushed();
 });
 

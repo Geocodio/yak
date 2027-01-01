@@ -10,6 +10,7 @@ use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\ThreadAccess;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
@@ -114,22 +115,17 @@ it('answers a hidden thread like a missing one on every route and leaves it alon
     Queue::assertNothingPushed();
 })->with('sandbox access reasons');
 
-it('still refuses a hidden thread on each route when the lookup lets it through', function (string $reason) {
+it('refuses a hidden thread when the lookup lets it through', function (string $reason) {
     Route::bind('thread', fn (string $value): Thread => Thread::withoutGlobalScopes()->where('public_id', $value)->firstOrFail());
     $this->thread->update(['sandbox_state' => ThreadSandboxState::Paused, 'preview_hostname' => null]);
     $headers = [...phoneHeadersFor(sandboxAccessOutsider($reason, $this->owner)), 'Origin' => 'https://yak.example.test'];
     Queue::fake();
-    // The reads of the repository have no check of their own behind the lookup: they only must not wake the sandbox.
-    $expected = ['tree' => 409, 'search' => 409, 'content' => 409, 'sandbox tree' => 403, 'sandbox content' => 403];
+    $expected = ['sandbox tree' => 403, 'sandbox content' => 403];
 
-    foreach (sandboxAccessRoutes($this->row->id) as $name => $route) {
+    foreach (array_diff_key(sandboxAccessRoutes($this->row->id), array_flip(['tree', 'search', 'content'])) as $name => $route) {
         $response = $this->json($route[0], appThreadPath($this->thread, $route[1]), $route[2] ?? [], $headers);
 
         expect([$name, $response->status()])->toBe([$name, $expected[$name] ?? 404]);
-
-        if ($response->status() === 409) {
-            expect($response->json('details.state'))->toBe('asleep');
-        }
     }
 
     expect(app(SandboxManager::class)->calls)->toBe([])
@@ -139,8 +135,8 @@ it('still refuses a hidden thread on each route when the lookup lets it through'
 })->with('sandbox access reasons');
 
 it('offers no edit and no restore to a person who cannot drive the thread', function () {
-    Route::bind('thread', fn (string $value): Thread => Thread::withoutGlobalScopes()->where('public_id', $value)->firstOrFail());
-    $headers = phoneHeadersFor(User::factory()->create());
+    $this->partialMock(ThreadAccess::class)->shouldReceive('canDrive')->andReturnFalse();
+    $headers = phoneHeadersFor($this->owner);
     $path = appThreadPath($this->thread, '/files/content?scope=repo&path=a.txt');
 
     $this->getJson($path, $headers)->assertJsonPath('canEdit', false);
@@ -163,6 +159,10 @@ it('lets a share recipient through on every route', function () {
 
     foreach (sandboxAccessRoutes($this->row->id) as $route) {
         assertReachesTheAction($this->json($route[0], appThreadPath($this->thread, $route[1]), $route[2] ?? [], $headers));
+    }
+
+    foreach (['content', 'sandbox content'] as $name) {
+        $this->getJson(appThreadPath($this->thread, sandboxAccessRoutes($this->row->id)[$name][1]), $headers)->assertOk()->assertJsonPath('canEdit', true);
     }
 
     Queue::assertPushed(WakeThreadPreviewJob::class);

@@ -329,6 +329,8 @@ it('puts blocked and failed threads under needs you, in the words of their page'
         ->and($rows[$overloaded->public_id]['needsYouDetail'])->toBe("Claude's API was overloaded for 35 minutes.")
         ->and(array_column($list['threads'], 'id'))->toBe([$retried->public_id]);
 
+    expect(ThreadList::rowFor($this->user, $overloaded)['needsYouDetail'])->toBe("Claude's API was overloaded for 35 minutes.");
+
     foreach ($blocked as $detail => $thread) {
         expect($rows[$thread->public_id])->toMatchArray(['needsYouLabel' => 'Blocked', 'needsYouDetail' => $detail]);
     }
@@ -482,6 +484,7 @@ it('says what a thread was started for, and leaves that to the main thread for a
 
     $rows = listedRows(ThreadList::for($this->user));
 
+    expect(ThreadList::rowFor($this->user, $research)['workType'])->toBe('research');
     expect($rows[$change->public_id]['workType'])->toBe('change')
         ->and($rows[$research->public_id]['workType'])->toBe('research')
         ->and($rows[$idea->public_id]['workType'])->toBe('idea')

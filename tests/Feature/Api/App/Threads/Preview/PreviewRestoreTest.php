@@ -33,6 +33,10 @@ it('starts one restore of a destroyed sandbox for two quick calls', function () 
 
     ContractFixture::assertMatches('app', 'thread-preview-restore', $response->json());
     Queue::assertPushed(RestoreThreadPreviewJob::class, 1);
+
+    $this->travel(301)->seconds();
+    ($this->restore)()->assertStatus(202);
+    Queue::assertPushed(RestoreThreadPreviewJob::class, 2);
 });
 
 it('answers the same while a restore or a turn runs', function (Closure $arrange) {
@@ -106,7 +110,7 @@ it('starts the restore when the cache cannot remember it', function () {
     ($this->restore)()->assertStatus(202);
 
     Queue::assertPushed(RestoreThreadPreviewJob::class, 1);
-    Exceptions::assertReported(RuntimeException::class);
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'cache down');
 });
 
 it('rebuilds nothing when the cache cannot say where a running sandbox stands', function (string $failing) {

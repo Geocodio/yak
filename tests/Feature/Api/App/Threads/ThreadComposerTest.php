@@ -148,7 +148,8 @@ it('answers idle when no agent runs, and a repeat asks the runner again for the 
 
     ThreadAgent::factory()->create(['thread_id' => $thread->id, 'task_id' => 'aone']);
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()->assertJsonPath('stopped', 1);
-    $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()->assertJsonPath('agents.running.0.state', 'stopping');
+    $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()->assertJsonPath('stopped', 1)->assertJsonPath('agents.running.0.state', 'stopping');
+    expect(appStoppedAgentIds($thread))->toBe(['aone', 'aone']);
 
     ThreadAgent::query()->update(['status' => ThreadAgentStatus::Stopped, 'finished_at' => now()]);
     $this->postJson(appThreadPath($thread, '/agents/stop'), [], $headers)->assertOk()->assertJsonPath('status', 'idle');

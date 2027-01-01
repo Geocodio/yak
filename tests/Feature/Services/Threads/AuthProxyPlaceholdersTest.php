@@ -48,6 +48,7 @@ it('still resolves an invalid account and nothing once the account is deleted', 
 it('keeps one live placeholder per subject until it is revoked', function () {
     $thread = Thread::factory()->create();
     $first = $this->placeholders->issue($thread, $this->account, '10.100.0.6');
+    $thread->forceFill(['runner_generation' => 1])->save();
     $second = $this->placeholders->issue($thread, $this->account, '10.100.0.6');
     $other = $this->placeholders->issue(Thread::factory()->create(), $this->account, '10.100.0.7');
     $run = $this->placeholders->issue('run:9', $this->account, '10.100.0.8');

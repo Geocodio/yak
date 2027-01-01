@@ -59,7 +59,7 @@ it('answers a stranger like a missing thread and gives a share recipient the rig
         $response->assertForbidden()->assertJsonPath('error', 'forbidden');
         expect(sweepRowCounts())->toBe($counts);
     } elseif ($probe['isDrive']) {
-        // Tagging and declining belong to the person who asked for the change: the drive check passes and the requester check answers.
+        // Tagging and declining belong to the person who asked for the change, so a recipient may be refused by that rule.
         assertReachesTheAction($response, in_array($name, ['app.threads.co-owner.tag', 'app.threads.co-owner.decline'], true) ? 'not_requester' : null);
     } else {
         $response->assertSuccessful();
@@ -70,7 +70,6 @@ it('answers a stranger like a missing thread and gives a share recipient the rig
         }
     }
 
-    // The file routes leave the check to the route binding.
     if (in_array($name, ['app.threads.files.tree', 'app.threads.files.show', 'app.threads.files.search'], true)) {
         return;
     }
