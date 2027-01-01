@@ -159,6 +159,10 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | Symptom | Cause and fix |
 |---|---|
 | `... does not answer over wg-yak` | UDP 51820 does not get through. Open it in every firewall between the two servers. `wg show wg-yak` shows the last handshake. |
+| `The headers of the running kernel ... are not installed` | Debian no longer offers them. Run `apt update && apt install linux-image-amd64 linux-headers-amd64` on the server, [drain](operations.md#drain-a-server) it first when it is a runner, reboot and run again. |
+| `apt offers no zfs-dkms on ...` | Enable the `contrib` section of the Debian package sources on that server and run again. |
+| `... did not come back from its reboot` | Open the console of the runner at your provider. When it answers over SSH again, run again. |
+| `... still runs ... after the reboot` | The runner boots an older kernel than the one installed, for example a cloud kernel. Make it boot the `-amd64` kernel and run again. |
 | `The clock of ... is not synchronised` | Run `timedatectl set-ntp true` on that server. |
 | `... has the WireGuard key of ...` | The server comes from a cloned image. Delete `/etc/wireguard/wg-yak.key` on it and run again. |
 | The broker `writes no reading` or does not stay up | `journalctl -u yak-broker` on the runner. Check the link and `yak_runner_redis_passwords`. |
