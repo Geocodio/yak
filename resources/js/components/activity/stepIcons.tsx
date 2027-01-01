@@ -12,7 +12,7 @@ export const STEP_ICONS: Record<StepCategory, LucideIcon> = {
     thinking: MessageCircleMore,
 };
 
-/** The small rounded square that carries a step's icon; the step that runs now carries the breathing contour mark. */
+/** The small rounded square that carries a step's icon; the step that runs now carries the ridge mark. */
 export function StepTile({ category, failed = false, current = false, ringed = false }: { category: StepCategory; failed?: boolean; current?: boolean; ringed?: boolean }) {
     const Icon = STEP_ICONS[category];
 

@@ -90,3 +90,10 @@ export function waitPlace(width: number, height: number): LandPlace {
 export function askPlace(width: number, height: number): LandPlace {
     return { summitX: Math.round(width / 2), summitY: height - 92, scale: 0.46 };
 }
+
+/** The summit behind a project: in the middle of its box, sized so that the mountains fit in a low one. */
+export function projectPlace(width: number, height: number): LandPlace {
+    const scale = Math.min(0.5, height / 340);
+
+    return { summitX: Math.round(width / 2), summitY: Math.round(height - 70 * scale), scale };
+}
