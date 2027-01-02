@@ -47,6 +47,7 @@ import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
 import ThreadSnoozeController from './ThreadSnoozeController'
 import ThreadClaimController from './ThreadClaimController'
+import ThreadOwnerController from './ThreadOwnerController'
 import ThreadDraftController from './ThreadDraftController'
 import ThreadTitleController from './ThreadTitleController'
 import ThreadCloseController from './ThreadCloseController'
@@ -129,6 +130,7 @@ const Threads = {
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
     ThreadSnoozeController: Object.assign(ThreadSnoozeController, ThreadSnoozeController),
     ThreadClaimController: Object.assign(ThreadClaimController, ThreadClaimController),
+    ThreadOwnerController: Object.assign(ThreadOwnerController, ThreadOwnerController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
     ThreadTitleController: Object.assign(ThreadTitleController, ThreadTitleController),
     ThreadCloseController: Object.assign(ThreadCloseController, ThreadCloseController),

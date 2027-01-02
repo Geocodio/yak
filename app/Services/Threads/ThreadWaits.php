@@ -144,8 +144,8 @@ final class ThreadWaits
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->user_id], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
                 $openHolds === null ? null : self::heldStep($thread, $openHolds, $thread->hasRepository() ? $holdRepositories->get($thread->repo) : null, $viewer),
-                $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$choice->raised_by_user_id ?? $asker], $viewer),
-                $plan === null ? null : self::candidate(NeedsYouReason::Plan, [$plan->requested_by_user_id ?? $asker], $viewer),
+                $choice === null ? null : self::candidate(NeedsYouReason::Choice, [$thread->standInFor($choice->raised_by_user_id) ?? $asker], $viewer),
+                $plan === null ? null : self::candidate(NeedsYouReason::Plan, [$thread->standInFor($plan->requested_by_user_id) ?? $asker], $viewer),
                 $message === null ? null : self::candidate(NeedsYouReason::Question, [$asker], $viewer, question: ['id' => "message-{$message->id}", 'text' => Str::limit($message->text, self::QUESTION_LENGTH)]),
             ];
             $candidates = array_values(array_filter($candidates));
@@ -314,7 +314,7 @@ final class ThreadWaits
 
         $first = $tasks->first();
 
-        return self::forRequester(NeedsYouReason::RepositoryQuestion, $thread->created_by_user_id ?? $first?->started_by_user_id, $first?->slack_user_id, $viewer, isForEveryone: true);
+        return self::forRequester(NeedsYouReason::RepositoryQuestion, $thread->standInFor($thread->created_by_user_id ?? $first?->started_by_user_id), $first?->slack_user_id, $viewer, isForEveryone: true);
     }
 
     /**

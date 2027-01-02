@@ -57,6 +57,8 @@ export function actionSentence(action: Action): string {
             return `ran ${action.text ?? 'a sub-thread'} again`;
         case 'thread.closed':
             return 'closed this thread';
+        case 'thread.owner_changed':
+            return `made ${action.forPerson?.firstName ?? 'somebody else'} the owner of this thread`;
         case 'thread.renamed':
             return `renamed this thread from “${action.from ?? ''}” to “${action.text ?? ''}”`;
         case 'account.switched':

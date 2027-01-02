@@ -6,11 +6,15 @@ use App\Enums\ThreadState;
 use App\Mcp\ThreadReadAccess;
 use App\Mcp\ThreadText;
 use App\Mcp\ToolCaller;
+use App\Mcp\ToolRefused;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\StackListing;
 use App\Services\Threads\ThreadList;
+use Carbon\CarbonImmutable;
+use Carbon\Exceptions\InvalidFormatException;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\JsonSchema\Types\Type;
@@ -20,7 +24,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('find_threads')]
-#[Description('Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. At most 20 results. Follow with read_thread for one result.')]
+#[Description('Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time, such as a batch to hand over with assign_thread_owner. At most 50 results. Follow with read_thread for one result.')]
 class FindThreads extends YakTool
 {
     /**
@@ -33,25 +37,31 @@ class FindThreads extends YakTool
             'state' => $schema->string()->enum(['open', 'closed', 'failed', 'waiting']),
             'for_you' => $schema->string()->enum(array_column(ThreadState::cases(), 'value'))->description('Only threads in this state for you, as your sidebar groups them.'),
             'in_project' => $schema->boolean()->description('Only the other threads of the project that this thread is in.'),
-            'limit' => $schema->integer()->min(1)->max(20),
+            'started_by_me_since' => $schema->string()->description('Only threads that the person of this turn started at this time or later, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.'),
+            'limit' => $schema->integer()->min(1)->max(self::MOST_RESULTS),
         ];
     }
 
     private const CANDIDATES = 200;
 
+    private const int MOST_RESULTS = 50;
+
     protected function run(Request $request, ToolCaller $caller): Response
     {
-        $limit = max(1, min(20, (int) ($request->get('limit') ?? 10)));
+        $limit = max(1, min(self::MOST_RESULTS, (int) ($request->get('limit') ?? 10)));
         $query = is_string($request->get('query')) ? trim($request->get('query')) : '';
         $state = is_string($request->get('state')) ? $request->get('state') : null;
         $forYou = ThreadState::tryFrom((string) $request->get('for_you'));
         $callingRoot = $caller->thread?->rootThread();
+        $since = $this->startedSince($request->get('started_by_me_since'));
+        $starter = $since === null ? null : $caller->requirePerson();
 
         $candidates = Thread::query()->withoutGlobalScopes()->whereNull('root_thread_id')
             ->when($callingRoot, fn (Builder $threads, Thread $root) => $threads->whereKeyNot($root->id))
             ->tap(fn (Builder $threads) => $this->matching($threads, $query))
             // Without a project there are no such threads.
             ->when($request->get('in_project') === true, fn (Builder $threads) => $threads->where('project_id', $callingRoot->project_id ?? 0))
+            ->when($starter, fn (Builder $threads, User $person) => $threads->where('created_by_user_id', $person->id)->where('created_at', '>=', $since))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
             ->limit(self::CANDIDATES)->get();
 
@@ -62,7 +72,7 @@ class FindThreads extends YakTool
                 continue;
             }
 
-            // ponytail: one list row per hit, at most 20 shown; batch through ThreadList::for if the limit grows.
+            // ponytail: one list row per hit, at most 50 shown; batch through ThreadList::for if the limit grows.
             $viewerState = ThreadState::tryFrom((string) (($caller->person === null ? null : ThreadList::rowFor($caller->person, $candidate))['viewerState'] ?? ''));
 
             if ($forYou !== null && $viewerState !== $forYou) {
@@ -81,6 +91,23 @@ class FindThreads extends YakTool
         }
 
         return Response::text(ThreadText::answer("id | title | state | for you | repository | last activity | pull requests\n" . implode("\n", $lines)));
+    }
+
+    /**
+     * @throws ToolRefused
+     */
+    private function startedSince(mixed $time): ?CarbonImmutable
+    {
+        if ($time === null) {
+            return null;
+        }
+
+        try {
+            // The query compares with the stored text of the time, which is in the timezone of the app.
+            return CarbonImmutable::parse(is_string($time) ? $time : '-')->setTimezone((string) config('app.timezone'));
+        } catch (InvalidFormatException) {
+            throw new ToolRefused('Pass started_by_me_since as a time in ISO 8601, such as 2027-03-05T14:00:00Z.');
+        }
     }
 
     /**

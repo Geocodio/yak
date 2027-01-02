@@ -68,7 +68,7 @@ class ThreadOpenQuestions
 
         // A recording or another turn that Yak started itself answers nobody, so every open card stays.
         if ($questions !== [] || ! $isYaksOwn) {
-            $this->replace($thread, $requester->user?->id, $run->id, $questions);
+            $this->replace($thread, $thread->standInFor($requester->user?->id), $run->id, $questions);
         }
     }
 

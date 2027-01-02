@@ -1,6 +1,6 @@
 import { ConfirmDialog, Menu, cn, toast, type MenuItemSpec } from '@geocodio/console-ui';
 import { Link, router, usePage } from '@inertiajs/react';
-import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquare, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, Video, X, XCircle, type LucideIcon } from 'lucide-react';
+import { AlarmClock, AppWindowMac, ArrowLeft, Ban, Bot, Copy, Files, FolderInput, Hammer, Hand, Lightbulb, Link2, Monitor, SquareCheck, MessageSquare, MessageSquareCode, Moon, MoreHorizontal, MoveRight, PanelRight, Pencil, RotateCcw, Share2, Star, Trash2, UserPen, Video, X, XCircle, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ThreadProjectLine } from '@/components/projects/thread/ThreadProjectLine';
 import { ThreadProjectMenu } from '@/components/projects/thread/ThreadProjectMenu';
@@ -25,6 +25,7 @@ import { isPullRequestLive } from '@/lib/pullRequests';
 import { readOnlyRepositories, shownRepository } from '@/threads/workspaceRepository';
 import { ThreadHeaderMeta } from '@/components/threads/header/ThreadHeaderMeta';
 import { ClaimButton, useClaimThread } from '@/components/threads/claim/ClaimButton';
+import { ChangeOwnerDialog } from '@/components/threads/owner/ChangeOwnerDialog';
 import { ShareThreadDialog } from '@/components/threads/share/ShareThreadDialog';
 import { VisibilityBadge } from '@/components/threads/share/VisibilityBadge';
 import { SnoozePopover, SnoozeSheet, SnoozedLine } from '@/components/threads/snooze/SnoozeMenu';
@@ -127,6 +128,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const { tabs, others } = headerViews(dockPanels, { openId: activeDock?.id ?? null, changedFiles: changes?.filesCount ?? 0, reviews: reviews?.pullRequests.map(({ status }) => status.key) ?? [] });
     const repositories = [...new Set([shownRepository(thread), ...(board?.rows.map((row) => row.repo) ?? [])])].filter((repo): repo is string => repo !== null && repo !== 'unknown');
     const [isSharing, setIsSharing] = useState(false);
+    const [isChangingOwner, setIsChangingOwner] = useState(false);
     const [isLinkingTicket, setIsLinkingTicket] = useState(false);
     const allowed = useAllowedInThread();
     const [isAllowedOpen, setIsAllowedOpen] = useState(false);
@@ -312,6 +314,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
             ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
             ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
+            ...(thread.canShare && thread.parentThreadId === null ? [{ key: 'owner', label: 'Change owner', icon: <UserPen size={14} />, onSelect: () => setIsChangingOwner(true), testId: 'thread-menu-owner' }] : []),
             ...(hasLinearTickets && (isIdea || !hasLinearIssues) ? [{ key: 'linear', label: hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
         ],
         [
@@ -561,6 +564,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
                 ? <SnoozePopover open={isSnoozing} onOpenChange={setIsSnoozing} anchor={menuButton} threadId={thread.id} snoozedUntil={snoozedUntil} />
                 : <SnoozeSheet open={isSnoozing} onOpenChange={setIsSnoozing} threadId={thread.id} snoozedUntil={snoozedUntil} />)}
             {canPickProject && <ThreadProjectMenu threadId={thread.id} title={thread.title} current={project.current} open={isPickingProject} onOpenChange={setIsPickingProject} anchor={menuButton} align="end" />}
+            {isChangingOwner && <ChangeOwnerDialog thread={thread} onClose={() => setIsChangingOwner(false)} />}
             {isSharing && <ShareThreadDialog thread={thread} onClose={() => setIsSharing(false)} />}
         </header>
     );

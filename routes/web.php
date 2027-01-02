@@ -189,6 +189,7 @@ use App\Http\Controllers\Threads\ThreadListViewController;
 use App\Http\Controllers\Threads\ThreadLogController;
 use App\Http\Controllers\Threads\ThreadMessageController;
 use App\Http\Controllers\Threads\ThreadNoteController;
+use App\Http\Controllers\Threads\ThreadOwnerController;
 use App\Http\Controllers\Threads\ThreadPeopleController;
 use App\Http\Controllers\Threads\ThreadPlanController;
 use App\Http\Controllers\Threads\ThreadPullRequestController;
@@ -725,6 +726,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.snooze.destroy');
     Route::post('threads/{thread}/claim', ThreadClaimController::class)
         ->name('threads.claim');
+    Route::put('threads/{thread}/owner', ThreadOwnerController::class)
+        ->name('threads.owner.update');
     Route::put('threads/{thread}/draft', ThreadDraftController::class)
         ->middleware('throttle:120,1')
         ->name('threads.draft.update');

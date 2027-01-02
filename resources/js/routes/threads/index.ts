@@ -33,6 +33,7 @@ import newMethodCa2948 from './new'
 import project from './project'
 import views from './views'
 import snooze from './snooze'
+import owner from './owner'
 import draft from './draft'
 import title from './title'
 import sharedFiles from './shared-files'
@@ -1788,7 +1789,7 @@ repositorySetup.head = (options?: RouteQueryOptions): RouteDefinition<'head'> =>
 })
 
 /**
-* @see routes/web.php:1004
+* @see routes/web.php:1007
 * @route '/threads/{unknownThread}'
 */
 export const unknown = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1802,7 +1803,7 @@ unknown.definition = {
 } satisfies RouteDefinition<["get","head"]>
 
 /**
-* @see routes/web.php:1004
+* @see routes/web.php:1007
 * @route '/threads/{unknownThread}'
 */
 unknown.url = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -1828,7 +1829,7 @@ unknown.url = (args: { unknownThread: string | number } | [unknownThread: string
 }
 
 /**
-* @see routes/web.php:1004
+* @see routes/web.php:1007
 * @route '/threads/{unknownThread}'
 */
 unknown.get = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -1837,7 +1838,7 @@ unknown.get = (args: { unknownThread: string | number } | [unknownThread: string
 })
 
 /**
-* @see routes/web.php:1004
+* @see routes/web.php:1007
 * @route '/threads/{unknownThread}'
 */
 unknown.head = (args: { unknownThread: string | number } | [unknownThread: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'head'> => ({
@@ -1898,6 +1899,7 @@ const threads = {
     star: Object.assign(star, star),
     snooze: Object.assign(snooze, snooze),
     claim: Object.assign(claim, claim),
+    owner: Object.assign(owner, owner),
     draft: Object.assign(draft, draft),
     title: Object.assign(title, title),
     close: Object.assign(close, close),

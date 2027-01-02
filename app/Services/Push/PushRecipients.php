@@ -33,7 +33,7 @@ class PushRecipients
         $steererIds = $rows->where('kind', TurnMessageKind::Steer)->pluck('author_user_id')->all();
         $noteAuthorIds = $rows->flatMap(fn (ThreadTurnMessage $message): array => array_column($message->note_set['notes'] ?? [], 'authorUserId'))->all();
 
-        $orderedIds = array_values(array_unique(array_filter([$run->driver_user_id, ...$steererIds, ...$noteAuthorIds])));
+        $orderedIds = array_values(array_unique(array_filter(array_map(fn (?int $id): ?int => $run->thread?->standInFor($id) ?? $id, [$run->driver_user_id, ...$steererIds, ...$noteAuthorIds]))));
         $usersById = collect($this->users($orderedIds))->keyBy('id');
 
         return array_values(array_filter(array_map(fn (int $id): ?User => $usersById->get($id), $orderedIds)));
@@ -49,7 +49,7 @@ class PushRecipients
         // In a stack each question goes to the person whose request it belongs to.
         $asker = $this->isInStack($thread) ? app(ActiveRequester::class)->for($thread)?->id : null;
 
-        return $this->users([$asker ?? $this->latestDriverId($thread)]);
+        return $this->users([$thread->standInFor($asker) ?? $this->latestDriverId($thread)]);
     }
 
     /**
@@ -78,7 +78,7 @@ class PushRecipients
         $parent = $child->parent;
         $driverId = $parent === null ? null : $this->latestDriverId($parent);
 
-        return $this->users([app(ActiveRequester::class)->for($child)->id ?? $driverId ?? $child->effectiveOwnerUserId()]);
+        return $this->users([$child->standInFor(app(ActiveRequester::class)->for($child)?->id) ?? $driverId ?? $child->effectiveOwnerUserId()]);
     }
 
     private function isInStack(Thread $thread): bool
@@ -104,7 +104,7 @@ class PushRecipients
 
     private function latestDriverId(Thread $thread): ?int
     {
-        return $thread->runs()->whereNotNull('driver_user_id')->latest('id')->value('driver_user_id');
+        return $thread->standInFor($thread->runs()->whereNotNull('driver_user_id')->latest('id')->value('driver_user_id'));
     }
 
     /**

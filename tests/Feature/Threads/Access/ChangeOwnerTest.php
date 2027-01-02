@@ -1,0 +1,134 @@
+<?php
+
+use App\Enums\RepositoryPermission;
+use App\Enums\TaskStatus;
+use App\Enums\ThreadListFilter;
+use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
+use App\Jobs\RecordThreadStatesJob;
+use App\Models\Repository;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadEvent;
+use App\Models\ThreadShare;
+use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Push\PushRecipients;
+use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadWaits;
+use Illuminate\Support\Facades\Bus;
+use Inertia\Testing\AssertableInertia;
+
+/** A thread that the person started, with one turn that waits for an answer. */
+function changeOwnerThread(User $starter, array $attributes = []): Thread
+{
+    $thread = Thread::factory()->create(['created_by_user_id' => $starter->id, 'owner_user_id' => $starter->id, 'last_activity_at' => now(), ...$attributes]);
+    $task = YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $starter->id, 'author_user_id' => $starter->id, 'responsible_user_id' => $starter->id, 'status' => TaskStatus::AwaitingClarification]);
+    TaskRun::factory()->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Completed, 'driver_user_id' => $starter->id, 'finished_at' => now()]);
+
+    return $thread;
+}
+
+/** @return list<string> */
+function changeOwnerMine(User $user): array
+{
+    $list = ThreadList::for($user, ThreadListFilter::Mine);
+
+    return array_column([...$list['needsYou'], ...$list['threads']], 'id');
+}
+
+beforeEach(function (): void {
+    Bus::fake([RecordThreadStatesJob::class]);
+    $this->jane = User::factory()->create(['name' => 'Jane Cooper']);
+    $this->priya = User::factory()->create(['name' => 'Priya Shah']);
+    $this->sam = User::factory()->create(['name' => 'Sam Lee']);
+    $this->handOver = fn (Thread $thread, User $from, User $to) => $this->actingAs($from)->put(route('threads.owner.update', $thread), ['user_id' => $to->id]);
+});
+
+it('moves the thread and its sub-threads to the new owner, who is asked and told from then on', function () {
+    $thread = changeOwnerThread($this->jane, ['open_questions' => [['id' => 'q1', 'userId' => $this->jane->id, 'runId' => null, 'questions' => [['text' => 'Which one?', 'options' => []]]]]]);
+    $child = Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'brief_by_user_id' => $this->jane->id]);
+
+    ($this->handOver)($thread, $this->jane, $this->priya)->assertRedirect()->assertSessionHasNoErrors();
+
+    $thread->refresh();
+    $task = $thread->tasks()->firstOrFail();
+
+    expect([$thread->owner_user_id, $child->refresh()->owner_user_id, $thread->created_by_user_id])->toBe([$this->priya->id, $this->priya->id, $this->jane->id])
+        ->and([$task->responsible_user_id, $task->responsible_name, $task->started_by_user_id])->toBe([$this->priya->id, 'Priya Shah', $this->jane->id])
+        ->and(changeOwnerMine($this->priya))->toBe([$thread->public_id])
+        ->and(changeOwnerMine($this->jane))->toBe([])
+        ->and(ThreadList::ownerIds($thread))->toBe([$this->priya->id])
+        ->and(ThreadWaits::for(collect([$thread]), $this->priya)[$thread->id])->toMatchArray(['isForViewer' => true])
+        ->and(ThreadWaits::for(collect([$thread]), $this->jane)[$thread->id])->toMatchArray(['isForViewer' => false, 'text' => 'Asks Priya'])
+        ->and($thread->open_questions[0]['userId'])->toBe($this->priya->id)
+        ->and(array_column(app(PushRecipients::class)->forTurn($thread->runs()->firstOrFail()), 'id'))->toBe([$this->priya->id])
+        ->and(array_column(app(PushRecipients::class)->forClarification($thread), 'id'))->toBe([$this->priya->id]);
+
+    $event = ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'action')->sole();
+
+    expect($event->payload['kind'])->toBe('thread.owner_changed')
+        ->and($event->payload['actor']['id'])->toBe($this->jane->id)
+        ->and($event->payload['forPerson']['id'])->toBe($this->priya->id);
+
+    $this->actingAs($this->jane)->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page
+        ->where('thread.ownerName', 'Priya Shah')->where('thread.canShare', false));
+});
+
+it('leaves everybody who handed it on, and comes back to the starter', function () {
+    $thread = changeOwnerThread($this->jane);
+
+    ($this->handOver)($thread, $this->jane, $this->priya);
+    ($this->handOver)($thread, $this->priya, $this->sam);
+
+    expect([changeOwnerMine($this->jane), changeOwnerMine($this->priya), changeOwnerMine($this->sam)])->toBe([[], [], [$thread->public_id]]);
+
+    ($this->handOver)($thread, $this->sam, $this->jane);
+
+    expect([changeOwnerMine($this->jane), changeOwnerMine($this->sam)])->toBe([[$thread->public_id], []])
+        ->and($thread->refresh()->standInFor($this->jane->id))->toBe($this->jane->id);
+});
+
+it('is for the owner, and for anybody while nobody owns a team thread', function () {
+    $thread = changeOwnerThread($this->jane);
+    $private = Thread::factory()->private($this->jane)->create();
+    $ownerless = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null]);
+
+    ($this->handOver)($thread, $this->sam, $this->priya)->assertForbidden();
+    ($this->handOver)($private, $this->sam, $this->priya)->assertNotFound();
+    ($this->handOver)($ownerless, $this->sam, $this->priya)->assertRedirect();
+
+    expect([$thread->refresh()->owner_user_id, $private->refresh()->owner_user_id, $ownerless->refresh()->owner_user_id])->toBe([$this->jane->id, $this->jane->id, $this->priya->id]);
+});
+
+it('keeps a co-owner who took on the change as the responsible person', function () {
+    $thread = changeOwnerThread($this->jane);
+    $thread->tasks()->firstOrFail()->update(['responsible_user_id' => $this->sam->id, 'responsible_name' => 'Sam Lee']);
+
+    ($this->handOver)($thread, $this->jane, $this->priya);
+
+    expect($thread->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id);
+});
+
+it('keeps a private thread private and shares it with the earlier owner', function () {
+    $private = Thread::factory()->private($this->jane)->create();
+    ThreadShare::factory()->create(['thread_id' => $private->id, 'user_id' => $this->priya->id]);
+
+    ($this->handOver)($private, $this->jane, $this->priya)->assertRedirect();
+
+    expect($private->refresh()->visibility)->toBe(ThreadVisibility::Private)
+        ->and($private->owner_user_id)->toBe($this->priya->id)
+        ->and(ThreadShare::query()->where('thread_id', $private->id)->pluck('user_id')->all())->toBe([$this->jane->id]);
+});
+
+it('refuses a person who cannot open the repository of the thread', function () {
+    askGitHubWhoOpensRepositories();
+    $this->jane->forceFill(['github_id' => 101, 'github_login' => 'jane'])->save();
+    $repository = Repository::factory()->create(['slug' => 'acme/notes', 'github_full_name' => 'acme/notes']);
+    letOpen($repository, RepositoryPermission::Write, $this->jane);
+    $thread = changeOwnerThread($this->jane, ['repo' => 'acme/notes']);
+
+    ($this->handOver)($thread, $this->jane, $this->priya)->assertSessionHasErrors(['user_id' => 'Priya Shah cannot open the repository of this thread on GitHub, so they cannot own it.']);
+
+    expect($thread->refresh()->owner_user_id)->toBe($this->jane->id);
+});

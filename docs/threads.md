@@ -140,9 +140,17 @@ You can also get a push alert for these (see [Notifications](notifications.md)).
 
 A thread that Yak starts by itself, for example from an automation, has no owner. Threads for errors are [in Observations](#errors-yak-works-on) instead. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR checks are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
 
-Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
+Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started, or that somebody handed on, names its owner in the header.
 
 To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** under **Filter** in the menu of the title.
+
+### Give a thread to somebody else
+
+The owner of a thread can hand it to a teammate: choose **Change owner** in the **…** menu of the header. Anybody can do it for a team thread without an owner. The list holds who can open the thread's repositories on GitHub.
+
+The thread and its sub-threads move to the new owner's **Mine** and leave yours. From then on Yak asks the new owner and tells them when a turn ends, also for what you asked. The awake sandboxes count for them, and a pull request that opens later is assigned to them on GitHub. An open pull request can keep its assignee, so check that one on GitHub. You stay the person who started the thread, and its Claude account does not change. You keep access to a private thread, as a person it is shared with; the new owner can take that away.
+
+To hand over many threads at once, ask Yak in a thread or Claude Code on your computer, for example "make Jane the owner of the threads I started in the last two hours". Claude finds them with `find_threads` and changes up to 50 in one call of `assign_thread_owner`.
 
 ### Errors Yak works on
 

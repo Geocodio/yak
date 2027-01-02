@@ -490,8 +490,7 @@
     }
   },
   "find_threads": {
-    "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. At most 20 results. Follow with read_thread for one result.",
-    "alwaysLoad": false,
+    "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time, such as a batch to hand over with assign_thread_owner. At most 50 results. Follow with read_thread for one result.",
     "inputSchema": {
       "properties": {
         "query": {
@@ -527,14 +526,19 @@
           "description": "Only the other threads of the project that this thread is in.",
           "type": "boolean"
         },
+        "started_by_me_since": {
+          "description": "Only threads that the person of this turn started at this time or later, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.",
+          "type": "string"
+        },
         "limit": {
           "minimum": 1,
-          "maximum": 20,
+          "maximum": 50,
           "type": "integer"
         }
       },
       "type": "object"
-    }
+    },
+    "alwaysLoad": false
   },
   "read_thread": {
     "description": "Read one thread that find_threads returned or the person named: its summary, its messages or its errors, cut at 32 KB. Read only. A private thread cannot be read unless everybody who sees this thread can also see it; then you get a short sentence instead.",
@@ -1967,5 +1971,31 @@
         "file"
       ]
     }
+  },
+  "assign_thread_owner": {
+    "description": "Make another person the owner of one or more threads. The new owner gets them in their list, and Yak asks and tells that person from then on; sub-threads follow. Only the owner can do this, or anybody for a team thread that nobody owns. Call it only when the person of this turn asked for it in their own message. Get the ids from find_threads, for example with started_by_me_since. The answer has one line per thread, and a thread that fails does not stop the others.",
+    "inputSchema": {
+      "properties": {
+        "threads": {
+          "description": "Ids of the threads.",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "owner": {
+          "description": "The new owner: their name in Yak, or their email address.",
+          "type": "string"
+        }
+      },
+      "type": "object",
+      "required": [
+        "threads",
+        "owner"
+      ]
+    },
+    "alwaysLoad": false
   }
 }

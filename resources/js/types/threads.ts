@@ -54,7 +54,7 @@ export type ThreadData = {
     canShare: boolean;
     /** Yak started the thread and nobody owns it yet; absent on any other thread. */
     canClaim?: true;
-    /** Who took on a thread that Yak started; absent while nobody did, and on a thread that a person started. */
+    /** Who owns a thread that Yak started or that somebody handed on; absent while nobody does, and on a thread that its starter still owns. */
     ownerName?: string;
     isStarred: boolean;
     /** Until when the person snoozed the thread; absent while it is not snoozed. */
