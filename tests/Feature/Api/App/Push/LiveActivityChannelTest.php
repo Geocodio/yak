@@ -20,6 +20,7 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Queue;
 use Tests\Support\ContractFixture;
 
 function channelPath(Thread $thread): string
@@ -199,3 +200,17 @@ it('reports a refusal to delete without the channel id, and retries when Apple i
 
     $job->handle(app(ApnsClient::class), app(ApnsConfig::class));
 });
+
+it('tries a refused delete again a day later when the thread let go of the channel', function (?string $column, bool $isRepeated) {
+    Exceptions::fake();
+    Queue::fake();
+    $this->thread->forceFill(['live_activity_channel' => $column])->save();
+    $this->apple = fn () => Http::response(['reason' => 'InternalServerError'], 400);
+
+    app()->call([new DeleteLiveActivityChannelJob($this->thread->id, 'old-channel'), 'handle']);
+
+    Queue::assertPushed(DeleteLiveActivityChannelJob::class, $isRepeated ? 1 : 0);
+    if ($isRepeated) {
+        Queue::assertPushed(DeleteLiveActivityChannelJob::class, fn ($job): bool => $job->channelId === 'old-channel' && now()->diffInHours($job->delay) > 23);
+    }
+})->with(['no channel' => [null, true], 'a newer channel' => ['newer-channel', true], 'still this channel' => ['old-channel', false]]);

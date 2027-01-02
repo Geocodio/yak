@@ -45,7 +45,11 @@ class DeleteLiveActivityChannelJob implements ShouldQueueAfterCommit
                     return;
                 }
 
-                // The column stays, so the daily prune retries this delete.
+                // While the column holds the channel, the daily prune retries this delete. Nothing else knows a channel that its thread let go of.
+                if (Thread::withoutGlobalScopes()->whereKey($this->threadId)->where('live_activity_channel', $this->channelId)->doesntExist()) {
+                    self::dispatch($this->threadId, $this->channelId)->delay(now()->addDay());
+                }
+
                 report(new RuntimeException("APNs refused to delete a live activity channel: status {$response->status}, reason " . ($response->reason ?? 'none') . '.'));
 
                 return;
