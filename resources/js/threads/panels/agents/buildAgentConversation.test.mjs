@@ -42,6 +42,12 @@ test('a message sits where Yak passed it on, and one that waits is last', () => 
     assert.deepEqual(shape(entries), ['steps:Ran 1 command', 'person:Message 1', 'steps:live:Ran 1 command', 'person:Message 2:waiting']);
 });
 
+test('a person has the initials of the first and the last word of the name', () => {
+    const initials = (authorName) => build([], [{ ...message(1, null), authorName }])[0].message.authorInitials;
+
+    assert.deepEqual(['Ada King Lovelace', 'Jane Cooper', 'ada', null].map(initials), ['AL', 'JC', 'A', 'Y']);
+});
+
 test('a follow-up of Yak stands where the agent went on', () => {
     const followUp = { sequence: 4, at: at(4), entry: { role: 'user', kind: 'steer', text: 'Also check **empty** owners.' } };
     const prompt = { sequence: 1, at: at(1), entry: { role: 'user', kind: 'prompt', uuid: 'u1', text: 'Review the import.' } };

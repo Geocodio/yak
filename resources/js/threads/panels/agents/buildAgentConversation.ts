@@ -32,13 +32,20 @@ export function agentFeedStatus(feed: AgentFeed, entries: AgentEntry[]): 'loadin
 /** The message id of a follow-up starts with this, so the view knows it is Yak that speaks. */
 export const FOLLOW_UP_PREFIX = 'agent-follow-up-';
 
+/** The first letters of the first and the last word, the same rule as `User::initialsOf()` on the server. */
+function initialsOf(name: string): string {
+    const words = name.trim().split(/\s+/);
+
+    return [words[0], ...words.slice(1).slice(-1)].map((word) => word.charAt(0).toUpperCase()).join('');
+}
+
 function asThreadMessage(id: string, message: Pick<ThreadAgentMessage, 'text' | 'authorName' | 'sentAt'>): ThreadMessage {
     return {
         id,
         uuid: id,
         text: message.text,
         authorName: message.authorName ?? 'You',
-        authorInitials: (message.authorName ?? 'You').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join(''),
+        authorInitials: initialsOf(message.authorName ?? 'You'),
         via: null,
         isReply: false,
         isRetry: false,
