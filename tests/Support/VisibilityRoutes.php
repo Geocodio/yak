@@ -94,6 +94,7 @@ class VisibilityRoutes
         'threads.claude.try-now' => ['POST', '/threads/{thread}/claude/try-now'],
         'threads.continue' => ['POST', '/threads/{thread}/continue'],
         'threads.restore.retry' => ['POST', '/threads/{thread}/restore/retry'],
+        'threads.rebuild-elsewhere' => ['POST', '/threads/{thread}/rebuild-elsewhere'],
         'threads.repositories.update' => ['PATCH', '/threads/{thread}/repositories/{repository}', ['role' => 'context'], 302],
         'threads.repositories.retry' => ['POST', '/threads/{thread}/repositories/{repository}/retry', [], 302],
         'threads.repository-access.ask' => ['POST', '/threads/{thread}/repository-access/ask', ['repo' => 'acme/docs'], 302],
@@ -115,6 +116,10 @@ class VisibilityRoutes
         'threads.review-questions.draft' => ['PUT', '/threads/{thread}/review-questions/999999/draft', ['step' => 's1', 'choices' => []], 404],
         'threads.review-questions.send' => ['POST', '/threads/{thread}/review-questions/999999/send', ['version' => 1], 404],
         'threads.review-items' => ['POST', '/threads/{thread}/review-items', ['repo' => 'example/web', 'number' => 12, 'key' => 'finding:1', 'action' => 'fix'], 404],
+        'threads.feedback.reply' => ['POST', '/threads/{thread}/feedback/reply', ['repo' => 'example/web', 'number' => 12, 'key' => 'thread:1', 'body' => 'Thanks'], 404],
+        'threads.feedback.choose' => ['POST', '/threads/{thread}/feedback/choose', ['repo' => 'example/web', 'number' => 12, 'clash' => 'a', 'login' => null], 404],
+        'threads.feedback.ask-again' => ['POST', '/threads/{thread}/feedback/ask-again', ['repo' => 'example/web', 'number' => 12, 'login' => 'sam'], 404],
+        'threads.feedback.sync' => ['POST', '/threads/{thread}/feedback/sync', ['repo' => 'example/web', 'number' => 12], 404],
         'threads.review-loop' => ['POST', '/threads/{thread}/review-loop', ['repo' => 'example/web', 'number' => 12, 'action' => 'fix_all'], 404],
         'threads.review-items.take-off' => ['POST', '/threads/{thread}/review-items/999999/take-off', [], 404],
         'threads.review-items.reply.update' => ['PUT', '/threads/{thread}/review-items/999999/reply', ['body' => 'Thanks'], 404],
@@ -151,6 +156,7 @@ class VisibilityRoutes
         'threads.run-next' => ['POST', '/threads/{thread}/run-next'],
         'threads.rerun' => ['POST', '/threads/{child}/rerun'],
         'threads.ci.rerun' => ['POST', '/threads/{thread}/ci/rerun'],
+        'threads.ci.sync-branch' => ['POST', '/threads/{thread}/ci/sync-branch'],
         'threads.settings.reset' => ['POST', '/threads/{thread}/settings/reset'],
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],
@@ -291,7 +297,7 @@ class VisibilityRoutes
             'settings.video', 'settings.video.update', 'settings.video.logo.destroy', 'settings.video.reset', 'settings.video.sample',
             'settings.limits', 'settings.limits.update', 'settings.limits.reset',
             // One server and its template copies, with the totals that the swept servers.index shows; ServersPageTest covers that members see no repository name.
-            'servers.show', 'servers.copies.retry',
+            'servers.show', 'servers.copies.retry', 'servers.settings.update', 'servers.drain.store', 'servers.drain.destroy',
             // Review settings and the answers to the weekly tuning suggestions: admin pages, no thread data.
             'settings.pr-review', 'settings.pr-review.update', 'settings.pr-review.reset', 'pr-reviews.suggestions.apply', 'pr-reviews.suggestions.apply-prompts', 'pr-reviews.suggestions.dismiss', 'pr-reviews.suggestions.open-pull-request',
             // A rating of a finding of a review: written for the person who rates, no thread data comes back.
@@ -372,6 +378,9 @@ class VisibilityRoutes
             // Host-only protocol for the broker and the CLI behind the session-store token: no signed-in user exists to filter for.
             'session-store.append', 'session-store.checkpoint', 'session-store.file', 'session-store.files',
             'session-store.length', 'session-store.read', 'session-store.tree',
+            // Build Mac protocol behind a Mac's own token: no signed-in person exists to filter for. A run is found only for
+            // the Mac that claimed it; MacApiTest covers another Mac and every other token.
+            'mac.report', 'mac.runs.files', 'mac.runs.log', 'mac.runs.results', 'mac.runs.finish',
             ...self::groupNames('global'),
         ];
     }

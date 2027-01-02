@@ -6,11 +6,12 @@ import { flushSync } from 'react-dom';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
 import { useAttachmentDraft } from '@/components/attachments/useAttachmentDraft';
+import { Land } from '@/land/Land';
+import { askPlace } from '@/land/landShape';
 import { useContentEntrance } from '@/lib/useContentEntrance';
 import { isPageBlocked } from '@/commandPalette/ShortcutListener';
 import { useKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { claudeAccounts } from '@/routes/settings';
-import { AskLandscape } from './AskLandscape';
 import { ask, closeConversation, draftWork, fillTaken, readAgain, useAsk, type AskPage, type Upload } from './askStore';
 import { dayLabel, isWork, shortAnswer } from './askText';
 import { Exchange, UnsentExchange } from './Exchange';
@@ -222,7 +223,7 @@ export function AskConversation({ isClosing }: { isClosing: boolean }) {
 
     return (
         <section aria-label="Your conversation with Yak" inert={isClosing} className="ask-room absolute inset-0 flex flex-col overflow-hidden bg-paper" style={{ paddingBottom: keyboard > 0 ? `${keyboard + 8}px` : undefined }} data-testid="ask-conversation">
-            <AskLandscape isThinking={isThinking} />
+            <Land place={askPlace} isPassing={isThinking} testId="ask-land" />
             <div
                 ref={scroller}
                 className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain pt-[env(safe-area-inset-top)] outline-none"

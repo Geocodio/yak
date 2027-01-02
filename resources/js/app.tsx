@@ -10,6 +10,7 @@ import { keepOutbox } from '@/threads/outbox/useOutbox';
 import type { SharedProps } from '@/types/shared';
 import * as Sentry from '@sentry/react';
 import { desktopBridge } from '@/lib/desktop';
+import { INERTIA_NEVER_STARTS_THE_BAR_MS, startProgressBarForShownVisits } from '@/lib/progressBar';
 import { installPointerFocus } from '@/lib/pointerFocus';
 import { installKeyboardOffset } from '@/lib/useKeyboardOffset';
 import { initSentry } from '@/lib/sentry';
@@ -161,6 +162,8 @@ if (!/YakApp\/|YakDesktop\//.test(navigator.userAgent)) {
     }
 }
 
+startProgressBarForShownVisits();
+
 createInertiaApp({
     title: (title) => (title ? `${title} · ${appName}` : appName),
     resolve: (name) => pages[`./pages/${name}.tsx`]().then((module) => module.default),
@@ -196,8 +199,6 @@ createInertiaApp({
         );
     },
     defaults: { visitOptions },
-    // A short delay keeps fast visits from flashing the bar, while a slow
-    // phone round trip still shows it well before a second tap.
     // A look with another theme sets `--loading-bar` to its accent.
-    progress: { color: 'var(--loading-bar, #c4643a)', delay: 100 },
+    progress: { color: 'var(--loading-bar, #c4643a)', delay: INERTIA_NEVER_STARTS_THE_BAR_MS },
 });

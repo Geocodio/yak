@@ -13,17 +13,21 @@ it('does not share top-level helper functions between test files', function () {
         }
     }
 
-    $violations = [];
-    foreach ($files as $definingPath => $source) {
+    // Every file is read once for definitions and once for calls: a search per function outgrows the time limit.
+    $definitions = [];
+    foreach ($files as $path => $source) {
         preg_match_all('/^function\s+(\w+)\s*\(/m', $source, $matches);
         foreach ($matches[1] as $name) {
-            foreach ($files as $callerPath => $callerSource) {
-                if ($callerPath === $definingPath) {
-                    continue;
-                }
-                if (preg_match('/(?<![\w>:$])' . $name . '\s*\(/', $callerSource)) {
-                    $violations[] = "{$name}() is defined in {$definingPath} but called from {$callerPath}";
-                }
+            $definitions[$name][] = $path;
+        }
+    }
+
+    $violations = [];
+    foreach ($files as $callerPath => $source) {
+        preg_match_all('/(?<![\w>:$])(\w+)\s*\(/', $source, $matches);
+        foreach (array_unique($matches[1]) as $name) {
+            foreach (array_diff($definitions[$name] ?? [], [$callerPath]) as $definingPath) {
+                $violations[] = "{$name}() is defined in {$definingPath} but called from {$callerPath}";
             }
         }
     }

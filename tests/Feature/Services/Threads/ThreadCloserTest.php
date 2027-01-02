@@ -8,9 +8,9 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
 use App\Events\TurnFailed;
-use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\ThreadSandboxNotDestroyed;
 use App\Jobs\AfterTurn\FinishFollowUpTurnJob;
+use App\Jobs\Sandboxes\DeleteUnnamedSandboxJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -45,7 +45,7 @@ function openThreadWithSandbox(array $attributes = []): Thread
     return $thread;
 }
 
-it('destroys the sandbox, marks the thread closed and forgets its channel', function () {
+it('destroys the sandbox, marks the thread closed once and forgets its channel', function () {
     $thread = openThreadWithSandbox();
 
     app(ThreadCloser::class)->close($thread, 'pr_merged');
@@ -57,6 +57,13 @@ it('destroys the sandbox, marks the thread closed and forgets its channel', func
         ->and($thread->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
         ->and(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed)
         ->and(app(BrokerStreams::class)->channels('threads:'))->not->toContain("threads:{$thread->id}");
+
+    $closedAt = $thread->closed_at;
+    $this->travel(1)->hour();
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    expect($thread->refresh()->close_reason)->toBe('pr_merged')
+        ->and($thread->closed_at->equalTo($closedAt))->toBeTrue();
 });
 
 it('stops, closes and deletes a thread of another server on the channel of that server', function () {
@@ -76,12 +83,12 @@ it('stops, closes and deletes a thread of another server on the channel of that 
     app(ThreadCloser::class)->close($closed, 'manual');
     app(ThreadDeleter::class)->delete($deleted);
 
-    // The plain channels stand for threads of the main server that have the same number.
+    // The channel on the main server goes too: the next runner there counts its lines from a new clock.
     expect($streams->channels('threads:'))
         ->not->toContain("threads:{$closed->id}@runner-1")
         ->not->toContain("threads:{$deleted->id}@runner-1")
-        ->toContain("threads:{$closed->id}")
-        ->toContain("threads:{$deleted->id}");
+        ->not->toContain("threads:{$closed->id}")
+        ->not->toContain("threads:{$deleted->id}");
 });
 
 /** A sub-thread whose copy on another server could not be deleted, so it waits with the name of that container. */
@@ -105,26 +112,16 @@ it('deletes the leftover copy on another server when the waiting sub-thread is c
     expect($child->fresh()?->status)->toBe($action === 'close' ? ThreadStatus::Closed : null);
 })->with(['close', 'delete']);
 
-it('keeps the row of a waiting sub-thread while the leftover copy cannot be deleted', function () {
+it('leaves a leftover copy that cannot be deleted now to a job, with the server and the name of the container', function () {
+    Queue::fake([DeleteUnnamedSandboxJob::class]);
     Process::fake();
     $child = childWithUndeletedCopy();
 
-    expect(fn () => app(ThreadDeleter::class)->delete($child))->toThrow(SandboxServerUnreachable::class)
-        ->and($child->fresh()->sandbox_container)->toBe('yak-thread-77')
-        ->and($child->fresh()->queued_for_slot_at)->not->toBeNull();
-});
+    app(ThreadDeleter::class)->delete($child);
 
-it('is idempotent', function () {
-    $thread = openThreadWithSandbox();
-    $closer = app(ThreadCloser::class);
-
-    $closer->close($thread, 'manual');
-    $closedAt = $thread->refresh()->closed_at;
-    $this->travel(1)->hour();
-    $closer->close($thread, 'pr_merged');
-
-    expect($thread->refresh()->close_reason)->toBe('manual')
-        ->and($thread->closed_at->equalTo($closedAt))->toBeTrue();
+    Process::assertNothingRan();
+    expect($child->fresh())->toBeNull();
+    Queue::assertPushed(DeleteUnnamedSandboxJob::class, fn (DeleteUnnamedSandboxJob $job): bool => [$job->server, $job->container] === ['runner-1', 'yak-thread-77']);
 });
 
 /**
@@ -162,17 +159,7 @@ it('kills the runner of a thread that something still works in', function () {
     expect(array_column(app(BrokerStreams::class)->commands("threads:{$thread->id}"), 'type'))->toBe(['interrupt', 'kill']);
 });
 
-it('ends agents that run on after the reply, so the sandbox is destroyed', function () {
-    $thread = openThreadWithSandbox();
-    ThreadAgent::factory()->create(['thread_id' => $thread->id]);
-
-    app(ThreadCloser::class)->close($thread, 'manual');
-
-    expect($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
-        ->and(ThreadAgent::hasRunning($thread->id))->toBeFalse();
-});
-
-it('does not announce a reply that was held back for the agents it ends', function () {
+it('ends agents that run on after the reply and does not announce the reply held back for them', function () {
     Queue::fake();
     $thread = openThreadWithSandbox();
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
@@ -182,7 +169,9 @@ it('does not announce a reply that was held back for the agents it ends', functi
     app(ThreadCloser::class)->close($thread, 'manual');
 
     Queue::assertNotPushed(FinishFollowUpTurnJob::class);
-    expect($run->refresh()->completion_dispatched_at)->toBeNull();
+    expect($run->refresh()->completion_dispatched_at)->toBeNull()
+        ->and($thread->refresh()->sandbox_state)->toBe(ThreadSandboxState::Destroyed)
+        ->and(ThreadAgent::hasRunning($thread->id))->toBeFalse();
 });
 
 it('deletes a thread whose turn is still running, open or closed', function (ThreadStatus $status) {
@@ -218,29 +207,23 @@ dataset('ways a thread goes away', [
     }],
 ]);
 
-it('announces the turn it ends as a removal, on which no work starts', function (Closure $goesAway) {
-    [$thread, $run] = threadWaitingInItsTurn();
+it('announces the turn it ends as a removal and only updates the card of the sub-thread', function (Closure $goesAway) {
+    $root = openThreadWithSandbox();
+    [$child, $run] = threadWaitingInItsTurn(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
     $announced = [];
     Event::listen(TurnFailed::class, function (TurnFailed $event) use (&$announced): void {
         $announced[] = [$event->run->id, $event->isRemoval];
     });
+    // No work starts on a removal, and the parent hears nothing else.
     $this->mock(ThreadEventSource::class)->shouldReceive('closed')->shouldNotReceive('failed');
     $this->mock(QueuedMessageRunner::class)->shouldNotReceive('afterTurn');
-
-    $goesAway($thread);
-
-    expect($announced)->toBe([[$run->id, true]])
-        ->and(app(SandboxManager::class)->state($thread))->toBe(ThreadSandboxState::Destroyed);
-})->with('ways a thread goes away');
-
-it('updates the card of a removed sub-thread and tells its parent nothing else', function (Closure $goesAway) {
-    $root = openThreadWithSandbox();
-    [$child] = threadWaitingInItsTurn(['parent_thread_id' => $root->id, 'root_thread_id' => $root->id]);
     $this->mock(ChildOutcomeRecorder::class)->shouldNotReceive('recordFailed');
     $cards = $this->spy(ChildCardPublisher::class);
 
     $goesAway($child);
 
+    expect($announced)->toBe([[$run->id, true]])
+        ->and(app(SandboxManager::class)->state($child))->toBe(ThreadSandboxState::Destroyed);
     $cards->shouldHaveReceived('publish')->withArgs(fn (Thread $published): bool => $published->is($child));
 })->with('ways a thread goes away');
 

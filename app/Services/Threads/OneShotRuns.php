@@ -310,6 +310,9 @@ class OneShotRuns
      */
     private function containerIp(string $containerName): string
     {
-        return SandboxAddress::fromIpAddr($this->sandbox->run($containerName, SandboxAddress::command(), timeout: 10, asRoot: true)->output());
+        return $this->servers->ownAddress(
+            SandboxReference::parse($containerName)->server,
+            SandboxAddress::fromIpAddr($this->sandbox->run($containerName, SandboxAddress::command(), timeout: 10, asRoot: true)->output()),
+        );
     }
 }

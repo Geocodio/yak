@@ -152,7 +152,7 @@ test('keeps an earlier version open while a new version arrives', async ({ yak, 
     await page.getByTestId('shared-file-version-2').click();
 
     yak.props.sharedFiles[0].versions.push({ version: 4, anchorSequence: 6, createdAt: '2026-03-02T09:31:00+00:00', sizeBytes: 0, askedBy: [] });
-    await page.clock.fastForward(10_000);
+    await yak.announceChange();
 
     await expect(page.getByTestId('shared-file-version-pill')).toHaveText('Version 2 of 4');
     await expect(page.getByTestId('output-frame')).toHaveAttribute('src', /version=2/);
@@ -275,9 +275,9 @@ test('keeps a draft open while a new version arrives, then shows the new version
     await frameOf(page).locator('body').evaluate(() => window.scrollTo(0, 600));
     await expect.poll(() => frameOf(page).locator('body').evaluate(() => window.scrollY)).toBe(600);
 
-    // The next poll of the page's shared files brings version 3.
+    // The next read of the page's shared files brings version 3.
     yak.props.sharedFiles[0].versions.push({ version: 3, anchorSequence: 6, createdAt: '2026-03-02T09:31:00+00:00', sizeBytes: 0, askedBy: [] });
-    await page.clock.fastForward(10_000);
+    await yak.announceChange();
     await expect(page.getByTestId('shared-file-version-pill')).toHaveText(/Version 3/);
 
     await expect(page.getByTestId('note-editor')).toBeVisible();

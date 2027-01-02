@@ -126,10 +126,9 @@ it('never lets the bearer token or a git credential reach stored or emitted data
         'files' => collect(File::allFiles($storePath))->map(fn ($file): string => (string) file_get_contents($file->getPathname()))->implode("\n"),
     ];
 
-    foreach ($dumps as $name => $text) {
-        expect($text)->not->toContain($token, "token in {$name}")
-            ->not->toContain('ghp_SuperSecretCredential', "credential in {$name}")
-            ->not->toContain(LEAK_EMAIL, "git email in {$name}");
+    // toContain() takes every argument as a needle, so each secret gets its own map and the failure names the place.
+    foreach ([$token, 'ghp_SuperSecretCredential', LEAK_EMAIL] as $secret) {
+        expect(array_keys(array_filter($dumps, fn (string $text): bool => str_contains($text, $secret))))->toBe([]);
     }
 
     expect(Teleport::query()->where('state', TeleportState::Failed->value)->value('failure_message'))->toContain('[redacted]');

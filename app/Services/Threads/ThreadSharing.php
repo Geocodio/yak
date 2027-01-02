@@ -71,6 +71,7 @@ class ThreadSharing
 
         $this->syncSandboxKeys($root);
         $this->settleAccessRequests($root, $actor);
+        ThreadPageRevision::bumpFamily($root->id);
     }
 
     /**
@@ -143,9 +144,7 @@ class ThreadSharing
                 $root->update(['owner_user_id' => $actor->id]);
 
                 // The open pages of the thread and its sub-threads still offer it to everybody.
-                foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
-                    ThreadPageRevision::bump($threadId);
-                }
+                ThreadPageRevision::bumpFamily($root->id);
             }
 
             return $root->owner_user_id ?? $root->created_by_user_id;

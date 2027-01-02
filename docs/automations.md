@@ -21,7 +21,7 @@ The card in the thread shows when the automation starts, where it works, what it
 2. **Who is it for?** See [Who it is for](#who-it-is-for).
 3. **The time.** A time in your request is in your local time, unless you named another time zone.
 
-Press **Turn on** when it is right, or **Ask for changes** to have Yak change the same card. Nothing runs before you turn it on. If the card changed after you opened it, Yak does not turn it on and asks you to look again. The automation acts as the person who turned it on.
+Press **Turn on** when it is right, or **Ask for changes** to have Yak change the same card. Press **Dismiss** if you do not want it: the draft is deleted, and you can ask Yak to propose it again. Nothing runs before you turn it on. If the card changed after you opened it, Yak does not turn it on and asks you to look again. The automation acts as the person who turned it on.
 
 ## Who it is for
 
@@ -66,7 +66,7 @@ A time that a clock change skips runs just after it. A time that a clock change 
 
 **Only when** narrows the events by label, changed files, author or CI job. A filter is there only when every event you picked has that value. One matching value is enough.
 
-**Runs** sets how often: **Each time**, **Hourly** or **Daily**. It starts at the team default, which is daily unless an admin changed it. One run takes at most 50 events, and the rest wait for the next one. Up to 500 events wait for one automation, for at most 7 days. Your daily digest says how many were dropped. Turning the automation off, or changing what starts it, drops the events that wait.
+**Runs** sets how often: **Each time**, **Hourly** or **Daily**. It starts at the team default, which is daily unless an admin changed it. One run takes at most 50 events, and the rest wait for the next one. Up to 500 events wait for one automation, for at most 7 days. The daily digest says how many were dropped. Turning the automation off, or changing what starts it, drops the events that wait.
 
 An automation never wakes itself. When automations wake each other, the chain stops after three links, or as soon as one would run a second time.
 
@@ -149,6 +149,8 @@ If a run writes too much, Yak keeps the old notes and tells the person who set t
 | **After you say so** | The run writes a draft. You press **Start** or **Skip**. A draft that nobody answers expires after 7 days. |
 | **Never** | The run only reports. |
 
+When a run only wrote drafts, its own thread closes, because the drafts wait on the Automations page. The thread stays open when somebody wrote in it or starred it, when it changed code, when it shared a file, or when it holds the report of an earlier run.
+
 A run does not start work that already has an open thread or a waiting draft. It also does not repeat work whose PR was closed without merging in the last 30 days. A run in a public repository starts threads only in that repository. A run in a private repository never starts one in a public repository.
 
 **Questions.** A run can ask you something in its thread. You get a message, and the next run waits for your answer. After 7 days Yak takes the sensible choice and writes it in memory.
@@ -191,7 +193,9 @@ Each row shows the last 24 runs as a strip, oldest on the left:
 
 The same problem again adds to the thread that is already open. When the automation acts for somebody else since, or that thread is open to other people than the automation is for now, a new thread starts.
 
-Once a day, at 08:00 at first, you get a digest when there is something to say: what needs you, what happened, how many runs were quiet and which events were dropped. Pick the time, and whether it also goes to Slack or email, under Settings > **Automation limits**.
+The number on the lightning bolt in the sidebar is how many things need you, in the automations that you set up or that tell you. On a phone it is under **More**. What waits in a teammate's automation shows on the page, but not in the number.
+
+If you want a daily digest too, turn it on under Settings > **Automation limits** and pick Slack or email, and a time. It counts what needs you and what happened, and lists failed runs, quiet runs and dropped events for each automation. A day with nothing to say sends nothing.
 
 In a thread you can ask Yak which automations there are, what one did, or to run one now.
 

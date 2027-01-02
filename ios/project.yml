@@ -36,6 +36,9 @@ targets:
       - path: Shared/LiveActivity
       - path: Shared/Share
       - path: Shared/Widgets
+      - path: Shared/Land
+      - path: ../resources/js/land/land.json
+        buildPhase: resources
     dependencies:
       - package: YakKit
     settings:
@@ -62,7 +65,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: $(YAK_BUNDLE_ID)
             CFBundleURLSchemes: [yak]
-        UILaunchScreen: {}
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         # A pane of a thread can open in a window of its own.
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true

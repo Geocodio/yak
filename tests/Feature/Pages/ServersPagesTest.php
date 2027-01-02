@@ -1,14 +1,22 @@
 <?php
 
+use App\Enums\PlacementReason;
+use App\Enums\TaskMode;
+use App\Enums\TaskStatus;
 use App\Enums\TemplateCopyStatus;
+use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadSandboxState;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Models\Thread;
+use App\Models\ThreadPlacement;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Sandboxes\TemplateCopies;
+use App\Services\Threads\ThreadPublishGuard;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
@@ -99,8 +107,31 @@ it('saves the page of one server', function (): void {
 it('saves all servers', function (): void {
     savedCopies('runner-1');
     savedCopies('runner-2');
+    SandboxServer::factory()->create(['name' => 'runner-1', 'accepts_threads' => true, 'awake_cap' => 14]);
+    Thread::factory()->create(['owner_user_id' => $this->jane->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-9']);
 
     savedServers('servers');
+});
+
+it('saves all servers with the routes of threads', function (): void {
+    savedCopies('runner-1');
+    savedCopies('runner-2');
+    SandboxServer::factory()->create(['name' => 'runner-1', 'accepts_threads' => true, 'awake_cap' => 1]);
+    Thread::factory()->create(['owner_user_id' => $this->jane->id, 'sandbox_state' => ThreadSandboxState::Running, 'sandbox_host' => 'runner-1', 'sandbox_container' => 'yak-thread-9']);
+    config(['yak.threads.awake_cap' => 3]);
+    $routed = fn (string $title, array $placement, array $thread = []): ThreadPlacement => ThreadPlacement::factory()
+        ->for(Thread::factory()->create(['title' => $title, 'repo' => 'acme/shop', 'owner_user_id' => $this->jane->id, ...$thread]))
+        ->create(['created_at' => now()->subMinutes(20), ...$placement]);
+    $routed('Update the invoice template', ['server' => 'local', 'reason' => PlacementReason::OnlyOption, 'compared' => [
+        ['server' => 'local', 'awake' => 3, 'cap' => 10, 'cpu' => 22, 'memory' => 48, 'full' => 48, 'result' => 'Chosen'],
+        ['server' => 'runner-1', 'awake' => 0, 'cap' => 14, 'cpu' => null, 'memory' => null, 'full' => null, 'result' => 'No answer'],
+        ['server' => 'runner-2', 'awake' => 0, 'cap' => 10, 'cpu' => 34, 'memory' => 47, 'full' => 47, 'result' => 'Takes no threads'],
+    ]]);
+    $routed('Write the export tests', ['reason' => PlacementReason::Parent, 'compared' => []], ['parent_thread_id' => Thread::query()->value('id')]);
+    $routed('Add CSV export to the orders page', []);
+    Thread::factory()->create(['title' => 'Translate the checkout', 'repo' => 'acme/shop', 'owner_user_id' => $this->jane->id, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox, 'blocked_at' => now()->subMinutes(2)]);
+
+    savedServers('servers-routing');
 });
 
 it('saves all servers with problems', function (): void {
@@ -129,6 +160,23 @@ it('saves a runner with a failed copy', function (): void {
     ActionRun::factory()->create(['subject_type' => $copy->getMorphClass(), 'subject_id' => $copy->id, 'kind' => 'template-copy', 'status' => 'failed', 'message' => $copy->error, 'finished_at' => now()]);
 
     savedServers('server-failed', 'runner-1');
+});
+
+it('saves a runner that drains', function (): void {
+    savedCopies('runner-1');
+    SandboxServer::factory()->draining()->create(['name' => 'runner-1', 'accepts_threads' => true]);
+    $sandbox = fn (int $number, array $attributes = []): Thread => Thread::factory()->create([
+        'sandbox_host' => 'runner-1', 'sandbox_container' => "yak-thread-1{$number}", 'sandbox_state' => ThreadSandboxState::Paused, 'title' => 'Sort the list of orders', ...$attributes,
+    ]);
+    $sandbox(1, ['sandbox_state' => ThreadSandboxState::Running, 'lock_holder' => ThreadLockHolder::Sandbox]);
+    $sandbox(2);
+    $sandbox(3, ['sandbox_state' => ThreadSandboxState::Stopped]);
+    $failed = $sandbox(4, ['title' => 'Fix the invoice export', 'last_activity_at' => now()->subHour()]);
+    Cache::put("wip-preserver:failure:{$failed->id}", ['text' => 'WIP push failed (exit 1): the branch is protected', 'pushed' => []]);
+    $sandbox(5, ['visibility' => 'private', 'owner_user_id' => $this->priya->id, 'sandbox_state' => ThreadSandboxState::Stopped, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE]);
+    YakTask::factory()->create(['mode' => TaskMode::Review, 'status' => TaskStatus::Running, 'sandbox_host' => 'runner-1']);
+
+    savedServers('server-draining', 'runner-1');
 });
 
 it('saves a runner that is down', function (): void {

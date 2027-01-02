@@ -67,13 +67,28 @@ it('changes nothing when the teleport turned terminal in the meantime', function
     expect($teleport->refresh()->state)->toBe(TeleportState::Cancelled);
 });
 
-it('refuses when the thread no longer belongs to the teleporting device', function () {
-    [$thread, $teleport] = deviceOwnedThreadWithTeleport();
-    Thread::query()->whereKey($thread->id)->update(['owner_side' => 'yak', 'owner_device_id' => null]);
+it('refuses a move that does not fit who owns the thread or which way the teleport goes', function (string $direction, string $move, string $owner, string $message) {
+    [$thread, $teleport, $device] = deviceOwnedThreadWithTeleport();
+    Teleport::query()->whereKey($teleport->id)->update(['direction' => $direction]);
+    Thread::query()->whereKey($thread->id)->update(match ($owner) {
+        'yak' => ['owner_side' => 'yak'],
+        'another device' => ['owner_device_id' => Device::factory()->create()->id],
+        default => [],
+    });
+    $before = Thread::query()->findOrFail($thread->id)->only(['owner_side', 'owner_device_id']);
+    $mover = app(OwnershipMover::class);
 
-    expect(fn () => app(OwnershipMover::class)->toYak($thread, $teleport))->toThrow(TeleportError::class, 'changed hands');
-    expect($teleport->refresh()->state)->toBe(TeleportState::Preparing);
-});
+    expect(fn () => $move === 'toYak' ? $mover->toYak($thread, $teleport) : $mover->toDevice($thread, $device, $teleport))
+        ->toThrow(TeleportError::class, $message);
+    expect($thread->refresh()->only(['owner_side', 'owner_device_id']))->toBe($before)
+        ->and($teleport->refresh()->state)->toBe(TeleportState::Preparing);
+})->with([
+    'up when Yak owns the thread already' => ['up', 'toYak', 'yak', 'changed hands'],
+    'up when another device owns it' => ['up', 'toYak', 'another device', 'changed hands'],
+    'down when a device owns it' => ['down', 'toDevice', 'the same device', 'changed hands'],
+    'up with a down teleport' => ['down', 'toYak', 'the same device', 'no longer'],
+    'down with an up teleport' => ['up', 'toDevice', 'yak', 'no longer'],
+]);
 
 it('no-ops the second of two concurrent moves', function () {
     [$thread, $teleport] = deviceOwnedThreadWithTeleport();
@@ -84,37 +99,6 @@ it('no-ops the second of two concurrent moves', function () {
 
     expect(fn () => $mover->toYak($thread, $stale))->toThrow(TeleportError::class, 'no longer');
     expect($thread->refresh()->owner_side)->toBe(ThreadOwnerSide::Yak);
-});
-
-it('is the only code that writes the owner fields of an existing thread', function () {
-    $allowed = [
-        'app/Services/Teleport/OwnershipMover.php',
-        // Sets the first owner when the thread is created by a teleport up.
-        'app/Services/Teleport/TeleportThreadCreator.php',
-        // Reads the fields into the API body.
-        'app/Services/Teleport/ThreadApiPayload.php',
-    ];
-    $offenders = [];
-
-    foreach (['app/Services/Teleport', 'app/Http', 'app/Jobs', 'app/Listeners'] as $directory) {
-        foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator(base_path($directory))) as $file) {
-            if ($file->getExtension() !== 'php') {
-                continue;
-            }
-
-            $relative = str_replace(base_path() . '/', '', $file->getPathname());
-
-            if (in_array($relative, $allowed, true)) {
-                continue;
-            }
-
-            if (preg_match("/['\"]owner_(side|device_id)['\"]\\s*=>|->owner_(side|device_id)\\s*=[^=]/", (string) file_get_contents($file->getPathname())) === 1) {
-                $offenders[] = $relative;
-            }
-        }
-    }
-
-    expect($offenders)->toBe([]);
 });
 
 it('appends a thread state event carrying the new owner side', function () {

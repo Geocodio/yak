@@ -5,6 +5,7 @@ import type { ActionRun } from '@/types/async';
 /** The run kinds the thread page starts, matching the `kind` the server gives each run. */
 export const RUN_KIND = {
     rerunChecks: 'ci.rerun',
+    syncBranch: 'ci.sync-branch',
     checkUsageLimit: 'thread.check-usage-limit',
     switchAccount: 'thread.switch-account',
     openPullRequest: 'pull-request.open',
@@ -19,6 +20,7 @@ export const RUN_KIND = {
     decline: 'early-warning.decline',
     resetSettings: 'settings.reset',
     acceptSettings: 'settings.accept',
+    rebuildElsewhere: 'thread.rebuild-elsewhere',
 } as const;
 
 export function deleteRunKind(publicId: string): string {

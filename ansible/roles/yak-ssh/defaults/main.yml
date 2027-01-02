@@ -8,6 +8,13 @@ yak_ssh_allowed_origins: "https://{{ yak_domain }}"
 yak_ssh_wake_timeout: 90s
 # Incus bridge gateway and subnet; the wake proxy only trusts a sandbox address inside it.
 yak_ssh_incus_bridge: 10.100.0.1/24
+# The same of each runner. The first address of the network is the gateway.
+yak_ssh_runner_bridges: >-
+  {%- for name in yak_runner_names -%}
+  {%- set network = yak_servers[name].subnet.split('/') -%}
+  {%- set octets = network[0].split('.') -%}
+  ,{{ octets[0] }}.{{ octets[1] }}.{{ octets[2] }}.{{ octets[3] | int + 1 }}/{{ network[1] }}
+  {%- endfor -%}
 yak_ssh_wake_max_session: 12h
 yak_ssh_jump_user: yak-jump
 yak_ssh_lookup_user: yak-ssh-lookup

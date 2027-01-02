@@ -21,12 +21,11 @@ import { useNow } from './useNow';
 
 const SEGMENT: Record<BoardTone, string> = { idle: 'bg-hair-strong', info: 'bg-info', accent: 'bg-accent', ok: 'bg-ok', fail: 'bg-fail', merged: 'bg-merged' };
 
-/** How often the board is read again: soon while a row works, rarely while an open pull request can be merged elsewhere. */
-const LIVE_POLL_MS = 5_000;
-const OPEN_POLL_MS = 30_000;
+/** The thread's events keep the board current. Only a pull request that changes on GitHub can miss its webhook. */
+const OPEN_PULL_REQUEST_POLL_MS = 60_000;
 
-function BoardPoll({ interval }: { interval: number }) {
-    usePoll(interval, { only: BOARD_PROPS });
+function OpenPullRequestPoll() {
+    usePoll(OPEN_PULL_REQUEST_POLL_MS, { only: BOARD_PROPS });
 
     return null;
 }
@@ -131,7 +130,7 @@ export function ThreadBoardCard({ board, threadId, canDrive, models, liveChildre
 
     return (
         <section ref={card} className="relative isolate ml-9 scroll-mt-4 rounded-[12px] border border-hair-strong bg-panel shadow-card @max-[34rem]:ml-0" aria-label={board.headline === null ? 'Sub-threads' : `Plan: ${board.headline}`} data-testid="thread-board">
-            {hasLive ? <BoardPoll key="live" interval={LIVE_POLL_MS} /> : openRows.length > 0 ? <BoardPoll key="open" interval={OPEN_POLL_MS} /> : null}
+            {openRows.length > 0 && <OpenPullRequestPoll />}
             <BoardWires card={card} rows={rows} />
             <header className="flex items-center gap-2.5 px-3.5 pt-[11px] pb-2 @max-[34rem]:px-3">
                 <span className="relative z-[3] grid size-6 shrink-0 place-items-center overflow-hidden rounded-[7px] bg-panel" data-board-lead>

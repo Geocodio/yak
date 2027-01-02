@@ -60,7 +60,10 @@
 		<string>fetch</string>
 	</array>
 	<key>UILaunchScreen</key>
-	<dict/>
+	<dict>
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+	</dict>
 	<key>YakAppBundleID</key>
 	<string>$(YAK_BUNDLE_ID)</string>
 	<key>YakAppGroup</key>

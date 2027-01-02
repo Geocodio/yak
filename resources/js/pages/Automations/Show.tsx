@@ -26,7 +26,7 @@ import type { PageProps } from '@/types/shared';
 import '@/components/automations/board/board.css';
 
 /** What a poll or a live event reloads: the parts that change while a run works. The counts, the chart and the cost wait for the next visit. */
-const LIVE_PROPS = ['automation', 'runs', 'memory', 'drafts', 'suggestions', 'effects'];
+const LIVE_PROPS = ['automation', 'runs', 'memory', 'drafts', 'suggestions', 'effects', 'automationCount'];
 
 export default function Show(props: PageProps<AutomationBoardProps>) {
     const { automation, guardrails, memory, memoryEdits, runs, drafts, suggestions, effects, versions, options, counts, value, cost, auth } = props;

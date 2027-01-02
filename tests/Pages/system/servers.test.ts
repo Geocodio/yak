@@ -37,6 +37,7 @@ test('one server shows its values, charts and log, without tabs, list or the wor
     await expect(page.getByTestId('server-tabs')).toHaveCount(0);
     await expect(page.getByTestId('server-local')).toHaveCount(0);
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
+    await expect(card(page)).toContainText('You can add a server that only runs sandboxes. Yak can run Yak checks and threads there.');
     await expect(card(page).getByRole('link', { name: 'How to add a server' })).toHaveAttribute('href', /#add-a-sandbox-server$/);
     await expect.poll(asked).toEqual(['main-server-log', 'server-cpu local', 'server-disk local', 'server-memory local', 'server-network local', 'system-filesystem Yak', 'system-memory Yak', 'yak-app-disk']);
     expect(await page.locator('body').innerText()).not.toMatch(/runner/i);
@@ -50,6 +51,18 @@ test('the awake sandboxes card says who holds the slots and who is at their shar
     await expect(page.getByTestId('awake-sandboxes-summary')).toContainText('3 of 10 slots in use, 7 free');
     await expect(page.getByTestId('awake-sandboxes-at-share')).toContainText('Their next sandbox waits');
     await expect(page.getByTestId('awake-sandboxes-cap')).toContainText('Admins only');
+});
+
+test('the awake sandboxes card groups the slots by server', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        Object.assign(props.awakeSlots.servers[1], { reviews: 3 });
+    });
+
+    await expect(page.getByTestId('awake-server-local')).toContainText('Main server');
+    await expect(page.getByTestId('awake-server-local').getByTestId('slot-used')).toHaveCount(3);
+    await expect(page.getByTestId('awake-server-runner-1')).toContainText('runner-1 · 3 Yak checks');
+    await expect(page.getByTestId('awake-server-runner-1').getByTestId('slot-free')).toHaveCount(13);
+    await expect(page.getByTestId('awake-sandboxes-summary')).toHaveText('4 of 24 places in use, 20 free');
 });
 
 test('a tab keeps the time window', async ({ yak, page }) => {
@@ -81,13 +94,12 @@ test('a member of an install with one server gets no line about adding one and n
     await expect(page.getByText('How to add a server')).toHaveCount(0);
 });
 
-test('lists all servers, with one chart per measure, and counts the PR reviews of a runner', async ({ yak, page }) => {
+test('lists all servers, with one chart per measure, and counts the Yak checks of a runner', async ({ yak, page }) => {
     const asked = panels(yak);
     await yak.open('system/servers');
 
     await expect(page.getByTestId('server-local')).toContainText('3 of 10 sandboxes awake');
-    await expect(page.getByTestId('server-runner-1')).toContainText('No Yak checks running');
-    await expect(page.getByTestId('server-runner-1')).not.toContainText('awake');
+    await expect(page.getByTestId('server-runner-1')).toContainText('1 of 14 sandboxes awake, no Yak checks running');
     await expect(page.getByTestId('awake-sandboxes')).toBeVisible();
     await expect.poll(asked).toEqual(['servers-awake', 'servers-cpu', 'servers-disk', 'servers-memory', 'servers-network-in', 'servers-network-out']);
     await expect(page.locator('[data-testid="system-nav"] a[href="/system/servers"]')).toHaveAttribute('aria-current', 'page');
@@ -395,8 +407,171 @@ test('a long list of waiting copies is capped', async ({ yak, page }) => {
     await expect(page.getByTestId('more-waiting')).toContainText('16 more');
 });
 
+const settingsPath = /\/system\/servers\/runner-1\/settings$/;
+const drainPath = /\/system\/servers\/runner-1\/drain$/;
+
+test('an admin saves what runs on a server', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    const settings = page.getByTestId('server-settings');
+    const save = settings.getByRole('button', { name: 'Save' });
+    await expect(save).toBeDisabled();
+    await expect(settings).toContainText('Empty means 10, as on the main server.');
+
+    await settings.getByRole('switch', { name: 'Threads' }).click();
+    await settings.getByRole('textbox', { name: 'Awake sandboxes' }).fill('14 x');
+    yak.answer('PUT', settingsPath, () => {
+        Object.assign(yak.props.controls.settings, { acceptsThreads: true, awakeLimit: 14 });
+    });
+    await save.click();
+
+    expect((await yak.waitForSent('PUT', settingsPath)).body).toEqual({ accepts_threads: true, awake_cap: 14, review_cap: null });
+    await expect(settings.getByRole('status')).toHaveText('Saved');
+    await expect(save).toBeDisabled();
+    await expect(settings.getByRole('textbox', { name: 'Awake sandboxes' })).toHaveValue('14');
+
+    await settings.getByRole('textbox', { name: 'Yak checks' }).fill('6');
+    await expect(settings.getByRole('status')).toHaveText('');
+    await expect(save).toBeEnabled();
+});
+
+test('a refused limit says why at its field and keeps what was typed', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    const settings = page.getByTestId('server-settings');
+    yak.answer('PUT', settingsPath, () => {
+        yak.props.errors = { awake_cap: 'Choose a number from 1 to 100, or leave it empty.' };
+    });
+
+    const limit = settings.getByRole('textbox', { name: 'Awake sandboxes' });
+    await limit.fill('400');
+    await settings.getByRole('button', { name: 'Save' }).click();
+
+    await expect(settings.getByRole('alert')).toHaveText('Choose a number from 1 to 100, or leave it empty.');
+    await expect(limit).toHaveValue('400');
+    await expect(limit).toHaveAttribute('aria-invalid', 'true');
+});
+
+test('a setting that somebody else saves shows, and keeps what is typed here', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    const settings = page.getByTestId('server-settings');
+    await settings.getByRole('textbox', { name: 'Yak checks' }).fill('6');
+
+    Object.assign(yak.props.controls.settings, { acceptsThreads: true });
+    await page.clock.runFor(11_000);
+
+    await expect(settings.getByRole('switch', { name: 'Threads' })).toBeChecked();
+    await expect(settings.getByRole('textbox', { name: 'Yak checks' })).toHaveValue('6');
+});
+
+test('Drain asks first, then shows what is left', async ({ yak, page }) => {
+    await yak.open('system/server-failed', (props) => {
+        props.controls.sandboxes = 5;
+    });
+    await page.getByTestId('drain').getByRole('button', { name: 'Drain' }).click();
+    const dialog = page.getByRole('alertdialog', { name: 'Drain runner-1?' });
+    await expect(dialog).toContainText('Yak pushes the work of 5 sandboxes and deletes them.');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    expect(yak.sentTo('POST', drainPath)).toHaveLength(0);
+
+    yak.answer('POST', drainPath, () => {
+        yak.props.servers[1].state = 'draining';
+        yak.props.controls = { sandboxes: 5, settings: null, drain: { working: 2, reviews: 1, idle: 3, held: [] } };
+    });
+    await page.getByTestId('drain').getByRole('button', { name: 'Drain' }).click();
+    await dialog.getByRole('button', { name: 'Drain' }).click();
+
+    await expect(page.getByTestId('server-card')).toContainText('Draining');
+    await expect(page.getByTestId('drain').getByRole('listitem')).toHaveText(['2 turns still run', '1 Yak check still runs', 'Yak saves and deletes 3 idle sandboxes']);
+    await expect(page.getByTestId('server-settings')).toHaveCount(0);
+    expect(yak.sentTo('POST', drainPath)).toHaveLength(1);
+});
+
+test('a drain that did not start says so, and Retry starts it', async ({ yak, page }) => {
+    await yak.open('system/server-failed');
+    let isBroken = true;
+    yak.answer('POST', drainPath, () => {
+        if (isBroken) {
+            return { status: 500, body: '<h1>Error</h1>', contentType: 'text/html' };
+        }
+        yak.props.controls = { sandboxes: 0, settings: null, drain: { working: 0, reviews: 0, idle: 0, held: [] } };
+
+        return undefined;
+    });
+    await page.getByTestId('drain').getByRole('button', { name: 'Drain' }).click();
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Drain' }).click();
+
+    await expect(page.getByTestId('job-failure')).toContainText('The drain did not start');
+    await expect(page.locator('dialog, iframe')).toHaveCount(0);
+
+    isBroken = false;
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId('drain')).toContainText('No sandboxes are left');
+    await expect(page.getByTestId('job-failure')).toHaveCount(0);
+});
+
+test('a server that drains names the threads that stay, one in a repository of others without a link, and can be used again', async ({ yak, page }) => {
+    await yak.open('system/server-draining', (props) => {
+        Object.assign(props.controls.drain.held[0], { title: 'A thread of Priya Shah', url: null });
+    });
+    const drain = page.getByTestId('drain');
+
+    await expect(drain).toContainText('2 threads keep the server from being empty');
+    await expect(drain.getByRole('link', { name: 'Fix the invoice export' })).toHaveAttribute('href', /\/threads\//);
+    await expect(drain).toContainText('Yak could not push its work: the branch is protected. Yak tries again every hour.');
+    await expect(drain).toContainText('A thread of Priya Shah');
+    await expect(drain).toContainText('Priya can publish it, or delete the thread.');
+    await expect(drain.getByRole('link')).toHaveCount(1);
+
+    yak.answer('DELETE', drainPath, () => {
+        yak.props.servers[1].state = 'active';
+        yak.props.controls = { sandboxes: 5, settings: { acceptsThreads: true, awakeLimit: null, reviewLimit: null, defaultAwakeLimit: 10 }, drain: null };
+    });
+    await drain.getByRole('button', { name: 'Use again' }).click();
+
+    await expect(page.getByTestId('server-settings')).toBeVisible();
+    await expect(page.getByTestId('server-card')).toContainText('Active');
+});
+
+test('a drain waits for a server that does not answer', async ({ yak, page }) => {
+    await yak.open('system/server-draining', (props) => {
+        props.servers[1].state = 'unreachable';
+    });
+
+    await expect(page.getByTestId('drain')).toContainText('Yak continues when the server answers again.');
+});
+
+test('the drain goes on by itself on an open page until the server is empty', async ({ yak, page }) => {
+    await yak.open('system/server-draining');
+
+    yak.props.servers[1].state = 'empty';
+    yak.props.controls = { sandboxes: 0, settings: null, drain: { working: 0, reviews: 0, idle: 0, held: [] } };
+    await page.clock.runFor(11_000);
+
+    await expect(page.getByTestId('server-card')).toContainText('Empty');
+    await expect(page.getByTestId('drain')).toContainText('You can restart or remove this server now.');
+});
+
+test('a member sees that a server drains, without controls', async ({ yak, page }) => {
+    await yak.open('system/server-draining', (props) => {
+        props.controls = null;
+        props.copies = null;
+        props.auth.user.isAdmin = false;
+    });
+
+    await expect(page.getByTestId('server-card')).toContainText('Draining');
+    await expect(page.getByTestId('drain')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /Drain|Use again|Save/ })).toHaveCount(0);
+});
+
 test.describe('on a phone', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('the controls fit', async ({ yak, page }) => {
+        for (const saved of ['system/server-failed', 'system/server-draining']) {
+            await yak.open(saved);
+            await expect(page.getByTestId('drain')).toBeVisible();
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+        }
+    });
 
     test('brings the tab of the open server into view without moving the page sideways', async ({ yak, page }) => {
         await yak.open('system/server-failed', (props) => {
@@ -404,6 +579,7 @@ test.describe('on a phone', () => {
             props.servers.push(...[3, 4].map((number) => ({ ...last, name: `runner-${number}`, label: `runner-${number}` })));
             props.selected = 'runner-4';
             props.copies = null;
+            props.controls = null;
         });
 
         // The tab is inside the bar sideways, and nothing has scrolled up or down: the menu above the page stays.
@@ -416,4 +592,58 @@ test.describe('on a phone', () => {
         expect(await page.evaluate(() => [...document.querySelectorAll('*')].filter((element) => element.scrollTop > 0).length)).toBe(0);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     });
+});
+
+test('thread routing shows the spread, and on a click why a thread went to its server', async ({ yak, page }) => {
+    await yak.open('system/servers-routing', (props) => {
+        Object.assign(props.routing.threads[1], { title: null, repo: null, url: null });
+        props.routing.moreWaiting = 2;
+    });
+    const routing = page.getByTestId('thread-routing');
+    const rows = routing.getByTestId('routed-thread');
+
+    await expect(routing.getByTestId('routing-share')).toContainText('2 threads, 67%');
+    await expect(rows.first()).toContainText('No server yet');
+    await expect(rows.nth(1)).toContainText('A thread in a repository you cannot open');
+    await expect(routing).toContainText('2 more threads wait for a server.');
+
+    const last = rows.last().getByRole('button');
+    await last.press('Enter');
+    await expect(last).toHaveAttribute('aria-expanded', 'true');
+    await expect(rows.last()).toContainText('The main server was the only server that could take it.');
+    await expect(rows.last().getByRole('row', { name: /^runner-1/ })).toHaveText(/Unknown.*No answer/);
+    await expect(rows.last().getByRole('link', { name: 'Open thread' })).toBeVisible();
+
+    // A sub-thread follows its parent, so there is nothing to compare.
+    await rows.nth(2).getByRole('button').click();
+    await expect(rows.nth(2)).toContainText('was the server for the parent thread');
+    await expect(rows.nth(2).getByRole('table')).toHaveCount(0);
+});
+
+test('thread routing is empty before the first thread, and absent with one server', async ({ yak, page }) => {
+    await yak.open('system/servers');
+    await expect(page.getByTestId('thread-routing')).toContainText('The next one shows here.');
+
+    await yak.open('system/servers-one');
+    await expect(page.getByTestId('server-card')).toBeVisible();
+    await expect(page.getByTestId('thread-routing')).toHaveCount(0);
+});
+
+test('a page that the browser kept from before the deploy opens without thread routing', async ({ yak, page }) => {
+    await yak.open('system/servers', (props) => {
+        delete props.routing;
+    });
+
+    await expect(page.getByTestId('server-runner-1')).toBeVisible();
+    await expect(page.getByTestId('thread-routing')).toHaveCount(0);
+});
+
+test('thread routing takes in a new thread while the page is open', async ({ yak, page }) => {
+    await yak.open('system/servers-routing');
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Translate the checkout');
+
+    yak.props.routing.threads.unshift({ ...yak.props.routing.threads[1], key: 'placed-999', title: 'Just came in' });
+    await page.clock.runFor(11_000);
+
+    await expect(page.getByTestId('routed-thread').first()).toContainText('Just came in');
 });

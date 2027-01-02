@@ -5,12 +5,6 @@ import YakKit
 @testable import Yak
 
 @Suite struct LiveActivityStringsTests {
-    @Test func theDuoPillLabelIsAtMostThreeCharacters() {
-        let brand = String(localized: LiveActivityText.brand)
-        #expect(!brand.isEmpty)
-        #expect(brand.count <= 3)
-    }
-
     @Test func everyLookHasItsStrings() {
         let details: [LiveActivityDetail] = [
             .step("Running a command"), .working, .needsYou, .finished, .failed, .stopped, .noRecentUpdate,

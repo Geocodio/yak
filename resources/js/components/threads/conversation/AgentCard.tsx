@@ -5,7 +5,7 @@ import { Fold } from '@/components/Fold';
 import { useEmbed } from '@/embed/useEmbed';
 import { AgentLog } from '@/threads/panels/agents/AgentLog';
 import { AgentStatusDot } from '@/threads/panels/agents/AgentStatusDot';
-import { useAgents } from '@/threads/panels/agents/AgentsContext';
+import { useAgents, useAgentsNow } from '@/threads/panels/agents/AgentsContext';
 import { agentCardId, agentTitle, cardSubtitle, continuedParts, isRunning, workflowPhases, type AgentRowData, type WorkflowPhase } from '@/threads/panels/agents/agentsState';
 import { StopAgentButton } from '@/threads/panels/agents/StopControls';
 
@@ -36,6 +36,7 @@ export function PhaseTiles({ agent }: { agent: AgentRowData }) {
  */
 export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: AgentRowData | undefined; fallbackTitle: string; isNested?: boolean }) {
     const agents = useAgents();
+    const now = useAgentsNow();
     // The phone's web view reads the agent's log like the web does; stopping an agent is the app's own control.
     const isEmbed = useEmbed() !== null;
     const [isExpanded, setIsExpanded] = useState(false);
@@ -67,7 +68,7 @@ export function AgentCard({ agent, fallbackTitle, isNested = false }: { agent: A
                         {agentTitle(agent) || fallbackTitle}
                     </span>
                     <span className="break-words text-[12px] text-muted" data-testid="agent-card-subtitle">
-                        {cardSubtitle(agent, agents.now, isExpanded)}
+                        {cardSubtitle(agent, now, isExpanded)}
                     </span>
                 </div>
                 {agents.canDrive && !isEmbed && <StopAgentButton threadId={agents.threadId} agent={agent} className="h-8 shrink-0" />}

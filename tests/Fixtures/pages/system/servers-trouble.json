@@ -25,7 +25,7 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "tfpendw0",
+                    "id": "d1hz9bnv",
                     "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
@@ -322,10 +322,29 @@
                 }
             ]
         },
-        "copies": null
+        "copies": null,
+        "controls": null,
+        "routing": {
+            "share": [
+                {
+                    "label": "Main server",
+                    "count": 0
+                },
+                {
+                    "label": "runner-1",
+                    "count": 0
+                },
+                {
+                    "label": "runner-2",
+                    "count": 0
+                }
+            ],
+            "threads": [],
+            "moreWaiting": 0
+        }
     },
     "url": "/system/servers",
-    "version": "e1648f45ff42e7894103e7a28ab7fa55",
+    "version": "04915b0b3436e887e4e4212a7baa5d94",
     "sharedProps": [
         "errors",
         "userActionRuns",

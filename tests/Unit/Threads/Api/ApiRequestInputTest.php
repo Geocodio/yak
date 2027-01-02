@@ -148,7 +148,8 @@ it('accepts the limits exactly', function () {
     $input = inputOf([
         'method' => 'POST',
         'body' => str_repeat('a', 1048576),
-        'parameters' => [inputRow(str_repeat('a', 200), str_repeat('a', 8192))],
+        'parameters' => [inputRow(str_repeat('a', 200), str_repeat('a', 8192)), ...array_map(fn (int $number): array => inputRow("p{$number}"), range(1, 49))],
+        'headers' => array_map(fn (int $number): array => inputRow("X-{$number}"), range(1, 50)),
         'keyLabel' => str_repeat('a', 100),
     ]);
 

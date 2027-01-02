@@ -41,6 +41,9 @@ struct WidgetDisplay: Equatable, Sendable {
         isStale = content.isStale
     }
 
+    /// The count can be higher than the rows: an app of an older version cannot name every kind of item.
+    var isQuiet: Bool { rows.isEmpty && count == 0 }
+
     var headerColorIsSuccess: Bool { kind == .running }
 
     /// The line under a row's title. A running row without a step says "Working"; a needs-you row without a label
@@ -49,20 +52,12 @@ struct WidgetDisplay: Equatable, Sendable {
         Text(verbatim: detailText(of: row, isLast: isLast, now: now))
     }
 
-    /// The detail with the row's age after it, as one string so no stray space precedes the comma.
-    func detailText(of row: WidgetRowContent, isLast: Bool, now: Date, withAge: Bool = false) -> String {
+    func detailText(of row: WidgetRowContent, isLast: Bool, now: Date) -> String {
         if isStale, isLast, let updatedAt {
             return String(
                 localized: WidgetStrings.updated(String(localized: WidgetStrings.age(from: updatedAt, to: now))))
         }
-        let base: String
-        if let detail = row.detail, !detail.isEmpty {
-            base = detail
-        } else {
-            base = String(localized: kind == .running ? WidgetStrings.working : WidgetStrings.reason(row.reason))
-        }
-        guard withAge, let date = row.lastActivityAt else { return base }
-        return String(
-            localized: WidgetStrings.detailWithAge(base, String(localized: WidgetStrings.age(from: date, to: now))))
+        if let detail = row.detail, !detail.isEmpty { return detail }
+        return String(localized: kind == .running ? WidgetStrings.working : WidgetStrings.reason(row.reason))
     }
 }

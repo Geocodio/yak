@@ -62,9 +62,9 @@ The review page shows each step of the start and its output, during the start an
 - **Yak stopped waiting.** A command reached the limit that `.yak/preview.yml` sets for it, or the whole start reached its limit. The limit of a start is `cold_start_timeout_seconds`, `checkout_refresh_timeout_seconds` and `health_probe_timeout_seconds` together, plus 5 minutes for the copy and the case. Yak waits 48 minutes at most. Raise the limit in the recipe, or make the build faster.
 - **The copy ran out of memory.** A process in the sandbox was killed. Raise `YAK_REVIEW_APP_MEMORY_MB`, or make the build use less memory.
 - **The app did not answer.** The health probe starts after the refresh and has 60 seconds by default. A heavy app can need more after a rebuild: set `health_probe_timeout_seconds`.
-- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long builds leave workers for turns and reviews.
+- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long starts leave workers for turns and reviews. At most 3 builds run next to them, 2 when nobody waits for them.
 
-A copy is a clone of the repository's sandbox template, with its Docker images and build cache. A build that starts from nothing means that setup did not build the same image. Run the setup of the repository again.
+A copy is a clone of a [saved build](previews.md#saved-builds). Each finished step shows its time, so you can see which command is slow. The build starts from a nightly build or the sandbox template, with its Docker images and build cache. When it still builds every image from nothing, look at the recipe: `--no-cache`, `--pull` or a build argument that changes each time turns the cache off. Otherwise setup did not build the same image: run the setup of the repository again.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -159,6 +159,10 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | Symptom | Cause and fix |
 |---|---|
 | `... does not answer over wg-yak` | UDP 51820 does not get through. Open it in every firewall between the two servers. `wg show wg-yak` shows the last handshake. |
+| `The headers of the running kernel ... are not installed` | Debian no longer offers them. Run `apt update && apt install linux-image-amd64 linux-headers-amd64` on the server, [drain](operations.md#drain-a-server) it first when it is a runner, reboot and run again. |
+| `apt offers no zfs-dkms on ...` | Enable the `contrib` section of the Debian package sources on that server and run again. |
+| `... did not come back from its reboot` | Open the console of the runner at your provider. When it answers over SSH again, run again. |
+| `... still runs ... after the reboot` | The runner boots an older kernel than the one installed, for example a cloud kernel. Make it boot the `-amd64` kernel and run again. |
 | `The clock of ... is not synchronised` | Run `timedatectl set-ntp true` on that server. |
 | `... has the WireGuard key of ...` | The server comes from a cloned image. Delete `/etc/wireguard/wg-yak.key` on it and run again. |
 | The broker `writes no reading` or does not stay up | `journalctl -u yak-broker` on the runner. Check the link and `yak_runner_redis_passwords`. |
@@ -166,6 +170,23 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | `The Yak container does not reach the Incus of ...` | Run the full playbook. On the runner, check `systemctl status incus` and `ufw status` for port 8443. |
 | `The network ... already has a route` | Choose another `yak_runner_subnet`. |
 | `Incus on this server does not respond` | An Incus command on the runner reached its time limit, or Incus could not make a sandbox, so Yak gives it no new work for 5 minutes. If it comes back, run `systemctl status incus` and `journalctl -u incus` on the runner, and check the free space of its storage pool. |
+
+## A thread does not go to the other server
+
+Open the runner under **System > Servers** and check:
+
+1. **Threads** is on and saved, and the server is not draining. It is off for a new runner.
+2. The server answers, and no message says that its Incus does not respond.
+3. It holds a ready template copy of the thread's repository.
+4. The repository has no dataset, and the thread has a repository. Both stay on the main server.
+5. The runner has a free place, free memory above the memory floor (`YAK_THREADS_MEMORY_FLOOR_GB`, 8 GB) and a sandbox disk below the pool watermark (80%).
+6. The thread has no sandbox yet. A thread stays on the server of its sandbox. A sub-thread that copies its parent follows the parent.
+
+A new sandbox goes to the least full server, so the main server is picked while it is the emptier one. After a sandbox could not be made on a runner, that thread avoids it for an hour. The per person and automation limits count over all servers, so a thread can wait while a runner has free places.
+
+## A drain does not finish
+
+The runner's page names each thread that keeps it from being empty, with the reason (see [Drain a server](operations.md#drain-a-server)). The one to know about: changed files that are not on a branch stay until the thread continues or is deleted. A setup script that leaves changed files in the checkout causes this for every thread of its repository that has no branch. Fix the script, or delete the threads that nobody needs.
 
 ## Redis memory is full
 

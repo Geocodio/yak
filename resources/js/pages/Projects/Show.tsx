@@ -8,7 +8,7 @@ import { ProjectMenu } from '@/components/projects/ProjectMenu';
 import { ProjectDecisions, ProjectInstructions } from '@/components/projects/ProjectNotes';
 import { ProjectStartBox } from '@/components/projects/ProjectStartBox';
 import { BringInList, ProjectThreads } from '@/components/projects/ProjectThreads';
-import { dayOf } from '@/components/projects/projectThreads';
+import { dayOf } from '@/components/projects/threadsOfProject';
 import { AppLayout } from '@/layouts/AppLayout';
 import { clockTime } from '@/lib/format';
 import { refreshThreadList } from '@/lib/threadStar';

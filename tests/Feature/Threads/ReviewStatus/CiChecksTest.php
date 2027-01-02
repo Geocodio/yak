@@ -1,15 +1,19 @@
 <?php
 
 use App\DataTransferObjects\TaskStop;
+use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
+use App\Enums\TurnState;
 use App\Events\ThreadEventBroadcast;
 use App\Jobs\RefreshRemoteReadJob;
 use App\Jobs\SyncThreadCiChecksJob;
 use App\Jobs\Threads\RerunThreadCiChecksJob;
+use App\Jobs\Threads\SyncThreadBranchJob;
 use App\Models\ActionRun;
 use App\Models\CiFailureClaim;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -39,6 +43,9 @@ beforeEach(function (): void {
     GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);
     Repository::factory()->create(['slug' => 'org/app', 'github_full_name' => 'org/app', 'ci_system' => 'github_actions', 'default_branch' => 'main', 'is_active' => true]);
     $this->user = User::factory()->create();
+    $this->behindBy = 0;
+    // Null stands for a GitHub that does not answer.
+    Http::fake(['api.github.com/repos/org/app/compare/*' => fn () => $this->behindBy === null ? Http::response([], 502) : Http::response(['behind_by' => $this->behindBy])]);
 });
 
 /** @param  array<string, mixed>  $attributes */
@@ -387,3 +394,126 @@ it('fails a refused re-run with a fixed sentence, never the words of GitHub', fu
         ->and($run->message)->toContain('did not accept the re-run')
         ->and($run->message)->not->toContain('ghs_secret_token');
 });
+
+/** @return array<string, mixed> The answers of GitHub for a check that fails on the branch alone, and for the update of the branch. */
+function ciCardSyncAnswers(int $updateStatus = 202): array
+{
+    return [
+        CI_CARD_BRANCH_CHECKS => Http::response(['check_runs' => [ciCardRun('Audit', 'failure')]]),
+        CI_CARD_DEFAULT_CHECKS => Http::response(['check_runs' => [ciCardRun('Audit')]]),
+        'api.github.com/repos/org/app/pulls/7/update-branch' => Http::response(['message' => 'ghs_secret_token'], $updateStatus),
+    ];
+}
+
+function ciCardRow(Thread $thread, array $attributes = []): ThreadRepository
+{
+    return ThreadRepository::query()->updateOrCreate(['thread_id' => $thread->id, 'repo' => 'org/app'], [
+        'role' => 'primary', 'sandbox_path' => '/workspace', 'pull_request_url' => 'https://github.com/org/app/pull/7', 'pull_request_number' => 7, 'pull_request_state' => 'open', ...$attributes,
+    ]);
+}
+
+function ciCardSync(Thread $thread): ActionRun
+{
+    $run = ActionRuns::start($thread, SyncThreadBranchJob::KIND, test()->user);
+    (new SyncThreadBranchJob($run->id, $thread->id))->handle();
+
+    return $run->refresh();
+}
+
+it('says how far the branch is behind the base of its pull request, and nothing when GitHub cannot say or the pull request ended', function (): void {
+    $thread = ciCardThread();
+    ciCardRow($thread, ['pull_request_base_branch' => 'release']);
+    Http::fake(ciCardSyncAnswers());
+    $this->behindBy = 12;
+
+    expect(ciCardRead($thread))->toMatchArray(['baseBranch' => 'release', 'behindBy' => 12, 'isSynced' => false]);
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), '/compare/release...'));
+
+    $this->behindBy = null;
+
+    expect(ciCardRead($thread)['behindBy'])->toBeNull();
+
+    $this->behindBy = 12;
+    YakTask::query()->where('thread_id', $thread->id)->update(['pr_closed_at' => now()]);
+
+    expect(ciCardRead($thread)['behindBy'])->toBeNull();
+});
+
+it('queues one sync without calling GitHub, and refuses it on a closed thread', function (): void {
+    $thread = ciCardThread();
+    Http::fake();
+    $this->actingAs($this->user);
+
+    $this->post("/threads/{$thread->public_id}/ci/sync-branch")->assertRedirect();
+    $this->post("/threads/{$thread->public_id}/ci/sync-branch");
+
+    Queue::assertPushed(SyncThreadBranchJob::class, 1);
+    $thread->update(['status' => 'closed']);
+    $this->post("/threads/{$thread->public_id}/ci/sync-branch")->assertSessionHas('error', 'This thread has no branch to sync.');
+    Queue::assertPushed(SyncThreadBranchJob::class, 1);
+    Http::assertNothingSent();
+});
+
+it('merges the base branch and keeps the card until CI starts on the merge commit', function (): void {
+    $thread = ciCardThread();
+    $branchChecks = Http::sequence()
+        ->push(['check_runs' => [ciCardRun('Audit', 'failure')]])
+        ->push(['check_runs' => [ciCardRun('Audit', 'failure')]])
+        ->push(['check_runs' => []])
+        ->push(['check_runs' => [[...ciCardRun('Audit', null, 'in_progress'), 'html_url' => 'https://github.com/org/app/runs/new']]]);
+    $this->behindBy = 12;
+    Http::fake([...ciCardSyncAnswers(), CI_CARD_BRANCH_CHECKS => $branchChecks]);
+    ciCardRead($thread);
+
+    expect(ciCardSync($thread)->status)->toBe('done');
+    Http::assertSent(fn (Request $request): bool => $request->method() === 'PUT' && str_ends_with($request->url(), '/pulls/7/update-branch'));
+
+    expect(ThreadCiChecks::for($thread, $this->user)['data'])->toMatchArray(['state' => 'failed', 'behindBy' => 0, 'isSynced' => true])
+        ->and(ciCardRead($thread))->toMatchArray(['state' => 'failed', 'isSynced' => true])
+        ->and(ciCardRead($thread))->toMatchArray(['state' => 'running', 'isSynced' => false]);
+});
+
+it('tells a conflict from a branch that has everything and from a GitHub that refuses', function (int $behindBy, int $updateStatus, string $status, ?string $reason): void {
+    $thread = ciCardThread();
+    $row = ciCardRow($thread, ['pull_request_mergeable_state' => 'unknown']);
+    $this->behindBy = $behindBy;
+    Http::fake(ciCardSyncAnswers($updateStatus));
+
+    $run = ciCardSync($thread);
+
+    expect($run->status)->toBe($status)
+        ->and($run->result['reason'] ?? null)->toBe($reason)
+        ->and((string) $run->message)->not->toContain('ghs_secret_token')
+        ->and($row->refresh()->pull_request_mergeable_state)->toBe($reason === SyncThreadBranchJob::CONFLICT ? 'dirty' : 'unknown')
+        ->and(ciCardRead($thread)['conflictFix'])->toBe(['rowId' => $row->id, 'isUnderWay' => false]);
+})->with([
+    'conflict' => [12, 422, 'failed', SyncThreadBranchJob::CONFLICT],
+    'nothing to merge' => [0, 422, 'done', null],
+    'refused' => [12, 403, 'failed', SyncThreadBranchJob::REFUSED],
+]);
+
+it('leaves the branch alone while Yak works on it', function (): void {
+    $thread = ciCardThread();
+    TaskRun::factory()->create(['thread_id' => $thread->id, 'turn_state' => TurnState::Running]);
+    Http::fake();
+
+    expect(ciCardSync($thread)->message)->toBe('Yak is working on this branch. Sync when it is done.');
+    Http::assertNothingSent();
+});
+
+it('refuses to sync a thread on a computer', function (): void {
+    $thread = ciCardThread();
+    $thread->update(['owner_side' => ThreadOwnerSide::Device]);
+    Http::fake();
+
+    expect(ciCardSync($thread)->message)->toBe('This thread is on a computer now, so sync the branch there.');
+    Http::assertNothingSent();
+});
+
+it('refuses to sync a branch whose pull request is merged or closed', function (string $column): void {
+    $thread = ciCardThread(attributes: [$column => now()]);
+    Http::fake();
+
+    expect(ciCardSync($thread)->message)->toBe('This thread has no branch to sync.');
+    Http::assertNothingSent();
+})->with(['pr_merged_at', 'pr_closed_at']);

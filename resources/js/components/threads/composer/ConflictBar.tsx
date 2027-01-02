@@ -1,8 +1,7 @@
 import { router } from '@inertiajs/react';
 import { Button, toast } from '@geocodio/console-ui';
 import { useState } from 'react';
-import { csrfToken } from '@/lib/csrfToken';
-import { fix } from '@/routes/threads/pull-requests';
+import { askToFix } from '@/threads/askToFix';
 
 /** The row on top of the composer when the pull request has merge conflicts and nobody works on them. */
 export function ConflictBar({ threadId, rowId, label }: { threadId: string; rowId: number; label: string }) {
@@ -12,18 +11,7 @@ export function ConflictBar({ threadId, rowId, label }: { threadId: string; rowI
         setIsAsking(true);
 
         try {
-            const response = await fetch(fix.url({ thread: threadId, repository: rowId }), {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: { Accept: 'application/json', 'X-XSRF-TOKEN': csrfToken() },
-            });
-
-            if (!response.ok) {
-                const failure = (await response.json().catch(() => null)) as { message?: string } | null;
-
-                throw new Error(failure?.message ?? 'Try again in a moment.');
-            }
-
+            await askToFix(threadId, rowId);
             router.reload({ only: ['composer'], showProgress: false, onFinish: () => setIsAsking(false) });
         } catch (caught) {
             setIsAsking(false);

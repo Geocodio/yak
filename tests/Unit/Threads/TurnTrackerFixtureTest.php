@@ -4,8 +4,6 @@ use App\Enums\TurnMessageState;
 use App\Services\ClaudeAccounts\AccountFailureKind;
 use Carbon\CarbonImmutable;
 
-require_once __DIR__ . '/../../Helpers/RunnerStreamFixture.php';
-
 function turnFixtureBase(): CarbonImmutable
 {
     return CarbonImmutable::parse('2026-01-01T00:00:00Z');

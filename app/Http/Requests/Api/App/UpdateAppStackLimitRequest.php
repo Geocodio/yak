@@ -3,6 +3,8 @@
 namespace App\Http\Requests\Api\App;
 
 use App\Http\Requests\Threads\Stack\UpdateStackLimitRequest;
+use App\Models\Thread;
+use App\Services\Stacks\ChildAwakeLimit;
 
 class UpdateAppStackLimitRequest extends UpdateStackLimitRequest
 {
@@ -11,7 +13,7 @@ class UpdateAppStackLimitRequest extends UpdateStackLimitRequest
      */
     public function rules(): array
     {
-        return ['limit' => ['required', 'integer', 'between:0,' . (int) config('yak.threads.awake_cap')]];
+        return ['limit' => ['required', 'integer', 'between:0,' . $this->maximum()]];
     }
 
     /**
@@ -19,6 +21,15 @@ class UpdateAppStackLimitRequest extends UpdateStackLimitRequest
      */
     public function messages(): array
     {
-        return ['limit.between' => 'Choose between 0 (as many as fit) and ' . (int) config('yak.threads.awake_cap') . '.'];
+        return ['limit.between' => 'Choose between 0 (as many as fit) and ' . $this->maximum() . '.'];
+    }
+
+    /** The number that the app got as `limit.max`. */
+    private function maximum(): int
+    {
+        /** @var Thread $thread */
+        $thread = $this->route('thread');
+
+        return app(ChildAwakeLimit::class)->maximum($thread->rootThread());
     }
 }

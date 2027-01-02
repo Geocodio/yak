@@ -19,6 +19,7 @@ use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
 use App\Services\Sandboxes\TemplateCopyQueue;
 use App\Services\Threads\PublicRepos\RepositoryReach;
+use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\ProcessResult as ProcessResultOf;
@@ -84,9 +85,10 @@ class IncusSandboxManager implements SandboxShell
      *
      * If the repo has a sandbox snapshot, clones from it (instant CoW).
      * Otherwise, clones from the base template. `$isLimited` carries the answer the caller
-     * already acted on; it defaults to the visibility of the repository.
+     * already acted on; it defaults to the visibility of the repository. `$source` is a stopped sandbox on the main
+     * server to clone in place of the template.
      */
-    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
+    public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL, ?string $source = null): string
     {
         app(SandboxServers::class)->assertReachable($server);
 
@@ -94,7 +96,7 @@ class IncusSandboxManager implements SandboxShell
         $task->forceFill(['sandbox_host' => $server])->saveQuietly();
 
         $containerName = $this->containerName($task);
-        $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id]);
+        $this->createContainer($containerName, $repository, $isLimited ?? $repository->isPublicOnGitHub(), ['task_id' => $task->id], $source);
 
         return $containerName;
     }
@@ -108,7 +110,7 @@ class IncusSandboxManager implements SandboxShell
      *
      * @throws SandboxCommandFailed when such a server has no usable copy, or the sandbox cannot be made there
      */
-    public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = []): void
+    public function createContainer(string $containerName, Repository $repository, bool $isLimited, array $logContext = [], ?string $builtSource = null): void
     {
         $server = SandboxReference::parse($containerName)->server;
         app(SandboxServers::class)->assertReachable($server);
@@ -124,8 +126,12 @@ class IncusSandboxManager implements SandboxShell
                 ]);
                 $this->destroy($containerName);
             }
+        } catch (Throwable $exception) {
+            throw $this->creationFailure($server, $containerName, $exception);
+        }
 
-            $source = $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server, $isLimited);
+        $this->cloneTemplate($containerName, $repository, $isLimited, function (string $source) use ($containerName, $logContext, $builtSource): void {
+            $source = $builtSource ?? $source;
 
             Log::channel('yak')->info('Creating sandbox container', [
                 'container' => $containerName,
@@ -134,29 +140,8 @@ class IncusSandboxManager implements SandboxShell
             ]);
 
             // Clone from snapshot (instant with ZFS CoW)
-            try {
-                $this->exec("incus copy {$source} {$containerName}");
-            } catch (Throwable $exception) {
-                // A server that hangs gets no second command; the sweep removes the half copy later.
-                if ($server !== SandboxReference::LOCAL && ! $exception instanceof ProcessTimedOutException) {
-                    rescue(fn () => $this->destroy($containerName));
-                }
-
-                throw $exception;
-            }
-        } catch (Throwable $exception) {
-            throw $this->creationFailure($server, $containerName, $exception);
-        }
-
-        // A container this call just copied is destroyed when anything after the copy fails, so a failed
-        // removal never leaves a copy that holds private access.
-        try {
-            // The copy can be revoked while Incus clones it, for example when the repository becomes public,
-            // so ask again before anything starts or gets a secret.
-            if ($server !== SandboxReference::LOCAL && $this->copySource($repository, $server, $isLimited) !== $source) {
-                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false);
-            }
-
+            $this->exec("incus copy {$source} {$containerName}");
+        }, function () use ($containerName, $isLimited): void {
             // Apply resource limits
             $this->configureResources($containerName);
 
@@ -204,6 +189,56 @@ class IncusSandboxManager implements SandboxShell
             );
 
             $this->installGlobalGitIgnore($containerName);
+        });
+
+        Log::channel('yak')->info('Sandbox container ready', [
+            'container' => $containerName,
+            ...$logContext,
+        ]);
+    }
+
+    /**
+     * Clones the repository's template with `$clone`, then lets `$prepare` work on the new container. On a server other
+     * than the main one the template is that server's copy, and a container of a copy that changed during the clone is
+     * deleted before anything starts in it.
+     *
+     * @param  Closure(string): void  $clone  Gets the source. When it throws SandboxNotCreated it made nothing, and whatever has the name stays.
+     * @param  (Closure(): void)|null  $prepare
+     * @return string the source of the clone
+     */
+    public function cloneTemplate(string $containerName, Repository $repository, bool $isLimited, Closure $clone, ?Closure $prepare = null): string
+    {
+        $server = SandboxReference::parse($containerName)->server;
+
+        try {
+            $source = $this->sourceOn($server, $repository, $isLimited);
+
+            try {
+                $clone($source);
+            } catch (Throwable $exception) {
+                // A server that hangs gets no second command; the sweep removes the half copy later.
+                if ($server !== SandboxReference::LOCAL && ! $exception instanceof SandboxNotCreated && ! $this->isTimeout($exception)) {
+                    rescue(fn () => $this->destroy($containerName));
+                }
+
+                throw $exception;
+            }
+        } catch (Throwable $exception) {
+            throw $this->creationFailure($server, $containerName, $exception);
+        }
+
+        // A container this call just copied is destroyed when anything after the copy fails, so a failed
+        // removal never leaves a copy that holds private access.
+        try {
+            // The copy can be revoked while Incus clones it, for example when the repository becomes public,
+            // so ask again before anything starts or gets a secret.
+            if ($server !== SandboxReference::LOCAL && $this->sourceOn($server, $repository, $isLimited) !== $source) {
+                throw new SandboxNotCreated("The template copy on {$server} changed during the clone.", isServerFault: false, isCopyGone: true);
+            }
+
+            if ($prepare !== null) {
+                $prepare();
+            }
         } catch (Throwable $exception) {
             // Guarded on another server, where a failed delete would replace the real error. One that hangs gets
             // no delete, which would hang as well: the sweep removes the sandbox later.
@@ -216,10 +251,17 @@ class IncusSandboxManager implements SandboxShell
             throw $this->creationFailure($server, $containerName, $exception);
         }
 
-        Log::channel('yak')->info('Sandbox container ready', [
-            'container' => $containerName,
-            ...$logContext,
-        ]);
+        return $source;
+    }
+
+    /**
+     * What a sandbox of the repository clones from on the server.
+     *
+     * @throws SandboxNotCreated when another server has no usable copy, or may not hold a sandbox with private access
+     */
+    public function sourceOn(string $server, Repository $repository, bool $isLimited): string
+    {
+        return $server === SandboxReference::LOCAL ? $this->resolveSource($repository) : $this->copySource($repository, $server, $isLimited);
     }
 
     /** @throws SandboxNotCreated */
@@ -232,7 +274,7 @@ class IncusSandboxManager implements SandboxShell
 
         // Resolved here, because TemplateCopies takes this manager in its constructor.
         return app(TemplateCopies::class)->sourceFor($repository, $server)
-            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false);
+            ?? throw new SandboxNotCreated("No template copy of {$repository->slug} is ready on {$server}.", isServerFault: false, isCopyGone: true);
     }
 
     /** A person can read the message, so what Incus wrote on another server stays in the log and the previous exception. */
@@ -244,7 +286,7 @@ class IncusSandboxManager implements SandboxShell
 
         Log::channel('yak')->warning('Could not make a sandbox', [
             'container' => $containerName,
-            'error' => mb_substr($exception->getMessage(), 0, self::ERROR_MAX_LENGTH),
+            'error' => mb_substr(($exception->getPrevious() ?? $exception)->getMessage(), 0, self::ERROR_MAX_LENGTH),
         ]);
 
         return new SandboxNotCreated(

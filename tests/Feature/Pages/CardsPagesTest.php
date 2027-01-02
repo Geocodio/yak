@@ -9,8 +9,10 @@ use App\Enums\TeleportState;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
+use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Jobs\RefreshRemoteReadJob;
+use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Models\Artifact;
 use App\Models\BranchDeployment;
 use App\Models\ClaudeAccount;
@@ -32,6 +34,7 @@ use App\Models\ThreadRestoreStep;
 use App\Models\ThreadSession;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteRead;
 use App\Services\SessionStore\SessionStore;
 use App\Services\Threads\ThreadCiChecks;
@@ -94,6 +97,8 @@ function landBackgroundReads(Thread $thread, array $alsoFetches = []): void
     Http::fake(gitHubTokenFake() + [
         'api.github.com/user/*' => Http::response(['login' => test()->jane->github_login]),
         'api.github.com/repos/*/collaborators/*/permission' => Http::response(['role_name' => 'write']),
+        // The background search for work that already exists finds nothing; no saved page shows it.
+        'api.github.com/graphql' => Http::response([], 500),
     ]);
     test()->get(route('threads.show', $thread))->assertOk();
 
@@ -127,6 +132,21 @@ function heldForCoOwner(): array
 function savedBlockedThread(ThreadBlockReason $reason, array $attributes = []): Thread
 {
     return savedCardsThread(['blocked_reason' => $reason, 'blocked_at' => now(), 'owner_user_id' => test()->jane->id, ...$attributes], 'running')[0];
+}
+
+/** A thread in the middle of a turn whose server gives no answer. */
+function threadOnLostServer(): Thread
+{
+    $thread = savedBlockedThread(ThreadBlockReason::ServerUnreachable, [
+        'sandbox_host' => 'runner-1',
+        'sandbox_container' => 'yak-thread-1',
+        'sandbox_state' => ThreadSandboxState::Running,
+        'blocked_at' => now()->subMinutes(4),
+        'work_saved_at' => now()->subMinutes(35),
+    ]);
+    TaskRun::factory()->create(['yak_task_id' => $thread->tasks()->first()->id, 'thread_id' => $thread->id, 'turn_state' => TurnState::Running, 'started_at' => now()->subMinutes(20)]);
+
+    return $thread;
 }
 
 /** A thread whose sandbox is rebuilt: two steps done, the third running or failed. */
@@ -235,7 +255,7 @@ it('saves connection requests that wait on a person', function (): void {
 });
 
 /** The GitHub checks of the branch, as the CI card reads them. */
-function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = []): void
+function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = [], int $behindBy = 0): void
 {
     config()->set('yak.channels.github.installation_id', 99999);
     GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);
@@ -243,6 +263,7 @@ function fakeSavedChecks(array $branchRuns, array $defaultBranchRuns = []): void
     Http::fake([
         'api.github.com/repos/acme/app/commits/yak*' => Http::response(['check_runs' => $branchRuns]),
         'api.github.com/repos/acme/app/commits/main/check-runs*' => Http::response(['check_runs' => $defaultBranchRuns]),
+        'api.github.com/repos/acme/app/compare/main...*' => Http::response(['behind_by' => $behindBy]),
     ]);
 }
 
@@ -279,6 +300,24 @@ it('saves a check that fails on the default branch too', function (): void {
     SavedPage::thread('thread/cards/ci-failed', $thread);
 });
 
+it('saves a check that fails on a branch behind its base', function (): void {
+    fakeSavedChecks([
+        savedCheckRun('CI / Security Audit', 'completed', 'failure'),
+        savedCheckRun('tests / tests'),
+        savedCheckRun('linter / linter'),
+        savedCheckRun('Deploy staging', 'completed', 'skipped'),
+    ], [savedCheckRun('CI / Security Audit')], 12);
+    [$thread] = savedCardsThread([], 'failed', [
+        'branch_name' => 'yak/ci-card',
+        'pr_url' => 'https://github.com/acme/app/pull/1234',
+        'stop_summary' => TaskStop::ciStillFailing(2, ['Security Audit'], 'detail')->summary,
+    ]);
+
+    ThreadCiChecks::sync($thread);
+
+    SavedPage::thread('thread/cards/ci-behind', $thread);
+});
+
 it('saves checks that run', function (): void {
     fakeSavedChecks([savedCheckRun('browser / browser (1)', 'in_progress', null), savedCheckRun('tests / tests', 'in_progress', null), savedCheckRun('linter / linter')]);
     [$thread] = savedCardsThread([], 'awaitingCi', ['branch_name' => 'yak/ci-card', 'pr_url' => 'https://github.com/acme/app/pull/1234']);
@@ -307,6 +346,14 @@ $notices = [
 
         return savedBlockedThread(ThreadBlockReason::WaitingForSandbox, ['claude_account_id' => ClaudeAccount::factory()->create(['name' => 'Work', 'max_concurrent_turns' => 2])->id]);
     },
+    'server-unreachable' => fn () => threadOnLostServer(),
+    'server-unreachable-rebuilding' => function () {
+        $thread = threadOnLostServer();
+        ActionRuns::start($thread, RebuildElsewhereJob::KIND, test()->jane)->heartbeat(RebuildElsewhereJob::STEP_LEAVE);
+
+        return $thread;
+    },
+    'server-unreachable-only-copy' => fn () => tap(threadOnLostServer())->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => test()->jane->id, 'unpushed_commits_error' => ThreadPublishGuard::HELD_MESSAGE, 'unpushed_commits_at' => now()->subMinutes(35)]),
     'waiting-for-share' => function () {
         config(['yak.threads.awake_cap' => 8, 'yak.threads.person_awake_cap' => 1]);
         Thread::factory()->paused()->create(['public_id' => 'thread02', 'title' => 'Update the billing docs', 'owner_user_id' => test()->jane->id, 'last_activity_at' => now()->subMinutes(2)]);

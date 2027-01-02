@@ -81,7 +81,7 @@ export function SandboxState({ composerState, environment }: Pick<PanelProps, 'c
 
 /** The first environment group: the rebuild or waiting card, shown only when there is something to say. */
 export function StatusGroup({ thread, notice, composerState, environmentSwitch = null }: PanelProps) {
-    const hasCard = (notice !== null && notice !== undefined && rebuildProgress(notice) !== null) || notice?.kind === 'waiting_for_account';
+    const hasCard = (notice !== null && notice !== undefined && rebuildProgress(notice) !== null) || notice?.kind === 'waiting_for_account' || notice?.kind === 'server_unreachable';
 
     if (!hasCard && environmentSwitch?.to !== 'Yak') {
         return null;

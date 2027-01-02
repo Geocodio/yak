@@ -6,7 +6,7 @@ use App\Enums\FileKind;
 it('sums files and lines per kind', function () {
     $report = PullRequestChangeReport::fromFiles([
         ['filename' => 'app/A.php', 'additions' => 10, 'deletions' => 2],
-        ['filename' => 'app/B.php', 'additions' => 5, 'deletions' => 0],
+        ['filename' => 'app/B.php', 'additions' => 5],
         ['filename' => 'tests/Feature/ATest.php', 'additions' => 30, 'deletions' => 0],
     ]);
 

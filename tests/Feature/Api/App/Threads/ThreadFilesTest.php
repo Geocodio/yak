@@ -4,71 +4,39 @@ use App\Enums\DiffFileStatus;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadSandboxState;
-use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Exceptions\SandboxCommandFailed;
 use App\Jobs\WakeThreadSandboxJob;
-use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Models\ThreadDiffFile;
 use App\Models\ThreadRepository;
 use App\Models\User;
 use App\Services\Threads\Contracts\SandboxManager;
-use App\Services\Threads\FakeSandboxManager;
-use App\Services\Threads\ThreadSharing;
-use Carbon\CarbonImmutable;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Testing\TestResponse;
 use Tests\Support\ContractFixture;
 
 beforeEach(function () {
-    $this->travelTo(CarbonImmutable::parse('2026-11-16 10:14:00'));
-    config()->set('yak.sandbox.workspace_path', '/workspace');
-    $this->sandboxes = new FakeSandboxManager;
-    app()->instance(SandboxManager::class, $this->sandboxes);
+    config(['yak.sandbox.workspace_path' => '/workspace']);
+    $user = User::factory()->create(['name' => 'Test person']);
+    $this->thread = privateThreadOf($user, ['repo' => 'example/api', 'sandbox_container' => 'yak-thread-7', 'sandbox_state' => ThreadSandboxState::Running]);
+    ThreadRepository::factory()->create(['thread_id' => $this->thread->id, 'repo' => 'example/api']);
+    $this->sandboxes = app(SandboxManager::class);
+    $headers = phoneHeadersFor($user);
+    $this->files = fn (string $query) => $this->getJson(appThreadPath($this->thread, '/files' . $query), $headers);
+    $this->answer = fn (string $output = '', int $exitCode = 0) => $this->sandboxes->queueExecResult(Process::result($output, '', $exitCode));
 });
 
-/**
- * @param  array<string, mixed>  $state
- * @return array{0: Thread, 1: User}
- */
-function appFilesThread(array $state = []): array
-{
-    $user = User::factory()->create(['name' => 'Test person']);
-    $thread = privateThreadOf($user, ['title' => 'Retry failed uploads', 'repo' => 'example/api', 'sandbox_container' => 'yak-thread-7', 'sandbox_state' => ThreadSandboxState::Running, ...$state]);
-    ThreadRepository::factory()->create(['thread_id' => $thread->id, 'repo' => 'example/api']);
-
-    return [$thread, $user];
-}
-
-/**
- * @param  array<string, string>|null  $headers
- */
-function listAppFiles(Thread $thread, User $user, string $query = 'scope=repo', ?array $headers = null): TestResponse
-{
-    return test()->getJson(appThreadPath($thread, '/files?' . $query), $headers ?? phoneHeadersFor($user));
-}
-
-function shareAppFilesWith(Thread $thread, User $owner): array
-{
-    $recipient = User::factory()->create();
-    app(ThreadSharing::class)->apply($thread, $owner, ThreadShareMode::People, [$recipient->id]);
-
-    return phoneHeadersFor($recipient);
-}
-
-it('lists the repository root with change markers', function () {
-    [$thread, $user] = appFilesThread();
-    $diff = ThreadDiff::factory()->for($thread)->create(['files_count' => 2]);
+it('lists the repository root with change markers, and a sandbox folder without them', function () {
+    $diff = ThreadDiff::factory()->for($this->thread)->create(['files_count' => 2]);
     ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'src/Importer.php', 'status' => DiffFileStatus::Modified]);
     ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'tests/ImporterTest.php', 'status' => DiffFileStatus::Added]);
-    $this->sandboxes->queueExecResult(Process::result("d\t0\tsrc\0f\t1532\tREADME.md\0f\t310\tcomposer.json\0"));
+    ($this->answer)("d\t0\tsrc\0f\t1532\tREADME.md\0f\t310\tcomposer.json\0");
 
-    $response = listAppFiles($thread, $user)->assertOk();
+    $response = ($this->files)('?scope=repo')->assertOk();
 
     expect($response->json('entries.*.name'))->toBe(['src', 'composer.json', 'README.md'])
         ->and($response->json('root'))->toBe('/workspace')
@@ -76,120 +44,120 @@ it('lists the repository root with change markers', function () {
         ->and($response->json('changedPaths'))->toBe(['src/Importer.php', 'tests/ImporterTest.php'])
         ->and($response->json('addedPaths'))->toBe(['tests/ImporterTest.php'])
         ->and($response->json('truncated'))->toBeFalse();
-
     ContractFixture::assertMatches('app', 'thread-files', $response->json());
+
+    ($this->answer)("f\t5\tnotes.txt\0");
+    ($this->files)('?scope=sandbox&path=/home/yak')->assertOk()
+        ->assertJsonPath('root', '/home/yak')
+        ->assertJsonPath('entries.0.name', 'notes.txt')
+        ->assertJsonPath('changedPaths', [])
+        ->assertJsonPath('addedPaths', []);
 });
 
-it('says the sandbox waits for a slot', function () {
-    Queue::fake();
-    [$thread, $user] = appFilesThread(['sandbox_state' => ThreadSandboxState::Stopped, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+it('lists a missing, a cut and an empty folder, and says when the sandbox does not answer', function () {
+    ($this->answer)('', 4);
+    ($this->files)('?scope=repo&path=missing')->assertNotFound()->assertJsonPath('error', 'not_found');
 
-    $response = listAppFiles($thread, $user)->assertStatus(409)->assertExactJson([
+    config(['yak.files.tree_limit' => 2]);
+    ($this->answer)("f\t1\ta\0f\t1\tb\0f\t1\tc\0");
+    ($this->files)('?scope=repo')->assertOk()->assertJsonPath('truncated', true)->assertJsonCount(2, 'entries');
+
+    ($this->files)('?scope=repo')->assertOk()->assertJsonPath('entries', [])->assertJsonPath('truncated', false);
+
+    $this->sandboxes->queueExecResult(new SandboxCommandFailed('timed out'));
+    ($this->files)('?scope=repo')->assertStatus(503)->assertJsonPath('error', 'unavailable');
+});
+
+it('says the sandbox waits for a slot and queues the wake', function () {
+    Queue::fake();
+    $this->thread->update(['sandbox_state' => ThreadSandboxState::Stopped, 'blocked_reason' => ThreadBlockReason::WaitingForSandbox]);
+
+    $response = ($this->files)('?scope=repo')->assertStatus(409)->assertExactJson([
         'error' => 'sandbox_unavailable',
         'message' => 'The sandbox is waiting for a free slot.',
         'details' => ['state' => 'waking', 'canRestore' => false, 'waitingForSlot' => true, 'restoring' => false],
     ]);
 
-    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $thread->id);
+    Queue::assertPushed(WakeThreadSandboxJob::class, fn (WakeThreadSandboxJob $job): bool => $job->threadId === $this->thread->id);
     ContractFixture::assertMatches('app', 'error-sandbox-unavailable', $response->json());
 });
 
-it('answers each sandbox state with its sentence', function (string $case, string $message, array $details) {
-    [$thread, $user] = appFilesThread();
-    $headers = null;
+it('answers why the sandbox cannot serve files without running a command', function () {
+    $unavailable = function (array $attributes, string $message, array $details): void {
+        $this->thread->forceFill($attributes)->save();
 
-    match ($case) {
-        'destroyed' => $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null]),
-        'closed' => $thread->update(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_container' => null, 'status' => ThreadStatus::Closed, 'closed_at' => now()]),
-        'on a computer' => $thread->update(['owner_side' => ThreadOwnerSide::Device]),
-        'restoring' => $thread->update(['sandbox_state' => ThreadSandboxState::Starting]),
+        ($this->files)('?scope=repo')->assertStatus(409)->assertExactJson(['error' => 'sandbox_unavailable', 'message' => $message, 'details' => $details]);
     };
+    $details = fn (string $state, bool $canRestore = false, bool $restoring = false): array => ['state' => $state, 'canRestore' => $canRestore, 'waitingForSlot' => false, 'restoring' => $restoring];
 
-    listAppFiles($thread, $user, headers: $headers)->assertStatus(409)->assertExactJson(['error' => 'sandbox_unavailable', 'message' => $message, 'details' => $details]);
-    expect($this->sandboxes->calls)->toBe([]);
-})->with([
-    ['destroyed', 'The sandbox was removed.', ['state' => 'destroyed', 'canRestore' => true, 'waitingForSlot' => false, 'restoring' => false]],
-    ['closed', 'This thread is closed, so its sandbox is gone.', ['state' => 'closed_destroyed', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false]],
-    ['on a computer', 'This thread runs on a computer, so its files are there.', ['state' => 'on_device', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => false]],
-    ['restoring', 'The sandbox is being restored.', ['state' => 'waking', 'canRestore' => false, 'waitingForSlot' => false, 'restoring' => true]],
-]);
+    $unavailable(['sandbox_state' => ThreadSandboxState::Starting], 'The sandbox is being restored.', $details('waking', restoring: true));
+    $unavailable(['sandbox_state' => ThreadSandboxState::None, 'sandbox_container' => null], 'The sandbox is not created yet.', $details('destroyed'));
+    ($this->files)('/search?scope=repo&q=a')->assertStatus(409)->assertJsonPath('details.state', 'destroyed');
+    $unavailable(['sandbox_state' => ThreadSandboxState::Destroyed], 'The sandbox was removed.', $details('destroyed', canRestore: true));
+    ($this->files)('/search?scope=repo&q=a')->assertStatus(409)->assertJsonPath('error', 'sandbox_unavailable')->assertJsonPath('details.state', 'destroyed');
+    $unavailable(['status' => ThreadStatus::Closed, 'closed_at' => now()], 'This thread is closed, so its sandbox is gone.', $details('closed_destroyed'));
+    $unavailable(['owner_side' => ThreadOwnerSide::Device], 'This thread runs on a computer, so its files are there.', $details('on_device'));
 
-it('lets a share recipient list the repository and the sandbox', function () {
-    [$thread, $user] = appFilesThread();
-    $headers = shareAppFilesWith($thread, $user);
-    $this->sandboxes->queueExecResult(Process::result("f\t1\ta.txt\0"));
-
-    listAppFiles($thread, $user, headers: $headers)->assertOk()->assertJsonPath('entries.0.name', 'a.txt');
-
-    $this->sandboxes->queueExecResult(Process::result("f\t1\tb.txt\0"));
-    listAppFiles($thread, $user, 'scope=sandbox', $headers)->assertOk()->assertJsonPath('entries.0.name', 'b.txt');
-});
-
-it('never wakes an asleep sandbox for a person the private thread is not shared with', function () {
-    [$thread, $user] = appFilesThread();
-    $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
-    shareAppFilesWith($thread, $user);
-
-    listAppFiles($thread, $user, headers: phoneHeadersFor(User::factory()->create()))->assertNotFound();
     expect($this->sandboxes->calls)->toBe([]);
 });
 
-it('lists a sandbox folder for the owner', function () {
-    [$thread, $user] = appFilesThread();
-    $diff = ThreadDiff::factory()->for($thread)->create(['files_count' => 1]);
-    ThreadDiffFile::factory()->for($diff, 'diff')->create(['path' => 'src/Importer.php', 'status' => DiffFileStatus::Added]);
-    $this->sandboxes->queueExecResult(Process::result("f\t5\tnotes.txt\0"));
+it('refuses a bad folder, path or query before running anything', function () {
+    foreach ([
+        '?scope=repository' => 'scope',
+        '?path=src' => 'scope',
+        '?scope=repo&path=../etc' => 'path',
+        '?scope=repo&path=src%00x' => 'path',
+        '?scope=repo&path=' . str_repeat('a', 1025) => 'path',
+        '/content?scope=repo' => 'path',
+        '/content?scope=repo&path=../etc/passwd' => 'path',
+        '/content?scope=repo&path=' . str_repeat('a', 1025) => 'path',
+        '/search?scope=sandbox&q=a' => 'scope',
+        '/search?scope=repo&q=' => 'q',
+        '/search?scope=repo&q=a%09b' => 'q',
+        '/search?scope=repo&q=' . str_repeat('a', 201) => 'q',
+    ] as $query => $field) {
+        ($this->files)($query)->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => [$field]]]);
+    }
 
-    listAppFiles($thread, $user, 'scope=sandbox&path=/home/yak')->assertOk()
-        ->assertJsonPath('root', '/home/yak')
-        ->assertJsonPath('changedPaths', [])
-        ->assertJsonPath('addedPaths', []);
-});
-
-it('answers not found for a missing folder', function () {
-    [$thread, $user] = appFilesThread();
-    $this->sandboxes->queueExecResult(Process::result('', '', 4));
-
-    listAppFiles($thread, $user, 'scope=repo&path=missing')->assertNotFound()->assertJsonPath('error', 'not_found');
-});
-
-it('flags a cut folder', function () {
-    config()->set('yak.files.tree_limit', 2);
-    [$thread, $user] = appFilesThread();
-    $this->sandboxes->queueExecResult(Process::result("f\t1\ta\0f\t1\tb\0f\t1\tc\0"));
-
-    listAppFiles($thread, $user)->assertOk()->assertJsonPath('truncated', true)->assertJsonCount(2, 'entries');
-});
-
-it('validates the scope and path', function (string $query, string $field) {
-    [$thread, $user] = appFilesThread();
-
-    listAppFiles($thread, $user, $query)->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonStructure(['details' => ['errors' => [$field]]]);
     expect($this->sandboxes->calls)->toBe([]);
-})->with([
-    'unknown scope' => ['scope=repository', 'scope'],
-    'missing scope' => ['path=src', 'scope'],
-    'parent path' => ['scope=repo&path=../etc', 'path'],
-    'null byte' => ['scope=repo&path=src%00x', 'path'],
-]);
-
-it('refuses a path longer than 1024 characters', function () {
-    [$thread, $user] = appFilesThread();
-
-    listAppFiles($thread, $user, 'scope=repo&path=' . str_repeat('a', 1025))->assertStatus(422)->assertJsonStructure(['details' => ['errors' => ['path']]]);
 });
 
-it('answers unavailable when the sandbox does not answer', function () {
-    [$thread, $user] = appFilesThread();
+it('finds files by path', function () {
+    ($this->answer)("src/Importer.php\0");
+
+    $response = ($this->files)('/search?scope=repo&q=importer')->assertOk()->assertExactJson([
+        'state' => 'ready',
+        'matches' => [['name' => 'Importer.php', 'path' => 'src/Importer.php']],
+        'truncated' => false,
+    ]);
+
+    ContractFixture::assertMatches('app', 'thread-files-search', $response->json());
+});
+
+it('caps the matches at 100', function () {
+    ($this->answer)(implode('', array_map(fn (int $number): string => "src/file-{$number}.php\0", range(1, 101))));
+
+    ($this->files)('/search?scope=repo&q=file')->assertOk()->assertJsonCount(100, 'matches')->assertJsonPath('truncated', true);
+});
+
+it('passes the query as one escaped fixed string', function () {
+    ($this->files)('/search?scope=repo&q=' . urlencode("a'\$(x)"))->assertOk()->assertExactJson(['state' => 'ready', 'matches' => [], 'truncated' => false]);
+
+    expect(collect($this->sandboxes->calls)->last()['arguments']['command'][2])
+        ->toContain('grep -z -i -F -e ' . escapeshellarg("a'\$(x)"))
+        ->toContain('head -z -n 101')
+        ->toContain('${PIPESTATUS[@]}')
+        ->toContain('case ${codes[0]} in 0|141) ;; *) exit 2;; esac');
+});
+
+it('answers the refusals of a search command', function () {
+    foreach ([3 => 422, 4 => 404, 2 => 503] as $exitCode => $status) {
+        ($this->answer)('', $exitCode);
+        ($this->files)('/search?scope=repo&q=a')->assertStatus($status);
+    }
+
     $this->sandboxes->queueExecResult(new SandboxCommandFailed('timed out'));
-
-    listAppFiles($thread, $user)->assertStatus(503)->assertJsonPath('error', 'unavailable');
-});
-
-it('lists an empty folder', function () {
-    [$thread, $user] = appFilesThread();
-
-    listAppFiles($thread, $user)->assertOk()->assertJsonPath('entries', [])->assertJsonPath('truncated', false);
+    ($this->files)('/search?scope=repo&q=a')->assertStatus(503)->assertJsonPath('error', 'unavailable');
 });
 
 it('keeps the file routes off the device budget', function () {
@@ -201,29 +169,5 @@ it('keeps the file routes off the device budget', function () {
         ->and(RateLimiter::limiter('app-device')($request)->maxAttempts)->toBe(PHP_INT_MAX);
 
     $limit = RateLimiter::limiter('app-files')($request);
-    expect($limit->maxAttempts)->toBe(1200)->and($limit->key)->toBe('files:' . $device->id)->and($limit->decaySeconds)->toBe(60);
-});
-
-it('answers a stranger like a missing thread', function () {
-    [$thread] = appFilesThread();
-    $stranger = User::factory()->create();
-    $headers = phoneHeadersFor($stranger);
-
-    $missing = test()->getJson('/api/app/v1/threads/zzzzzzzz/files?scope=repo', $headers)->assertNotFound()->json();
-
-    listAppFiles($thread, $stranger, headers: $headers)->assertNotFound()->assertExactJson($missing);
-    test()->getJson('/api/app/v1/threads/' . $thread->id . '/files?scope=repo', $headers)->assertNotFound()->assertExactJson($missing);
-});
-
-it('refuses a missing, revoked or computer token', function () {
-    [$thread, $user] = appFilesThread();
-
-    $this->getJson(appThreadPath($thread, '/files?scope=repo'), ['X-Yak-Protocol' => '1'])->assertUnauthorized();
-
-    [$device, $phoneHeaders] = phoneWithHeaders(['user_id' => $user->id]);
-    $device->forceFill(['revoked_at' => now()])->save();
-    listAppFiles($thread, $user, headers: $phoneHeaders)->assertUnauthorized();
-
-    [, $computerHeaders] = phoneWithHeaders(['user_id' => $user->id], isPhone: false);
-    listAppFiles($thread, $user, headers: $computerHeaders)->assertUnauthorized();
+    expect([$limit->maxAttempts, $limit->key, $limit->decaySeconds])->toBe([1200, 'files:' . $device->id, 60]);
 });

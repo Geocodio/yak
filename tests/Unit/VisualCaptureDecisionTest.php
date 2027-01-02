@@ -4,104 +4,24 @@ use App\Enums\TaskMode;
 use App\Models\Repository;
 use App\VisualCaptureDecision;
 
-/*
-|--------------------------------------------------------------------------
-| Research Mode
-|--------------------------------------------------------------------------
-*/
+it('captures nothing for research or without a dev_url', function (TaskMode $mode, array $attributes) {
+    expect(VisualCaptureDecision::determine($mode, new Repository($attributes), 'Fix the animated button'))->toBe('none');
+})->with([
+    'research' => [TaskMode::Research, ['dev_url' => 'http://localhost:8000']],
+    'no dev_url' => [TaskMode::Fix, []],
+    'empty dev_url' => [TaskMode::Fix, ['dev_url' => '']],
+    'null dev_url' => [TaskMode::Fix, ['dev_url' => null]],
+]);
 
-test('research mode returns none', function () {
-    $repo = new Repository(['dev_url' => 'http://localhost:8000']);
-
-    $result = VisualCaptureDecision::determine(TaskMode::Research, $repo, 'Fix the button on the page');
-
-    expect($result)->toBe('none');
-});
-
-/*
-|--------------------------------------------------------------------------
-| Repository Without dev_url
-|--------------------------------------------------------------------------
-*/
-
-test('repo without dev_url returns none', function () {
-    $repo = new Repository;
-
-    $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, 'Fix the button on the page');
-
-    expect($result)->toBe('none');
-});
-
-test('repo with empty dev_url returns none', function () {
-    $repo = new Repository(['dev_url' => '']);
-
-    $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, 'Fix the button');
-
-    expect($result)->toBe('none');
-});
-
-test('repo with null dev_url returns none', function () {
-    $repo = new Repository(['dev_url' => null]);
-
-    $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, 'Fix the button');
-
-    expect($result)->toBe('none');
-});
-
-/*
-|--------------------------------------------------------------------------
-| UI Keywords Trigger Screenshots
-|--------------------------------------------------------------------------
-*/
-
-test('UI keywords trigger screenshots', function () {
-    $repo = new Repository(['dev_url' => 'http://localhost:8000']);
-
-    $keywords = ['button', 'form', 'modal', 'layout', 'css', 'tailwind', 'ui', 'component', 'blade', 'livewire', 'frontend', 'dashboard'];
-
-    foreach ($keywords as $keyword) {
-        $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, "Fix the {$keyword} issue");
-
-        expect($result)->toBe('screenshots', "Expected 'screenshots' for keyword '{$keyword}'");
-    }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Video Keywords Trigger Screenshots + Video
-|--------------------------------------------------------------------------
-*/
-
-test('video keywords trigger screenshots_video', function () {
-    $repo = new Repository(['dev_url' => 'http://localhost:8000']);
-
-    $keywords = ['animation', 'transition', 'video', 'scroll', 'drag', 'carousel', 'slider', 'loading', 'spinner'];
-
-    foreach ($keywords as $keyword) {
-        $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, "Fix the {$keyword} behavior");
-
-        expect($result)->toBe('screenshots_video', "Expected 'screenshots_video' for keyword '{$keyword}'");
-    }
-});
-
-/*
-|--------------------------------------------------------------------------
-| Default With dev_url
-|--------------------------------------------------------------------------
-*/
-
-test('default with dev_url is screenshots', function () {
-    $repo = new Repository(['dev_url' => 'http://localhost:8000']);
-
-    $result = VisualCaptureDecision::determine(TaskMode::Fix, $repo, 'Fix the database query performance');
-
-    expect($result)->toBe('screenshots');
-});
-
-test('setup mode with dev_url defaults to screenshots', function () {
-    $repo = new Repository(['dev_url' => 'http://localhost:8000']);
-
-    $result = VisualCaptureDecision::determine(TaskMode::Setup, $repo, 'Set up the project');
-
-    expect($result)->toBe('screenshots');
-});
+it('records video for a description about movement, and takes screenshots otherwise', function (TaskMode $mode, string $description, string $expected) {
+    expect(VisualCaptureDecision::determine($mode, new Repository(['dev_url' => 'http://localhost:8000']), $description))->toBe($expected);
+})->with([
+    ...array_map(
+        fn (string $keyword): array => [TaskMode::Fix, "Fix the {$keyword} behavior", 'screenshots_video'],
+        ['animation' => 'animation', 'transition' => 'transition', 'video' => 'video', 'scroll' => 'scroll', 'drag' => 'drag', 'carousel' => 'carousel', 'slider' => 'slider', 'loading' => 'loading', 'spinner' => 'spinner'],
+    ),
+    'any case' => [TaskMode::Fix, 'Fix the Spinner', 'screenshots_video'],
+    'a UI word' => [TaskMode::Fix, 'Fix the button', 'screenshots'],
+    'no UI word' => [TaskMode::Fix, 'Fix the database query performance', 'screenshots'],
+    'setup' => [TaskMode::Setup, 'Set up the project', 'screenshots'],
+]);

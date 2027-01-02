@@ -19,6 +19,7 @@ use App\Services\Automations\AutomationSchedule;
 use App\Services\Automations\AutomationSwitch;
 use App\Services\Automations\AutomationVersions;
 use App\Services\Automations\Guardrails;
+use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Turn on for a draft that a setup run proposed: checks the proposal again against what the person may use now, copies
  * it to the card, saves the starting memory, makes version 1 with the reasons as its note, and turns the automation on.
+ * Dismiss deletes a draft that nobody wants.
  * Owner: setup
  */
 class AutomationProposalController extends Controller
@@ -100,6 +102,32 @@ class AutomationProposalController extends Controller
         });
 
         return back()->with('callUrl', $token === null ? null : route('webhooks.automations', $token));
+    }
+
+    public function dismiss(Request $request, Automation $automation, AutomationAccess $access): RedirectResponse
+    {
+        abort_unless($access->canChange($automation, $this->automationUser($request)), 403);
+        abort_if($automation->thread_id === null, 404);
+        $validated = $request->validate(['revision' => ['required', 'string', 'max:40']]);
+
+        DB::transaction(function () use ($automation, $validated): void {
+            $locked = Automation::query()->lockForUpdate()->findOrFail($automation->id);
+
+            if (! $locked->is_draft) {
+                throw ValidationException::withMessages(['proposal' => 'This automation is on already. Change it on its page.']);
+            }
+
+            if ($validated['revision'] !== $locked->revision()) {
+                throw ValidationException::withMessages(['revision' => 'This draft changed. Look at it again.']);
+            }
+
+            // The thread shows only its newest draft, so an older one would come up in the place of this one.
+            Automation::query()->where('thread_id', $locked->thread_id)->where('is_draft', true)->where('id', '<=', $locked->id)->delete();
+        });
+
+        ThreadPageRevision::bump($automation->thread_id);
+
+        return back()->with('success', 'The proposed automation was dismissed.');
     }
 
     /**

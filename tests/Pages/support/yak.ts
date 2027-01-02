@@ -76,6 +76,7 @@ export class Yak {
     private readonly pages = new Map<string, SavedPage>();
     private readonly customAnswers: Array<{ method: string; path: RegExp; answer: Answering }> = [];
     private current: SavedPage | null = null;
+    private changes = 0;
 
     constructor(readonly page: Page, readonly live: LiveHub) {}
 
@@ -120,6 +121,14 @@ export class Yak {
         feed.events.push(event);
         feed.latestSequence = event.sequence;
         this.live.send(`private-thread.${thread}`, 'thread.event', event);
+    }
+
+    /** The server tells every open browser that the thread's data changed, as it does after it saves a shared file. The page then reads its props again. */
+    async announceChange(): Promise<void> {
+        const { status, sandboxState, runnerState } = this.props.thread;
+        this.append('thread', { status, sandboxState, runnerState, blockedReason: null, showKey: `change-${++this.changes}` });
+        // The page waits a moment, so that several events cause one read.
+        await this.page.clock.runFor(1_000);
     }
 
     /**
@@ -169,6 +178,11 @@ export class Yak {
         // The page asks the font service for its fonts; no font is not an error.
         if (/^https:\/\/fonts\.(googleapis|gstatic)\.com$/.test(url.origin)) {
             return route.fulfill({ body: '', contentType: 'text/css' });
+        }
+
+        // Pictures of people without a Yak account come from GitHub.
+        if (url.origin === 'https://github.com' && url.pathname.endsWith('.png')) {
+            return route.fulfill({ body: '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"/>', contentType: 'image/svg+xml' });
         }
 
         if (url.origin !== origin) {

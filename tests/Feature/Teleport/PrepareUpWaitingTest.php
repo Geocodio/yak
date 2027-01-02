@@ -28,13 +28,13 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
 use Tests\Support\LocalGitSandboxManager;
+use Tests\Support\TeleportGitTemplate;
 
 require_once __DIR__ . '/CliTestHelpers.php';
 
 beforeEach(function () {
     $this->tempDir = sys_get_temp_dir() . '/yak-up-wait-' . uniqid();
-    mkdir($this->tempDir, 0777, true);
-    $this->git = LocalGitSandboxManager::withRepository($this->tempDir);
+    $this->git = TeleportGitTemplate::copyTo($this->tempDir);
     $this->git->branch = 'yak/up';
     $this->git->useBranchFromDefault('yak/up');
     $this->git->pushFromElsewhere('remote.txt', "pushed\n");
@@ -73,7 +73,6 @@ beforeEach(function () {
 });
 
 afterEach(function () {
-    Carbon::setTestNow();
     File::deleteDirectory($this->tempDir);
 });
 
@@ -120,14 +119,14 @@ function pushWorktreeHead(LocalGitSandboxManager $git, string $text, string $par
     return $commit;
 }
 
-it('keeps the thread on the device until the slot frees and the sandbox holds the pushed head', function () {
-    $this->wakes = [SandboxWake::waitingForSlot(), SandboxWake::ready()];
+it('keeps the thread on the device until the sandbox is there and holds the pushed head', function (SandboxWake $wake, bool $isWaitingForSlot) {
+    $this->wakes = [$wake, SandboxWake::ready()];
     $teleport = preparingUpTeleport($this);
 
     $first = runUpJob($teleport);
 
     expect($teleport->refresh()->state)->toBe(TeleportState::Preparing)
-        ->and($teleport->payload['waiting_for_slot'])->toBeTrue()
+        ->and($teleport->payload['waiting_for_slot'])->toBe($isWaitingForSlot)
         ->and(Thread::withoutGlobalScopes()->find($this->thread->id)->owner_side)->toBe(ThreadOwnerSide::Device)
         ->and($this->order)->toBe([])
         ->and($this->git->calls)->toBe([]);
@@ -140,24 +139,10 @@ it('keeps the thread on the device until the slot frees and the sandbox holds th
         ->and($this->ownerAtRestore)->toBe(ThreadOwnerSide::Device)
         ->and($teleport->refresh()->state)->toBe(TeleportState::Completed)
         ->and(Thread::withoutGlobalScopes()->find($this->thread->id)->owner_side)->toBe(ThreadOwnerSide::Yak);
-});
-
-it('waits the same way while another process holds the restore lock', function () {
-    $this->wakes = [SandboxWake::restoring(), SandboxWake::ready()];
-    $teleport = preparingUpTeleport($this);
-
-    $first = runUpJob($teleport);
-
-    expect($teleport->refresh()->state)->toBe(TeleportState::Preparing)
-        ->and($teleport->payload['waiting_for_slot'])->toBeFalse()
-        ->and($this->git->calls)->toBe([])
-        ->and(Thread::withoutGlobalScopes()->find($this->thread->id)->owner_side)->toBe(ThreadOwnerSide::Device);
-    $first->assertReleased((int) config('yak.teleport.slot_poll_seconds'));
-
-    runUpJob($teleport);
-
-    expect($teleport->refresh()->failure_message)->toBeNull()->and($teleport->state)->toBe(TeleportState::Completed);
-});
+})->with([
+    'no free slot' => [fn () => SandboxWake::waitingForSlot(), true],
+    'another process restores' => [fn () => SandboxWake::restoring(), false],
+]);
 
 it('rebuilds a subagent worktree at the same path and keeps it out of the next commit', function () {
     $path = '.claude/worktrees/agent-a1';
@@ -269,8 +254,6 @@ it('leaves the thread on the device when a subagent worktree cannot come along',
 ]);
 
 it('gives up after the slot wait and leaves the thread on the device', function () {
-    $start = Carbon::parse('2026-11-11 10:00:00');
-    Carbon::setTestNow($start);
     $this->wakes = [SandboxWake::waitingForSlot(), SandboxWake::waitingForSlot()];
     $teleport = preparingUpTeleport($this);
     $this->sessions->shouldNotReceive('restoreIntoSandbox');
@@ -281,7 +264,7 @@ it('gives up after the slot wait and leaves the thread on the device', function 
     runUpJob($teleport)->assertReleased((int) config('yak.teleport.slot_poll_seconds'));
     expect($teleport->refresh()->state)->toBe(TeleportState::Preparing);
 
-    Carbon::setTestNow($start->copy()->addMinutes((int) config('yak.teleport.slot_wait_minutes') + 1));
+    $this->travel((int) config('yak.teleport.slot_wait_minutes') + 1)->minutes();
     $second = runUpJob($teleport);
 
     expect($teleport->refresh()->state)->toBe(TeleportState::Failed)
@@ -290,8 +273,24 @@ it('gives up after the slot wait and leaves the thread on the device', function 
     $second->assertNotReleased();
 });
 
+it('names the silent server while it waits for it, and when it gives up', function () {
+    $start = Carbon::parse('2026-11-11 10:00:00');
+    Carbon::setTestNow($start);
+    $this->wakes = [SandboxWake::serverUnreachable(), SandboxWake::serverUnreachable()];
+    $teleport = preparingUpTeleport($this);
+
+    runUpJob($teleport);
+    expect($teleport->refresh()->progress)->toContain(['step' => 'restore', 'status' => 'running', 'detail' => 'waiting for the server of the sandbox, which does not answer']);
+
+    Carbon::setTestNow($start->copy()->addMinutes((int) config('yak.teleport.slot_wait_minutes') + 1));
+    runUpJob($teleport);
+
+    expect($teleport->refresh()->failure_code)->toBe('server_unreachable')
+        ->and($teleport->failure_message)->toContain('does not answer');
+});
+
 it('starts the slot clock when the claim time is missing', function () {
-    Carbon::setTestNow(Carbon::parse('2026-11-11 10:00:00'));
+    $this->freezeSecond();
     $this->wakes = [SandboxWake::waitingForSlot()];
     $teleport = preparingUpTeleport($this);
     $teleport->forceFill(['payload' => []])->save();

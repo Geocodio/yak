@@ -90,6 +90,12 @@ class PrepareTeleportUpJob implements ShouldQueue
 
             if ($sandboxState === null) {
                 if ($this->slotWaitExpired($teleport)) {
+                    if (($teleport->refresh()->payload['server_silent'] ?? false) === true) {
+                        $teleports->fail($teleport, 'server_unreachable', 'The server of the sandbox does not answer. Your work is safe on GitHub; run yak teleport again later.');
+
+                        return;
+                    }
+
                     $teleports->fail($teleport->refresh(), 'no_sandbox_slot', 'Yak has no free sandbox right now. Your work is safe on Yak; run yak teleport again later.');
 
                     return;
@@ -176,7 +182,11 @@ class PrepareTeleportUpJob implements ShouldQueue
 
         if ($wake->waitingForSlot || $wake->restoring) {
             $teleport->touchCall();
-            $teleport->forceFill(['payload' => [...($teleport->payload ?? []), 'waiting_for_slot' => $wake->waitingForSlot]])->save();
+            $teleport->forceFill(['payload' => [...($teleport->payload ?? []), 'waiting_for_slot' => $wake->waitingForSlot, 'server_silent' => $wake->isServerSilent]])->save();
+
+            if ($wake->isServerSilent) {
+                $teleport->progressStep(TeleportStep::Restore, 'running', 'waiting for the server of the sandbox, which does not answer');
+            }
 
             return null;
         }

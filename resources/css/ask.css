@@ -32,19 +32,9 @@
     visibility: hidden;
 }
 
-.ask-landscape path,
 .ask-trail path {
     fill: none;
     vector-effect: non-scaling-stroke;
-}
-
-.ask-landscape path {
-    stroke: color-mix(in srgb, var(--accent) 17%, transparent);
-}
-
-.ask-landscape path:nth-child(5n) {
-    stroke: color-mix(in srgb, var(--accent) 34%, transparent);
-    stroke-width: 1.6;
 }
 
 .ask-trail path {

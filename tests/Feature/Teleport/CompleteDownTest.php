@@ -3,9 +3,11 @@
 use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
+use App\Events\ThreadEventBroadcast;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 
 const DOWN_COMPLETE_SESSION = 'c7c7c7c7-0000-4000-8000-000000000008';
@@ -39,14 +41,9 @@ function completeDown(object $test, array $overrides = []): TestResponse
     return $test->postJson("/api/cli/v1/teleports/{$test->teleport->id}/complete", completeDownBody($overrides), cliHeaders($test->token));
 }
 
-it('ends the runner when the thread moves down', function () {
-    $this->sandbox->shouldReceive('endRunner')->once();
-
-    completeDown($this)->assertOk();
-});
-
 it('completes down and moves ownership to the device', function () {
     $this->sandbox->shouldReceive('touch')->once();
+    $this->sandbox->shouldReceive('endRunner')->once();
 
     completeDown($this)->assertOk()
         ->assertJsonPath('ownership', 'device')
@@ -59,16 +56,21 @@ it('completes down and moves ownership to the device', function () {
     $thread = $this->thread->refresh();
     expect($thread->owner_side)->toBe(ThreadOwnerSide::Device)
         ->and($thread->owner_device_id)->toBe($this->device->id)
+        ->and($thread->visibility)->toBe(ThreadVisibility::Team)
         ->and($thread->waiting_for_computer_at)->toBeNull();
     expect($this->device->refresh())->last_teleport_thread_id->toBe($this->thread->id);
 });
 
-it('rejects a primary repo that was not applied', function () {
-    completeDown($this, ['applied' => [['repo' => 'acme/widgets', 'status' => 'failed', 'reason' => 'dirty']]])
-        ->assertStatus(422)->assertJsonPath('error', 'validation_failed');
+it('rejects a primary repo that was not applied', function (array $applied) {
+    completeDown($this, ['applied' => $applied])->assertStatus(422)->assertJsonPath('error', 'validation_failed');
 
     expect($this->thread->refresh()->owner_side)->toBe(ThreadOwnerSide::Yak);
-});
+})->with([
+    'failed' => [[['repo' => 'acme/widgets', 'status' => 'failed', 'reason' => 'dirty']]],
+    'failed beside an applied extra' => [[['repo' => 'acme/widgets', 'status' => 'failed'], ['repo' => 'acme/lib', 'status' => 'applied']]],
+    'skipped' => [[['repo' => 'acme/widgets', 'status' => 'skipped']]],
+    'left out' => [[['repo' => 'acme/lib', 'status' => 'applied']]],
+]);
 
 it('rejects a missing or wrong session download', function () {
     completeDown($this, ['downloaded' => []])->assertStatus(409)->assertJsonPath('error', 'session_incomplete');
@@ -78,39 +80,30 @@ it('rejects a missing or wrong session download', function () {
     expect($this->thread->refresh()->owner_side)->toBe(ThreadOwnerSide::Yak);
 });
 
-it('records extra repos that failed or were skipped', function () {
-    $applied = [
-        ...completeDownBody()['applied'],
-        ['repo' => 'acme/lib', 'status' => 'failed', 'reason' => 'clone failed'],
-        ['repo' => 'acme/docs', 'status' => 'skipped', 'reason' => 'no access'],
-    ];
-
-    completeDown($this, ['applied' => $applied, 'local_session_backup' => 'x.local-2026-11-13.jsonl'])->assertOk();
-
-    $payload = $this->teleport->refresh()->payload;
-    expect(collect($payload['applied'])->pluck('status')->all())->toBe(['applied', 'failed', 'skipped'])
-        ->and($payload['local_session_backup'])->toBe('x.local-2026-11-13.jsonl');
-});
-
 it('makes the thread private to the device user when asked', function () {
     $this->teleport->update(['visibility_choice' => 'private']);
+    $child = Thread::factory()->child($this->thread)->create();
+    Event::fake([ThreadEventBroadcast::class]);
 
     completeDown($this)->assertOk()->assertJsonPath('visibility', 'private');
+
+    // The open page of a sub-thread closes for the people who lost access.
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $child->id && isset($event->data['showKey']));
 
     expect($this->thread->refresh())->visibility->toBe(ThreadVisibility::Private)->owner_user_id->toBe($this->device->user_id);
 });
 
-it('keeps team visibility on keep', function () {
-    completeDown($this)->assertOk();
+it('completes only a teleport that is ready', function (TeleportState $state, string $error) {
+    $this->teleport->update(['state' => $state]);
 
-    expect($this->thread->refresh()->visibility)->toBe(ThreadVisibility::Team);
-});
-
-it('requires the teleport to be ready', function () {
-    $this->teleport->update(['state' => TeleportState::Preparing]);
-
-    completeDown($this)->assertStatus(409)->assertJsonPath('error', 'no_open_teleport');
-});
+    completeDown($this)->assertStatus(409)->assertJsonPath('error', $error);
+    expect($this->thread->refresh()->owner_side)->toBe(ThreadOwnerSide::Yak);
+})->with([
+    [TeleportState::Preparing, 'no_open_teleport'],
+    [TeleportState::Failed, 'teleport_failed'],
+    [TeleportState::Cancelled, 'teleport_cancelled'],
+    [TeleportState::Expired, 'teleport_expired'],
+]);
 
 it('leaves the owner alone when the person cancels a ready teleport', function () {
     $this->postJson("/api/cli/v1/teleports/{$this->teleport->id}/cancel", ['reason' => 'dirty_tree'], cliHeaders($this->token))
@@ -127,20 +120,17 @@ it('returns the same body when completed again', function () {
     expect($second['marker'])->toBe($first['marker'])->and($second['ownership'])->toBe('device');
 });
 
-it('accepts a failed extra and keeps its reason without urls', function () {
+it('records extra repos that failed or were skipped, without urls in their reason', function () {
     $applied = [
         ...completeDownBody()['applied'],
         ['repo' => 'acme/lib', 'status' => 'failed', 'reason' => 'clone of https://x:secret@github.com/acme/lib.git failed'],
+        ['repo' => 'acme/docs', 'status' => 'skipped', 'reason' => 'no access'],
     ];
 
-    completeDown($this, ['applied' => $applied])->assertOk();
+    completeDown($this, ['applied' => $applied, 'local_session_backup' => 'x.local-2026-11-13.jsonl'])->assertOk();
 
-    $entry = $this->teleport->refresh()->payload['applied'][1];
-    expect($entry['status'])->toBe('failed')
-        ->and($entry['reason'])->toBe('clone of [url] failed');
-});
-
-it('still rejects a failed primary', function () {
-    completeDown($this, ['applied' => [['repo' => 'acme/widgets', 'status' => 'failed', 'reason' => 'dirty'], ['repo' => 'acme/lib', 'status' => 'applied']]])
-        ->assertStatus(422)->assertJsonPath('error', 'validation_failed');
+    $payload = $this->teleport->refresh()->payload;
+    expect(array_column($payload['applied'], 'status'))->toBe(['applied', 'failed', 'skipped'])
+        ->and($payload['applied'][1]['reason'])->toBe('clone of [url] failed')
+        ->and($payload['local_session_backup'])->toBe('x.local-2026-11-13.jsonl');
 });

@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Symfony\Component\Yaml\Yaml;
+use Tests\Support\AnsibleRender;
 
 $rolePath = fn (string $path): string => base_path("ansible/roles/yak-link/{$path}");
 
@@ -52,7 +53,7 @@ it('checks every runner as that runner, the main server side first', function ()
 });
 
 /**
- * Runs a play with real Ansible on this machine and hands the folder to the caller.
+ * Runs a play with real Ansible on this machine and hands what it rendered and its output to the caller.
  */
 $ansible = function (array $inventory, array $play, Closure $then): void {
     $dir = storage_path('framework/testing/link-role-' . uniqid());
@@ -66,11 +67,11 @@ $ansible = function (array $inventory, array $play, Closure $then): void {
             'ANSIBLE_CONFIG' => "{$dir}/ansible.cfg",
             'ANSIBLE_ROLES_PATH' => base_path('ansible/roles'),
             'ANSIBLE_HOME' => "{$dir}/home",
-        ])->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml", '-e', "out={$dir}"]);
+        ])->run(['ansible-playbook', '-i', "{$dir}/hosts.yml", "{$dir}/play.yml"]);
 
         expect($result->successful())->toBeTrue($result->output() . $result->errorOutput());
 
-        $then($dir, $result->output());
+        $then(AnsibleRender::files($result->output()), $result->output());
     } finally {
         File::deleteDirectory($dir);
     }
@@ -85,7 +86,7 @@ it('only looks for a leftover link without runners', function () use ($ansible, 
     unset($link['become']);
     $link['vars_files'] = [base_path('ansible/group_vars/yak.yml')];
 
-    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $link, function (string $dir, string $output) {
+    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $link, function (array $files, string $output) {
         expect($output)->toMatch('/yak +: ok=1 +changed=0 /');
     });
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
@@ -106,8 +107,8 @@ it('renders the config of the main server and of a runner', function (int $count
         'gather_facts' => false,
         'vars_files' => [base_path('ansible/group_vars/yak.yml')],
         'tasks' => [
-            ['name' => 'Config', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-yak.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.conf']],
-            ['name' => 'Firewall', 'ansible.builtin.template' => ['src' => $rolePath('templates/yak-link.nft.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.nft']],
+            AnsibleRender::template('{{ inventory_hostname }}.conf', $rolePath('templates/wg-yak.conf.j2')),
+            AnsibleRender::template('{{ inventory_hostname }}.nft', $rolePath('templates/yak-link.nft.j2')),
         ],
     ];
 
@@ -117,24 +118,27 @@ it('renders the config of the main server and of a runner', function (int $count
         $inventory['yak_runners'] = ['hosts' => array_fill_keys(array_column($runners, 'name'), null)];
     }
 
-    $ansible($inventory, $play, function (string $dir) use ($count, $runners) {
-        $config = file_get_contents("{$dir}/yak.conf");
+    $ansible($inventory, $play, function (array $files) use ($count, $runners) {
+        $config = $files['yak.conf'];
 
         expect($config)->toContain("Address = 10.90.0.1/32\n", "ListenPort = 51820\n", "MTU = 1420\n", "Table = off\n")
-            ->not->toContain('PrivateKey', 'PersistentKeepalive')
+            ->not->toContain('PrivateKey')
+            ->not->toContain('PersistentKeepalive')
             ->and(substr_count($config, '[Peer]'))->toBe($count);
 
         foreach ($runners as $i => $runner) {
             expect($config)->toContain("PublicKey = {$runner['key']}\nAllowedIPs = " . implode(', ', $runner['allowed']) . "\nEndpoint = {$runner['endpoint']}:51820\n")
-                ->and(file_get_contents("{$dir}/{$runner['name']}.conf"))
+                ->and($files["{$runner['name']}.conf"])
                 ->toContain('Address = 10.90.0.' . ($i + 2) . "/32\n", "AllowedIPs = 10.90.0.1/32, 10.100.0.1/32\nEndpoint = 198.51.100.11:51820\nPersistentKeepalive = 25\n");
         }
 
-        expect(file_get_contents("{$dir}/yak.nft"))
+        expect($files['yak.nft'])
             ->toContain("iifname \"wg-yak\" ct state established,related accept\n        iifname \"wg-yak\" drop\n")
-            ->not->toContain('flush');
+            ->not->toContain('flush')
+            ->and(substr_count($files['yak.nft'], 'ip daddr { 10.90.0.2/32, 10.101.0.0/24, 10.90.0.3/32, 10.102.0.0/24 } oifname != "wg-yak" drop'))->toBe($count)
+            ->and(substr_count($files['yak.nft'], 'ip daddr'))->toBe($count);
     });
-})->with([0, 1, 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
+})->with(['without runners' => 0, 'two runners' => 2])->skip($withoutAnsible, 'ansible-playbook is not installed');
 
 it('names the sandbox network of a runner to the link script, and none on the main server', function () use ($ansible, $local, $rolePath) {
     $vars = $local() + ['yak_link_own_address' => '10.90.0.1', 'yak_link_peers' => []];
@@ -143,8 +147,8 @@ it('names the sandbox network of a runner to the link script, and none on the ma
         'gather_facts' => false,
         'vars_files' => [base_path('ansible/group_vars/yak.yml')],
         'tasks' => [
-            ['name' => 'Config', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-yak.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.conf']],
-            ['name' => 'Drop-in', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-quick-override.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.service']],
+            AnsibleRender::template('{{ inventory_hostname }}.conf', $rolePath('templates/wg-yak.conf.j2')),
+            AnsibleRender::template('{{ inventory_hostname }}.service', $rolePath('templates/wg-quick-override.conf.j2')),
         ],
     ];
     $inventory = [
@@ -152,12 +156,12 @@ it('names the sandbox network of a runner to the link script, and none on the ma
         'yak_runners' => ['hosts' => ['runner-1' => $vars + ['yak_link_own_network' => '10.101.0.0/24']]],
     ];
 
-    $ansible($inventory, $play, function (string $dir) {
-        expect(file_get_contents("{$dir}/runner-1.conf"))
+    $ansible($inventory, $play, function (array $files) {
+        expect($files['runner-1.conf'])
             ->toContain("PostUp = /usr/local/sbin/yak-link up %i 10.101.0.0/24\n", "PreDown = /usr/local/sbin/yak-link down %i 10.101.0.0/24\n")
-            ->and(file_get_contents("{$dir}/runner-1.service"))->toContain("yak-link reload %i 10.101.0.0/24\n")
-            ->and(file_get_contents("{$dir}/yak.conf"))->toContain("PostUp = /usr/local/sbin/yak-link up %i\n", "PreDown = /usr/local/sbin/yak-link down %i\n")
-            ->and(file_get_contents("{$dir}/yak.service"))->toContain("yak-link reload %i\n");
+            ->and($files['runner-1.service'])->toContain("yak-link reload %i 10.101.0.0/24\n")
+            ->and($files['yak.conf'])->toContain("PostUp = /usr/local/sbin/yak-link up %i\n", "PreDown = /usr/local/sbin/yak-link down %i\n")
+            ->and($files['yak.service'])->toContain("yak-link reload %i\n");
     });
 
     $peer = collect(Yaml::parseFile($rolePath('tasks/link.yml')))->firstWhere('name', 'Set the peer of a runner');
@@ -178,7 +182,7 @@ it('closes the link port only for addresses and ports that are gone', function (
         'tasks' => [['name' => 'Would delete', 'ansible.builtin.debug' => ['msg' => "DELETE {$close['ansible.builtin.command']['argv']}"], 'loop' => $close['loop'], 'vars' => $close['vars']]],
     ];
 
-    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $play, function (string $dir, string $output) {
+    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $play, function (array $files, string $output) {
         expect(substr_count($output, '"msg": "DELETE '))->toBe(2)
             ->and($output)->toContain("['ufw', 'delete', 'allow', 'from', '198.51.100.13', 'to', 'any', 'port', '51820', 'proto', 'udp']")
             ->toContain("'198.51.100.12', 'to', 'any', 'port', '51821'");
@@ -326,7 +330,7 @@ it('keeps a runner whose network is taken out of the peers, also with a stored k
         ],
     ];
 
-    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $play, function (string $dir, string $output) {
+    $ansible(['all' => ['hosts' => ['yak' => $local()]]], $play, function (array $files, string $output) {
         expect($output)->toContain('"msg": "PEERS runner-2"');
     });
 })->skip($withoutAnsible, 'ansible-playbook is not installed');
@@ -366,18 +370,20 @@ it('lets the link of the main server start only with its firewall, and that of a
         'hosts' => 'all',
         'gather_facts' => false,
         'vars_files' => [base_path('ansible/group_vars/yak.yml')],
-        'tasks' => [['name' => 'Drop-in', 'ansible.builtin.template' => ['src' => $rolePath('templates/wg-quick-override.conf.j2'), 'dest' => '{{ out }}/{{ inventory_hostname }}.service']]],
+        'tasks' => [AnsibleRender::template('{{ inventory_hostname }}.service', $rolePath('templates/wg-quick-override.conf.j2'))],
     ];
     $inventory = [
         'all' => ['hosts' => ['yak' => $local()]],
         'yak_runners' => ['hosts' => ['runner-1' => $local() + ['yak_link_own_network' => '10.101.0.0/24']]],
     ];
 
-    $ansible($inventory, $play, function (string $dir) {
-        expect(file_get_contents("{$dir}/yak.service"))
+    $ansible($inventory, $play, function (array $files) {
+        expect($files['yak.service'])
             ->toContain("Requires=yak-link-firewall.service\nAfter=yak-link-firewall.service\n", "ExecReload=/usr/local/sbin/yak-link reload %i\n")
-            ->and(file_get_contents("{$dir}/runner-1.service"))
-            ->not->toContain('Requires=', 'After=', 'yak-link-firewall')
+            ->and($files['runner-1.service'])
+            ->not->toContain('Requires=')
+            ->not->toContain('After=')
+            ->not->toContain('yak-link-firewall')
             ->toContain("ExecReload=/usr/local/sbin/yak-link reload %i 10.101.0.0/24\n");
     });
 })->skip($withoutAnsible, 'ansible-playbook is not installed');

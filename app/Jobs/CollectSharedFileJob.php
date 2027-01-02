@@ -7,7 +7,6 @@ use App\Enums\TurnState;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\ThreadArtifacts;
-use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -54,10 +53,6 @@ class CollectSharedFileJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
             $artifacts->collectShared($thread, [$this->name], $run, waitSeconds: 5);
         } catch (LockTimeoutException) {
             $this->release(3);
-
-            return;
         }
-
-        ThreadShowChanged::publish($thread->id);
     }
 }

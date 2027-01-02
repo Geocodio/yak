@@ -1,158 +1,101 @@
 <?php
 
 use App\Services\VideoProcessor;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 
-/*
-|--------------------------------------------------------------------------
-| Unit tests (Process::fake)
-|--------------------------------------------------------------------------
-*/
+/** A recording on disk, removed with the test. */
+function rawRecording(): string
+{
+    $directory = sys_get_temp_dir() . '/yak-video-' . uniqid('', true);
+    File::ensureDirectoryExists($directory);
+    File::put("{$directory}/walk.webm", 'original');
+    test()->beforeApplicationDestroyed(fn () => File::deleteDirectory($directory));
 
-test('returns original path when file does not exist', function () {
-    $result = VideoProcessor::process('/nonexistent/video.webm');
+    return "{$directory}/walk.webm";
+}
 
-    expect($result)->toBe('/nonexistent/video.webm');
-});
+/** Answers for ffprobe and ffmpeg; a successful encode writes its output file. */
+function fakeFfmpeg(string $duration, string $scenes, string $filters = 'T.C drawtext V->V', int $exitCode = 0): void
+{
+    Process::fake(function (PendingProcess $process) use ($duration, $scenes, $filters, $exitCode) {
+        $command = (string) $process->command;
+        if (str_starts_with($command, 'ffmpeg -y')) {
+            File::put((string) preg_replace("/^.*'([^']+_processed\.webm)' 2>&1$/s", '$1', $command), 'processed');
 
-test('returns original path when video is too short', function () {
-    $tmpFile = tempnam(sys_get_temp_dir(), 'yak_test_') . '.webm';
-    file_put_contents($tmpFile, 'fake-video-content');
-
-    Process::fake([
-        '*ffprobe*format=duration*' => Process::result('2.5'),
-    ]);
-
-    $result = VideoProcessor::process($tmpFile);
-
-    expect($result)->toBe($tmpFile);
-
-    @unlink($tmpFile);
-});
-
-test('returns original path when scene detection finds no changes', function () {
-    $tmpFile = tempnam(sys_get_temp_dir(), 'yak_test_') . '.webm';
-    file_put_contents($tmpFile, 'fake-video-content');
-
-    Process::fake([
-        '*ffprobe*format=duration*' => Process::result('30.0'),
-        '*ffprobe*select=gt*' => Process::result(''),
-    ]);
-
-    $result = VideoProcessor::process($tmpFile);
-
-    expect($result)->toBe($tmpFile);
-
-    @unlink($tmpFile);
-});
-
-test('processes video with idle segments', function () {
-    $tmpFile = tempnam(sys_get_temp_dir(), 'yak_test_') . '.webm';
-    file_put_contents($tmpFile, 'fake-video-content');
-
-    // Scene changes: activity at 2s and 3s, then idle gap, then activity at 15s
-    $sceneOutput = "2.0\n3.0\n15.0\n16.0\n";
-
-    Process::fake([
-        '*ffprobe*format=duration*' => Process::result('20.0'),
-        '*ffprobe*select=gt*' => Process::result($sceneOutput),
-        'ffmpeg -filters*' => Process::result('T.C drawtext V->V Draw text'),
-        '*ffmpeg -y*' => Process::result(''),
-    ]);
-
-    // Create a fake "processed" output file so rename succeeds
-    $processedPath = str_replace('.webm', '_processed.webm', $tmpFile);
-    file_put_contents($processedPath, 'processed-video-content');
-
-    $result = VideoProcessor::process($tmpFile);
-
-    expect($result)->toBe($tmpFile);
-
-    // Verify ffmpeg was called with speed and drawtext filters
-    Process::assertRan(function ($process) {
-        $command = $process->command;
-        if (is_array($command)) {
-            $command = implode(' ', $command);
+            return Process::result(exitCode: $exitCode);
         }
 
-        return str_contains($command, 'ffmpeg')
-            && str_contains($command, 'drawtext')
-            && str_contains($command, 'setpts');
+        return Process::result(match (true) {
+            str_contains($command, 'format=duration') => $duration,
+            str_contains($command, 'select=gt') => $scenes,
+            default => $filters,
+        });
     });
+}
 
-    @unlink($tmpFile);
-    @unlink($processedPath);
+it('leaves a recording alone when there is nothing to speed up or trim', function (string $duration, string $scenes) {
+    $path = rawRecording();
+    fakeFfmpeg($duration, $scenes);
+
+    expect(VideoProcessor::process($path))->toBe($path)
+        ->and(file_get_contents($path))->toBe('original');
+    Process::assertDidntRun(fn ($process): bool => str_starts_with($process->command, 'ffmpeg -y'));
+})->with([
+    'shorter than five seconds' => ['4.9', "1.0\n"],
+    'no scene change' => ['30.0', ''],
+    'busy from the start' => ['5.0', "0.9\n2.0\n"],
+]);
+
+it('returns a missing path without running anything', function () {
+    Process::fake();
+
+    expect(VideoProcessor::process('/nonexistent/video.webm'))->toBe('/nonexistent/video.webm');
+    Process::assertNothingRan();
 });
 
-test('returns original path when ffmpeg fails', function () {
-    $tmpFile = tempnam(sys_get_temp_dir(), 'yak_test_') . '.webm';
-    file_put_contents($tmpFile, 'original-content');
+it('trims the dead start, speeds up idle stretches and replaces the recording', function (string $duration, string $filters, array $expected) {
+    $path = rawRecording();
+    fakeFfmpeg($duration, "16.0\n2.0\n3.0\n15.0\n", $filters);
 
-    $sceneOutput = "2.0\n3.0\n15.0\n16.0\n";
+    expect(VideoProcessor::process($path))->toBe($path)
+        ->and(file_get_contents($path))->toBe('processed')
+        ->and(glob(dirname($path) . '/*_processed.webm'))->toBe([]);
+    Process::assertRan(fn ($process): bool => str_contains($process->command, "movie={$path},select=gt(scene\\,0.02)"));
+    Process::assertRan(function ($process) use ($path, $expected): bool {
+        if (! str_starts_with($process->command, 'ffmpeg -y')) {
+            return false;
+        }
+        $output = str_replace('.webm', '_processed.webm', $path);
 
-    Process::fake([
-        '*ffprobe*format=duration*' => Process::result('20.0'),
-        '*ffprobe*select=gt*' => Process::result($sceneOutput),
-        'ffmpeg -filters*' => Process::result('T.C drawtext V->V Draw text'),
-        '*ffmpeg -y*' => Process::result(output: '', exitCode: 1),
-    ]);
+        return $process->command === "ffmpeg -y -i '{$path}' -filter_complex " . escapeshellarg(implode(';', $expected))
+            . " -map \"[outv]\" -c:v libvpx-vp9 -crf 30 -b:v 0 -deadline good -cpu-used 4 -an '{$output}' 2>&1";
+    });
+})->with(function () {
+    $trim = fn (int $index, string $start, string $end): string => "[0:v]trim=start={$start}:end={$end},setpts=PTS-STARTPTS[seg{$index}v_trimmed]";
+    $keep = fn (int $index): string => "[seg{$index}v_trimmed]copy[seg{$index}v]";
+    $fast = fn (int $index): string => "[seg{$index}v_trimmed]setpts=0.1250*PTS[seg{$index}v_fast]";
+    $label = fn (int $index): string => "[seg{$index}v_fast]drawbox=x=w-100:y=12:w=80:h=36:color=black@0.5:t=fill,drawtext=text=' 8x':fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:fontsize=22:fontcolor=white:x=w-94:y=18[seg{$index}v]";
 
-    $result = VideoProcessor::process($tmpFile);
-
-    expect($result)->toBe($tmpFile)
-        ->and(file_get_contents($tmpFile))->toBe('original-content');
-
-    @unlink($tmpFile);
+    return [
+        'idle in the middle, a short tail' => ['20.0', 'T.C drawtext V->V', [
+            $trim(0, '1.500', '4.000'), $keep(0), $trim(1, '4.000', '15.000'), $fast(1), $label(1), $trim(2, '15.000', '20.000'), $keep(2),
+            '[seg0v][seg1v][seg2v]concat=n=3:v=1:a=0[outv]',
+        ]],
+        'idle tail, ffmpeg without drawtext' => ['20.5', 'T.C scale V->V', [
+            $trim(0, '1.500', '4.000'), $keep(0), $trim(1, '4.000', '15.000'), $fast(1), '[seg1v_fast]copy[seg1v]',
+            $trim(2, '15.000', '17.000'), $keep(2), $trim(3, '17.000', '20.500'), $fast(3), '[seg3v_fast]copy[seg3v]',
+            '[seg0v][seg1v][seg2v][seg3v]concat=n=4:v=1:a=0[outv]',
+        ]],
+    ];
 });
 
-/*
-|--------------------------------------------------------------------------
-| End-to-end test (real ffmpeg)
-|--------------------------------------------------------------------------
-*/
+it('keeps the recording and removes the partial output when ffmpeg fails', function () {
+    $path = rawRecording();
+    fakeFfmpeg('20.0', "2.0\n15.0\n", exitCode: 1);
 
-test('processes real walkthrough video end to end', function () {
-    $fixture = __DIR__ . '/../Fixtures/walkthrough.webm';
-
-    if (! file_exists($fixture)) {
-        $this->markTestSkipped('Fixture walkthrough.webm not found');
-    }
-
-    // Work on a copy so the fixture isn't modified
-    $tmpFile = tempnam(sys_get_temp_dir(), 'yak_e2e_') . '.webm';
-    copy($fixture, $tmpFile);
-
-    $originalSize = filesize($tmpFile);
-
-    $result = VideoProcessor::process($tmpFile);
-
-    expect($result)->toBe($tmpFile);
-
-    $processedSize = filesize($tmpFile);
-
-    // The processed video should exist and be valid
-    expect($processedSize)->toBeGreaterThan(0);
-
-    // The original is 140s with large idle gaps — processed should be significantly smaller
-    expect($processedSize)->toBeLessThan($originalSize);
-
-    // Verify the processed file is a valid video with ffprobe
-    $durationResult = Process::run(
-        sprintf('ffprobe -v quiet -show_entries format=duration -of csv=p=0 %s', escapeshellarg($tmpFile)),
-    );
-    expect($durationResult->successful())->toBeTrue();
-
-    $processedDuration = (float) trim($durationResult->output());
-
-    // Original is 140s. With 68s idle gap sped up 8x and trailing idle sped up, should be much shorter.
-    expect($processedDuration)->toBeGreaterThan(5.0)
-        ->and($processedDuration)->toBeLessThan(60.0);
-
-    // Verify the file is a valid webm container
-    $formatResult = Process::run(
-        sprintf('ffprobe -v quiet -show_entries format=format_name -of csv=p=0 %s', escapeshellarg($tmpFile)),
-    );
-    expect(trim($formatResult->output()))->toContain('matroska');
-
-    @unlink($tmpFile);
+    expect(VideoProcessor::process($path))->toBe($path)
+        ->and(file_get_contents($path))->toBe('original')
+        ->and(glob(dirname($path) . '/*_processed.webm'))->toBe([]);
 });

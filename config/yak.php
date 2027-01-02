@@ -233,10 +233,14 @@ return [
         'cleanup_after_hours' => (int) env('YAK_SANDBOX_CLEANUP_HOURS', 24),
         // Names of the runner servers besides the main one, comma-separated (e.g. "runner-1,runner-2").
         'servers' => env('YAK_SANDBOX_SERVERS', ''),
+        // The sandbox network of each runner, comma-separated (e.g. "runner-1=10.101.0.0/24"). Yak takes no other sandbox address from it.
+        'networks' => env('YAK_SANDBOX_NETWORKS', ''),
         // How old a runner server's host reading may be before the server counts as not answering.
         'server_reading_seconds' => (int) env('YAK_SANDBOX_SERVER_READING_SECONDS', 30),
-        // How long a review waits for a runner server that gives no reading before it runs again on another server.
+        // How long a runner server gives no reading before it counts as lost: a review runs again on another server, and a thread says so.
         'server_lost_seconds' => (int) (env('YAK_SANDBOX_SERVER_LOST_SECONDS') ?: 120),
+        // How long the thread of an automation waits for its server before Yak rebuilds the sandbox on another one. Nobody is there to press the button.
+        'automation_rebuild_seconds' => (int) (env('YAK_SANDBOX_AUTOMATION_REBUILD_SECONDS') ?: 600),
         'incus_pool' => env('YAK_SANDBOX_INCUS_POOL', 'default'),
         'ready_timeout_seconds' => (int) env('YAK_SANDBOX_READY_TIMEOUT_SECONDS', 60),
         // How many PR reviews and repository setups run on the main server at the same time.
@@ -484,6 +488,8 @@ return [
 
         'linear' => [
             'driver' => 'linear',
+            // Sample tickets in place of linear.app, for a preview. Only a local app reads it.
+            'demo' => (bool) env('YAK_LINEAR_DEMO', false),
             'webhook_secret' => env('YAK_LINEAR_WEBHOOK_SECRET'),
             'done_state_id' => env('YAK_LINEAR_DONE_STATE_ID'),
             'cancelled_state_id' => env('YAK_LINEAR_CANCELLED_STATE_ID'),

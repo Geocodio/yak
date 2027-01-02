@@ -5,6 +5,7 @@ namespace App\Services\Reviews\App;
 use App\Enums\DeploymentStatus;
 use App\Models\DeploymentLog;
 use App\Models\DeploymentLogChunk;
+use App\Models\ReviewBuild;
 use App\Models\ReviewCopy;
 use App\Services\IncusSandboxManager;
 use App\Support\SecretRedactor;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Crypt;
  * What the current start of a copy does and prints, read from its deployment log.
  *
  * @phpstan-type Line array{text: string, isCommand: bool}
+ * @phpstan-type Step array{key: string, label: string, seconds: float|null}
  */
 class ReviewCopyOutput
 {
@@ -33,24 +35,37 @@ class ReviewCopyOutput
     private const int UNBROKEN_BYTES = 65536;
 
     /**
-     * The steps of the current start, and the busy one. A failed start keeps the step that it failed in.
+     * The steps of the current start, and the busy one. A failed start keeps the step that it failed in. `seconds` is the
+     * time that a finished step took: its commands, or the whole step when it runs none in the sandbox.
      *
-     * @return array{steps: list<array{key: string, label: string}>, step: string, since: int|null}
+     * @return array{steps: list<Step>, step: string, since: int|null}
      */
     public static function progress(ReviewCopy $copy): array
     {
         $state = $copy->review_state ?? [];
         $isWake = (bool) ($state['is_wake'] ?? false);
-        $logs = self::logs($copy)->get(['id', 'phase', 'created_at']);
+        $isBuilt = (bool) ($state['is_built'] ?? false);
 
-        $labels = ['copy' => $isWake ? 'Wake the sandbox' : 'Copy the sandbox'];
+        if (($build = self::buildOf($copy)) !== null) {
+            return self::progressWithBuild($copy, $build, $isBuilt);
+        }
+
+        $logs = self::ownLogs($copy)->get(['id', 'phase', 'metadata', 'created_at']);
+
+        $labels = ['copy' => match (true) {
+            $isWake => 'Wake the sandbox',
+            $isBuilt => 'Copy the built app',
+            $copy instanceof ReviewBuild && $copy->status === DeploymentStatus::Pending => 'Wait for a free place',
+            default => 'Copy the sandbox',
+        }];
         $coldStart = (string) ($copy->preview_manifest['cold_start'] ?? '');
 
         if ($coldStart !== '') {
             $labels['docker'] = str_contains($coldStart, 'docker') ? 'Start Docker' : 'Start the app';
         }
 
-        if (! $isWake) {
+        // A built app with a dataset runs them too, for the changes of the branch to its database.
+        if (! $isWake && (! $isBuilt || $logs->contains('phase', 'reclaim_workspace'))) {
             $labels['branch'] = 'Get this branch';
 
             // A repository can also build with `.yak/preview.sh`, which only shows once it runs.
@@ -59,25 +74,78 @@ class ReviewCopyOutput
             }
         }
 
-        $labels += ['probe' => 'Wait for the app to answer', 'data' => 'Set up the case'];
+        $labels += ['probe' => 'Wait for the app to answer', ...($copy instanceof ReviewBuild ? ['save' => 'Save the build'] : ['data' => 'Set up the case'])];
 
         $last = $logs->last(fn (DeploymentLog $log): bool => isset(self::STEP_OF_PHASE[$log->phase ?? '']));
         $step = match ($state['step'] ?? null) {
             'data' => 'data',
+            'save' => 'save',
             'copy' => 'copy',
             default => self::STEP_OF_PHASE[$last->phase ?? ''] ?? 'copy',
         };
-        $since = match ($step) {
-            'data' => $state['step_at'] ?? null,
+        $ofSteps = $logs->filter(fn (DeploymentLog $log): bool => isset(self::STEP_OF_PHASE[$log->phase ?? '']))->groupBy(fn (DeploymentLog $log): string => self::STEP_OF_PHASE[$log->phase ?? '']);
+        $starts = array_filter([
             'copy' => $state['started_at'] ?? null,
-            default => $logs->first(fn (DeploymentLog $log): bool => (self::STEP_OF_PHASE[$log->phase ?? ''] ?? null) === $step)?->created_at?->getTimestamp(),
-        };
+            ...$ofSteps->map(fn ($ofStep): ?int => $ofStep->first()?->created_at?->getTimestamp())->all(),
+            ...(in_array($step, ['data', 'save'], true) ? [$step => $state['step_at'] ?? null] : []),
+            // The end of a build.
+            'saved' => $state['saved_at'] ?? null,
+        ]);
+        $ran = $ofSteps->map(fn ($ofStep): int => (int) $ofStep->sum(fn (DeploymentLog $log): int => (int) ($log->metadata['duration_ms'] ?? 0)));
 
-        return [
-            'steps' => array_map(fn (string $key, string $label): array => ['key' => $key, 'label' => $label], array_keys($labels), $labels),
-            'step' => $step,
-            'since' => $since,
-        ];
+        return ['steps' => self::steps($labels, [...self::between($starts), ...array_filter($ran->all())]), 'step' => $step, 'since' => $starts[$step] ?? null];
+    }
+
+    /**
+     * The copy waited for a build, so its steps are the ones of the build and then its own start as one step.
+     *
+     * @return array{steps: list<Step>, step: string, since: int|null}
+     */
+    private static function progressWithBuild(ReviewCopy $copy, ReviewBuild $build, bool $isBuilt): array
+    {
+        $state = $copy->review_state ?? [];
+        $ofBuild = self::progress($build);
+        $isSettingUp = $isBuilt && ($state['step'] ?? null) === 'data';
+        $opened = $isSettingUp ? self::between(['open' => (int) ($state['started_at'] ?? 0), 'data' => (int) ($state['step_at'] ?? 0)]) : [];
+        $steps = [...$ofBuild['steps'], ...self::steps(['open' => 'Start your copy', 'data' => 'Set up the case'], $opened)];
+
+        if (! $isBuilt) {
+            return ['steps' => $steps, 'step' => $ofBuild['step'], 'since' => $ofBuild['since'] ?? $state['started_at'] ?? null];
+        }
+
+        return ['steps' => $steps, 'step' => $isSettingUp ? 'data' : 'open', 'since' => $state[$isSettingUp ? 'step_at' : 'started_at'] ?? null];
+    }
+
+    /**
+     * The time from the start of each step to the start of the next one, for a step that runs no command in the sandbox.
+     *
+     * @param  array<string, int>  $starts  in the order of the steps
+     * @return array<string, int>
+     */
+    private static function between(array $starts): array
+    {
+        $milliseconds = [];
+        $last = null;
+
+        foreach ($starts as $step => $start) {
+            if ($last !== null) {
+                $milliseconds[$last] = ($start - $starts[$last]) * 1000;
+            }
+
+            $last = $step;
+        }
+
+        return $milliseconds;
+    }
+
+    /**
+     * @param  array<string, string>  $labels
+     * @param  array<string, int>  $milliseconds
+     * @return list<Step>
+     */
+    private static function steps(array $labels, array $milliseconds): array
+    {
+        return array_map(fn (string $key, string $label): array => ['key' => $key, 'label' => $label, 'seconds' => isset($milliseconds[$key]) && $milliseconds[$key] > 0 ? round($milliseconds[$key] / 1000, 1) : null], array_keys($labels), array_values($labels));
     }
 
     /**
@@ -180,10 +248,34 @@ class ReviewCopyOutput
         return (int) $copy->logs()->max('id');
     }
 
+    /** The build that the copy waited for in its current start. A wake never builds. */
+    private static function buildOf(ReviewCopy $copy): ?ReviewBuild
+    {
+        $state = $copy->review_state ?? [];
+
+        return ! isset($state['build']) || ($state['is_wake'] ?? false) === true ? null : ReviewBuild::query()->withoutGlobalScopes()->whereKey($state['build'])->first();
+    }
+
     /**
+     * The log of the current start, with the whole log of the build that it waited for.
+     *
      * @return Builder<DeploymentLog>
      */
     private static function logs(ReviewCopy $copy): Builder
+    {
+        $build = self::buildOf($copy);
+
+        return $build === null ? self::ownLogs($copy) : DeploymentLog::query()
+            ->where(fn (Builder $query) => $query
+                ->where('branch_deployment_id', $build->id)
+                ->orWhere(fn (Builder $own) => $own->where('branch_deployment_id', $copy->id)->where('id', '>', (int) ($copy->review_state['log_from'] ?? 0))))
+            ->orderBy('id');
+    }
+
+    /**
+     * @return Builder<DeploymentLog>
+     */
+    private static function ownLogs(ReviewCopy $copy): Builder
     {
         return DeploymentLog::query()->where('branch_deployment_id', $copy->id)->where('id', '>', (int) ($copy->review_state['log_from'] ?? 0))->orderBy('id');
     }

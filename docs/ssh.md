@@ -83,6 +83,10 @@ The token stays while you have a shell open in that sandbox. Within a few minute
 
 To push with your own SSH key instead, forward your agent: `yak ssh -A <thread>`, or `yak ssh --config -A <thread>` for a saved config. In a shell with a forwarded agent, git reaches `github.com` over SSH, and the key never leaves your computer. While the shell is open, anything in the sandbox could use the agent, as with any forwarded agent. The Terminal panel cannot forward an agent.
 
+### Shells and build Macs
+
+A thread uses a build Mac only while everyone who could have changed its files has write access to the repository. So Yak keeps a record for each thread: the person of every Terminal shell, and, when the sandbox takes an SSH connection, every person whose key is in the sandbox at that moment, because Yak cannot tell which key will be used. A person with read access on that record turns Mac builds off for the thread. No thread can use a build Mac yet: the record counts from the release after which every running copy of Yak writes it.
+
 ## Waking a paused sandbox
 
 Yak pauses idle sandboxes. Connecting wakes the sandbox, and the shell counts toward the awake limit of sandboxes running at once (see [threads.md](threads.md)). If every slot is in use, `ssh` prints `yak: waiting for a free sandbox` and keeps waiting for up to 90 seconds before it gives up. An open shell keeps the sandbox awake until you close it.
@@ -96,6 +100,8 @@ Yak pauses idle sandboxes. Connecting wakes the sandbox, and the shell counts to
 | Longest a shell can stay open | 12 hours |
 | Idle terminal shell | Closed after 30 minutes with no traffic |
 | Reachable sandboxes per key | 200 |
+
+The same limits hold for a terminal in [your running copy of a pull request](previews.md#a-terminal-in-your-copy), counted for each copy.
 
 A terminal shell uses a short-lived key. The page asks for a one-time token that works for 60 seconds, and the key lasts 15 minutes unless a shell is open.
 

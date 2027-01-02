@@ -115,6 +115,7 @@ const KEYDOWN_LISTENER_ALLOWLIST = [
     'components/shell/WhatsNewCard.tsx',
     'components/tasks/MediaLightbox.tsx',
     'components/threads/conversation/useStickToBottom.ts',
+    'land/LandYak.tsx',
     'lib/pointerFocus.ts',
     'pages/Reviews/Show.tsx',
     'threads/dock/ConversationResizeHandle.tsx',

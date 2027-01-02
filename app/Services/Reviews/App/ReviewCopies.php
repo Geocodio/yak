@@ -104,14 +104,15 @@ class ReviewCopies
         RunReviewCopyJob::dispatch($copy->id, 'restart');
     }
 
-    public function wake(ReviewCopy $copy): void
+    /** With `$keepsPlace` a copy that ran until now starts again in its own place, without a wait for the starts of others. */
+    public function wake(ReviewCopy $copy, bool $keepsPlace = false): void
     {
         $isMine = ReviewCopy::query()->withoutGlobalScopes()->whereKey($copy->id)->where('status', DeploymentStatus::Hibernated->value)
             ->update(['status' => DeploymentStatus::Pending->value, 'last_accessed_at' => now(), 'updated_at' => now()]) === 1;
         $copy->refresh();
 
         if ($isMine) {
-            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp(), 'is_wake' => true, 'code' => null, 'note' => null, 'log_from' => ReviewCopyOutput::mark($copy)]);
+            $copy->putState(['step' => 'start', 'started_at' => now()->getTimestamp(), 'is_wake' => true, 'keeps_place' => $keepsPlace ? true : null, 'code' => null, 'note' => null, 'log_from' => ReviewCopyOutput::mark($copy)]);
             RunReviewCopyJob::dispatch($copy->id, 'wake');
         }
     }
@@ -127,20 +128,32 @@ class ReviewCopies
 
     /**
      * Takes one of the places for a copy that starts. A full house first puts a copy to sleep that nobody looked at for a
-     * while. False when every other copy is in use, or the server has no memory left.
+     * while. False when every other copy is in use, or the server has no memory left. With `$forShell` the copy stays failed:
+     * only its sandbox starts, for a terminal.
      */
-    public function takePlace(ReviewCopy $copy): bool
+    public function takePlace(ReviewCopy $copy, bool $forShell = false): bool
     {
-        return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy): bool {
+        return Cache::lock('review-copies:places', 180)->block(170, function () use ($copy, $forShell): bool {
+            // A restart can fail before it gets here. Then the copy has no place to keep any more.
+            if ($copy->status === DeploymentStatus::Pending && isset($copy->review_state['keeps_place'])) {
+                $this->move($copy, DeploymentStatus::Starting);
+                $copy->putState(['keeps_place' => null]);
+
+                return true;
+            }
+
             $awake = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')
-                ->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
+                ->where(fn (Builder $query) => $query->whereIn('status', [DeploymentStatus::Starting->value, DeploymentStatus::Running->value])
+                    ->orWhere(fn (Builder $restarting) => $restarting->where('status', DeploymentStatus::Pending->value)->whereNotNull('review_state->keeps_place'))
+                    ->orWhere(fn (Builder $failed) => $failed->where('status', DeploymentStatus::Failed->value)->whereNotNull('review_state->awake')))
                 ->whereKeyNot($copy->id)->oldest('last_accessed_at')->get();
 
-            // A long start holds a worker for up to an hour, so one person cannot take all of the starts either.
+            // A long start holds a worker for up to an hour, so one person cannot take all of the starts either. A sandbox for a
+            // terminal starts without its app, so it waits for no start.
             $starting = $awake->where('status', DeploymentStatus::Starting);
             $ownOthers = $starting->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
 
-            if ($starting->count() >= ReviewStartLimit::STARTS_AT_ONCE || $ownOthers->count() >= max(1, (int) config('yak.review_app.per_person_cap'))) {
+            if (! $forShell && ($starting->count() >= ReviewStartLimit::STARTS_AT_ONCE || $ownOthers->count() >= max(1, (int) config('yak.review_app.per_person_cap')))) {
                 return false;
             }
 
@@ -148,10 +161,11 @@ class ReviewCopies
             $others = $awake->where('review_user_id', $copy->review_user_id)->filter(fn (ReviewCopy $other): bool => $other->pr_number !== $copy->pr_number || $other->repository_id !== $copy->repository_id);
 
             if ($others->unique(fn (ReviewCopy $other): string => "{$other->repository_id}:{$other->pr_number}")->count() >= max(1, (int) config('yak.review_app.per_person_cap'))) {
-                $oldest = $others->firstWhere('status', DeploymentStatus::Running);
+                $asleepSoon = $others->filter(fn (ReviewCopy $other): bool => $other->status !== DeploymentStatus::Starting);
+                $oldest = $asleepSoon->first();
 
                 // Both sides of that pull request: with one still awake, the person keeps the place.
-                foreach ($others->where('status', DeploymentStatus::Running)->where('repository_id', $oldest?->repository_id)->where('pr_number', $oldest?->pr_number) as $side) {
+                foreach ($asleepSoon->where('repository_id', $oldest?->repository_id)->where('pr_number', $oldest?->pr_number) as $side) {
                     if ($this->sleep($side)) {
                         $awake = $awake->except([$side->id]);
                     }
@@ -161,7 +175,7 @@ class ReviewCopies
             $graceEnds = now()->subMinutes((int) config('yak.review_app.grace_minutes'));
 
             while ($awake->count() >= max(1, (int) config('yak.review_app.running_cap'))) {
-                $idle = $awake->first(fn (ReviewCopy $other): bool => $other->status === DeploymentStatus::Running && $other->lastUsedAt()->lt($graceEnds));
+                $idle = $awake->first(fn (ReviewCopy $other): bool => $other->status !== DeploymentStatus::Starting && $other->lastUsedAt()->lt($graceEnds));
 
                 if ($idle === null || ! $this->sleep($idle)) {
                     return false;
@@ -174,7 +188,7 @@ class ReviewCopies
                 return false;
             }
 
-            $this->move($copy, DeploymentStatus::Starting);
+            $forShell ? $copy->putState(['awake' => now()->getTimestamp()]) : $this->move($copy, DeploymentStatus::Starting);
 
             return true;
         });
@@ -190,9 +204,20 @@ class ReviewCopies
             return false;
         }
 
-        $this->move($copy, DeploymentStatus::Hibernated);
+        if ($copy->status === DeploymentStatus::Failed) {
+            $copy->putState(['awake' => null]);
+        } else {
+            $this->move($copy, DeploymentStatus::Hibernated);
+        }
 
         return true;
+    }
+
+    /** Whether the sandbox runs and nobody used the copy for a while. */
+    public function isIdle(ReviewCopy $copy): bool
+    {
+        return ($copy->status === DeploymentStatus::Running || $copy->runsForShell())
+            && $copy->lastUsedAt()->lt(now()->subMinutes((int) config('yak.review_app.idle_minutes')));
     }
 
     /** Destroys the sandbox and then the row, so a sandbox that stays behind is still known and tried again. */
@@ -226,7 +251,6 @@ class ReviewCopies
     public function sweep(): void
     {
         $all = ReviewCopy::query()->withoutGlobalScopes()->whereNotNull('review_user_id')->with(['person', 'repository' => fn ($query) => $query->withoutGlobalScopes()])->get();
-        $sleepsAfter = now()->subMinutes((int) config('yak.review_app.idle_minutes'));
         $goesAfter = now()->subHours((int) config('yak.review_app.remove_hours'));
         $isLostAfter = now()->subSeconds(ReviewStartLimit::LOST_SECONDS);
 
@@ -237,12 +261,17 @@ class ReviewCopies
 
             if ($isOver) {
                 RunReviewCopyJob::dispatch($copy->id, 'remove');
-            } elseif ($copy->status === DeploymentStatus::Running && $copy->lastUsedAt()->lt($sleepsAfter)) {
+            } elseif ($this->isIdle($copy)) {
                 RunReviewCopyJob::dispatch($copy->id, 'sleep');
             } elseif ($copy->status === DeploymentStatus::Pending && ($copy->review_state['code'] ?? null) === 'waiting' && $copy->lastUsedAt()->gt(now()->subMinutes(self::WAITS_FOR_MINUTES))) {
                 RunReviewCopyJob::dispatch($copy->id, $copy->review_state['waits_for'] ?? 'start');
+            } elseif ($copy->status === DeploymentStatus::Pending && ($copy->review_state['code'] ?? null) === 'building' && ! app(ReviewBuilds::class)->isUnderWay((int) $copy->review_state['build'])) {
+                // The build ended, and the job that it queued for this copy was lost.
+                RunReviewCopyJob::dispatch($copy->id, 'start');
             } elseif ($copy->status === DeploymentStatus::Starting && $copy->updated_at?->lt($isLostAfter) === true) {
                 $this->fail($copy, 'The start of your copy was interrupted.');
+                // Its worker was killed, so nothing stopped the sandbox.
+                rescue(fn () => $this->containers->stop($copy));
             }
         }
 

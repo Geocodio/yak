@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { YakMarkFace } from '@/components/brand/YakMark';
 import { PROMPT_CARD, PromptButton, PromptKeys } from '@/components/start/PromptParts';
 import { ComposerTicket, ComposerTicketEffect } from '@/components/start/linear/ComposerTicket';
-import { useStartField, type StartExample, type StartWork } from '@/components/start/StartFieldContext';
+import type { StartExample, StartWork } from '@/components/start/startPicks';
 import { useLinearAnswer } from '@/components/threads/linear/useLinearAnswer';
 import { AttachButton, AttachmentDropOverlay, DraftAttachments } from '@/components/attachments/Attachments';
 import { AttachmentTextarea, type AttachmentTextareaHandle } from '@/components/attachments/AttachmentTextarea';
@@ -26,7 +26,6 @@ import { VisibilitySwitch } from './VisibilitySwitch';
 import { EMPTY_DRAFT, accountMismatches, draftOfForm, onRepository, startPicks, withLastPicks, readStartDraft, restoreStartDraft, saveStartDraft, type StartDraft, type StartMode } from './startDraft';
 import { threadIdOfUrl } from '@/components/shell/threadUrl';
 import { WORK_TYPES } from '@/components/threads/threadMarks';
-import { CONTOUR } from '@/lib/contour';
 import { readRemote } from '@/lib/readRemote';
 import { existingWork, store } from '@/routes/threads';
 import { show as showTicket } from '@/routes/threads/linear-tickets';
@@ -110,7 +109,6 @@ export function StartThreadForm({
     initialProject?: ProjectRef;
 }) {
     const { docs, follows = null } = usePage<SharedProps & { follows?: { id: string; title: string; isPrivate: boolean } | null }>().props;
-    const field = useStartField();
     const isFromIdea = idea !== undefined;
     const [firstInitialRepository] = useState(latestInitialRepository);
     /** A second press of "New thread" names another repository or none, and leaves the form as it is. The one of an idea is found in the data, which can arrive later. */
@@ -255,7 +253,10 @@ export function StartThreadForm({
     const hasUsableRepository = existingThread === null && findingNumber === null && !noRepos && form.data.repo !== '' && !isBlocked && !isCheckingRestored && !hasSeveralPublic;
     const characters = [...form.data.description].length;
     const isTooLong = characters > MAX_DESCRIPTION;
-    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? form.data.description.trim().length >= 3 : hasTicketText) && (isIdea || hasUsableRepository);
+    const text = form.data.description.trim();
+    /** A change on a pull request has a default request: fix the failed CI and address the feedback. */
+    const isTextOptional = form.data.mode === 'fix' && work !== null && work.pullRequest !== null;
+    const canSubmit = !noAccounts && !isTooLong && !broughtFiles.isLoading && (ticket === null ? text.length >= 3 || (isTextOptional && text === '') : hasTicketText) && (isIdea || hasUsableRepository);
 
     const isResearch = form.data.mode === 'research';
     const contextRepos = extras.filter((extra) => isResearch || extra.role === 'context');
@@ -278,7 +279,6 @@ export function StartThreadForm({
         pendingCaret.current = example.text.length;
         form.setData((data) => ({ ...data, description: example.text, mode: example.mode }));
         lastLength.current = example.text.length;
-        field?.wave();
         // Only a new example id should replace the description.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [example?.id]);
@@ -313,7 +313,6 @@ export function StartThreadForm({
             // An idea continues no pull request, so the pick is for a change.
             form.setData((data) => ({ ...data, mode: data.mode === 'idea' ? 'fix' : data.mode }));
             textareaRef.current?.focus();
-            field?.wave();
         }
         // Only a new id is a new pick.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -336,7 +335,6 @@ export function StartThreadForm({
         form.clearErrors();
         form.setData((data) => ({ ...onRepository(data, suggested), mode: data.mode === 'idea' ? 'fix' : data.mode }));
         textareaRef.current?.focus();
-        field?.wave();
         // Only another ticket is a new pick.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pickedTicket?.ticket.id]);
@@ -455,9 +453,6 @@ export function StartThreadForm({
             setActiveIndex(0);
         }
         setMention(nextMention);
-        if (value.length > lastLength.current && value.length % CONTOUR.typeEvery === 0) {
-            field?.wave();
-        }
         lastLength.current = value.length;
     };
 
@@ -551,10 +546,9 @@ export function StartThreadForm({
                         mentions={repositoryMentions}
                         rows={3}
                         autoFocus={autoFocus}
-                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add?' : work !== null ? 'What should Yak do next?' : 'What should Yak do?'}
+                        placeholder={isIdea ? 'What if customers could...' : ticket !== null ? 'Anything to add?' : work !== null ? `What should Yak do next?${isTextOptional ? ' (optional)' : ''}` : 'What should Yak do?'}
                         value={form.data.description}
                         onValueChange={changeDescription}
-                        onFocus={() => field?.wave()}
                         onKeyDown={onKeyDown}
                         onPaste={draft.onPaste}
                         aria-invalid={errors.description ? true : undefined}

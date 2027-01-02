@@ -143,6 +143,7 @@ The GitHub App subscribes to:
 - `pull_request.synchronize`: refreshes the branch preview and re-runs the `yak / config` check. It does not trigger a check by Yak
 - `pull_request.review_requested`: re-requesting review from the Yak bot triggers an incremental PR check. So does a `/yak check` comment
 - `issue_comment.created`: `/yak` comments on an issue or an open PR (see [Issues](#issues) and [Follow-ups](#follow-ups) below)
+- `issue_comment.created` / `edited` / `deleted` on a pull request of a thread: what people say there shows in the thread's **Feedback** tab (see [The review in a thread](pr-review.md#the-review-in-a-thread))
 - `pull_request_review.submitted`: review feedback on Yak's PRs, and `/yak` summons in reviews and inline comments on any PR (see [Follow-ups](#follow-ups) below)
 - `pull_request_review_comment.created`: `/yak` follow-up replies on an inline review comment (the file, line, and diff hunk are passed to Yak as context)
 - `pull_request_review_thread.resolved` / `unresolved`: keeps the count of open review threads on a pull request current. Existing installs must enable **Pull request review thread** in the GitHub App's event subscriptions, or resolving a thread on GitHub does not update Yak. Pull requests that were already open get their teammates' reviews synced automatically: the deploy's migrations run `php artisan yak:sync-teammate-reviews` once. Run it again by hand to resync
@@ -178,7 +179,7 @@ GitHub redirects requests for a repository's old path, so the stale name Yak hol
 
 If your repos use GitHub Actions for CI, set `ci_system: github_actions` in the repo definition. Nothing else is required -- the GitHub App receives check suite events automatically.
 
-When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which has passed the failing CI: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error.
+When a workflow run fails, Yak first re-runs its failed jobs once on the same commit, so a flaky test does not cost an agent retry. Only a job that fails twice counts as a CI failure. The exception is a branch that is behind a default branch which has passed the failing CI: Yak updates that branch before any re-run, and the updated commit gets the one re-run if it fails. The retry prompt then includes the lines of each failed job's log leading up to the error. When CI stays red on a branch that is behind, the CI card of the thread shows how many commits are missing and a **Sync with main** button, with the name of your base branch. It merges the base branch into the branch with a merge commit, and CI runs again. If that conflicts, nothing changes and the card offers to let Yak resolve the conflicts.
 
 **Important:** the GitHub App must NOT be in your branch protection bypass list. Risk-based approval is an explicit per-repository opt-in; Yak still has no merge authority.
 
@@ -441,7 +442,7 @@ Follow-up messages inside the agent session are supported. Once a PR is open, co
 
 #### Start from a ticket
 
-The start screen of the dashboard lists your Linear tickets. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. Select the title of the list to switch between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets. Yak reads up to about 1,500 tickets, and says so under the list when it could not load them all.
+The start screen of the dashboard lists your Linear tickets. On every other page, a tab on the right edge of the window pulls out the same list over the page. Select the tab again, or press Escape, to put it away. A phone has no tab: **Linear tickets** under **More** opens the list there. Tickets that a thread works on come first, then the tickets that are ready to start, in the order of your Linear states. Work that is under way without a thread, and finished work, is folded: select the line of a group to open it. **Unassigned** has the tickets in your teams that nobody has yet. Select the title of the list to switch between this cycle, the next cycle and everything that is open. A team without cycles shows all its open tickets. Yak reads up to about 1,500 tickets, and says so under the list when it could not load them all.
 
 The same menu filters, groups and sorts the tickets, and sets what each row shows. Yak keeps these choices on your account, also which groups are folded.
 

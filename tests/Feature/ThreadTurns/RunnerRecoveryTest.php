@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Contracts\SandboxShell;
 use App\Enums\RunnerState;
 use App\Enums\StepHoldAnswer;
 use App\Enums\ThreadSandboxState;
@@ -18,6 +19,7 @@ use App\Models\Connection;
 use App\Models\PendingSteeringMessage;
 use App\Models\Repository;
 use App\Models\StepHold;
+use App\Models\TaskAttachment;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
@@ -33,14 +35,17 @@ use App\Services\Threads\Holds\StepHolds;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadShell;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnFinisher;
 use Carbon\CarbonImmutable;
+use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mockery\MockInterface;
 
@@ -95,6 +100,24 @@ it('re-sends an unstarted prompt with its uuid', function () {
     expect(ThreadTurnMessage::query()->count())->toBe(1);
 });
 
+it('re-sends the files of a prompt that Claude has not read in this session', function (bool $startsOver, TurnMessageState $promptState) {
+    Storage::fake('artifacts')->put('attachments/a/shot.png', 'png');
+    $shell = Mockery::mock(SandboxShell::class);
+    $shell->shouldReceive('run')->andReturn(Mockery::mock(ProcessResult::class, ['failed' => false]));
+    $shell->shouldReceive('pushFile')->once();
+    app()->bind(ThreadShell::class, fn () => $shell);
+    [$thread, $run, $commands] = threadTurnsLostRunner(promptState: $promptState);
+    $thread->forceFill(['fresh_session_pending' => $startsOver])->save();
+    $file = TaskAttachment::factory()->create(['yak_task_id' => $run->yak_task_id, 'thread_turn_message_id' => ThreadTurnMessage::query()->sole()->id, 'disk_path' => 'attachments/a/shot.png', 'original_name' => 'shot.png']);
+    $commands->shouldReceive('kill', 'startRunner');
+    $commands->shouldReceive('turn')->once()->withArgs(fn (Thread $given, string $uuid, string $text): bool => str_contains($text, 'Do the thing') && str_contains($text, "/home/yak/attachments/{$file->id}/shot.png"));
+
+    app(RunnerRecovery::class)->recover($thread);
+})->with([
+    'an unread prompt' => [false, TurnMessageState::Sent],
+    'a new session in the middle of the turn' => [true, TurnMessageState::Started],
+]);
+
 it('re-sends unstarted steers with original uuids and skips started ones', function () {
     [$thread, $run, $commands] = threadTurnsLostRunner();
     $root = YakTask::factory()->create();
@@ -114,6 +137,23 @@ it('re-sends unstarted steers with original uuids and skips started ones', funct
     app(RunnerRecovery::class)->recover($thread);
 
     expect(ThreadTurnMessage::query()->where('uuid', '00000000-0000-4000-8000-000000000009')->value('state'))->toBe(TurnMessageState::Cancelled);
+});
+
+it('keeps a steer for the next recovery when the server of the sandbox does not answer', function () {
+    [$thread, $run, $commands] = threadTurnsLostRunner();
+    $thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    $uuid = (string) Str::uuid();
+    $pending = PendingSteeringMessage::create(['root_task_id' => YakTask::factory()->create()->id, 'text' => 'Go on.', 'source' => 'thread', 'mode' => 'steer', 'uuid' => $uuid]);
+    ThreadTurnMessage::factory()->steer()->create(['task_run_id' => $run->id, 'uuid' => $uuid, 'state' => TurnMessageState::Sent, 'pending_steering_message_id' => $pending->id]);
+    // The server answers when the recovery starts, and goes silent before the runner is there.
+    reachableServer('runner-1');
+    $commands->shouldReceive('kill', 'turn');
+    $commands->shouldReceive('startRunner')->once()->andReturnUsing(fn () => app('test.reachable-servers')->offsetUnset('broker:host@runner-1'));
+    $commands->shouldNotReceive('steer');
+
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect(ThreadTurnMessage::query()->where('uuid', $uuid)->value('state'))->toBe(TurnMessageState::Sent);
 });
 
 it('fails the turn past the restart cap', function () {
@@ -316,6 +356,29 @@ it('sends the copy as a continuation when Claude had started the refused prompt'
         ->and(ThreadTurnMessage::query()->where('uuid', $run->prompt_uuid)->value('state'))->toBe(TurnMessageState::Cancelled);
 });
 
+it('still starts a new session when the server of the sandbox goes silent during the first try', function () {
+    [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id]]);
+    $thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    reachableServer('runner-1');
+    $sessions = [];
+    $commands->shouldReceive('kill', 'turn');
+    $commands->shouldReceive('startRunner')->twice()->andReturnUsing(function (Thread $started, ClaudeAccount $account, ?string $session) use (&$sessions): void {
+        $sessions[] = $session;
+
+        if (count($sessions) === 1) {
+            app('test.reachable-servers')->offsetUnset('broker:host@runner-1');
+        }
+    });
+
+    app(RunnerRecovery::class)->recoverFromRefusedCredentials($thread);
+    $this->travel(1)->minutes();
+    reachableServer('runner-1');
+    app(RunnerRecovery::class)->recover($thread);
+
+    expect($sessions)->toBe([null, null])
+        ->and($thread->fresh_session_pending)->toBeFalse();
+});
+
 it('fails on the second refusal when the earlier turns worked on the same account', function () {
     [$thread, $run, $commands] = onceRefusedTurnAfter([['claude_account_id' => ClaudeAccount::factory()->create()->id], []]);
     $commands->shouldReceive('kill')->once();
@@ -451,27 +514,24 @@ it('waits with the restart while GitHub does not give the settings baseline', fu
         ->and($thread->runner_restart_at)->not->toBeNull();
 });
 
-it('counts the restarts of a runner on a server that does not answer, up to the cap', function () {
-    Event::fake([TurnFailed::class]);
+it('neither starts nor counts a runner on a server that does not answer', function () {
     Process::fake();
     config(['yak.threads.runner_restart_cap' => 2]);
     [$thread, $run] = runningTurnFor(['prompt_uuid' => '00000000-0000-4000-8000-000000000002', 'prompt' => 'Do the thing']);
     $thread->forceFill(['runner_state' => RunnerState::None, 'sandbox_container' => 'yak-thread-1', 'sandbox_host' => 'runner-1', 'sandbox_state' => 'running'])->save();
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => '00000000-0000-4000-8000-000000000002', 'state' => TurnMessageState::Started]);
 
-    app(RunnerRecovery::class)->recover($thread);
-    $thread->forceFill(['runner_state' => RunnerState::None])->save();
-    $this->travel(3)->seconds();
-    app(RunnerRecovery::class)->recover($thread);
-    $thread->forceFill(['runner_state' => RunnerState::None])->save();
-    $this->travel(5)->seconds();
-    $events = [];
-    app(RunnerRecovery::class)->recover($thread, $events);
-    app(ThreadDriver::class)->tick();
+    foreach (range(1, 5) as $ignored) {
+        app(RunnerRecovery::class)->recover($thread);
+        $thread->save();
+        $this->travel(6)->seconds();
+        app(ThreadDriver::class)->tick();
+    }
 
     Process::assertNothingRan();
-    expect($run->refresh()->restart_count)->toBe(2)
-        ->and($run->turn_state)->toBe(TurnState::Failed);
+    expect((int) $run->refresh()->restart_count)->toBe(0)
+        ->and($run->turn_state)->toBe(TurnState::Running)
+        ->and($thread->fresh()->runner_restart_at)->not->toBeNull();
 });
 
 /**

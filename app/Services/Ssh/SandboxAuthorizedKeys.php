@@ -38,14 +38,18 @@ class SandboxAuthorizedKeys
      * next free name (`app` to `app-2`) and the keys are written again, so their key still reaches a user of theirs.
      *
      * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>|null  $entries  the terminal keys to grant; the stored ones when null
+     * @return list<int> the people whose own keys were written
      */
-    public function sync(Thread $thread, ?array $entries = null): void
+    public function sync(Thread $thread, ?array $entries = null): array
     {
+        $written = [];
+
         for ($round = 1; ; $round++) {
-            $taken = $this->write($thread, $entries);
+            [$taken, $userIds] = $this->write($thread, $entries);
+            $written = array_values(array_unique([...$written, ...$userIds]));
 
             if ($taken === [] || $round > self::RENAME_ROUNDS) {
-                return;
+                return $written;
             }
 
             foreach ($taken as $name) {
@@ -56,15 +60,17 @@ class SandboxAuthorizedKeys
 
     /**
      * @param  array<string, array{line: string, expires_at: int, user_id?: ?int}>|null  $entries
-     * @return list<string> the names the sandbox already has for users of its own
+     * @return array{0: list<string>, 1: list<int>} the names the sandbox already has for users of its own, and the people whose own keys were sent
      */
     private function write(Thread $thread, ?array $entries): array
     {
         $lines = [];
+        $userIds = [];
 
         foreach ($this->access->drivers($thread) as $driver) {
             foreach ($this->directory->keysFor($driver) as $key) {
                 $lines[] = SandboxShellUser::nameFor($driver) . ' restrict,pty,agent-forwarding ' . $key->line();
+                $userIds[] = (int) $driver->id;
             }
         }
 
@@ -94,7 +100,7 @@ class SandboxAuthorizedKeys
 
         preg_match_all('/^taken ([a-z][a-z0-9_-]{0,31})$/m', $result->output(), $matches);
 
-        return array_values(array_unique($matches[1]));
+        return [array_values(array_unique($matches[1])), array_values(array_unique($userIds))];
     }
 
     /**

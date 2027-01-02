@@ -138,11 +138,36 @@ Running copies need the hostname of your previews (`YAK_DEPLOYMENTS_HOSTNAME_SUF
 
 - **One copy per person.** Two people who review the same pull request never see each other's data. The address of a copy opens only for its own person.
 - **The same start as a branch deployment.** A copy uses the repository's template and `.yak/preview.yml`, and gets no more access than a branch deployment. Yak is told to keep mail inside the sandbox, and shows a mail as a case of its own. There is no separate mailbox page.
+- **Built once.** Yak builds each commit once and saves the result. Every copy of that commit starts from it: yours, a teammate's, and a copy that starts over for clean data. See [Saved builds](#saved-builds).
 - **Before and after.** "Before" is a second copy with the code of the base branch and the same data. It starts at the first click.
 - **New commits change nothing by themselves.** The page offers "Update my copy".
 - **Life.** A copy starts when the review opens, sleeps after 15 minutes without use, and is removed after 24 hours without use or when the pull request closes. When every place is taken, a copy that nobody used for 3 minutes goes to sleep. When all are in use, the new one waits and starts by itself.
 
 Yak runs only pull requests from the repository itself, by people who can write to it. It never runs the code of a fork.
+
+### Saved builds
+
+A saved build is a stopped sandbox in which `cold_start` and `checkout_refresh` ran and the app answered. A copy is a clone of it, so only `cold_start` and the health probe run again. A repository with no `checkout_refresh` and no `.yak/preview.sh` builds nothing, so its copies start from the sandbox template.
+
+- **Pull requests.** Yak builds a pull request when it opens or becomes ready for review, and again 5 minutes after the last push. Drafts wait until somebody opens the review. This happens for a repository that had a review in Yak in the last 7 days. Without a saved build, the first copy waits for one, and everybody who opens the review meanwhile joins the same build and sees its output.
+- **The default branch.** Every night Yak builds the default branch of the same repositories. The build of a pull request starts from the newest nightly build that the branch contains, so Docker images and packages are recent. A branch that is older than all of them starts from the sandbox template, because the database of a newer build would be ahead of its code.
+- **Cases and videos.** They use the saved build too, when their sandbox is on the main server. On another sandbox server they build for themselves. The "before" of a case starts from the same nightly build as its "after", so both have the same data. A base branch that does not contain that nightly build starts from the sandbox template.
+- **Datasets.** A saved build keeps no [dataset](datasets.md). Each copy gets a new one and runs `checkout_refresh` again, so the migrations of the branch run on it. Cases and videos run it again too. Images and packages are in the build already.
+- **Life.** A newer commit replaces a build, 7 nightly builds stay, and a build goes after 14 days, with its pull request, or after a new setup. When the sandbox disk is more than 75% full, which is 5 points below `YAK_THREADS_POOL_WATERMARK_PERCENT`, the oldest builds go one by one until there is room, and Yak builds only what a reviewer waits for. Above the watermark itself, where the sandboxes of threads go too, all builds go at once. A change to `cold_start` or `checkout_refresh` makes a new build.
+- **Failures.** A build that fails keeps its stopped sandbox, and each copy that waited for it gets a clone, so its terminal still opens.
+
+### A terminal in your copy
+
+The **Terminal** tab opens shells in your own copy, in the project folder. Up to 4 shells can be open at once.
+
+- **Only you.** Nobody else can open a shell in your copy, not even an admin. A shell ends within a minute when you lose the repository on GitHub, when the copy is removed or when the pull request closes.
+- **What you can do.** You are a user of your own in the sandbox and may use Docker, so `docker compose exec` works. The memory and processor limits of the copy stay the same.
+- **What is not there.** Your GitHub token and your Claude account never go in. Yak also takes out what it needed to build the copy: its GitHub token, the MCP settings, the login of your Docker registry and the variables of `agent_extra_env`. A private image that is not in the sandbox yet can therefore not be pulled after a shell opened. When `agent_extra_env` is set, the first shell restarts the copy once, because a running app keeps its variables.
+- **When it opens.** After the checkout and the install, before the app is ready, and also when the app did not start.
+- **Nothing is saved to the pull request.** What you change stays in your copy until you pick a case, update the copy or start it again. The page says so there.
+- **Sleep.** An open shell keeps the copy awake. After 30 minutes without typing the shell closes, also when a command still runs. The page says so 5 minutes before, and **Keep it open** starts the 30 minutes again. After a sleep, a new shell opens.
+
+`yak ssh` does not reach a running copy.
 
 ### Cases
 

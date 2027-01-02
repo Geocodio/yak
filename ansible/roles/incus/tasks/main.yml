@@ -5,14 +5,18 @@
 # copy-on-write snapshot. Containers have their own Docker daemon,
 # network namespace, and filesystem — fully isolated from the yak host.
 
+- name: Make sure the running kernel has headers
+  ansible.builtin.import_tasks: kernel.yml
+
+# The metapackage brings the headers of later kernels, so ZFS is built for them too.
 - name: Install ZFS kernel module and utilities
   ansible.builtin.apt:
     name:
       - "linux-headers-{{ ansible_facts['kernel'] }}"
+      - linux-headers-amd64
       - zfs-dkms
       - zfsutils-linux
     state: present
-    update_cache: true
 
 - name: Load ZFS kernel module
   community.general.modprobe:
@@ -103,9 +107,11 @@
       Pin-Priority: 1001
     mode: "0644"
 
+# The version is named, since apt ignores a pin that matches no package and takes the newest.
+# A newer build of the series is installed too. That restarts the daemon, which can cut a running incus exec.
 - name: Install Incus
   ansible.builtin.apt:
-    name: incus
+    name: "incus=1:{{ incus_version_pin }}*"
     state: present
     update_cache: true
 

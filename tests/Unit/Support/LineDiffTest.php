@@ -21,18 +21,20 @@ it('lists the lines a change removes and adds, with the lines around them', func
 it('shows a new file as added lines and a removed file as removed lines', function () {
     expect(LineDiff::changes(null, "{\n}"))->toBe([['type' => 'add', 'text' => '{'], ['type' => 'add', 'text' => '}']])
         ->and(LineDiff::changes('{}', null))->toBe([['type' => 'remove', 'text' => '{}']])
-        ->and(LineDiff::changes('{}', '{}'))->toBe([]);
+        ->and(LineDiff::changes('{}', '{}'))->toBe([])
+        ->and(LineDiff::changes("a\r\nb  \n", "a\nb"))->toBe([]);
 });
 
 it('falls back to removed then added lines for a change too long to compare', function () {
-    $from = implode("\n", array_map(fn (int $line): string => "a{$line}", range(1, 600)));
-    $to = implode("\n", array_map(fn (int $line): string => "b{$line}", range(1, 600)));
+    $from = implode("\n", array_map(fn (int $line): string => "a{$line}", range(1, 600))) . "\nend";
+    $to = implode("\n", array_map(fn (int $line): string => "b{$line}", range(1, 600))) . "\nend";
 
     $changes = LineDiff::changes($from, $to);
 
-    expect($changes)->toHaveCount(1200)
+    expect($changes)->toHaveCount(1201)
         ->and($changes[0])->toBe(['type' => 'remove', 'text' => 'a1'])
-        ->and($changes[600])->toBe(['type' => 'add', 'text' => 'b1']);
+        ->and($changes[600])->toBe(['type' => 'add', 'text' => 'b1'])
+        ->and($changes[1200])->toBe(['type' => 'context', 'text' => 'end']);
 });
 
 it('keeps two lines around each change and marks what it leaves out', function () {

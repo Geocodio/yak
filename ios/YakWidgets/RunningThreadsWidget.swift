@@ -30,6 +30,6 @@ struct RunningEntryView: View {
         WidgetBody(display: display, size: family.yakSize, now: entry.date)
             .redacted(reason: entry.isPlaceholder ? .placeholder : [])
             .widgetURL(family == .systemMedium ? nil : content.link)
-            .containerBackground(for: .widget) { WidgetChrome.background }
+            .containerBackground(for: .widget) { WidgetGround(display: display, size: family.yakSize, now: entry.date) }
     }
 }

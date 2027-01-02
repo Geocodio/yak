@@ -9,6 +9,7 @@ use App\Enums\DeploymentStatus;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\PreviewCommandFailed;
 use App\Exceptions\PreviewStartTooSlow;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Exceptions\TemplateUnavailable;
 use App\Models\BranchDeployment;
@@ -17,6 +18,7 @@ use App\Services\Datasets\DatasetClones;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Threads\Repos\RepositoryTemplateDrift;
 use App\Support\TerminalText;
+use Closure;
 use Illuminate\Contracts\Cache\Lock;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\Client\ConnectionException;
@@ -58,14 +60,15 @@ class DeploymentContainerManager
         private SandboxServers $servers,
     ) {}
 
-    public function createFromTemplate(BranchDeployment $deployment): void
+    /** @param  string|null  $source  a stopped sandbox that was made from the same template, in place of the template */
+    public function createFromTemplate(BranchDeployment $deployment, ?string $source = null): void
     {
         $deployment->loadMissing('repository');
         $this->refuseTemplateBuiltWithPrivateAccess($deployment);
         $this->refuseMissingTemplate($deployment);
-        $ref = new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version);
+        $source ??= (new TemplateSnapshotRef($deployment->repository->slug, $deployment->template_version))->name();
 
-        $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$ref->name()} {$deployment->container_name}");
+        $result = Process::timeout(self::COPY_TIMEOUT)->run("incus copy {$source} {$deployment->container_name}");
 
         if ($result->exitCode() !== 0) {
             throw new RuntimeException("Failed to clone template snapshot: {$result->errorOutput()}");
@@ -147,13 +150,57 @@ class DeploymentContainerManager
      * the probe checks the stack for that commit and not the template's. The
      * two can serve on different ports when the branch changes its compose file.
      *
-     * With a `$deadline` (a Unix time), no command and no probe runs past it.
+     * With a `$deadline` (a Unix time), no command and no probe runs past it. A container that `$isBuilt` holds the built
+     * app of the commit already, so it needs no refresh unless it holds a dataset.
+     *
+     * @param  (Closure(): void)|null  $onCheckedOut  runs after the last command that uses the GitHub token in the sandbox
      */
-    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null): string
+    public function start(BranchDeployment $deployment, ?string $commitSha = null, ?int $deadline = null, ?Closure $onCheckedOut = null, bool $isBuilt = false): string
     {
         $deployment->loadMissing('repository');
         $manifest = $this->resolveManifest($deployment, $commitSha);
 
+        $isSettled = $this->startContainer($deployment);
+
+        if ($manifest->coldStart !== '') {
+            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
+        }
+
+        // The data of a built container is its own and new, so the changes of the branch to the database are not in it yet.
+        if ($commitSha !== null && $isBuilt && ! $this->datasetClones->hasLiveCopy($deployment)) {
+            $deployment->update(['current_commit_sha' => $commitSha, 'dirty' => false]);
+        } elseif ($commitSha !== null) {
+            $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);
+        }
+
+        if ($onCheckedOut !== null) {
+            $onCheckedOut();
+        }
+
+        $ip = $this->resolveContainerIp($deployment->container_name);
+
+        DeploymentLog::record($deployment, 'info', 'health_probe', "GET {$manifest->healthProbePath}");
+
+        $this->waitForHealthProbe(
+            $ip,
+            $manifest->defaultPort(),
+            $manifest->healthProbePath,
+            $deadline === null ? $manifest->healthProbeTimeoutSeconds : max(0, min($manifest->healthProbeTimeoutSeconds, $deadline - now()->getTimestamp())),
+        );
+
+        if (! $isSettled) {
+            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
+        }
+
+        return $ip;
+    }
+
+    /**
+     * Starts the container and not the app in it: without the private access and the data that it may not hold any more, and
+     * with the current data. It answers whether the data is ready for use.
+     */
+    public function startContainer(BranchDeployment $deployment): bool
+    {
         $this->removePrivateAccessOfPublicRepo($deployment);
 
         // The container lock covers every start of a preview, so the data swap and the start cannot interleave. A held
@@ -198,32 +245,7 @@ class DeploymentContainerManager
         }
 
         // Right after the start; a container that is not ready for commands yet is tried again after the probe.
-        $isSettled = $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-
-        if ($manifest->coldStart !== '') {
-            $this->exec($deployment, 'cold_start', $manifest->coldStart, $manifest->coldStartTimeoutSeconds, deadline: $deadline);
-        }
-
-        if ($commitSha !== null) {
-            $this->applyCheckoutRefresh($deployment, $commitSha, $deadline);
-        }
-
-        $ip = $this->resolveContainerIp($deployment->container_name);
-
-        DeploymentLog::record($deployment, 'info', 'health_probe', "GET {$manifest->healthProbePath}");
-
-        $this->waitForHealthProbe(
-            $ip,
-            $manifest->defaultPort(),
-            $manifest->healthProbePath,
-            $deadline === null ? $manifest->healthProbeTimeoutSeconds : max(0, min($manifest->healthProbeTimeoutSeconds, $deadline - now()->getTimestamp())),
-        );
-
-        if (! $isSettled) {
-            $this->datasetClones->settleStarted($deployment, $deployment->container_name);
-        }
-
-        return $ip;
+        return $this->datasetClones->settleStarted($deployment, $deployment->container_name);
     }
 
     private function holds(Lock $lock): bool
@@ -313,8 +335,15 @@ class DeploymentContainerManager
         // app spins up its own Docker daemon. Those inner-bridge IPs
         // (172.17.x.x, 172.18.x.x) happen to sort first in the CSV and
         // are unreachable from the Yak container's network.
-        if (preg_match('/\b(\d{1,3}(?:\.\d{1,3}){3})\s*\(eth0\)/', $line, $m)) {
-            return $m[1];
+        //
+        // Incus lists every container whose name starts with the given one, so only the row of this container counts.
+        if (preg_match('/^' . preg_quote($reference->container, '/') . ',("[^"]*"|.*)/m', $line, $row)
+            && preg_match('/\b(\d{1,3}(?:\.\d{1,3}){3})\s*\(eth0\)/', $row[1], $m)) {
+            try {
+                return $this->servers->ownAddress($reference->server, $m[1]);
+            } catch (SandboxCommandFailed $refused) {
+                throw new DeploymentStartTimeoutException('ip_resolution', $refused->getMessage());
+            }
         }
 
         throw new DeploymentStartTimeoutException('ip_resolution', "No eth0 IPv4 for container {$containerName}");
@@ -411,6 +440,16 @@ class DeploymentContainerManager
         if ($forced->exitCode() !== 0) {
             throw new RuntimeException("Failed to stop container: {$forced->errorOutput()}");
         }
+    }
+
+    /**
+     * Stops the container so that others can be cloned from it. It gives up its data copy: each clone gets one of its own,
+     * and could not start with the disk of another.
+     */
+    public function stopForCloning(BranchDeployment $deployment): void
+    {
+        $this->stop($deployment);
+        $this->datasetClones->destroyFor($deployment);
     }
 
     public function destroy(BranchDeployment $deployment): void

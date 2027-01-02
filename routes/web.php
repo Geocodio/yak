@@ -25,6 +25,8 @@ use App\Http\Controllers\Api\Cli\SshLookupController;
 use App\Http\Controllers\Api\Cli\StackMessageController;
 use App\Http\Controllers\Api\Cli\TeleportController;
 use App\Http\Controllers\Api\Cli\ThreadLookupController;
+use App\Http\Controllers\Api\Mac\MacReportController;
+use App\Http\Controllers\Api\Mac\MacRunController;
 use App\Http\Controllers\AppEmbed\SessionController as AppEmbedSessionController;
 use App\Http\Controllers\ArtifactController;
 use App\Http\Controllers\AskController;
@@ -49,6 +51,7 @@ use App\Http\Controllers\Deployments\DeploymentController;
 use App\Http\Controllers\Deployments\ShareLinkController;
 use App\Http\Controllers\Desktop\SessionController as DesktopSessionController;
 use App\Http\Controllers\Devices\DeviceApprovalController;
+use App\Http\Controllers\DrainServerController;
 use App\Http\Controllers\ErrorFixController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Home\HomeController;
@@ -108,8 +111,10 @@ use App\Http\Controllers\Reviews\ReviewDraftController;
 use App\Http\Controllers\Reviews\ReviewImageController;
 use App\Http\Controllers\Reviews\ReviewIssueSearchController;
 use App\Http\Controllers\Reviews\ReviewListController;
+use App\Http\Controllers\Reviews\ReviewTerminalController;
 use App\Http\Controllers\Reviews\ReviewViewController;
 use App\Http\Controllers\ServersController;
+use App\Http\Controllers\ServerSettingsController;
 use App\Http\Controllers\Settings\ConnectionController;
 use App\Http\Controllers\Settings\ConnectionSignInController;
 use App\Http\Controllers\Settings\McpServerController;
@@ -136,6 +141,7 @@ use App\Http\Controllers\Threads\PullRequests\AskToFixController;
 use App\Http\Controllers\Threads\PullRequests\MergeOrderController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestActionsController;
 use App\Http\Controllers\Threads\PullRequests\PullRequestsShowController;
+use App\Http\Controllers\Threads\RebuildElsewhereController;
 use App\Http\Controllers\Threads\RepositoryAccessController;
 use App\Http\Controllers\Threads\RepositorySetupStatusController;
 use App\Http\Controllers\Threads\RestoreRetryController;
@@ -157,6 +163,7 @@ use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadAllowanceController;
 use App\Http\Controllers\Threads\ThreadApiRequestController;
 use App\Http\Controllers\Threads\ThreadApiResponseController;
+use App\Http\Controllers\Threads\ThreadBranchSyncController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
 use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
@@ -173,6 +180,7 @@ use App\Http\Controllers\Threads\ThreadDiffController;
 use App\Http\Controllers\Threads\ThreadDraftController;
 use App\Http\Controllers\Threads\ThreadEnvironmentController;
 use App\Http\Controllers\Threads\ThreadEventController;
+use App\Http\Controllers\Threads\ThreadFeedbackController;
 use App\Http\Controllers\Threads\ThreadFileController;
 use App\Http\Controllers\Threads\ThreadIdeaController;
 use App\Http\Controllers\Threads\ThreadLinearIssueController;
@@ -405,6 +413,11 @@ Route::middleware(['auth'])->group(function () {
     Route::get('system/servers', [ServersController::class, 'index'])->name('servers.index');
     Route::get('system/servers/{server}', [ServersController::class, 'show'])->name('servers.show');
     Route::post('system/servers/{server}/copies/{copy}/retry', RetryTemplateCopyController::class)->middleware('can:manageYak')->name('servers.copies.retry');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::put('system/servers/{server}/settings', ServerSettingsController::class)->name('servers.settings.update');
+        Route::post('system/servers/{server}/drain', [DrainServerController::class, 'store'])->name('servers.drain.store');
+        Route::delete('system/servers/{server}/drain', [DrainServerController::class, 'destroy'])->name('servers.drain.destroy');
+    });
     Route::get('system/{path?}', SystemController::class)->where('path', '.*')->name('system');
     Route::post('health/refresh', [HealthController::class, 'refreshAll'])->name('health.refresh');
     Route::post('health/{check}/refresh', [HealthController::class, 'refreshOne'])->name('health.check.refresh');
@@ -423,22 +436,24 @@ Route::middleware(['auth'])->group(function () {
     require __DIR__ . '/automations.php';
 
     Route::get('skills', [SkillController::class, 'index'])->name('skills');
-    Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
-    Route::patch('skills/{name}', [SkillController::class, 'update'])
-        ->name('skills.update')
-        ->where('name', '.+');
-    Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
-        ->name('skills.upgrade')
-        ->where('name', '.+');
-    Route::delete('skills/{name}', [SkillController::class, 'destroy'])
-        ->name('skills.destroy')
-        ->where('name', '.+');
+    Route::middleware('can:manageYak')->group(function (): void {
+        Route::post('skills', [SkillController::class, 'store'])->name('skills.install');
+        Route::patch('skills/{name}', [SkillController::class, 'update'])
+            ->name('skills.update')
+            ->where('name', '.+');
+        Route::post('skills/{name}/update', [SkillController::class, 'upgrade'])
+            ->name('skills.upgrade')
+            ->where('name', '.+');
+        Route::delete('skills/{name}', [SkillController::class, 'destroy'])
+            ->name('skills.destroy')
+            ->where('name', '.+');
 
-    Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
-    Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
-    Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
-        ->name('marketplaces.destroy')
-        ->where('name', '.+');
+        Route::post('marketplaces', [MarketplaceController::class, 'store'])->name('marketplaces.store');
+        Route::post('marketplaces/refresh', [MarketplaceController::class, 'refresh'])->name('marketplaces.refresh');
+        Route::delete('marketplaces/{name}', [MarketplaceController::class, 'destroy'])
+            ->name('marketplaces.destroy')
+            ->where('name', '.+');
+    });
 
     Route::get('mcp', [McpServerController::class, 'index'])->name('mcp');
 
@@ -450,7 +465,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('settings/connections/{connection}/check', [ConnectionController::class, 'check'])->name('connections.check');
     Route::get('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'start'])->name('connections.sign-in');
     Route::delete('settings/connections/{connection}/sign-in', [ConnectionSignInController::class, 'destroy'])->name('connections.sign-out');
-    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->where('name', '.+')->name('mcp.destroy');
+    Route::delete('mcp/{name}', [McpServerController::class, 'destroy'])->middleware('can:manageYak')->where('name', '.+')->name('mcp.destroy');
 
     Route::get('prompts', [PromptController::class, 'index'])->name('prompts');
     Route::get('prompts/{slug}', [PromptController::class, 'show'])->name('prompts.show');
@@ -496,6 +511,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('app', [ReviewAppController::class, 'show'])->name('app.show');
         Route::post('app', [ReviewAppController::class, 'open'])->middleware('throttle:30,1')->name('app.open');
         Route::post('app/restart', [ReviewAppController::class, 'restart'])->middleware('throttle:10,1')->name('app.restart');
+        Route::post('app/terminal-sessions', ReviewTerminalController::class)->name('app.terminal-sessions.store');
         Route::get('app/output', [ReviewAppController::class, 'output'])->name('app.output');
         Route::get('app/frame', [ReviewAppController::class, 'frame'])->name('app.frame');
         Route::post('app/case', [ReviewAppController::class, 'choose'])->middleware('throttle:60,1')->name('app.choose');
@@ -609,6 +625,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
         Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/ci/sync-branch', ThreadBranchSyncController::class)->name('threads.ci.sync-branch');
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
         Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');
@@ -644,6 +661,8 @@ Route::middleware(['auth'])->group(function () {
         ->name('threads.wip-rescue.dismiss');
     Route::post('threads/{thread}/restore/retry', RestoreRetryController::class)
         ->name('threads.restore.retry');
+    Route::post('threads/{thread}/rebuild-elsewhere', RebuildElsewhereController::class)
+        ->name('threads.rebuild-elsewhere');
     Route::get('threads/log', ThreadLogController::class)->name('threads.log');
     Route::get('threads/new', NewThreadController::class)->name('threads.new');
     Route::get('threads/new/form', NewThreadFormController::class)->name('threads.new.form');
@@ -758,6 +777,14 @@ Route::middleware(['auth'])->group(function () {
         ->where(['card' => '[0-9]+']);
     Route::post('threads/{thread}/review-items', [ThreadReviewAddressController::class, 'item'])
         ->name('threads.review-items');
+    Route::post('threads/{thread}/feedback/reply', [ThreadFeedbackController::class, 'reply'])
+        ->name('threads.feedback.reply');
+    Route::post('threads/{thread}/feedback/choose', [ThreadFeedbackController::class, 'choose'])
+        ->name('threads.feedback.choose');
+    Route::post('threads/{thread}/feedback/ask-again', [ThreadFeedbackController::class, 'askAgain'])
+        ->name('threads.feedback.ask-again');
+    Route::post('threads/{thread}/feedback/sync', [ThreadFeedbackController::class, 'sync'])
+        ->name('threads.feedback.sync');
     Route::post('threads/{thread}/review-loop', [ThreadReviewAddressController::class, 'loop'])
         ->name('threads.review-loop');
     Route::post('threads/{thread}/review-items/{item}/take-off', [ThreadReviewAddressController::class, 'takeOff'])
@@ -993,6 +1020,15 @@ Route::prefix('api/cli/v1')->middleware('client.protocol:cli')->withoutMiddlewar
 Mcp::web('api/cli/v1/mcp', YakServer::class)
     ->middleware(['client.protocol:cli', 'auth.device', BindDeviceToolCaller::class])
     ->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE);
+
+// What a build Mac calls: no session, authenticated by the token of the Mac. It sends no protocol version.
+Route::prefix('api/mac/v1')->middleware('auth.mac')->withoutMiddleware(ClientProtocol::WITHOUT_WEB_STATE)->group(function (): void {
+    Route::post('report', MacReportController::class)->name('mac.report');
+    Route::get('runs/{run}/files', [MacRunController::class, 'files'])->whereNumber('run')->name('mac.runs.files');
+    Route::post('runs/{run}/log', [MacRunController::class, 'log'])->whereNumber('run')->name('mac.runs.log');
+    Route::post('runs/{run}/results', [MacRunController::class, 'results'])->whereNumber('run')->name('mac.runs.results');
+    Route::post('runs/{run}/finish', [MacRunController::class, 'finish'])->whereNumber('run')->name('mac.runs.finish');
+});
 
 // The telemetry of this Yak, for a connection in Settings. The caller is a connection and not the yak command, so it
 // sends no protocol version.

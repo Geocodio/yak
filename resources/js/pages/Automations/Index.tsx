@@ -18,7 +18,7 @@ import { repos } from '@/routes';
 import type { AutomationsPageProps } from '@/types/automations';
 import type { PageProps } from '@/types/shared';
 
-const LIVE_ONLY = ['automations', 'builtInRows', 'builtIns', 'needsYou', 'settingUp'];
+const LIVE_ONLY = ['automations', 'builtInRows', 'builtIns', 'needsYou', 'settingUp', 'automationCount'];
 
 export default function Index({ automations, builtInRows, builtIns, needsYou, settingUp, hasRepositories, callUrl }: PageProps<AutomationsPageProps>) {
     // Runs, questions and the setup run arrive while the page is open; a partial reload keeps what is typed.

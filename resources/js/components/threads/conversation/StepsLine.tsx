@@ -1,9 +1,10 @@
 import { Check } from 'lucide-react';
-import { TerrainMark } from '@/components/terrain/TerrainWait';
+import { RidgeMark } from '@/components/brand/RidgeMark';
 import { Fragment, useId, type ReactNode } from 'react';
 import { Fold } from '@/components/Fold';
 import { Prose } from '@/components/Prose';
 import { CurrentStep } from '@/components/activity/CurrentStep';
+import { Sheen } from '@/components/activity/Sheen';
 import { Elapsed } from '@/components/activity/Elapsed';
 import { OpenKeysProvider } from '@/components/activity/openKeys';
 import { StepList } from '@/components/activity/StepGroup';
@@ -31,10 +32,10 @@ function LiveWords({ item }: { item: ConversationItem }) {
         const prefix = stepPrefix(step);
 
         return (
-            <>
-                {prefix && <span className="font-mono text-[12px] text-faint">{prefix} </span>}
-                <span className="activity-sheen font-mono text-[12px]">{step.label}</span>
-            </>
+            <span className="flex items-baseline font-mono text-[12px]">
+                {prefix && <span className="shrink-0 whitespace-pre text-faint">{prefix} </span>}
+                <Sheen words={step.label} />
+            </span>
         );
     }
     if (newest?.kind === 'edits' && newest.files !== undefined && newest.files.length > 0) {
@@ -67,7 +68,7 @@ export function StepsLine({ item, prefix = '', onToggle, renderMember, children 
                 onToggle={onToggle}
                 bodyId={bodyId}
                 testId="thread-steps-toggle"
-                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><TerrainMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
+                icon={isLive ? <span className="mx-0.5 grid size-4 shrink-0 place-items-center" role="img" aria-label="Working"><RidgeMark /></span> : <Check size={16} className="mx-0.5 shrink-0 text-ok" aria-hidden />}
                 className={isLive ? 'border border-(--accent-edge) bg-accent-soft hover:bg-accent-soft' : undefined}
                 meta={
                     <>

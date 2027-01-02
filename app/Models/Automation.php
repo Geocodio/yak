@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\DataTransferObjects\ResolvedAccount;
+use App\Enums\AutomationRunState;
 use App\Enums\AutomationTrigger;
 use App\Enums\BuiltInAutomation;
 use App\Enums\RepositoryMode;
@@ -116,12 +117,14 @@ class Automation extends Model
     }
 
     /**
-     * What a card shows of the automation, as one short key: the card hash of its current version. A person agrees to
-     * exactly what they saw, so a click that sends an older key is refused.
+     * What a card shows of the automation, as one short key: the card hash of its current version, and for a draft also
+     * what was proposed. A person agrees to exactly what they saw, so a click that sends an older key is refused.
      */
     public function revision(): string
     {
-        return app(AutomationVersions::class)->cardHash($this);
+        $hash = app(AutomationVersions::class)->cardHash($this);
+
+        return $this->is_draft && $this->proposal !== null ? sha1($hash . json_encode($this->proposal)) : $hash;
     }
 
     /**
@@ -140,6 +143,15 @@ class Automation extends Model
     public function readingColumns(?float $reading): array
     {
         return ['reading' => $reading, 'connection_id' => $reading === null ? null : (int) ($this->check['connectionId'] ?? 0), 'check_key' => $reading === null ? null : $this->checkKey()];
+    }
+
+    /**
+     * Whether a run turned it off because its work is done, with its headline as the reason. Nobody has to act on that.
+     */
+    public function hasFinishedItself(): bool
+    {
+        return ! $this->is_active && $this->paused_reason !== null
+            && $this->runs()->where('state', AutomationRunState::Result)->where('headline', $this->paused_reason)->exists();
     }
 
     /**

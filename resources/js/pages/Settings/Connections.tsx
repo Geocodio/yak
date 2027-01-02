@@ -93,7 +93,7 @@ export default function Connections({ connections, people, canManage, legacyServ
                         {(data) => (
                             <>
                                 {data.warning && <p className="mb-2 text-[12px] text-warn" role="status">{data.warning}</p>}
-                                <LegacyServers servers={data.servers} onRemove={setRemovingLegacy} removing={removingNames} />
+                                <LegacyServers servers={data.servers} canManage={canManage} onRemove={setRemovingLegacy} removing={removingNames} />
                             </>
                         )}
                     </FetchedSection>

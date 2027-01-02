@@ -49,6 +49,7 @@ Route::put('settings/digest', [DigestPreferenceController::class, 'update'])->na
 // setup
 Route::post('automations/setup', [AutomationSetupController::class, 'store'])->name('automations.setup.store');
 Route::post('automations/{automation}/proposal/turn-on', AutomationProposalController::class)->name('automations.proposal.turn-on');
+Route::delete('automations/{automation}/proposal', [AutomationProposalController::class, 'dismiss'])->name('automations.proposal.dismiss');
 
 // builtins
 Route::post('automations/{automation}/reset', AutomationResetController::class)->name('automations.reset');

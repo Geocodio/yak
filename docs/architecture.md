@@ -19,7 +19,7 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |
 | MariaDB | Docker container `yak-mariadb` | All durable state |
 | Incus | Host | Sandboxes, template snapshots, ZFS volumes, the sandbox network ACL |
-| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal |
+| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal, for threads and for the running copies of a review |
 
 The wire protocol between app and broker is in `broker/PROTOCOL.md`. Operator tasks for each component are in [Operations](operations.md).
 
@@ -71,7 +71,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |
 | `yak-scripts` | 1 | 900 s | script steps of automations |
-| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |
+| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, reading what people said on a pull request, skill installs, Claude account checks |
 | `yak-ask` | 6 | 900 s | private conversations: handing over questions, their sandboxes and connection calls |
 | `yak-poll` | 1 | 600 s | polling |
 
@@ -88,7 +88,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | Tool | Handled by | Does |
 |---|---|---|
 | `spawn_thread` | `StackToolRouter` | Starts a sub-thread with its own sandbox |
-| `send_message` | `StackToolRouter` | Messages another thread in the stack |
+| `send_message` | `SendMessage` | Messages another thread, in the stack or outside it |
 | `list_threads` | `StackToolRouter` | Lists the stack |
 | `add_repository` | `MultiRepoToolRouter` (`AddRepository`) | Clones another repository into the sandbox |
 | `set_merge_order` | `MultiRepoToolRouter` (`MergeOrder`) | Records the order to merge the PRs |
@@ -130,9 +130,11 @@ Real credentials never enter a sandbox.
 
 ## Servers
 
-The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. It does hold the checked-out code of every active repository with a current template, private ones included, since it keeps a copy of each template. Such a copy of a private repository also holds what the shared setup gave its sandbox: the values of `agent_extra_env`, the MCP config and the Docker registry login. While a PR check runs there, its sandbox holds two GitHub tokens that end after an hour and only read. For a private repository they reach every repository of the installation that is not public. The answer of the check also comes from that machine, so a runner in the wrong hands can change what Yak posts, an approval included. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
+The main server runs the app, the databases, a broker and sandboxes. An additional server, a runner, runs Incus, a broker and sandboxes only. A WireGuard link connects each runner to the main server: the app reaches the runner's Incus API over it with a client certificate, and the broker of the runner reaches Redis with a user of its own. A runner is trusted less than the main server. It never holds the app's secrets, the admin password of Redis, a Claude credential, the GitHub key, the session store key or the client key of the Incus API. It does hold the checked-out code of every active repository with a current template, private ones included, since it keeps a copy of each template. Such a copy of a private repository also holds what the shared setup gave its sandbox: the values of `agent_extra_env`, the MCP config and the Docker registry login. While a check runs there, its sandbox holds two GitHub tokens that end after an hour and only read. For a private repository they reach every repository of the installation that is not public. The answer of the check also comes from that machine, so a runner in the wrong hands can change what Yak posts, an approval included. The sandbox of a thread on a runner holds its conversation and the thread's GitHub tokens, which can push to its repositories, and during a turn for a person with a linked GitHub account that person's token. It gets a placeholder and reaches Claude through the auth proxy on the main server. Setup is in [Add a sandbox server](setup.md#add-a-sandbox-server).
 
-PR checks are the only work placed on runners. PR checks and repository setups are one-shot runs: a sandbox of their own, one Claude run, no thread. `SandboxPlacement` gives each one a place under the same lock as thread sandboxes and writes the server to `tasks.sandbox_host`. A check takes the least loaded runner that has a current template copy and room, else the main server, which holds at most `YAK_ONE_SHOT_PLACES` (4) PR checks and setups. A setup always runs on the main server. When a runner is lost, the task goes back to `pending`, does not go to that runner again and runs elsewhere. See [PR checks and setups](operations.md#pr-checks-and-setups).
+PR checks and, per runner with `accepts_threads`, thread sandboxes are placed on runners. PR checks and repository setups are one-shot runs: a sandbox of their own, one Claude run, no thread. `SandboxPlacement` gives each one a place under the same lock as thread sandboxes and writes the server to `tasks.sandbox_host`. A check takes the least loaded runner that has a current template copy and room, else the main server, which holds at most `YAK_ONE_SHOT_PLACES` (4) checks and setups. A setup always runs on the main server. When a runner is lost, the task goes back to `pending`, does not go to that runner again and runs elsewhere. See [PR checks and setups](operations.md#pr-checks-and-setups).
+
+A thread's server is written to `threads.sandbox_host` in the same step that takes its place. `SandboxPlacement` lists the servers that may hold the sandbox, the least full first, and `SandboxCapacity` takes the first with a free place. `ServerDrain` empties a runner, `WaitingThreadMove` moves a stopped sandbox whose server is full while a thread waits, and `LostServers` blocks the threads of a silent runner and gives up sandboxes for a rebuild. Each saves the work before it deletes a sandbox, except a rebuild, which cannot reach it. See [Sandbox servers](operations.md#sandbox-servers).
 
 ## Session store
 
@@ -142,7 +144,7 @@ Teleport uses the same store. Moving a thread to the user's computer commits the
 
 ## Realtime
 
-`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
+`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. A thread page reads its props, its stack and its pull requests again when an event says that they changed (`ThreadShowChanged`), not on a timer, so whatever changes what the page shows must publish one. Only open pull requests are also read once a minute, because GitHub can miss a webhook. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
 
 ## Channels and drivers
 

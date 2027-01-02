@@ -1,7 +1,7 @@
 import { Popover } from '@base-ui/react/popover';
 import { Badge, IconButton, Spinner, Tooltip, cn, toast } from '@geocodio/console-ui';
 import { Link } from '@inertiajs/react';
-import { AppWindow, ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, UserPlus, X } from 'lucide-react';
+import { AppWindow, ArrowLeft, Check, CircleMinus, Copy, ExternalLink, FileDiff, GitBranch, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, CirclePlay, SquareTerminal, UserPlus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { PersonAvatar } from '@/components/threads/environment/PersonAvatar';
 import { REVIEWS_URL } from '@/commandPalette/globalActions';
@@ -12,10 +12,11 @@ import { useQuestions } from './questions/context';
 import { useReview } from './ReviewContext';
 import type { FollowedRun } from './useFollowedRun';
 
-export type RightTab = 'app' | 'video' | 'files';
+export type RightTab = 'app' | 'terminal' | 'video' | 'files';
 
 export const RIGHT_TABS: Record<RightTab, { label: string; icon: ReactNode }> = {
     app: { label: 'App', icon: <AppWindow size={14} aria-hidden /> },
+    terminal: { label: 'Terminal', icon: <SquareTerminal size={14} aria-hidden /> },
     video: { label: 'Video', icon: <CirclePlay size={14} aria-hidden /> },
     files: { label: 'Files', icon: <FileDiff size={14} aria-hidden /> },
 };
@@ -219,7 +220,7 @@ export function ReviewHeader({ repositoryName, reviewers, asking, isAskOpen, onA
                     {tabs.length > 1 && (
                         <div role="tablist" aria-label="The change" className="flex shrink-0 gap-0.5 rounded-control bg-panel-2 p-0.5">
                             {tabs.map((key) => (
-                                <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)} data-testid={`review-tab-${key}`} className={cn('flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12.5px]', tab === key ? 'bg-panel font-semibold shadow-sm' : 'text-muted hover:text-body')}>
+                                <button key={key} id={`review-tab-${key}`} type="button" role="tab" aria-selected={tab === key} onClick={() => onTab(key)} data-testid={`review-tab-${key}`} className={cn('flex h-7 cursor-pointer items-center gap-1.5 rounded-[6px] px-3 text-[12.5px]', tab === key ? 'bg-panel font-semibold shadow-sm' : 'text-muted hover:text-body')}>
                                     {RIGHT_TABS[key].icon}
                                     {RIGHT_TABS[key].label}
                                     {key === 'files' && <span className="tnum rounded-pill bg-accent-soft px-1.5 text-[11.5px] leading-[18px] font-medium text-accent-text">{pull.fileCount}</span>}

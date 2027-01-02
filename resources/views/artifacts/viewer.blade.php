@@ -6,7 +6,7 @@
     <title>{{ $artifact->filename }} - Artifact Viewer - Yak</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <style>
         :root {
             --yak-slate: #3d4f5f;
@@ -19,7 +19,7 @@
         *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
-            font-family: 'Outfit', sans-serif;
+            font-family: 'IBM Plex Sans', sans-serif;
             font-size: 16px;
             color: var(--yak-slate);
             background: var(--yak-cream);
@@ -47,15 +47,11 @@
         }
 
         .header-wordmark {
-            font-family: 'Instrument Serif', serif;
-            font-size: 20px;
+            font-size: 18px;
+            font-weight: 600;
+            letter-spacing: -0.02em;
             color: white;
             user-select: none;
-        }
-
-        .header-wordmark .accent {
-            font-style: italic;
-            color: var(--yak-orange);
         }
 
         .header-divider {
@@ -114,7 +110,7 @@
 
 <header class="header-bar">
     <div class="header-left">
-        <span class="header-wordmark">Y<span class="accent">a</span>k</span>
+        <span class="header-wordmark">Yak</span>
         <span class="header-divider"></span>
         <a href="{{ \App\Support\TaskPageUrl::for($task) ?? route('threads.log') }}" class="header-back" data-testid="back-to-task">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

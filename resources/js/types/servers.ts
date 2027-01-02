@@ -12,10 +12,28 @@ export type ServersPageProps = {
     awakeSlots: AwakeSlots | null;
     /** Null unless an admin looks at a runner. */
     copies: TemplateCopy[] | null;
+    /** Null unless an admin looks at a runner. */
+    controls: ServerControls | null;
+    /** Null unless an admin looks at all of several servers. Absent in a page that the browser kept from before a deploy. */
+    routing?: ThreadRouting | null;
     docs: { baseUrl: string; addServer: string; serverTrouble: string; telemetry: string };
 };
 
-export type ServerState = 'active' | 'preparing' | 'problem' | 'unreachable' | 'never';
+export type ServerState = 'active' | 'preparing' | 'problem' | 'unreachable' | 'never' | 'draining' | 'empty';
+
+export type ServerSettings = { acceptsThreads: boolean; awakeLimit: number | null; reviewLimit: number | null; defaultAwakeLimit: number };
+
+/** What is left on a server that drains. `held` are the threads that stay until somebody helps. */
+export type ServerDrain = { working: number; idle: number; reviews: number; held: Array<{ id: number; title: string; url: string | null; reason: string }> };
+
+export type ServerControls = {
+    /** The awake and the stopped ones: a drain deletes them all. */
+    sandboxes: number;
+    /** Null while the server drains. */
+    settings: ServerSettings | null;
+    /** Null unless the server drains. */
+    drain: ServerDrain | null;
+};
 
 export type Server = {
     name: string;
@@ -46,4 +64,41 @@ export type TemplateCopy = {
     attempts: number;
     nextTryAt: string | null;
     retry: ActionRun | null;
+};
+
+export type ComparedServer = {
+    label: string;
+    isChosen: boolean;
+    awake: number;
+    cap: number;
+    /** Percent, null when the server gave no reading. `full` is the highest of places, CPU and memory. */
+    cpu: number | null;
+    memory: number | null;
+    full: number | null;
+    result: string;
+};
+
+export type RoutedThread = {
+    key: string;
+    at: string;
+    /** Null when the viewer cannot open the repository on GitHub. */
+    title: string | null;
+    repo: string | null;
+    isSubThread: boolean;
+    url: string | null;
+    /** Null while the thread waits. */
+    server: string | null;
+    label: string;
+    why: string;
+    /** Empty when Yak had no servers to compare. */
+    compared: ComparedServer[];
+};
+
+/** Mirrors `ThreadRoutingData::for()`. */
+export type ThreadRouting = {
+    /** New sandboxes of the last 24 hours. */
+    share: Array<{ label: string; count: number }>;
+    threads: RoutedThread[];
+    /** Waiting threads that the list leaves out. */
+    moreWaiting: number;
 };

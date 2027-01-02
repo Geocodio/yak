@@ -25,8 +25,8 @@
             "needsYou": [],
             "threads": [
                 {
-                    "id": "g14eck82",
-                    "title": "Magni aliquam sed quia.",
+                    "id": "5bgfn7rn",
+                    "title": "Et autem sint laboriosam.",
                     "repo": "acme/widgets",
                     "workType": "change",
                     "step": null,
@@ -376,10 +376,21 @@
                 "nextTryAt": null,
                 "retry": null
             }
-        ]
+        ],
+        "controls": {
+            "sandboxes": 0,
+            "settings": {
+                "acceptsThreads": false,
+                "awakeLimit": null,
+                "reviewLimit": null,
+                "defaultAwakeLimit": 10
+            },
+            "drain": null
+        },
+        "routing": null
     },
     "url": "/system/servers/runner-1",
-    "version": "e1648f45ff42e7894103e7a28ab7fa55",
+    "version": "04915b0b3436e887e4e4212a7baa5d94",
     "sharedProps": [
         "errors",
         "userActionRuns",

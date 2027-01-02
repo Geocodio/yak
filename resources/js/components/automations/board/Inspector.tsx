@@ -367,7 +367,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                 <>
                     <Field label="Start them">
                         <Segmented label="Start them" value={mode} options={[{ value: 'by_itself', label: 'By itself' }, { value: 'draft', label: 'After you say so' }, { value: 'never', label: 'Never' }]} onChange={(next: StartMode) => change({ startMode: next })} />
-                        <p className="mt-1.5 text-[12px] text-muted">{mode === 'draft' ? 'It drafts each thread with a reason. You start it from here, the thread or the digest.' : mode === 'by_itself' ? 'Each thread starts at once, as a thread of its own that opens its PR or reports back.' : 'It starts no threads. What it finds goes in its report and memory.'}</p>
+                        <p className="mt-1.5 text-[12px] text-muted">{mode === 'draft' ? 'It drafts each thread with a reason. You start it from here.' : mode === 'by_itself' ? 'Each thread starts at once, as a thread of its own that opens its PR or reports back.' : 'It starts no threads. What it finds goes in its report and memory.'}</p>
                     </Field>
                     {mode !== 'never' && (
                         <Field label="At most" htmlFor="board-threads-per-run">
@@ -406,7 +406,7 @@ function Editor({ boxKey, automation, guardrails, options, isAdmin, draft, chang
                             {ids.length === 0 && <p className="mt-1.5 text-[12px] text-warn">A team automation needs at least one person to tell.</p>}
                         </Field>
                     )}
-                    <p className="text-[12px] text-muted">Questions, drafts, suggestions, pauses and failures reach them right away. The rest comes in the daily digest.</p>
+                    <p className="text-[12px] text-muted">Questions, drafts, suggestions, results and pauses reach them right away. A failed run shows in the list.</p>
                 </>
             );
         }

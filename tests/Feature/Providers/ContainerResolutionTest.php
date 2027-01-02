@@ -1,6 +1,8 @@
 <?php
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\DemoLinearIssueClient;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Providers\AppServiceProvider;
 use App\Services\IncusSandboxManager;
@@ -18,17 +20,13 @@ use Laravel\Ai\Ai;
  * it via `$this->mock(...)` still passes — the mock short-circuits the
  * container. Only a direct `app(...)` call exercises the real binding.
  */
-it('can resolve VideoRenderer through the container', function () {
-    expect(app(VideoRenderer::class))->toBeInstanceOf(VideoRenderer::class);
-});
-
-it('can resolve AgentRunner through the container', function () {
-    expect(app(AgentRunner::class))->toBeInstanceOf(BrokerAgentRunner::class);
-});
-
-it('can resolve IncusSandboxManager through the container', function () {
-    expect(app(IncusSandboxManager::class))->toBeInstanceOf(IncusSandboxManager::class);
-});
+it('resolves a service through the container', function (string $abstract, string $concrete) {
+    expect(app($abstract))->toBeInstanceOf($concrete);
+})->with([
+    'video renderer' => [VideoRenderer::class, VideoRenderer::class],
+    'agent runner' => [AgentRunner::class, BrokerAgentRunner::class],
+    'sandbox manager' => [IncusSandboxManager::class, IncusSandboxManager::class],
+]);
 
 it('reads the broker channels of every configured sandbox server', function () {
     config(['yak.sandbox.servers' => 'runner-1']);
@@ -50,3 +48,16 @@ it('names the laravel/ai provider in the telemetry AI instrumentation without a 
 
     expect($providerName->invoke($instrumentation, $provider))->toBe('anthropic');
 });
+
+it('uses the sample Linear tickets only in a local app that asks for them', function (string $environment, bool $isDemo, string $client) {
+    $this->app->detectEnvironment(fn (): string => $environment);
+    config(['yak.channels.linear.demo' => $isDemo]);
+
+    (new AppServiceProvider(app()))->register();
+
+    expect(get_class(app(LinearIssueClient::class)))->toBe($client);
+})->with([
+    'a preview' => ['local', true, DemoLinearIssueClient::class],
+    'a local app' => ['local', false, LinearIssueClient::class],
+    'production with the setting' => ['production', true, LinearIssueClient::class],
+]);

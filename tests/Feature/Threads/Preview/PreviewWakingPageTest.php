@@ -1,27 +1,38 @@
 <?php
 
 use App\DataTransferObjects\PreviewWakeOutcome;
-use App\Support\TerrainRings;
+use App\Support\LandRidges;
 
 function wakingPage(PreviewWakeOutcome $outcome): string
 {
     return view('threads.preview.waking', ['outcome' => $outcome])->render();
 }
 
-it('draws one ring per step, marks the last step as current and polls the status of its own host', function () {
+it('raises a mountain for each finished step, marks the last step as current and polls the status of its own host', function () {
     $html = wakingPage(PreviewWakeOutcome::waking(['Waking the sandbox', 'Starting the dev server']));
 
-    expect($html)->toContain('data-testid="preview-terrain"')
-        ->toContain('.terrain-breathe')
-        ->toContain('@keyframes terrain-rise')
+    expect($html)->toContain('data-testid="preview-land"')
         ->toContain('prefers-reduced-motion')
-        ->toContain('d="' . TerrainRings::ringPath(52, 1.25, 0.8) . '"')
+        ->toContain('.land[data-time=evening]')
+        ->toMatch('/\.land-steps \{[^}]*text-shadow/')
+        ->toContain('d="' . LandRidges::paths()[0] . '"')
         ->toMatch('/<li\s+class="is-current">\s*Starting the dev server<\/li>/')
         ->toContain('/_yak/preview-status')
         ->toContain('250')
         ->toContain('location.reload()')
-        ->and(substr_count($html, 'class="terrain-step"'))->toBe(2)
-        ->and(substr_count($html, '<path d="M'))->toBe(26);
+        ->and(substr_count($html, 'class="land-peak"'))->toBe(3)
+        ->and(substr_count($html, 'class="land-peak is-raised"'))->toBe(1);
+});
+
+it('keeps its four mountains when a wake has more steps', function () {
+    $html = wakingPage(PreviewWakeOutcome::waking(['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']));
+
+    expect(substr_count($html, 'class="land-peak is-raised"'))->toBe(4)
+        ->and(substr_count($html, 'class="land-peak"'))->toBe(0);
+});
+
+it('draws no land behind a preview that failed', function () {
+    expect(wakingPage(PreviewWakeOutcome::failing('boot failed')))->not->toContain('preview-land');
 });
 
 it('removes secrets from the error of a failed preview', function () {

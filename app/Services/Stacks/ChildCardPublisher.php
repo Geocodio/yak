@@ -41,6 +41,8 @@ class ChildCardPublisher
                 'model' => $child->model,
                 'state' => StackListing::state($child),
                 'step' => $child->current_step,
+                // Changes with the to-do list, so that an open board reads the list again. The list itself can be too long for a live event.
+                'stepsKey' => $child->steps === null ? null : substr(md5(json_encode($child->steps, JSON_THROW_ON_ERROR)), 0, 8),
                 'resultSummary' => $child->result_summary,
                 'branch' => $child->branch,
                 'messagesPaused' => $child->messages_paused_at !== null,

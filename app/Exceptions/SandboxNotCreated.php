@@ -17,6 +17,10 @@ class SandboxNotCreated extends SandboxCommandFailed
         /** False when the server did nothing wrong, such as when it holds no usable template copy. */
         public readonly bool $isServerFault = true,
         ?Throwable $previous = null,
+        /** The template copy is not the one to use any more, so asking for a place again finds another one. */
+        public readonly bool $isCopyGone = false,
+        /** Another container has the name on that server. */
+        public readonly bool $isNameTaken = false,
     ) {
         parent::__construct($message, previous: $previous);
     }

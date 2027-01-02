@@ -5,6 +5,7 @@ namespace App\Jobs\Sandboxes;
 use App\Enums\TemplateCopyStatus;
 use App\Exceptions\BaseImageOutdated;
 use App\Models\ActionRun;
+use App\Models\SandboxServer;
 use App\Models\SandboxTemplateCopy;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Sandboxes\TemplateCopies;
@@ -113,6 +114,14 @@ class CopyTemplateToServerJob implements ShouldBeUnique, ShouldQueue
 
         if (! $servers->isReachable($copy->server) || $servers->isPaused($copy->server)) {
             $run?->fail("{$copy->server} gives no answer.");
+
+            return;
+        }
+
+        if (SandboxServer::isDraining($copy->server)) {
+            // Without the stamp of the queue, so the copy starts as soon as the server is used again.
+            $copy->updateIfStatus(TemplateCopyStatus::Pending, ['last_attempt_at' => null]);
+            $run?->fail("{$copy->server} is draining, so Yak copies nothing to it.");
 
             return;
         }

@@ -475,13 +475,13 @@ See [Repositories](repositories.md#re-running-setup).
 
 ## Add a sandbox server
 
-An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR checks there. Every other sandbox stays on the main server. A runner does get what a check needs: the code, the values you give to sandboxes, and GitHub tokens that only read and end after an hour. For a private repository those tokens reach every repository of the installation that is not public. A check also takes its answer from the runner, and that answer can approve a pull request where you allow it. So use only a machine that you control.
+An additional server, called a runner, only runs sandboxes. The app, the database and every secret of the app stay on the main server. Yak runs PR checks there, and threads once you [turn them on](#turn-on-threads). A runner does get what its sandboxes need: the code, the values you give to sandboxes, and GitHub tokens. The tokens of a check only read and end after an hour. For a private repository they reach every repository of the installation that is not public. A check also takes its answer from the runner, and that answer can approve a pull request where you allow it. A thread on a runner also has its conversation there, a token that can push to its repositories, and, during a turn for a person with a linked GitHub account, that person's own token. So use only a machine that you control.
 
 ### What it needs
 
 | Requirement | Notes |
 |---|---|
-| Debian | Like the main server, x86-64. |
+| Debian | Like the main server, x86-64, with the `contrib` section enabled. |
 | Disk | A disk or partition of its own for sandboxes is recommended. Without one the runner uses a file pool. |
 | SSH | As `root`. |
 | Network | A public IPv4 address. UDP 51820 gets through in both directions between the two servers. The playbook opens it in UFW; open it in your provider's firewall too. |
@@ -524,6 +524,8 @@ An additional server, called a runner, only runs sandboxes. The app, the databas
 
    Adding or removing a runner also restarts Redis and the broker on the main server.
 
+The first run may reboot a new runner once. ZFS needs the headers of the running kernel, and Debian drops those of old kernels. The playbook then installs the current kernel, reboots and goes on. It never reboots the main server, or a runner that already has Incus or the sandbox pool: there it stops and says what to do.
+
 ### Check that it works
 
 The run ends by checking that the broker of the runner reports to the main server, and that the Yak container reaches the Incus of the runner. To look again, on the main server:
@@ -535,10 +537,20 @@ wg show wg-yak                                                        # a recent
 
 A runner that fails is left out of the rest of the run; the main server and the other runners go on. The app is not told about a runner whose certificate the main server does not hold, and the run names it.
 
+### Turn on threads
+
+Did you add the runner when it could only run PR checks? Then run the full playbook once after the update, not only `--tags yak-container`. SSH and the terminal of threads on a runner need it.
+
+A new runner takes no threads. When you trust it, an admin opens **System > Servers**, opens the runner, turns on **Threads** and selects **Save**. The same card sets how many sandboxes can be awake there and how many PR checks can run there.
+
+A thread can go to a runner only when the runner holds a template copy of its repository. Yak copies the templates by itself, and the runner's page shows how many are ready. Repository setup stays on the main server, so [set up](repositories.md) a repository before you expect its threads elsewhere. Threads of a repository with a [dataset](repo-config.md) start on the main server.
+
+How threads use the servers, how to drain one and what happens when one does not answer is in [Sandbox servers](operations.md#sandbox-servers).
+
 ### Change or remove a runner
 
 - Change: edit the inventory or the vault and run the full playbook. The wait for the worker container of step 4 applies here and when you remove a runner.
-- Change `yak_runner_subnet`: the runner needs a new sandbox network. On the runner, delete the old one, which also deletes every sandbox and template copy of that runner, then run the full playbook. Yak copies the templates again by itself within about an hour.
+- Change `yak_runner_subnet`: the runner needs a new sandbox network. [Drain](operations.md#drain-a-server) it first, and select **Use again** after the run. On the runner, delete the old network, which also deletes every sandbox and template copy of that runner, then run the full playbook. Yak copies the templates again by itself within about an hour.
 
   ```bash
   for name in $(incus list --format csv -c n); do incus delete --force "$name"; done
@@ -547,7 +559,7 @@ A runner that fails is left out of the rest of the run; the main server and the 
   incus network delete yak-sandbox
   ```
 
-- Remove: delete the runner from the inventory and its password from the vault, then run the full playbook. The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more. The GitHub tokens of its last checks end by themselves within an hour.
+- Remove: [drain](operations.md#drain-a-server) the runner first and wait until it says **No sandboxes are left**. Then delete the runner from the inventory and its password from the vault, and run the full playbook. A thread that still has a sandbox on a removed runner waits as for a server that [does not answer](operations.md#a-server-that-does-not-answer). The main server stops trusting it and closes its ports to it. The runner itself is not cleaned up. It still holds copies of the templates of your repositories, private ones included, with their checked-out code, so wipe it before you give it up or use it for something else. The copies also hold the values of `agent_extra_env`, the MCP config and the Docker registry login, so replace those tokens if you do not trust the machine any more. The GitHub tokens of its last checks end by themselves within an hour.
 - Then delete the keys that the removed runner left in Redis. This is good practice, and a must if the runner filled Redis: its keys stay and Redis keeps refusing writes. On the main server, with the name of the runner in the last line:
 
   ```bash

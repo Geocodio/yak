@@ -2,12 +2,15 @@ import { useCallback, useState } from 'react';
 import type { FileContentData, FileScope, FileState, OpenFileData } from '@/types/thread-files';
 import { fetchJson } from './useFileTree';
 
-type ShowResponse = FileContentData & { state: FileState; canEdit: boolean };
+type ShowResponse = FileContentData & { state: FileState; canEdit: boolean; message?: string };
+
+const NOT_OPENED = 'The file did not open. Try again.';
 
 export type OpenFiles = {
     openFiles: OpenFileData[];
     activePath: string | null;
-    failure: FileState | null;
+    /** Why the active file did not open. */
+    error: string | null;
     open: (scope: FileScope, path: string) => void;
     close: (path: string) => void;
     reload: (path: string) => void;
@@ -21,20 +24,20 @@ export function useOpenFile(threadId: string, repo: string | null = null): OpenF
     const [openFiles, setOpenFiles] = useState<OpenFileData[]>([]);
     const [scopes, setScopes] = useState<Record<string, FileScope>>({});
     const [activePath, setActivePath] = useState<string | null>(null);
-    const [failure, setFailure] = useState<FileState | null>(null);
+    const [failure, setFailure] = useState<{ path: string; message: string } | null>(null);
 
     const fetchFile = useCallback(
         (scope: FileScope, path: string) => {
             const query = new URLSearchParams({ scope, path, ...(repo === null ? {} : { repo }) });
             fetchJson<ShowResponse>(`/threads/${threadId}/files/content?${query}`).then(({ status, body }) => {
                 if (status !== 200) {
-                    setFailure(body.state ?? null);
+                    setFailure({ path, message: body.message || NOT_OPENED });
                     return;
                 }
                 setFailure(null);
                 const file: OpenFileData = { ...body, baseSha256: body.sha256 };
                 setOpenFiles((current) => (current.some((entry) => entry.path === path) ? current.map((entry) => (entry.path === path ? file : entry)) : [...current, file]));
-            });
+            }).catch(() => setFailure({ path, message: NOT_OPENED }));
         },
         [threadId, repo],
     );
@@ -59,5 +62,5 @@ export function useOpenFile(threadId: string, repo: string | null = null): OpenF
         setOpenFiles((current) => current.map((entry) => (entry.path === path ? { ...entry, ...file, headContent: file.headContent ?? entry.headContent, baseSha256: file.sha256 } : entry)));
     }, []);
 
-    return { openFiles, activePath, failure, open, close, reload, setActive: setActivePath, rebase };
+    return { openFiles, activePath, error: failure !== null && failure.path === activePath ? failure.message : null, open, close, reload, setActive: setActivePath, rebase };
 }

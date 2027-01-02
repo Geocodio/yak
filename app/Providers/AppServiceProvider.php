@@ -3,9 +3,12 @@
 namespace App\Providers;
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\DemoLinearIssueClient;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Events\RepositoryBecamePublic;
 use App\Events\RepositoryKnownNotPublic;
+use App\Models\BuildMac;
 use App\Models\Device;
 use App\Models\Repository;
 use App\Models\User;
@@ -85,6 +88,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(SandboxServers::class);
 
         $this->app->bind(AgentRunner::class, BrokerAgentRunner::class);
+
+        if ($this->app->environment('local') && config('yak.channels.linear.demo')) {
+            $this->app->bind(LinearIssueClient::class, DemoLinearIssueClient::class);
+        }
 
         // VideoRenderer's constructor takes a primitive `string $videoDir`
         // which Laravel's container can't auto-resolve; without a binding,
@@ -240,6 +247,12 @@ class AppServiceProvider extends ServiceProvider
             $device = $request->attributes->get('device');
 
             return Limit::perMinute(1200)->by($device instanceof Device ? 'device:' . $device->id : 'ip:' . $request->ip());
+        });
+
+        RateLimiter::for('mac', function (Request $request): Limit {
+            $mac = $request->attributes->get('mac');
+
+            return Limit::perMinute(1200)->by($mac instanceof BuildMac ? 'mac:' . $mac->id : 'ip:' . $request->ip());
         });
 
         RateLimiter::for('cli-device-code', fn (Request $request): Limit => Limit::perMinute(10)->by('ip:' . $request->ip()));

@@ -10,7 +10,7 @@ const WIDTH = 144;
 
 /**
  * The small picture of a page: the page itself in a frame that may do nothing. The empty sandbox runs no script and no
- * form in it. The frame is only there while its place in the row can be seen.
+ * form in it, and `still` ends its animations. The frame is only there while its place in the row can be seen.
  * shortcut: a page that draws itself with a script shows without that part, until pictures are made on the server.
  */
 export function PageThumb({ file, version }: { file: SharedFile; version: number }) {
@@ -29,7 +29,7 @@ export function PageThumb({ file, version }: { file: SharedFile; version: number
             {file.page?.isGone === true ? <FileText size={18} /> : file.kind === 'image' ? (
                 <img src={file.url} alt="" loading="lazy" className="size-full object-cover" />
             ) : file.kind !== 'report' ? <SharedFileThumb file={file} /> : isSeen && (
-                <iframe src={raw.url({ publicId: file.id }, { query: { version } })} sandbox="" loading="lazy" referrerPolicy="same-origin" tabIndex={-1} title="" className="absolute top-0 left-0 origin-top-left border-0 bg-white" style={{ ...PAGE, transform: `scale(${WIDTH / PAGE.width})` }} data-testid="page-thumb-frame" />
+                <iframe src={raw.url({ publicId: file.id }, { query: { version, still: 1 } })} sandbox="" loading="lazy" referrerPolicy="same-origin" tabIndex={-1} title="" className="absolute top-0 left-0 origin-top-left border-0 bg-white" style={{ ...PAGE, transform: `scale(${WIDTH / PAGE.width})` }} data-testid="page-thumb-frame" />
             )}
         </span>
     );
