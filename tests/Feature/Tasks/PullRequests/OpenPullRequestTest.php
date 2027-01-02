@@ -173,6 +173,17 @@ test('a refused pull request fails the job and the thread says so', function () 
         ->and($task->fresh()->pr_url)->toBeNull();
 });
 
+test('a refused pull request names the reason GitHub gave', function (array $errors, string $message) {
+    tasksG1GitHub(['api.github.com/repos/*/pulls' => Http::response(['message' => 'Validation Failed', 'errors' => $errors], 422)]);
+
+    expect(fn () => app()->call([new CreatePullRequestJob(tasksG1Task()), 'handle']))->toThrow(new RuntimeException("GitHub PR creation failed: {$message}"));
+})->with([
+    'a message' => [[['resource' => 'PullRequest', 'code' => 'custom', 'message' => 'A pull request already exists for org:yak/FIX-1.']], 'Validation Failed: A pull request already exists for org:yak/FIX-1.'],
+    'a field and a code' => [[['resource' => 'PullRequest', 'field' => 'base', 'code' => 'invalid']], 'Validation Failed: base invalid'],
+    'plain text, twice' => [['One', 'Two'], 'Validation Failed: One; Two'],
+    'no errors' => [[], 'Validation Failed'],
+]);
+
 test('the person who started the work gets the bot pull request when GitHub refuses their token', function () {
     $answers = Http::sequence()->push(['message' => 'Resource not accessible'], 403)->push(['number' => 5, 'html_url' => 'https://github.com/org/my-repo/pull/5'], 201);
     tasksG1GitHub(['api.github.com/repos/*/pulls' => $answers]);
