@@ -26,7 +26,7 @@ it('reads pull requests, review comments, one comment and reactions', function (
         'api.github.com/repos/acme/api/pulls/42/reviews/7/comments*' => Http::response([['id' => 111], ['id' => 112, 'path' => 'app/Bar.php']]),
         'api.github.com/repos/acme/api/pulls/comments/5' => Http::response(['body' => 'Also the list item schema.', 'user' => ['login' => 'yak-bot[bot]']]),
         'api.github.com/repos/acme/api/pulls/comments/6' => Http::response(['message' => 'Not Found'], 404),
-        'api.github.com/repos/acme/api/pulls/comments/999/reactions' => Http::response([['content' => '+1'], ['content' => '-1']]),
+        'api.github.com/repos/acme/api/pulls/comments/999/reactions*' => Http::response([['content' => '+1'], ['content' => '-1']]),
     ]);
     $github = app(AppService::class);
 

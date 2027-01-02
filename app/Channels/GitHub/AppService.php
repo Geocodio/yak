@@ -2625,19 +2625,25 @@ GRAPHQL;
     }
 
     /**
-     * @return array<int, array<string, mixed>>
+     * Every reaction on a review comment. Throws on failure, so an outage is
+     * not mistaken for a comment without reactions.
+     *
+     * @return list<array<string, mixed>>
      */
     public function listCommentReactions(int $installationId, string $repoSlug, int $commentId): array
     {
-        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
+        $reactions = [];
+        $page = 1;
 
-        $response = Http::withToken($token)
-            ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->get("https://api.github.com/repos/{$repoSlug}/pulls/comments/{$commentId}/reactions");
+        do {
+            $answer = (array) $this->installationClient(Repository::installationIdFor($repoSlug, $installationId))
+                ->get("https://api.github.com/repos/{$repoSlug}/pulls/comments/{$commentId}/reactions", ['per_page' => 100, 'page' => $page++])
+                ->throw()
+                ->json();
+            array_push($reactions, ...array_values($answer));
+        } while (count($answer) === 100);
 
-        $json = $response->json();
-
-        return is_array($json) ? $json : [];
+        return $reactions;
     }
 
     /**
