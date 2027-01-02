@@ -75,6 +75,7 @@ class RebuildDeploymentJob implements ShouldQueue
 
             if ($holdsOwnDestroying) {
                 $this->transition($deployment, DeploymentStatus::Failed, $failure);
+                $deployment->queuePushedCommit();
             } elseif (! $deployment->moveUnlessTornDown(DeploymentStatus::Failed, $failure)) {
                 return;
             }

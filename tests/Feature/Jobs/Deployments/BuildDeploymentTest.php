@@ -210,3 +210,17 @@ it('deploys a push that was stored when a stuck start was destroyed', function (
 
     expect($deployment->fresh())->current_commit_sha->toBe('stored-sha')->pushed_commit_sha->toBeNull();
 });
+
+it('tries a stored push again after the old container could not be deleted', function (string $pushed, int $updates) {
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
+    $deployment = BranchDeployment::factory()->starting()->create(['current_commit_sha' => 'claimed-sha', 'pushed_commit_sha' => $pushed]);
+    $this->manager->shouldReceive('destroy')->andThrow(new RuntimeException('destroy failed'));
+
+    expect(fn () => infraRebuild($deployment))->toThrow(RuntimeException::class, 'destroy failed');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed);
+    Queue::assertPushed(UpdateDeploymentJob::class, $updates);
+})->with([
+    'a newer commit' => ['newer-sha', 1],
+    'the same commit again' => ['claimed-sha', 0],
+]);

@@ -141,18 +141,29 @@ class BranchDeployment extends Model
 
         $this->refresh();
 
-        if ($this->pushed_commit_sha !== null && $this->pushed_commit_sha === $this->current_commit_sha) {
-            static::query()->whereKey($this->id)->where('pushed_commit_sha', $this->pushed_commit_sha)->update(['pushed_commit_sha' => null]);
-            $this->refresh();
-        }
-
         app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
-
-        if ($this->pushed_commit_sha !== null) {
-            dispatch(UpdateDeploymentJob::forStoredCommit($this->id, $this->pushed_commit_sha));
-        }
+        $this->queuePushedCommit();
 
         return true;
+    }
+
+    /** After a start ended: queues the commit that was pushed meanwhile, or forgets it when it is the one that was started. */
+    public function queuePushedCommit(): void
+    {
+        $pushedCommit = $this->pushed_commit_sha;
+
+        if ($pushedCommit === null) {
+            return;
+        }
+
+        if ($pushedCommit !== $this->current_commit_sha) {
+            dispatch(UpdateDeploymentJob::forStoredCommit($this->id, $pushedCommit));
+
+            return;
+        }
+
+        static::query()->whereKey($this->id)->where('pushed_commit_sha', $pushedCommit)->update(['pushed_commit_sha' => null]);
+        $this->refresh();
     }
 
     /**
