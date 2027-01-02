@@ -118,7 +118,7 @@ final class ThreadReviewsData
         }
 
         $urls = array_map(fn (array $row): string => $row['pullRequest']['url'], $rows);
-        $pullRequestRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->where('role', '!=', RepositoryRole::Context->value)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
+        $pullRequestRows = ThreadRepository::query()->with('thread')->whereIn('pull_request_url', $urls)->where('role', '!=', RepositoryRole::Context->value)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
         $repositories = Repository::query()->whereIn('slug', array_unique(array_map(fn (array $row): string => $row['pullRequest']['repo'], $rows)))->get()->keyBy('slug');
         $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
         $allFindings = PrReviewFinding::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
@@ -131,18 +131,22 @@ final class ThreadReviewsData
         $resumeRuns = ActionRunData::forKinds($thread, ['resume-deep:*'], 5);
         $canAdminister = $viewer?->can('create', [ClaudeAccount::class, true]) === true;
 
-        $pullRequests = [];
-        $events = [];
-        $statuses = [];
+        $confirmed = PrReviewComment::query()->whereIn('resolved_in_review_id', $reviews->flatten()->pluck('id')->all())->where('resolution_status', 'fixed')->pluck('resolved_in_review_id')->countBy();
+        $shown = [];
 
         foreach ($rows as $row) {
-            $url = $row['pullRequest']['url'];
-            $pullRequestRow = $pullRequestRows->get($url . '|' . $row['threadId']);
+            $pullRequestRow = $pullRequestRows->get($row['pullRequest']['url'] . '|' . $row['threadId']);
 
-            if ($pullRequestRow === null) {
-                continue;
+            if ($pullRequestRow !== null) {
+                $shown[$row['pullRequest']['url']] = ['row' => $pullRequestRow, 'review' => $row];
             }
+        }
 
+        $statuses = ReviewStatusData::forEach($shown);
+        $pullRequests = [];
+        $events = [];
+
+        foreach ($shown as $url => ['row' => $pullRequestRow, 'review' => $row]) {
             $repository = $repositories->get($row['pullRequest']['repo']);
             $allReviews = $reviews->get($url, new Collection);
             $urlReviews = $allReviews->whereNull('dismissed_at')->values();
@@ -150,32 +154,26 @@ final class ThreadReviewsData
             $current = $urlReviews->last();
 
             $once = ReviewPullRequestOnceJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number']);
-            $status = self::status($row, $pullRequestRow, ReviewStatusData::for($pullRequestRow, $row), $repository, $current, $urlTasks->first(), $requestableUrl === $url, $onceRuns[$once] ?? null, $canAdminister);
+            $status = self::status($row, $pullRequestRow, $statuses[$url], $repository, $current, $urlTasks->first(), $requestableUrl === $url, $onceRuns[$once] ?? null, $canAdminister);
             $status['resumeDeep'] = $resumeRuns[ResumeDeepReviewJob::kind($row['pullRequest']['repo'], $row['pullRequest']['number'])] ?? null;
             $status['canResumeDeep'] = $status['canResumeDeep'] && $viewer !== null && app(ThreadAccess::class)->canDrive($viewer, $thread);
             $status['canReviewOnce'] = $status['canReviewOnce'] && $viewer !== null && $repository !== null && app(ThreadAccess::class)->canDrive($viewer, $thread)
                 && app(GitHubWriteAccess::class)->forPage($repository, $viewer, RemoteAudience::forThread($thread)) === 'write';
             $status['canAskToFix'] = $viewer !== null && $thread->isOpen() && $pullRequestRow->thread_id === $thread->id && ($pullRequestRow->ci_status === 'failing' || $pullRequestRow->pull_request_mergeable_state === 'dirty') && app(ThreadAccess::class)->canDrive($viewer, $thread);
-            $statuses[$url] = $status['status'];
             $pullRequests[] = $status;
-            array_push($events, ...self::events($row, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings));
+            array_push($events, ...self::events($row, $allReviews, $findings->get($url, new Collection), $urlTasks->first(), $viewer, $ratings, $confirmed));
         }
 
         usort($events, fn (array $a, array $b): int => strcmp($a['at'], $b['at']));
 
         $address = ThreadReviewAddressData::for($thread, $viewer, $rows);
 
+        $feedback = ThreadFeedbackData::forEach($thread, $shown, $statuses, $viewer);
         $tabs = [];
 
         foreach (ThreadReviewTabData::for($thread, $viewer, $rows, $address['isAddressing']) as $tab) {
-            $row = array_find($rows, fn (array $row): bool => $row['pullRequest']['url'] === $tab['url']);
-            $held = $row === null ? null : $pullRequestRows->get($tab['url'] . '|' . $row['threadId']);
             $tab['status'] = $statuses[$tab['url']];
-
-            if ($row !== null && $held !== null) {
-                $tab['feedback'] = ThreadFeedbackData::for($thread, $held, $row, $tab['status'], $viewer);
-            }
-
+            $tab['feedback'] = $feedback[$tab['url']];
             $tabs[] = $tab;
         }
 
@@ -343,15 +341,15 @@ final class ThreadReviewsData
      * @param  Collection<int, PrReview>  $reviews  every round of the pull request, oldest first; the history also names those a later one dismissed
      * @param  Collection<int, PrReviewFinding>  $findings
      * @param  Collection<int, PrReviewRating>  $ratings  the viewer's, by finding id
+     * @param  Collection<int, int>  $confirmed  how many comments each review found fixed, by review id
      * @return list<ReviewEvent>
      */
-    private static function events(array $row, Collection $reviews, Collection $findings, ?YakTask $latestTask, ?User $viewer, Collection $ratings): array
+    private static function events(array $row, Collection $reviews, Collection $findings, ?YakTask $latestTask, ?User $viewer, Collection $ratings, Collection $confirmed): array
     {
         $pullRequest = ['number' => $row['pullRequest']['number'], 'url' => $row['pullRequest']['url'], 'repo' => $row['pullRequest']['repo']];
         $events = [];
 
         $reviews = $reviews->where('id', '<=', $reviews->whereNull('dismissed_at')->last()->id ?? 0)->values();
-        $confirmed = PrReviewComment::query()->whereIn('resolved_in_review_id', $reviews->pluck('id')->all())->where('resolution_status', 'fixed')->pluck('resolved_in_review_id')->countBy();
 
         $mustFix = fn (Collection $set): int => $set->filter(fn (PrReviewFinding $finding): bool => ! $finding->is_question && $finding->severity === 'must_fix')->count();
 

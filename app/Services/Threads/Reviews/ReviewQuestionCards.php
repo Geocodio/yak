@@ -148,22 +148,33 @@ class ReviewQuestionCards
      */
     public static function waitingItemKeys(int $threadId): array
     {
-        $keys = [];
+        return self::waitingItemKeysOfEach([$threadId])[$threadId];
+    }
 
-        foreach (ReviewQuestionCard::query()->where('thread_id', $threadId)->where('state', 'open')->get() as $card) {
+    /**
+     * {@see waitingItemKeys()} of several threads, read with the same few queries as one.
+     *
+     * @param  list<int>  $threadIds
+     * @return array<int, list<string>> by thread id
+     */
+    public static function waitingItemKeysOfEach(array $threadIds): array
+    {
+        $keysByThread = array_fill_keys($threadIds, []);
+
+        foreach (ReviewQuestionCard::query()->whereIn('thread_id', $threadIds)->where('state', 'open')->get() as $card) {
             foreach ($card->currentSteps() as $step) {
                 $key = self::itemKeyOf($step);
 
                 if ($key !== null && ($step['sentAt'] ?? null) === null) {
-                    $keys[] = $key;
+                    $keysByThread[$card->thread_id][] = $key;
                 }
             }
         }
 
-        $findingIds = array_map(fn (string $key): int => (int) Str::after($key, 'finding:'), array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:')));
+        $findingIds = array_map(fn (string $key): int => (int) Str::after($key, 'finding:'), array_filter(array_merge(...array_values($keysByThread)), fn (string $key): bool => str_starts_with($key, 'finding:')));
         $closed = $findingIds === [] ? [] : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->pluck('id')->map(fn (int $id): string => "finding:{$id}")->all();
 
-        return array_values(array_unique(array_diff($keys, $closed)));
+        return array_map(fn (array $keys): array => array_values(array_unique(array_diff($keys, $closed))), $keysByThread);
     }
 
     /**
