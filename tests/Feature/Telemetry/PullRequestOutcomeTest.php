@@ -40,7 +40,6 @@ function connectGitHubForOutcomes(): void
 /** @return array<string, mixed> */
 function closedPullRequest(bool $merged): array
 {
-    // Ends now: MariaDB rejects the event of a pull request open longer than duration_ms can hold, about 49 days.
     $endedAt = now()->toIso8601ZuluString();
 
     return ['state' => 'closed', 'merged' => $merged, 'merged_at' => $merged ? $endedAt : null, 'closed_at' => $endedAt];
@@ -111,6 +110,16 @@ it('stamps every task and review of a merged pull request once, with the time it
         ->and($event->properties)->toMatchArray(['via' => 'reconcile', 'pr_number' => 9, 'follow_ups' => 1, 'human_commits' => 2, 'reviews' => 1, 'request_to_outcome_ms' => 3 * 86_400_000])
         ->and($event->duration_ms)->toBe(2 * 86_400_000);
 });
+
+it('records the outcome of a pull request that was open for months', function (bool $merged, string $event) {
+    Queue::fake();
+    $this->freezeSecond();
+    $task = YakTask::factory()->success()->create(['pr_url' => 'https://github.com/acme/widgets/pull/10', 'pr_number' => 10, 'pr_opened_at' => now()->subDays(90)]);
+
+    app(RecordPullRequestOutcome::class)->record($task->pr_url, merged: $merged);
+
+    expect(outcomeEvent($event)->duration_ms)->toBe(90 * 86_400_000);
+})->with([[true, 'pr.merged'], [false, 'pr.closed']]);
 
 it('records a pull request closed without a merge as closed', function () {
     Queue::fake();
