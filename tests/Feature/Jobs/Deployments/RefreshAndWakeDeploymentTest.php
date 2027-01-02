@@ -200,8 +200,13 @@ it('reads a job that an earlier release queued as a push', function () {
 
 it('does not go back to the stored commit after the refresh to a newer push failed', function () {
     $deployment = BranchDeployment::factory()->running()->create(['pushed_commit_sha' => 'stored-sha']);
-    $this->manager->shouldReceive('applyCheckoutRefresh')->twice()->with(Mockery::any(), 'new-sha')
-        ->andThrow(new RuntimeException('boom'))->andReturnNull();
+    $this->manager->shouldReceive('applyCheckoutRefresh')->twice()->with(Mockery::any(), 'new-sha')->andReturnUsing(function (): void {
+        static $attempts = 0;
+
+        if (++$attempts === 1) {
+            throw new RuntimeException('boom');
+        }
+    });
 
     expect(fn () => infraPush($deployment))->toThrow(RuntimeException::class, 'boom');
     expect($deployment->fresh()->pushed_commit_sha)->toBe('new-sha');
