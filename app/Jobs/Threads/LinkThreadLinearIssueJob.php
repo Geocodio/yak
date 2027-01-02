@@ -8,6 +8,7 @@ use App\Models\ActionRun;
 use App\Models\Thread;
 use App\Models\User;
 use App\Services\Linear\LinearIssueSync;
+use App\Services\Linear\LinearTickets;
 use App\Services\Linear\ThreadLinearIssues;
 
 /**
@@ -49,7 +50,7 @@ class LinkThreadLinearIssueJob extends ThreadActionJob
 
         $snapshot = $lookup->snapshot;
 
-        if ($snapshot === null) {
+        if ($snapshot === null || ! app(LinearTickets::class)->canSee($user, $snapshot)) {
             throw ThreadActionRefused::because('linear_issue_not_found', 'Linear has no ticket for that reference.');
         }
 

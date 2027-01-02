@@ -17,6 +17,7 @@ use App\Models\Artifact;
 use App\Models\LinearOauthConnection;
 use App\Models\Thread;
 use App\Models\ThreadLinearIssue;
+use App\Models\User;
 use App\Services\Linear\ThreadLinearIssues;
 use App\Services\Remote\ActionRuns;
 use App\Services\Remote\RemoteAudience;
@@ -48,6 +49,7 @@ class ThreadLinearIssueController extends Controller
     {
         $this->authorizeDriving($thread);
 
+        $userId = ($request->user() ?? abort(401))->id;
         $query = trim((string) $request->query('q'));
 
         if ($query === '') {
@@ -55,9 +57,9 @@ class ThreadLinearIssueController extends Controller
         }
 
         return response()->json($this->read(
-            "linear-issue-search:{$thread->id}:" . md5(mb_strtolower($query)),
+            "linear-issue-search:{$thread->id}:{$userId}:" . md5(mb_strtolower($query)),
             self::SEARCH_FRESH_SECONDS,
-            static fn (): array => ThreadLinearIssuesData::search($query),
+            static fn (): array => ThreadLinearIssuesData::search($query, User::query()->findOrFail($userId)),
             RemoteAudience::forThread($thread),
             $request->boolean('retry'),
         ));
@@ -71,12 +73,14 @@ class ThreadLinearIssueController extends Controller
         // A hidden thread answers exactly like a missing one.
         abort_unless(Gate::allows('view', $thread), 404);
         $connection = LinearOauthConnection::active() ?? abort(404);
+        $user = $request->user() ?? abort(401);
+        $userId = $user->id;
 
         return response()->json($this->read(
-            "linear-issue-preview:{$connection->workspace_id}:{$identifier}",
+            "linear-issue-preview:{$connection->workspace_id}:{$userId}:{$identifier}",
             self::PREVIEW_FRESH_SECONDS,
-            static fn (): ?array => ThreadLinearIssuesData::preview($identifier),
-            RemoteAudience::forUser($request->user() ?? abort(401), ['linearIssuePreview']),
+            static fn (): ?array => ThreadLinearIssuesData::preview($identifier, User::query()->findOrFail($userId)),
+            RemoteAudience::forUser($user, ['linearIssuePreview']),
             $request->boolean('retry'),
         ));
     }

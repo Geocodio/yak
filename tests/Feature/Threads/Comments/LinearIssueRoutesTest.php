@@ -31,7 +31,7 @@ it('searches Linear through a remote read, never in the request', function (): v
     $this->actingAs(User::factory()->create());
     $thread = Thread::factory()->create();
     LinearOauthConnection::factory()->create();
-    $node = fn (string $identifier): array => ['id' => "id-{$identifier}", 'identifier' => $identifier, 'title' => "Ticket {$identifier}", 'url' => "https://linear.app/t/issue/{$identifier}", 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null];
+    $node = fn (string $identifier): array => ['id' => "id-{$identifier}", 'identifier' => $identifier, 'title' => "Ticket {$identifier}", 'url' => "https://linear.app/t/issue/{$identifier}", 'team' => ['id' => 'team-1', 'key' => 'ENG', 'visibility' => 'public'], 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => null];
     Http::fake(['api.linear.app/graphql' => fn (Request $request) => match (true) {
         str_contains($request->body(), 'broken') => Http::response('', 500),
         str_contains($request['query'], 'searchIssues') => Http::response(['data' => ['searchIssues' => ['nodes' => [$node('ENG-9')]]]]),
@@ -190,8 +190,8 @@ it('previews tickets through remote reads and tells a missing ticket from a Line
     $this->actingAs(User::factory()->create());
     $thread = Thread::factory()->create();
     LinearOauthConnection::factory()->create();
-    $full = ['identifier' => 'ENG-7', 'title' => 'Show the limits', 'description' => "<!-- linear:callout -->\n> [!NOTE]\n> Each **library** hides them.", 'priority' => 2, 'priorityLabel' => 'High', 'estimate' => 3, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-12-01T09:00:00.000Z', 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => ['name' => 'Jane Cooper'], 'labels' => ['nodes' => [['name' => 'Feature']]]];
-    $bare = ['identifier' => 'ENG-8', 'title' => 'Bare', 'description' => null, 'priority' => 0, 'priorityLabel' => 'No priority', 'estimate' => null, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-10-26T09:00:00.000Z', 'state' => null, 'assignee' => null, 'labels' => ['nodes' => []]];
+    $full = ['id' => 'id-7', 'identifier' => 'ENG-7', 'url' => 'https://linear.app/t/issue/ENG-7', 'team' => ['key' => 'ENG', 'visibility' => 'public'], 'title' => 'Show the limits', 'description' => "<!-- linear:callout -->\n> [!NOTE]\n> Each **library** hides them.", 'priority' => 2, 'priorityLabel' => 'High', 'estimate' => 3, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-12-01T09:00:00.000Z', 'state' => ['name' => 'Todo', 'type' => 'unstarted'], 'assignee' => ['name' => 'Jane Cooper'], 'labels' => ['nodes' => [['name' => 'Feature']]]];
+    $bare = ['id' => 'id-8', 'identifier' => 'ENG-8', 'url' => 'https://linear.app/t/issue/ENG-8', 'team' => ['key' => 'ENG', 'visibility' => 'public'], 'title' => 'Bare', 'description' => null, 'priority' => 0, 'priorityLabel' => 'No priority', 'estimate' => null, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-10-26T09:00:00.000Z', 'state' => null, 'assignee' => null, 'labels' => ['nodes' => []]];
     Http::fake(['api.linear.app/graphql' => fn (Request $request) => match ($request['variables']['id']) {
         'ENG-7' => Http::response(['data' => ['issue' => $full]]),
         'ENG-8' => Http::response(['data' => ['issue' => $bare]]),
@@ -217,4 +217,47 @@ it('previews tickets through remote reads and tells a missing ticket from a Line
     // A hover card is read by one person, so only that person's page reloads.
     Queue::assertPushed(RefreshRemoteReadJob::class, fn (RefreshRemoteReadJob $job): bool => $job->audience->kind === 'user' && $job->audience->id === auth()->id());
     $preview('ENG-10', ['retry' => 1])->assertJson(['state' => 'loading']);
+});
+
+it('reads and links a ticket for the person who asks', function (): void {
+    [$member, $other] = User::factory()->count(2)->create()->all();
+    $thread = Thread::factory()->create();
+    LinearOauthConnection::factory()->create();
+    $issue = ['id' => 'id-7', 'identifier' => 'SEC-7', 'title' => 'Rotate the keys', 'url' => 'https://linear.app/t/issue/SEC-7', 'description' => 'Every quarter.', 'priority' => 0, 'createdAt' => '2026-10-26T09:00:00.000Z', 'updatedAt' => '2026-10-26T09:00:00.000Z', 'team' => ['id' => 'team-2', 'key' => 'SEC', 'visibility' => 'private']];
+    $team = ['id' => 'team-2', 'key' => 'SEC', 'name' => 'Security', 'visibility' => 'private', 'cyclesEnabled' => false, 'activeCycle' => null, 'cycles' => ['nodes' => []], 'states' => ['nodes' => []]];
+    $page = ['pageInfo' => ['hasNextPage' => false, 'endCursor' => null], 'nodes' => []];
+    Http::fake(['api.linear.app/graphql' => fn (Request $request) => Http::response(['data' => match (true) {
+        str_contains($request['query'], 'organization') => ['organization' => ['urlKey' => 't'], 'users' => ['nodes' => [['id' => 'person', 'name' => 'Person', 'teams' => ['nodes' => $request['variables']['email'] === $member->email ? [$team] : []]]]]],
+        str_contains($request['query'], 'mine:') => ['mine' => $page, 'done' => $page, 'free' => $page, 'rest' => $page],
+        str_contains($request['query'], 'searchIssues') => ['searchIssues' => ['nodes' => [$issue]]],
+        str_contains($request['query'], 'attachmentCreate') => ['attachmentCreate' => ['success' => true, 'attachment' => ['id' => 'att-1']]],
+        default => ['issue' => $issue],
+    }])]);
+    $read = function (User $person) use ($thread): array {
+        $this->actingAs($person);
+        $urls = [
+            route('threads.linear-issues.search', [$thread, 'q' => 'SEC-7']),
+            route('threads.linear-issues.search', [$thread, 'q' => 'rotate']),
+            route('threads.linear-issues.preview', [$thread, 'SEC-7']),
+        ];
+        foreach ($urls as $url) {
+            $this->getJson($url)->assertJson(['state' => 'loading', 'data' => null]);
+        }
+        runRemoteReads();
+
+        return array_map(fn (string $url): mixed => $this->getJson($url)->assertJsonPath('state', 'ready')->json('data'), $urls);
+    };
+    $link = function (User $person) use ($thread): ActionRun {
+        $run = ActionRun::create(['subject_type' => $thread->getMorphClass(), 'subject_id' => $thread->id, 'kind' => LinkThreadLinearIssueJob::kindFor('SEC-7'), 'status' => 'pending', 'heartbeat_at' => now()]);
+        (new LinkThreadLinearIssueJob($run->id, $thread->id, $person->id, 'SEC-7'))->handle();
+
+        return $run->refresh();
+    };
+
+    [$byName, $byWord, $preview] = $read($member);
+    expect([$byName[0]['identifier'], $byWord[0]['identifier'], $preview['excerpt']])->toBe(['SEC-7', 'SEC-7', 'Every quarter.'])
+        ->and($read($other))->toBe([[], [], null])
+        ->and($link($other)->message)->toBe('Linear has no ticket for that reference.')
+        ->and(ThreadLinearIssue::query()->count())->toBe(0)
+        ->and($link($member)->status)->toBe('done');
 });

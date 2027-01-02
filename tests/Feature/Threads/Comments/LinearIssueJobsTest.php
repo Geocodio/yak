@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Queue;
 
 function commentAreaLinearNode(string $identifier, string $stateType = 'unstarted'): array
 {
-    return ['id' => '99999999-9999-4999-8999-999999999999', 'identifier' => $identifier, 'title' => "Ticket {$identifier}", 'url' => "https://linear.app/t/issue/{$identifier}", 'team' => ['id' => 'team-1'], 'state' => ['name' => 'Todo', 'type' => $stateType], 'assignee' => null];
+    return ['id' => '99999999-9999-4999-8999-999999999999', 'identifier' => $identifier, 'title' => "Ticket {$identifier}", 'url' => "https://linear.app/t/issue/{$identifier}", 'team' => ['id' => 'team-1', 'key' => 'ENG', 'visibility' => 'public'], 'state' => ['name' => 'Todo', 'type' => $stateType], 'assignee' => null];
 }
 
 /** A linked row that matches {@see commentAreaLinearNode()} of its identifier and was last read five minutes ago. */

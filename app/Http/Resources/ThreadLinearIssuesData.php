@@ -83,10 +83,10 @@ final class ThreadLinearIssuesData
     /**
      * Runs in the queued fetcher of a search: a reference resolves to its ticket, anything else is a text search.
      *
-     * @param  User|null  $viewer  leaves out the issues of private teams this person is not in
+     * @param  User  $viewer  leaves out the issues of private teams this person is not in
      * @return list<LinearIssueSearchResult>
      */
-    public static function search(string $query, ?User $viewer = null): array
+    public static function search(string $query, User $viewer): array
     {
         $client = app(LinearIssueClient::class);
         if ($client->isReference($query)) {
@@ -97,9 +97,7 @@ final class ThreadLinearIssuesData
             $snapshots = $client->searchOrFail($query);
         }
 
-        if ($viewer !== null) {
-            $snapshots = array_values(array_filter($snapshots, fn (LinearIssueSnapshot $issue): bool => app(LinearTickets::class)->canSee($viewer, $issue)));
-        }
+        $snapshots = array_values(array_filter($snapshots, fn (LinearIssueSnapshot $issue): bool => app(LinearTickets::class)->canSee($viewer, $issue)));
 
         return array_map(fn ($issue): array => [
             'identifier' => $issue->identifier,
@@ -133,15 +131,15 @@ final class ThreadLinearIssuesData
     }
 
     /**
-     * Runs in the queued fetcher of a hover card. Null when Linear has no such ticket, or Yak may not see it.
+     * Runs in the queued fetcher of a hover card. Null when Linear has no such ticket, or Yak or this person may not see it.
      *
      * @return LinearIssuePreview|null
      */
-    public static function preview(string $identifier): ?array
+    public static function preview(string $identifier, User $viewer): ?array
     {
         $issue = app(LinearIssueClient::class)->detailsOrFail($identifier);
 
-        return $issue === null ? null : [
+        return $issue === null || ! app(LinearTickets::class)->canSee($viewer, LinearIssueSnapshot::fromGraphql($issue)) ? null : [
             'identifier' => $issue['identifier'],
             'title' => $issue['title'],
             'stateName' => $issue['state']['name'] ?? null,
