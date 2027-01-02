@@ -59,10 +59,13 @@ class TaskRequester
             return $root->standInFor($root->startedBy)?->is($user) === true;
         }
 
+        $requester = $this->for($root);
+        $decider = $root->standInFor($requester);
+
         if ($slackUserId !== null && $slackUserId !== '' && $slackUserId === $root->slack_user_id) {
-            return true;
+            return $requester === null || $requester->is($decider);
         }
 
-        return $this->decider($root)?->is($user) === true;
+        return $decider?->is($user) === true;
     }
 }

@@ -204,7 +204,7 @@ class CoOwnerDecisions
     {
         $task = YakTask::findOrFail($request->task_id);
 
-        if ($task->started_by_user_id !== null || $task->slack_user_id === null || $task->slack_user_id !== $slackUserId) {
+        if ($task->started_by_user_id !== null || ! $this->requesters->isRequester($task, null, $slackUserId)) {
             throw CoOwnerDecisionException::notRequester();
         }
 
