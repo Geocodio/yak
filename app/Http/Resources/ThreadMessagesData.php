@@ -36,7 +36,6 @@ use Carbon\CarbonInterface;
 use Closure;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Str;
 
 /**
  * The person's messages in a thread, in send order, with whether the model has
@@ -863,7 +862,7 @@ final class ThreadMessagesData
 
         return [
             'authorName' => $name,
-            'authorInitials' => self::initials($name),
+            'authorInitials' => User::initialsOf($name),
             'via' => $source === ThreadSource::Dashboard ? null : [
                 'key' => $source->value,
                 'label' => $source->label(),
@@ -872,16 +871,5 @@ final class ThreadMessagesData
             ],
             'isReply' => $task?->parent_task_id !== null && in_array($source, [ThreadSource::Slack, ThreadSource::Linear, ThreadSource::Sentry, ThreadSource::Github, ThreadSource::Email], true),
         ];
-    }
-
-    public static function initials(?string $name): string
-    {
-        $words = preg_split('/\s+/', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-
-        if ($words === []) {
-            return '?';
-        }
-
-        return Str::upper(mb_substr($words[0], 0, 1) . (count($words) > 1 ? mb_substr(end($words), 0, 1) : ''));
     }
 }

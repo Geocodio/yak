@@ -21,6 +21,9 @@ export function VideoGroup({ walkthrough = null, earlierWalkthroughCount = 0, on
     const { number, video, isOutdated, isRendering, isRecording, isRenderFailed, nextNumber } = walkthrough;
     const isMaking = isRendering || isRecording;
     const chapterCount = video?.chapters.length ?? 0;
+    // A length of 0 is one that could not be measured.
+    const length = video !== null && video.durationSeconds > 0 ? clock(video.durationSeconds) : null;
+    const details = [length, chapterCount > 0 ? `${chapterCount} ${chapterCount === 1 ? 'chapter' : 'chapters'}` : null].filter((detail) => detail !== null).join(', ');
 
     return (
         <OverviewGroup title="Walkthrough" testId="environment-walkthrough">
@@ -28,7 +31,7 @@ export function VideoGroup({ walkthrough = null, earlierWalkthroughCount = 0, on
                 <button
                     type="button"
                     onClick={() => showCard('[data-testid="thread-walkthrough"]', onShowConversation, true)}
-                    aria-label={video === null ? `Show walkthrough ${number} in the thread` : `Play walkthrough ${number}, ${clock(video.durationSeconds)}`}
+                    aria-label={video === null ? `Show walkthrough ${number} in the thread` : `Play walkthrough ${number}${length === null ? '' : `, ${length}`}`}
                     className="flex w-full cursor-pointer items-stretch gap-3 overflow-hidden rounded-[10px] border border-hair bg-panel p-0 text-left transition-colors duration-150 hover:bg-panel-2 motion-reduce:transition-none"
                     data-testid="environment-walkthrough-play"
                 >
@@ -53,12 +56,7 @@ export function VideoGroup({ walkthrough = null, earlierWalkthroughCount = 0, on
                                 <Badge tone="ok">Current</Badge>
                             )}
                         </span>
-                        {video !== null && (
-                            <span className="text-muted tabular-nums">
-                                {clock(video.durationSeconds)}
-                                {chapterCount > 0 ? `, ${chapterCount} ${chapterCount === 1 ? 'chapter' : 'chapters'}` : ''}
-                            </span>
-                        )}
+                        {details !== '' && <span className="text-muted tabular-nums">{details}</span>}
                     </span>
                 </button>
                 {earlierWalkthroughCount > 0 && (

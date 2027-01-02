@@ -80,7 +80,7 @@ it('links the thumbnail to the player and leaves out the gif, the chapter line a
     $thumbnail = mediaBodyArtifact($task, 'thumbnail', 'walkthrough.jpg');
 
     expect(mediaBuildBody($task))
-        ->toContain('<a href="' . route('walkthroughs.show', $task) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>")
+        ->toContain('<a href="' . route('walkthroughs.show', $task) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough\" width=\"480\" align=\"top\"></a>")
         ->not->toContain('walkthrough preview')
         ->not->toContain('walkthrough-preview.gif')
         ->not->toContain('### Video walkthrough')
@@ -125,7 +125,7 @@ it('links the walkthrough in text when there is no image and no thread', functio
     $task = mediaBodyTask(['thread_id' => null]);
     mediaBodyArtifact($task, 'cut', 'walkthrough.mp4');
 
-    expect(mediaBuildBody($task))->toContain('[Watch the walkthrough (0:00)](' . route('walkthroughs.show', $task) . ')');
+    expect(mediaBuildBody($task))->toContain('[Watch the walkthrough](' . route('walkthroughs.show', $task) . ')');
 });
 
 it('takes the walkthrough and the screenshots from the older task of the chain', function (): void {
@@ -137,7 +137,7 @@ it('takes the walkthrough and the screenshots from the older task of the chain',
     $followUp = mediaBodyTask(['thread_id' => $root->thread_id, 'parent_task_id' => $root->id, 'created_at' => now()->addMinute()]);
 
     expect(mediaBuildBody($followUp))->toContain(
-        '<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;",
+        '<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$thumbnail->publicUrl()}\" alt=\"Walkthrough\" width=\"480\" align=\"top\"></a>&emsp;",
         'title="First shot"',
         'title="Second shot"',
     );
@@ -150,7 +150,7 @@ it('never renders while building a body: it uses a poster that exists, else the 
     $cut = mediaBodyArtifact($task, 'cut', 'walkthrough.mp4');
     $thumbnail = mediaBodyArtifact($task, 'thumbnail', 'walkthrough.jpg');
 
-    expect(mediaBuildBody($task))->toContain('alt="Walkthrough, 0:00"', $thumbnail->publicUrl());
+    expect(mediaBuildBody($task))->toContain('alt="Walkthrough"', $thumbnail->publicUrl());
 
     $poster = mediaBodyArtifact($task, 'pr-image', "poster-light-cut{$cut->id}.png");
 

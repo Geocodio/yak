@@ -24,6 +24,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -116,8 +117,8 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
         $files = array_values($github->listPullRequestFilesOrFail($installationId, $fullName, $this->prNumber));
         $riskReport = $riskReporter->report($repository, array_values(app(ReviewApprovalPolicy::class)->withMissingPatches($repository, $pullRequest, $files)));
 
-        // A classifier error is usually transient: the sync is retried, and only the last attempt writes the failed state.
-        if ($riskReport->failure === ConcernCheckFailure::ClassifierError && $this->attempts() < $this->maxExceptions) {
+        // A classifier error is usually transient: the sync is retried, and only the last allowed exception writes the failed state.
+        if ($riskReport->failure === ConcernCheckFailure::ClassifierError && $this->exceptionCount() + 1 < $this->maxExceptions) {
             throw new \RuntimeException('The concern classifier failed, so the description sync is retried.');
         }
 
@@ -162,6 +163,15 @@ class SyncPullRequestDescriptionJob implements ShouldBeUniqueUntilProcessing, Sh
                 'error' => $exception->getMessage(),
             ]);
         }
+    }
+
+    /**
+     * How many runs of this job ended in an exception, as the queue worker counts them for `maxExceptions`.
+     * `attempts()` does not work here: it also counts each wait for the lock.
+     */
+    private function exceptionCount(): int
+    {
+        return (int) Cache::get('job-exceptions:' . $this->job?->uuid(), 0);
     }
 
     /**

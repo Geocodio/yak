@@ -125,7 +125,7 @@ it('rebuilds an old body with media, writer notes and the person text, drops the
 
     expect($body)->toStartWith('<!-- yak:header -->')
         ->toEndWith("<!-- /yak:closing -->\n\n---\n\nReviewer note: please check billing.")
-        ->toContain('<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;<img")
+        ->toContain('<a href="' . route('walkthroughs.show', $root) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough\" width=\"480\" align=\"top\"></a>&emsp;<img")
         ->toContain('title="Orders page with the Export CSV button"', 'title="Downloaded orders file open in a spreadsheet"')
         ->toContain("### What to check\n\n- **Row format.**", 'The test suite passed.')
         // The old summary and change list stay byte for byte.

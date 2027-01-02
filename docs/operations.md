@@ -209,7 +209,7 @@ UPDATE threads SET blocked_reason = NULL, blocked_at = NULL WHERE blocked_reason
 | `yak:dataset-updates` | every minute | Queue the next step for each dataset that is due, has an update running, or has a data sandbox left to delete. |
 | `yak:dataset-sweep` | hourly | Release dataset clones of vanished containers, delete unused old snapshots. |
 | `yak:ssh-sweep` | hourly | Refresh cached GitHub keys, drop expired terminal keys. |
-| `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:gc-template-snapshots`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, template snapshot cleanup, open PR backfill. |
+| `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, open PR backfill. |
 | `yak:prune-session-store` | daily | Delete session files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-thread-events` | daily | Delete the stored realtime events of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-step-images` | daily | Delete kept images of steps older than `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS`, in open threads too. |

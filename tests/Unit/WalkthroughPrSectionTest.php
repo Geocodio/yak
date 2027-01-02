@@ -81,3 +81,8 @@ it('places the walkthrough after the description in a new-shape body without its
         ->toStartWith('<!-- yak:header -->')
         ->toBe("<!-- yak:header -->\nStarted.\n<!-- /yak:header -->\n\n<!-- yak:description -->\nSummary.\n<!-- /yak:description -->\n\n{$section}\n\n<!-- yak:risk -->\n\n<!-- /yak:risk -->");
 });
+
+it('leaves out the length when it is unknown', function (): void {
+    expect(WalkthroughPrSection::ready('https://yak.test/jpg', 'https://yak.test/player', 0.0))->toContain('[![Walkthrough](https://yak.test/jpg)](https://yak.test/player)')
+        ->and(WalkthroughPrSection::ready(null, 'https://yak.test/player', 0.0))->toContain('[Watch the walkthrough](https://yak.test/player)');
+});
