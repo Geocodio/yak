@@ -23,6 +23,7 @@ use App\Http\Resources\ThreadActionRunsData;
 use App\Http\Responses\CliError;
 use App\Services\PreviewAccess;
 use App\Services\Threads\Files\InvalidFilePath;
+use App\Support\BroadcastOutage;
 use App\Support\ClientApi;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
@@ -100,7 +101,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->dontFlash(['secret', 'code']);
         Integration::handles($exceptions);
 
-        // While Reverb restarts, every live event fails to broadcast; browsers catch up over HTTP, so one report a minute is enough.
+        $exceptions->dontReportWhen(BroadcastOutage::isBrief(...));
+
+        // While Reverb is away, every live event fails to broadcast; browsers catch up over HTTP, so one report a minute is enough.
         $exceptions->throttle(fn (BroadcastException $e) => Limit::perMinute(1)->by('broadcast-failed'));
 
         // Internal endpoints (forward_auth targets) must return 401, not a login redirect.
