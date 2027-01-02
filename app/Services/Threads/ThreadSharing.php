@@ -2,12 +2,14 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Mail\ThreadAccessGivenMail;
+use App\Models\CoOwnerRequest;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
@@ -199,9 +201,13 @@ class ThreadSharing
                 ]);
             }
 
-            // The pull request names and assigns the responsible person. A co-owner who took that on stays.
-            YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $family->modelKeys())
-                ->where(fn (Builder $tasks) => $tasks->whereNull('responsible_user_id')->orWhereIn('responsible_user_id', $formerOwnerIds))
+            // The pull request names and assigns the responsible person. A co-owner who took that on stays. On a thread that
+            // nobody started, anybody else is only the default person of the repository.
+            $taskIds = YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $family->modelKeys())->pluck('id');
+            $coOwnerIds = CoOwnerRequest::query()->whereIn('task_id', $taskIds)->where('status', CoOwnerRequestStatus::Approved)->whereNotNull('decided_by_user_id')->pluck('decided_by_user_id');
+            YakTask::query()->withoutGlobalScopes()->whereKey($taskIds)
+                ->where(fn (Builder $tasks) => $tasks->whereNull('responsible_user_id')->orWhereIn('responsible_user_id', $formerOwnerIds)
+                    ->when($root->created_by_user_id === null, fn (Builder $tasks) => $tasks->orWhereNotIn('responsible_user_id', $coOwnerIds)))
                 ->update(['responsible_user_id' => $owner->id, 'responsible_name' => $owner->name]);
 
             if ($root->isPrivate()) {

@@ -1,29 +1,36 @@
 <?php
 
+use App\Enums\ConnectionAccess;
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\DecisionState;
 use App\Enums\NeedsYouReason;
 use App\Enums\NotificationType;
-use App\Models\Artifact;
-use App\Models\ThreadConnectionRequest;
-use App\Models\ThreadDecision;
-use App\Models\ThreadPlan;
-use App\Models\ThreadPlanPart;
-use App\Services\DirectMessageRecipients;
 use App\Enums\RepositoryPermission;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\RecordThreadStatesJob;
+use App\Models\Artifact;
+use App\Models\Connection;
+use App\Models\CoOwnerRequest;
 use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadConnectionUse;
+use App\Models\ThreadDecision;
 use App\Models\ThreadEvent;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
 use App\Models\ThreadShare;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\DirectMessageRecipients;
 use App\Services\Push\PushRecipients;
 use App\Services\Threads\ThreadList;
+use App\Services\Threads\ThreadSharing;
 use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\Bus;
 use Inertia\Testing\AssertableInertia;
@@ -149,6 +156,35 @@ it('keeps a co-owner who took on the change as the responsible person', function
     ($this->handOver)($thread, $this->jane, $this->priya);
 
     expect($thread->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id);
+});
+
+it('makes the new owner responsible for a thread that Yak started, unless a co-owner took it on', function () {
+    $defaultPerson = User::factory()->create();
+    $start = function (User $responsible): Thread {
+        $thread = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null]);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'source' => 'sentry', 'started_by_user_id' => null, 'responsible_user_id' => $responsible->id]);
+
+        return $thread;
+    };
+    [$alert, $approved] = [$start($defaultPerson), $start($this->sam)];
+    CoOwnerRequest::factory()->create(['task_id' => $approved->tasks()->firstOrFail()->id, 'status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => $this->sam->id]);
+
+    ($this->handOver)($alert, $this->jane, $this->priya);
+    ($this->handOver)($approved, $this->jane, $this->priya);
+
+    expect($alert->tasks()->firstOrFail()->responsible_user_id)->toBe($this->priya->id)
+        ->and($approved->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id);
+});
+
+it('refuses a person who may not use the sensitive connection that a private thread read', function () {
+    $private = Thread::factory()->private($this->jane)->create();
+    $connection = Connection::factory()->sensitive()->create(['name' => 'Metabase', 'access' => ConnectionAccess::Chosen]);
+    $connection->users()->attach([$this->jane->id, $this->sam->id]);
+    ThreadConnectionUse::factory()->create(['root_thread_id' => $private->id, 'connection_id' => $connection->id]);
+
+    expect(fn () => app(ThreadSharing::class)->assignOwner($private, $this->jane, $this->priya))->toThrow(ThreadActionRefused::class, 'This thread read Metabase')
+        ->and($private->refresh()->owner_user_id)->toBe($this->jane->id)
+        ->and(app(ThreadSharing::class)->assignOwner($private, $this->jane, $this->sam))->toBeTrue();
 });
 
 it('keeps a private thread private and shares it with the earlier owner', function () {
