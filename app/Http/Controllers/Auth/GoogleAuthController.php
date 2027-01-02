@@ -59,12 +59,11 @@ class GoogleAuthController extends Controller
      */
     private function allowedDomains(): array
     {
-        $domains = config('services.google.allowed_domains');
+        $domains = array_map('trim', explode(',', (string) config('services.google.allowed_domains')));
+        $domains = array_values(array_filter($domains, fn (string $domain): bool => $domain !== ''));
 
-        if (! is_string($domains) || $domains === '') {
-            abort(500, 'GOOGLE_OAUTH_ALLOWED_DOMAINS must be configured.');
-        }
+        abort_if($domains === [], 500, 'GOOGLE_OAUTH_ALLOWED_DOMAINS must be configured.');
 
-        return array_map('trim', explode(',', $domains));
+        return $domains;
     }
 }

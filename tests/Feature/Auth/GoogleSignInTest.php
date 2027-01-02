@@ -110,11 +110,28 @@ it('lets nobody in while no domain is configured', function (?string $domains): 
 
     $this->assertGuest();
     expect(User::query()->count())->toBe(0);
-})->with([null, '']);
+})->with([null, '', ' , ']);
 
-it('offers no way to register, reset a password, use a second factor or verify an email', function (string $route): void {
+it('ignores an empty entry in the list of allowed domains', function (string $email, bool $isAllowed): void {
+    config(['services.google.allowed_domains' => 'example.com, ,acme.org,']);
+    fakeGoogleAccount($email);
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route($isAllowed ? 'home' : 'login'));
+
+    expect(auth()->check())->toBe($isAllowed);
+})->with([
+    'no at sign' => ['example.com', false],
+    'nothing after the at sign' => ['jane@', false],
+    'the domain after the empty entry' => ['jane@acme.org', true],
+]);
+
+it('answers a password sign-in as an unknown address', function (): void {
+    $this->post('/login', ['email' => 'jane@example.com', 'password' => 'secret'])->assertNotFound();
+});
+
+it('offers no way to sign in with a password, register, reset a password, use a second factor or verify an email', function (string $route): void {
     expect(Route::has($route))->toBeFalse();
-})->with(['register.store', 'password.email', 'password.update', 'two-factor.login.store', 'verification.verify']);
+})->with(['login.store', 'password.confirm.store', 'register.store', 'password.email', 'password.update', 'two-factor.login.store', 'verification.verify']);
 
 it('counts a person as admin by the stored flag or the config list, and only admins create system accounts', function (): void {
     $flagged = User::factory()->admin()->create();
