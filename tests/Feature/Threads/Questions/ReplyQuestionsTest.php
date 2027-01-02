@@ -60,6 +60,26 @@ it('makes a card for the asker after a turn whose reply ends in a question, with
     expect($thread->fresh()->open_questions)->toBeNull();
 });
 
+it('asks the owner what the turn of a person who handed the thread on asks, and keeps their card after a turn that asks nothing', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [$starter, $owner] = User::factory()->count(2)->create();
+    [$thread, $task] = replyingThread(Thread::factory()->create(['created_by_user_id' => $starter->id, 'owner_user_id' => $starter->id]));
+    $run = finishedReply($thread, $task, $starter);
+    $run->load('thread');
+    // The handover comes after the turn was read, as it can while the model reads the reply.
+    Thread::query()->whereKey($thread->id)->update(['owner_user_id' => $owner->id, 'former_owner_ids' => json_encode([$starter->id])]);
+
+    app(ThreadOpenQuestions::class)->refresh($run);
+
+    expect(array_column($thread->fresh()->open_questions, 'userId'))->toBe([$owner->id]);
+
+    app(ThreadOpenQuestions::class)->refresh(finishedReply($thread, $task, $starter, 'All done.'));
+    expect($thread->fresh()->open_questions)->toHaveCount(1);
+
+    app(ThreadOpenQuestions::class)->refresh(finishedReply($thread, $task, $owner, 'All done.'));
+    expect($thread->fresh()->open_questions)->toBeNull();
+});
+
 it('makes no card without a question mark, a found question or with a live question in the turn', function () {
     modelFindsQuestions(REPLY_QUESTION);
     [$thread, $task] = replyingThread();

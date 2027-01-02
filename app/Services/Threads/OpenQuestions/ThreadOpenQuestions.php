@@ -68,7 +68,7 @@ class ThreadOpenQuestions
 
         // A recording or another turn that Yak started itself answers nobody, so every open card stays.
         if ($questions !== [] || ! $isYaksOwn) {
-            $this->replace($thread, $thread->standInFor($requester->user?->id), $run->id, $questions);
+            $this->replace($thread, $requester->user?->id, $run->id, $questions);
         }
     }
 
@@ -285,11 +285,15 @@ class ThreadOpenQuestions
     }
 
     /**
+     * The owner gets the questions of a person who handed the thread on. The owner now is read under the row lock, because
+     * a handover can come while the model reads the reply. A turn without a question ends only the cards of its own person.
+     *
      * @param  list<Question>  $questions
      */
     private function replace(Thread $thread, ?int $userId, ?int $runId, array $questions): void
     {
-        $this->change($thread, function (array $entries) use ($userId, $runId, $questions): array {
+        $this->change($thread, function (array $entries, Thread $locked) use ($userId, $runId, $questions): array {
+            $userId = $questions === [] ? $userId : $locked->standInFor($userId);
             $entries = array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $userId));
 
             return $questions === [] ? $entries : [...$entries, ['id' => (string) Str::ulid(), 'userId' => $userId, 'runId' => $runId, 'questions' => $questions]];
@@ -297,7 +301,7 @@ class ThreadOpenQuestions
     }
 
     /**
-     * @param  callable(list<Entry>): list<Entry>  $change
+     * @param  callable(list<Entry>, Thread): list<Entry>  $change
      */
     private function change(Thread $thread, callable $change): void
     {
@@ -309,7 +313,7 @@ class ThreadOpenQuestions
             }
 
             $before = $locked->open_questions ?? [];
-            $after = $change($before);
+            $after = $change($before, $locked);
 
             if ($after === $before) {
                 return false;
