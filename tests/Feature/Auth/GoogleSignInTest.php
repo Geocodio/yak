@@ -61,6 +61,17 @@ it('updates a known person, clears a picture Google no longer sends and does not
         ->and($user->fresh()->only(['name', 'avatar_url', 'is_admin']))->toBe(['name' => 'Jane Doe', 'avatar_url' => null, 'is_admin' => false]);
 });
 
+it('marks the address as verified at the sign-in, for a new and a known person', function (bool $isKnown): void {
+    if ($isKnown) {
+        User::factory()->unverified()->create(['email' => 'jane@example.com']);
+    }
+    fakeGoogleAccount('jane@example.com');
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
+
+    expect(User::query()->sole()->email_verified_at)->not->toBeNull();
+})->with(['new' => [false], 'known' => [true]]);
+
 it('does not make a newcomer an admin when someone came before or admins are listed by id', function (int $others, array $listed): void {
     User::factory()->count($others)->create();
     config(['claude-accounts.admin_user_ids' => $listed]);
