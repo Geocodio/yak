@@ -45,6 +45,8 @@ class DeployBranchJob implements ShouldQueue
             $this->resetForRedeploy($deployment);
         }
 
+        $deployment->takePushedCommit();
+
         try {
             $deployment->status = DeploymentStatus::Starting;
             $deployment->save();

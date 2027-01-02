@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DeploymentStatus;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Scopes\VisibleDeploymentScope;
 use App\Observers\BranchDeploymentObserver;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $github_deployment_id
  * @property int|null $review_user_id set only on a {@see ReviewCopy}
  * @property string|null $review_side set only on a {@see ReviewCopy} or a {@see ReviewBuild}
+ * @property string|null $pushed_commit_sha the newest pushed commit that is not applied yet; current_commit_sha names the one that runs
  * @property bool $dirty
  * @property bool $long_lived
  * @property int|null $idle_timeout_minutes
@@ -120,6 +122,8 @@ class BranchDeployment extends Model
      * so a build, wake or failure never writes over a teardown. Returns false when it wrote nothing. It goes past the
      * state machine with a raw update and reports the change like the observer does for a saved one.
      *
+     * A commit that was pushed during the start is queued as a refresh.
+     *
      * @param  array<string, mixed>  $attributes
      */
     public function moveUnlessTornDown(DeploymentStatus $status, array $attributes = []): bool
@@ -136,9 +140,45 @@ class BranchDeployment extends Model
         }
 
         $this->refresh();
+
         app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
+        $this->queuePushedCommit();
 
         return true;
+    }
+
+    /** After a start ended: queues the commit that was pushed meanwhile, or forgets it when it is the one that was started. */
+    public function queuePushedCommit(): void
+    {
+        $pushedCommit = $this->pushed_commit_sha;
+
+        if ($pushedCommit === null) {
+            return;
+        }
+
+        if ($pushedCommit !== $this->current_commit_sha) {
+            dispatch(UpdateDeploymentJob::forStoredCommit($this->id, $pushedCommit));
+
+            return;
+        }
+
+        static::query()->whereKey($this->id)->where('pushed_commit_sha', $pushedCommit)->update(['pushed_commit_sha' => null]);
+        $this->refresh();
+    }
+
+    /**
+     * Makes the stored commit the one to start, so a build uses it from the beginning. A push that lands during this
+     * update stays stored, and is applied when the start ends.
+     */
+    public function takePushedCommit(): void
+    {
+        $pushedCommit = $this->refresh()->pushed_commit_sha;
+
+        if ($pushedCommit !== null) {
+            static::query()->whereKey($this->id)->where('pushed_commit_sha', $pushedCommit)
+                ->update(['current_commit_sha' => $pushedCommit, 'pushed_commit_sha' => null]);
+            $this->refresh();
+        }
     }
 
     /**

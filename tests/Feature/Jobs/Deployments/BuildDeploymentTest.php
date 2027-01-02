@@ -4,10 +4,12 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\RebuildDeploymentJob;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
 use App\Services\DeploymentGitHubSync;
+use App\Services\DeploymentWaker;
 use App\Support\PreviewHost;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Queue;
@@ -180,3 +182,45 @@ it('gives a rebuilt preview a new hostname when an app of its recipe does not fi
     expect($newHostname)->not->toBe($hostname)
         ->and(PreviewHost::appHostnameFits($newHostname, 'dashboard'))->toBeTrue();
 });
+
+it('rebuilds on the newest commit when an older push is still stored', function (?string $head, string $expected) {
+    $deployment = BranchDeployment::factory()->running()->create(['current_commit_sha' => 'running-sha', 'pushed_commit_sha' => 'stored-sha']);
+    infraBranchHead($head);
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
+    $this->manager->shouldReceive('destroy', 'createFromTemplate')->once();
+    $this->manager->shouldReceive('start')->once()->with(Mockery::any(), $expected)->andReturn('10.0.0.5');
+
+    infraRebuild($deployment);
+
+    expect($deployment->fresh())->current_commit_sha->toBe($expected)->pushed_commit_sha->toBeNull();
+    Queue::assertNotPushed(UpdateDeploymentJob::class);
+})->with([
+    'the branch moved on' => ['head-sha', 'head-sha'],
+    'GitHub gives no head' => [null, 'stored-sha'],
+]);
+
+it('deploys a push that was stored when a stuck start was destroyed', function () {
+    $deployment = BranchDeployment::factory()->destroyed()->create(['current_commit_sha' => 'stuck-sha', 'pushed_commit_sha' => 'stored-sha', 'pr_state' => 'open']);
+    $deployment->repository->update(['current_template_version' => 1, 'deployments_enabled' => true]);
+    $this->manager->shouldReceive('createFromTemplate')->once();
+    $this->manager->shouldReceive('start')->once()->with(Mockery::any(), 'stored-sha')->andReturn('10.0.0.5');
+
+    app(DeploymentWaker::class)->ensureReady($deployment);
+    infraDeploy($deployment);
+
+    expect($deployment->fresh())->current_commit_sha->toBe('stored-sha')->pushed_commit_sha->toBeNull();
+});
+
+it('tries a stored push again after the old container could not be deleted', function (string $pushed, int $updates) {
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
+    $deployment = BranchDeployment::factory()->starting()->create(['current_commit_sha' => 'claimed-sha', 'pushed_commit_sha' => $pushed]);
+    $this->manager->shouldReceive('destroy')->andThrow(new RuntimeException('destroy failed'));
+
+    expect(fn () => infraRebuild($deployment))->toThrow(RuntimeException::class, 'destroy failed');
+
+    expect($deployment->fresh()->status)->toBe(DeploymentStatus::Failed);
+    Queue::assertPushed(UpdateDeploymentJob::class, $updates);
+})->with([
+    'a newer commit' => ['newer-sha', 1],
+    'the same commit again' => ['claimed-sha', 0],
+]);

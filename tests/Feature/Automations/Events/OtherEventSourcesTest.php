@@ -185,10 +185,10 @@ it('records threads, failed turns, results and failed previews with their origin
         $deployment = BranchDeployment::factory()->create(['repository_id' => $this->repository->id, 'pr_number' => 9]);
         $this->mock(PreviewFailureReporter::class)->shouldReceive('report')->once();
 
-        (new ReportPreviewFailureJob($deployment->id))->handle(app(PreviewFailureReporter::class));
+        (new ReportPreviewFailureJob($deployment->id, commitSha: 'failed-sha'))->handle(app(PreviewFailureReporter::class));
 
         expect($origin->events()->count())->toBe(0)
-            ->and($other->events()->sole()->payload)->toBe(['branch' => $deployment->branch_name, 'number' => 9, 'sha' => $deployment->current_commit_sha])
+            ->and($other->events()->sole()->payload)->toBe(['branch' => $deployment->branch_name, 'number' => 9, 'sha' => 'failed-sha'])
             ->and($other->events()->sole()->origin_automation_id)->toBe($origin->id);
     })->call($this);
 });

@@ -4,6 +4,7 @@ use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\ReportPreviewFailureJob;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
@@ -185,4 +186,15 @@ it('ignores old running and sleeping previews', function () {
     infraWatch();
 
     Bus::assertNotDispatched(DestroyDeploymentJob::class);
+});
+
+it('reports a stuck start at the commit that was starting, not at one pushed meanwhile', function () {
+    infraFakeIncusInfo('GONE');
+    $stuck = infraStarting();
+    $startedCommit = $stuck->current_commit_sha;
+    (new UpdateDeploymentJob($stuck->id, 'new-sha'))->handle(app(DeploymentContainerManager::class));
+
+    infraWatch();
+
+    Bus::assertDispatched(ReportPreviewFailureJob::class, fn (ReportPreviewFailureJob $job): bool => $job->commitSha === $startedCommit);
 });

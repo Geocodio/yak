@@ -65,7 +65,8 @@ class BranchDeploymentObserver
 
         if ($deployment->status === DeploymentStatus::Failed) {
             try {
-                ReportPreviewFailureJob::dispatch($deployment->id);
+                // A push can store another commit before the report runs, so it carries the one that failed.
+                ReportPreviewFailureJob::dispatch($deployment->id, commitSha: $deployment->current_commit_sha);
             } catch (\Throwable $e) {
                 Log::warning('Preview failure report was not queued', [
                     'deployment_id' => $deployment->id,
