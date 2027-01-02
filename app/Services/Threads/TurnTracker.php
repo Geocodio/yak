@@ -118,6 +118,9 @@ class TurnTracker
         }
 
         $this->openToolUses = [];
+        // Background commands and agents died with the runner, and the new one never reports them finished.
+        $this->backgroundTaskCount = 0;
+        $this->agentTaskCount = 0;
         $this->isReplying = false;
         $this->isAwaitingInterruptResult = false;
         $this->ended = false;

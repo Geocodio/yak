@@ -151,6 +151,24 @@ it('does not wait for a continuation that a later restart replaced', function ()
     expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
 });
 
+it('ends a turn whose background command died with the lost runner', function () {
+    [$thread, $run] = turnStartingAfterBrokerRestart();
+    afterBrokerRestart($thread, 5, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 5, ['type' => 'system', 'subtype' => 'background_tasks_changed', 'tasks' => [['task_id' => 'b1', 'task_type' => 'local_bash'], ['task_id' => 'a1', 'task_type' => 'local_agent']]]);
+    $this->travel(3)->seconds();
+    afterBrokerRestart($thread, 6, ['type' => 'broker.restarted'], fromBroker: true);
+    expect($run->refresh()->restart_count)->toBe(2)
+        ->and(ThreadTurns::trackerFor($run)->hasOpenWork())->toBeFalse();
+
+    afterBrokerRestart($thread, 7, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 7, ['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'session_id' => 'session-1']);
+    afterBrokerRestart($thread, 7, ['type' => 'command_lifecycle', 'command_uuid' => BROKER_RESTART_PROMPT, 'state' => 'completed']);
+    $this->travel(31)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+});
+
 /**
  * A turn whose runner works, last heard of sixteen minutes ago.
  *
