@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Laravel\Fortify\Fortify;
 
 class FortifyServiceProvider extends ServiceProvider
 {
@@ -11,7 +12,8 @@ class FortifyServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // People sign in with Google only, so the password routes stay off. routes/web.php registers the logout.
+        Fortify::ignoreRoutes();
     }
 
     /**

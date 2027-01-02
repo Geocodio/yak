@@ -232,6 +232,7 @@ use App\Services\E2e\E2eMode;
 use App\Services\Threads\StepImages;
 use Cbox\TelemetryUi\Mcp\Servers\TelemetryServer;
 use Illuminate\Support\Facades\Route;
+use Laravel\Fortify\Http\Controllers\AuthenticatedSessionController;
 use Laravel\Mcp\Facades\Mcp;
 
 Route::get('/', HomeController::class)->name('home');
@@ -274,6 +275,7 @@ Route::middleware('guest')->group(function () {
 });
 
 Route::middleware(['auth'])->group(function () {
+    Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])->name('logout');
     Route::get('walkthroughs/{task}', [WalkthroughController::class, 'show'])->name('walkthroughs.show');
     Route::get('walkthroughs/{task}/video', [WalkthroughController::class, 'video'])->name('walkthroughs.video');
     Route::get('tasks', [TaskRedirectController::class, 'index'])->name('tasks');

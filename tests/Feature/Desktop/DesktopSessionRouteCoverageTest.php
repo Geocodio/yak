@@ -40,9 +40,7 @@ function desktopCoverageAllowed(): array
             'unnamed {unknownAddress}',
         ],
         'Starts or ends this very session; nothing outlives it' => [
-            'login.store',
             'logout',
-            'password.confirm.store',
             'desktop.session',
             'app.embed.session',
             'verification.resend',

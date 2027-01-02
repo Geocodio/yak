@@ -350,6 +350,8 @@ describe('while the server does not answer', function (): void {
     test('nothing ends the turn or lets go of the sandbox, however long it takes', function (RunnerState $runnerState): void {
         [$thread, $run] = busyThreadOn(attributes: ['runner_state' => $runnerState, 'runner_started_at' => now()]);
         $run->update(['account_slot_held_at' => now()]);
+        // One driver lives through the outage, so its check for silent turns is reached.
+        app()->instance(ThreadDriver::class, app(ThreadDriver::class));
         goesSilent();
 
         foreach (range(1, 6) as $ignored) {
@@ -399,6 +401,23 @@ describe('when the server answers again', function (): void {
 
         app(ThreadDriver::class)->handle(app(BrokerStreams::class)->pushOut("threads:{$thread->id}@runner-1", 1000, 6, ['type' => 'assistant']));
         expect($thread->fresh()->applied_sequence)->toBe(6);
+    });
+
+    test('a turn that worked before the silence is not taken for a stuck one', function (): void {
+        [$thread, $run] = busyThreadOn();
+        app()->instance(ThreadDriver::class, app(ThreadDriver::class));
+        $this->travel(1)->hours();
+        $thread->fresh()->forceFill(['last_activity_at' => now()])->save();
+        goesSilent(seconds: 3600);
+        app(LostServers::class)->sweep();
+        returns();
+
+        app(ThreadDriver::class)->tick();
+        app(ThreadDriver::class)->tick();
+
+        expect($run->fresh()->only('turn_state', 'restart_count'))->toBe(['turn_state' => TurnState::Running, 'restart_count' => 0])
+            ->and($thread->fresh()->runner_state)->toBe(RunnerState::Busy)
+            ->and(saidToRunners($thread, 'start_runner'))->toBe([]);
     });
 
     test('a turn whose broker restarted is resumed as after any lost runner', function (): void {
