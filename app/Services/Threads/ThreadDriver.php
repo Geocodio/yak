@@ -307,6 +307,8 @@ class ThreadDriver
         return $run->agent_started_at !== null
             && $run->agent_started_at->lessThanOrEqualTo($cutoff)
             && ($thread->last_activity_at === null || $thread->last_activity_at->lessThanOrEqualTo($cutoff))
+            // The silence before a start, such as a wait for Claude, is not the silence of the runner it started.
+            && ($thread->runner_started_at === null || $thread->runner_started_at->lessThanOrEqualTo($cutoff))
             && $thread->oom_restart === null
             && ($thread->sandboxParent() ?? $thread)->blocked_reason !== ThreadBlockReason::ServerUnreachable
             && ($run->claude_wait['retryAt'] ?? null) === null

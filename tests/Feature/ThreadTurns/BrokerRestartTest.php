@@ -243,3 +243,17 @@ it('leaves a silent turn alone while something is still at work or the wait is m
     'a wait for Claude' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(20)->toIso8601String()]])->save()],
     'a turn Claude only just began' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['agent_started_at' => now()])->save()],
 ]);
+
+it('gives the runner that starts after a wait for Claude its time', function () {
+    [$thread, $run, $commands] = silentTurn();
+    $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->subMinutes(16)->toIso8601String(), 'waits' => 3, 'retryAt' => now()->toIso8601String()]])->save();
+    $thread->refresh()->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => now()])->save();
+    $commands->shouldReceive('kill')->once();
+
+    app(ThreadDriver::class)->tick();
+    $this->travel(1)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
+        ->and($run->refresh()->restart_count)->toBe(1);
+});
