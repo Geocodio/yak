@@ -370,6 +370,7 @@ function desktopCoverageAllowed(): array
             'automations.suggestions.dismiss',
             'automations.setup.store',
             'automations.proposal.turn-on',
+            'automations.proposal.dismiss',
             'automations.reset',
             'automations.duplicate',
             'repos.automation-budget.update',

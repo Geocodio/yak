@@ -117,12 +117,14 @@ class Automation extends Model
     }
 
     /**
-     * What a card shows of the automation, as one short key: the card hash of its current version. A person agrees to
-     * exactly what they saw, so a click that sends an older key is refused.
+     * What a card shows of the automation, as one short key: the card hash of its current version, and for a draft also
+     * what was proposed. A person agrees to exactly what they saw, so a click that sends an older key is refused.
      */
     public function revision(): string
     {
-        return app(AutomationVersions::class)->cardHash($this);
+        $hash = app(AutomationVersions::class)->cardHash($this);
+
+        return $this->is_draft && $this->proposal !== null ? sha1($hash . json_encode($this->proposal)) : $hash;
     }
 
     /**

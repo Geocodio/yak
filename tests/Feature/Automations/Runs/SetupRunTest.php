@@ -263,6 +263,56 @@ it('turns a proposal on only after checking it again', function (): void {
             $draft->forceFill(['is_draft' => false])->save();
             ($this->turnOn)($draft)->assertSessionHasErrors(['proposal' => 'This automation is on already. Change it on its page.']);
         },
+        'dismisses the card and the older drafts behind it, for who may open the thread' => function (): void {
+            $thread = ($this->setup)();
+            $thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+            ($this->propose)($thread);
+            ($this->propose)($thread, ['name' => 'Slow CI, again']);
+            ($this->propose)(($this->setup)(), ['name' => 'Of another thread']);
+            $draft = Automation::query()->firstWhere('name', 'Slow CI, again');
+            $revision = $thread->fresh()->page_revision;
+
+            $this->actingAs(User::factory()->create())->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])->assertForbidden();
+            expect(Automation::query()->count())->toBe(3);
+
+            $this->actingAs($this->person)->from(route('threads.show', $thread))->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])
+                ->assertRedirect(route('threads.show', $thread))->assertSessionHas('success');
+
+            expect(Automation::query()->pluck('name')->all())->toBe(['Of another thread'])
+                ->and($thread->fresh()->page_revision)->toBe($revision + 1);
+        },
+        'does not dismiss a draft that Yak drew again since the person looked' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread);
+            $draft = Automation::query()->sole();
+            $seen = $draft->revision();
+            ($this->propose)($thread, ['what' => 'Find the slowest test.']);
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $seen])->assertSessionHasErrors(['revision' => 'This draft changed. Look at it again.']);
+
+            expect($draft->fresh()->prompt)->toBe('Find the slowest test.');
+        },
+        'does not dismiss or turn on a draft when only what it proposes was drawn again' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 1, 'reason' => 'One at a time.']]);
+            $draft = Automation::query()->sole();
+            $seen = $draft->revision();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 2, 'reason' => 'Two at a time.']]);
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $seen])->assertSessionHasErrors('revision');
+            ($this->turnOn)($draft, ['revision' => $seen])->assertSessionHasErrors('revision');
+
+            expect($draft->fresh()->is_draft)->toBeTrue();
+        },
+        'does not dismiss an automation that somebody turned on' => function (): void {
+            ($this->propose)(($this->setup)());
+            $draft = Automation::query()->sole();
+            $draft->forceFill(['is_draft' => false, 'is_active' => true, 'created_by_user_id' => $this->person->id])->save();
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])->assertSessionHasErrors('proposal');
+
+            expect($draft->fresh())->not->toBeNull();
+        },
         'refuses to turn on a stored proposal with a kind of work the card cannot hold' => function (): void {
             ($this->propose)(($this->setup)(), ['outcomes' => [['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'draft', 'reason' => 'Reviewed.']]]);
             $draft = Automation::query()->sole();

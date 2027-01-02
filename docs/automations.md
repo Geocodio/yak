@@ -21,7 +21,7 @@ The card in the thread shows when the automation starts, where it works, what it
 2. **Who is it for?** See [Who it is for](#who-it-is-for).
 3. **The time.** A time in your request is in your local time, unless you named another time zone.
 
-Press **Turn on** when it is right, or **Ask for changes** to have Yak change the same card. Nothing runs before you turn it on. If the card changed after you opened it, Yak does not turn it on and asks you to look again. The automation acts as the person who turned it on.
+Press **Turn on** when it is right, or **Ask for changes** to have Yak change the same card. Press **Dismiss** if you do not want it: the draft is deleted, and you can ask Yak to propose it again. Nothing runs before you turn it on. If the card changed after you opened it, Yak does not turn it on and asks you to look again. The automation acts as the person who turned it on.
 
 ## Who it is for
 
