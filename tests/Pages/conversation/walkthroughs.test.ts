@@ -41,6 +41,17 @@ test.describe('a thread with two walkthrough versions', () => {
         await expect.poll(() => isInView(page, '[data-testid="thread-walkthrough"]')).toBe(true);
     });
 
+    test('leaves the length out of the overview sidebar when it is unknown', async ({ yak, page }) => {
+        await yak.open('thread/conversation/walkthroughs', (props) => {
+            props.walkthrough!.video!.durationSeconds = 0;
+            props.walkthrough!.video!.chapters = [{ title: 'Orders', startSeconds: 0 }];
+        });
+
+        await expect(page.getByTestId('environment-walkthrough-play')).toHaveAccessibleName('Play walkthrough 2');
+        await expect(page.getByTestId('environment-walkthrough')).toContainText('1 chapter');
+        await expect(page.getByTestId('environment-walkthrough')).not.toContainText('0:00');
+    });
+
     test('opens a shared message link scrolled to that message', async ({ yak, page }) => {
         await yak.open('thread/conversation/walkthroughs', undefined, '/threads/thread01#message-m5:0');
 
