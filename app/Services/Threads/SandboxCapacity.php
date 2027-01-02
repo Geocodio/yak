@@ -132,7 +132,7 @@ class SandboxCapacity
         return self::isLocked(self::childStartLockName($child));
     }
 
-    private static function isLocked(string $name): bool
+    public static function isLocked(string $name): bool
     {
         $lock = Cache::lock($name);
 

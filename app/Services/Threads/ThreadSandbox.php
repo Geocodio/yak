@@ -129,6 +129,20 @@ class ThreadSandbox
         return $this->liveHolds($thread) !== [];
     }
 
+    /**
+     * Whether Yak is changing the sandbox now, or has already put it to sleep or removed it. Incus calls a container
+     * running until its stop has ended, so a command that fails in it does not say why. The lock is read first: an
+     * operation records the new state before it lets go of the lock.
+     */
+    public function isChangingOrGone(Thread $thread): bool
+    {
+        $owner = $thread->sharesParentSandbox() ? $thread->sandboxParent() : $thread;
+
+        return $owner === null
+            || SandboxCapacity::isLocked(SandboxCapacity::sandboxLockName($owner))
+            || $owner->fresh()?->sandbox_state !== ThreadSandboxState::Running;
+    }
+
     public function pauseIfIdle(Thread $thread): void
     {
         if ($thread->sharesParentSandbox()) {
