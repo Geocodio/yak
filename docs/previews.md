@@ -94,7 +94,7 @@ A branch deployment is a container Yak runs for the branch of an open pull reque
 1. A pull request opens on a repository with branch deployments on.
 2. Yak creates a container from the repository's template snapshot and checks out the pull request head.
 3. A reviewer opens the preview. If it is idle, the request is held for a few seconds while the container wakes.
-4. Each push updates the preview in place. If the container is hibernated, the preview is marked to refresh on its next wake. A push to a failed preview rebuilds it from the template at the new commit.
+4. Each push updates the preview in place. If the container is hibernated, the preview is marked to refresh on its next wake. A push that arrives while the preview starts is applied as soon as the start ends. A push to a failed preview rebuilds it from the template at the new commit.
 5. After 15 minutes without traffic the container hibernates (`YAK_DEPLOYMENTS_IDLE_MINUTES`). The next request wakes it.
 6. A preview nobody has opened for 7 days is destroyed (`YAK_DEPLOYMENTS_DESTROY_DAYS`), whatever state the pull request is in.
 

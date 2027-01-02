@@ -43,6 +43,10 @@ class UpdateDeploymentJob implements ShouldQueue
     {
         $deployment = BranchDeployment::findOrFail($this->deploymentId);
 
+        if ($this->rememberDuringStart($deployment)) {
+            return;
+        }
+
         if ($deployment->status === DeploymentStatus::Running) {
             DeploymentLog::record($deployment, 'info', 'lifecycle', "Refreshing to {$this->commitSha}");
 
@@ -74,5 +78,28 @@ class UpdateDeploymentJob implements ShouldQueue
             DeploymentLog::record($deployment, 'info', 'lifecycle', "Retrying failed deployment at {$this->commitSha}");
             RebuildDeploymentJob::dispatch($deployment->id);
         }
+    }
+
+    /**
+     * Stores the commit on a preview that is pending or starting, for the job that starts it to pick up. One conditional
+     * update, so a start that ends at this moment either sees the commit or leaves the refresh to this job. It goes past
+     * Eloquent to keep updated_at, by which the watchdog measures how long a start takes.
+     */
+    private function rememberDuringStart(BranchDeployment $deployment): bool
+    {
+        $written = BranchDeployment::query()->whereKey($deployment->id)
+            ->whereIn('status', [DeploymentStatus::Pending->value, DeploymentStatus::Starting->value])
+            ->toBase()
+            ->update(['dirty' => true, 'current_commit_sha' => $this->commitSha]);
+
+        $deployment->refresh();
+
+        if ($written === 0) {
+            return false;
+        }
+
+        DeploymentLog::record($deployment, 'info', 'lifecycle', "Marked dirty at {$this->commitSha} (not started yet, refresh when it runs)");
+
+        return true;
     }
 }

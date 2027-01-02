@@ -1,11 +1,13 @@
 <?php
 
 use App\Enums\DeploymentStatus;
+use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\RebuildDeploymentJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\Deployments\WakeHibernatedDeploymentJob;
 use App\Models\BranchDeployment;
 use App\Services\DeploymentContainerManager;
+use App\Services\DeploymentGitHubSync;
 use Illuminate\Support\Facades\Queue;
 
 beforeEach(function () {
@@ -92,3 +94,52 @@ it('does not wake a preview that was destroyed before a worker picked the job up
 
     expect($deployment->fresh()->status)->toBe(DeploymentStatus::Destroyed);
 });
+
+it('remembers a push to a preview that has not finished starting', function (DeploymentStatus $status) {
+    $deployment = BranchDeployment::factory()->create(['status' => $status, 'current_commit_sha' => 'old-sha', 'updated_at' => now()->subMinutes(5)]);
+    $this->manager->shouldNotReceive('applyCheckoutRefresh');
+
+    infraPush($deployment);
+
+    // The watchdog measures a stuck start by updated_at, so a push must not move it.
+    expect($deployment->fresh())->status->toBe($status)->dirty->toBeTrue()->current_commit_sha->toBe('new-sha')
+        ->updated_at->equalTo($deployment->updated_at)->toBeTrue()
+        ->and($deployment->logs()->where('phase', 'lifecycle')->sole()->message)->toStartWith('Marked dirty at new-sha');
+})->with([DeploymentStatus::Pending, DeploymentStatus::Starting]);
+
+it('deploys the commit that was pushed before the deploy ran', function () {
+    $deployment = BranchDeployment::factory()->create(['current_commit_sha' => 'old-sha']);
+    $this->manager->shouldReceive('createFromTemplate')->once();
+    $this->manager->shouldReceive('start')->once()->with(Mockery::any(), 'new-sha')->andReturn('10.0.0.5');
+
+    infraPush($deployment);
+    (new DeployBranchJob($deployment->id))->handle(app(DeploymentContainerManager::class));
+
+    expect($deployment->fresh())->status->toBe(DeploymentStatus::Running)->current_commit_sha->toBe('new-sha');
+    Queue::assertNotPushed(UpdateDeploymentJob::class);
+});
+
+it('applies a push that arrived during a start once the start ends', function (string $jobClass, DeploymentStatus $before, bool $fails) {
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
+    $deployment = BranchDeployment::factory()->create(['status' => $before, 'current_commit_sha' => 'old-sha']);
+    $this->manager->shouldReceive('destroy', 'createFromTemplate');
+    $this->manager->shouldReceive('start')->once()->andReturnUsing(function () use ($deployment, $fails): string {
+        infraPush($deployment);
+
+        return $fails ? throw new RuntimeException('boom') : '10.0.0.5';
+    });
+
+    $run = fn () => (new $jobClass($deployment->id))->handle(app(DeploymentContainerManager::class));
+    $fails ? expect($run)->toThrow(RuntimeException::class, 'boom') : $run();
+
+    // The row names the commit that the container holds until the queued refresh has run.
+    expect($deployment->fresh())->status->toBe($fails ? DeploymentStatus::Failed : DeploymentStatus::Running)
+        ->current_commit_sha->toBe('old-sha')
+        ->dirty->toBeFalse();
+    Queue::assertPushed(UpdateDeploymentJob::class, 1);
+    Queue::assertPushed(UpdateDeploymentJob::class, fn (UpdateDeploymentJob $job): bool => $job->deploymentId === $deployment->id && $job->commitSha === 'new-sha');
+})->with([
+    'deploy' => [DeployBranchJob::class, DeploymentStatus::Pending],
+    'rebuild' => [RebuildDeploymentJob::class, DeploymentStatus::Running],
+    'wake' => [WakeHibernatedDeploymentJob::class, DeploymentStatus::Starting],
+])->with(['the start succeeds' => false, 'the start fails' => true]);

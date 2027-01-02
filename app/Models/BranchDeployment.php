@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\DeploymentStatus;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Models\Concerns\HasPublicId;
 use App\Models\Scopes\VisibleDeploymentScope;
 use App\Observers\BranchDeploymentObserver;
@@ -120,12 +121,16 @@ class BranchDeployment extends Model
      * so a build, wake or failure never writes over a teardown. Returns false when it wrote nothing. It goes past the
      * state machine with a raw update and reports the change like the observer does for a saved one.
      *
+     * A commit that was pushed during the start is queued as a refresh. Until that has run, the row names the commit
+     * that was started.
+     *
      * @param  array<string, mixed>  $attributes
      */
     public function moveUnlessTornDown(DeploymentStatus $status, array $attributes = []): bool
     {
         $from = $this->status;
         $previousChange = $this->updated_at;
+        $startedCommit = $this->current_commit_sha;
 
         $written = static::query()->whereKey($this->id)
             ->whereNotIn('status', [DeploymentStatus::Destroying->value, DeploymentStatus::Destroyed->value])
@@ -136,6 +141,13 @@ class BranchDeployment extends Model
         }
 
         $this->refresh();
+        $storedCommit = $this->current_commit_sha;
+
+        if ($storedCommit !== null && $storedCommit !== $startedCommit) {
+            $this->update(['current_commit_sha' => $startedCommit, 'dirty' => false]);
+            UpdateDeploymentJob::dispatch($this->id, $storedCommit);
+        }
+
         app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
 
         return true;
