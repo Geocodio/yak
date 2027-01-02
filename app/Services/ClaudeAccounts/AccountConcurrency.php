@@ -61,9 +61,10 @@ class AccountConcurrency
             ->count();
     }
 
+    /** Counts the runs of every thread, as {@see heldCount()} does. */
     public function hasRoomForDeepReview(ClaudeAccount $account): bool
     {
-        return TaskRun::query()
+        return TaskRun::query()->withoutGlobalScope(VisibleTaskRunScope::class)
             ->where('claude_account_id', $account->id)
             ->where('kind', TaskRunKind::ReviewDeep)
             ->whereNotNull('account_slot_held_at')

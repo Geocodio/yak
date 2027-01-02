@@ -54,6 +54,15 @@ it('refuses without an alert token or a key', function () {
     Http::assertNothingSent();
 });
 
+it('sends nothing to a phone that was revoked while the test waited in the queue', function () {
+    $token = testAlertToken($this->device->id);
+    $this->device->forceFill(['revoked_at' => now()])->save();
+
+    SendApnsTestJob::dispatchSync($token->id);
+
+    Http::assertNothingSent();
+});
+
 it('answers at once without calling Apple, at most six times a minute', function () {
     $token = testAlertToken($this->device->id);
     Queue::fake();

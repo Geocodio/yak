@@ -483,7 +483,8 @@ class FlakyTestStep implements CodeStep
     /**
      * One task-context entry per failing test method, each carrying only the
      * builds that ran that method. Counts are per method rather than per
-     * class, so a class with two broken tests reports each one honestly.
+     * class, so a class with two broken tests reports each one honestly. A
+     * cut name that fits several methods counts for none of them.
      *
      * @param  Collection<int, Test>  $tests
      * @return list<array{test_name: string, test_class: string, failure_output: string, failure_count: int, build_urls: list<string>, distinct_commits: list<string>}>
@@ -495,7 +496,8 @@ class FlakyTestStep implements CodeStep
         foreach ($tests as $test) {
             foreach ($test['variants'] as $variant) {
                 $occurrences = $test['occurrences']->filter(
-                    fn (CIBuildFailure $o): bool => self::covers($variant, $o),
+                    fn (CIBuildFailure $o): bool => self::covers($variant, $o)
+                        && $test['variants']->filter(fn (CIBuildFailure $v): bool => self::covers($v, $o))->count() === 1,
                 );
 
                 if ($occurrences->isEmpty()) {

@@ -10,6 +10,7 @@ import { HistoryDialog } from '@/components/prompts/HistoryDialog';
 import { PreviewPane } from '@/components/prompts/PreviewPane';
 import { PromptSidebar } from '@/components/prompts/PromptSidebar';
 import prompts from '@/routes/prompts';
+import { computeVariableWarnings } from './variableWarnings';
 import type { PageProps } from '@/types/shared';
 import type { PromptDetail, PromptFixtureOption, PromptGroup, PromptPreview, PromptVersionRow } from '@/types/prompts';
 
@@ -27,21 +28,6 @@ type Props = PageProps<{
 function readCsrfCookie(): string {
     const match = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/);
     return match ? decodeURIComponent(match[1]) : '';
-}
-
-/** Mirrors `PromptController::unusedVariables()`/`unknownVariables()` so the warning row updates on every keystroke, not just on page load. */
-function computeVariableWarnings(content: string, variables: string[]): { unused: string[]; unknown: string[] } {
-    const unused = variables.filter((v) => !new RegExp(`\\$${v}\\b`).test(content));
-
-    const found = new Set<string>();
-    const echoPattern = /\{\{\s*\$([A-Za-z_][A-Za-z0-9_]*)\b|\{!!\s*\$([A-Za-z_][A-Za-z0-9_]*)\b/g;
-    let m: RegExpExecArray | null;
-    while ((m = echoPattern.exec(content)) !== null) {
-        found.add(m[1] ?? m[2]);
-    }
-    const unknown = Array.from(found).filter((v) => !variables.includes(v));
-
-    return { unused, unknown };
 }
 
 export default function Index({ prompts: groups, prompt, fixtures, fixtureIndex: initialFixtureIndex, preview: initialPreview, versions, suggestion }: Props) {

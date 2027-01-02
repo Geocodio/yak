@@ -213,8 +213,10 @@ class PromptController extends Controller
         }
 
         $found = array_values(array_filter(array_unique(array_merge($matches[1], $matches[2]))));
+        // The template sets its own loop variables.
+        preg_match_all('/@for(?:each|else)\b.*\bas\s+(?:\$(\w+)\s*=>\s*)?\$(\w+)/', $content, $loops);
 
-        return array_values(array_diff($found, $variables));
+        return array_values(array_diff($found, $variables, $loops[1], $loops[2]));
     }
 
     /**
