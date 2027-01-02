@@ -150,6 +150,20 @@ it('does not take the exit of an older start for that of the last restart', func
         ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting);
 });
 
+it('does not count a late refusal of an ignored runner against the restart that replaced it', function () {
+    [$thread, $run] = turnStartingAfterBrokerRestart();
+    afterBrokerRestart($thread, 5, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 5, refusedByProxy());
+    afterBrokerRestart($thread, 6, ['type' => 'runner', 'event' => 'started']);
+    $this->travel(3)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    afterBrokerRestart($thread, 6, refusedByProxy());
+
+    expect($run->refresh()->only('turn_state', 'restart_count'))->toBe(['turn_state' => TurnState::Running, 'restart_count' => 2])
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting);
+});
+
 it('does not wait for a continuation that a later restart replaced', function () {
     [$thread, $run] = turnStartingAfterBrokerRestart();
     ThreadTurnMessage::query()->where('uuid', BROKER_RESTART_PROMPT)->update(['state' => TurnMessageState::Cancelled]);

@@ -391,6 +391,11 @@ class ThreadDriver
             return;
         }
 
+        // Until the new runner says it started, the known generation is that of the runner it replaces.
+        if (! $isStarted && $thread->runner_state === RunnerState::Starting) {
+            return;
+        }
+
         $content = $line['content'] ?? null;
         $line = $this->redacted($line);
 
