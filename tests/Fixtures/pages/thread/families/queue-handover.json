@@ -757,6 +757,8 @@
         "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "project": {
             "current": null,

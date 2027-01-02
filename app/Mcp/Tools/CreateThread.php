@@ -23,6 +23,7 @@ use App\Services\Repositories\RepositoryPeople;
 use App\Services\Stacks\BriefFiles;
 use App\Services\Threads\ExistingWork\ExistingWorkResolver;
 use App\Services\Threads\ExistingWork\ResolveExistingWork;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\SeparateThreadCard;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
@@ -117,6 +118,10 @@ class CreateThread extends YakTool
         ])->validate();
 
         $files = BriefFiles::names($request->get('files'));
+
+        if ($from !== null && app(ThreadSecrets::class)->bringsUnknownKey(implode("\n", [$validated['description'], ...$files]), $from, null)) {
+            throw new ToolRefused('The description or the name of a file holds a key that a person shared with this thread, and a new thread may not have it. Take the key out. The new thread can ask the person for it.');
+        }
 
         if ($files !== [] && $from === null) {
             throw new ToolRefused('files works only from inside a Yak thread.');

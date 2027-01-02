@@ -2,7 +2,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 import files from './files'
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:42
 * @route '/threads/{thread}/project'
 */
 export const update = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -17,7 +17,7 @@ update.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:42
 * @route '/threads/{thread}/project'
 */
 update.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -50,7 +50,7 @@ update.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::update
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:40
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:42
 * @route '/threads/{thread}/project'
 */
 update.put = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'put'> => ({
@@ -60,7 +60,7 @@ update.put = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:61
 * @route '/threads/{thread}/project'
 */
 export const make = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -75,7 +75,7 @@ make.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:61
 * @route '/threads/{thread}/project'
 */
 make.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -108,7 +108,7 @@ make.url = (args: { thread: string | { public_id: string } } | [thread: string |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::make
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:59
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:61
 * @route '/threads/{thread}/project'
 */
 make.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -118,7 +118,7 @@ make.post = (args: { thread: string | { public_id: string } } | [thread: string 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::linear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:94
 * @route '/threads/{thread}/project/linear'
 */
 export const linear = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -133,7 +133,7 @@ linear.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::linear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:94
 * @route '/threads/{thread}/project/linear'
 */
 linear.url = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
@@ -166,7 +166,7 @@ linear.url = (args: { thread: string | { public_id: string } } | [thread: string
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::linear
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:86
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:94
 * @route '/threads/{thread}/project/linear'
 */
 linear.post = (args: { thread: string | { public_id: string } } | [thread: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

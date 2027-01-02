@@ -1,10 +1,14 @@
 <?php
 
 use App\Enums\ClaudeAccountKind;
+use App\Enums\ThreadSandboxState;
 use App\Models\ClaudeAccount;
 use App\Models\Thread;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretSandbox;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\CredentialSocketServer;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -73,6 +77,17 @@ it('answers a peer whose request arrives a moment after it connects', function (
     $server->close();
 })->skip(! defined('SCM_CREDENTIALS'), 'The kernel reports no peer here.');
 
+it('gives up on a peer that never writes', function () {
+    $server = allowedServer($this->path);
+    $peer = stream_socket_client('unix://' . $this->path);
+
+    $server->serve(500_000);
+
+    expect(json_decode((string) fgets($peer), true))->toBe(['error' => 'unknown']);
+    fclose($peer);
+    $server->close();
+});
+
 it('gives the allowed peer the credential behind its placeholder and nothing for any other request', function () {
     Log::spy();
     config(['yak.threads.auth_proxy_validation_address' => '172.30.0.2']);
@@ -101,6 +116,28 @@ it('gives the allowed peer the credential behind its placeholder and nothing for
     Log::shouldNotHaveReceived('info');
     Log::shouldNotHaveReceived('error');
     Log::shouldNotHaveReceived('warning');
+});
+
+it('gives the hidden keys of the sandbox at an address for an approved website only', function () {
+    $thread = Thread::factory()->create(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running]);
+    ThreadSecretSandbox::query()->create(['thread_id' => $thread->id, 'container' => 'yak-thread-1', 'container_ip' => '10.100.0.9', 'fingerprint' => 'x']);
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $thread->id, 'audience' => 'thread', 'value' => str_repeat('k', 16_000)]);
+    $server = allowedServer($this->path);
+    $ask = fn (mixed $host, mixed $address = '10.100.0.9', ?CredentialSocketServer $of = null): array => redeemOverSocket($of ?? $server, $this->path, (string) json_encode(['secret_host' => $host, 'container_ip' => $address]));
+
+    expect($ask('api.postmarkapp.com'))->toBe(['secrets' => [['placeholder' => ThreadSecrets::placeholder($secret, 'yak-thread-1'), 'value' => str_repeat('k', 16_000)]]])
+        ->and($ask('evil.example.com'))->toBe(['error' => 'unknown'])
+        ->and($ask('api.postmarkapp.com', '10.100.0.10'))->toBe(['error' => 'unknown'])
+        ->and($ask('api.postmarkapp.com', null))->toBe(['error' => 'unknown'])
+        ->and($ask(['api.postmarkapp.com']))->toBe(['error' => 'unknown']);
+
+    $secret->update(['audience' => 'person']);
+    expect($ask('api.postmarkapp.com'))->toBe(['secrets' => []]);
+    $server->close();
+
+    $stranger = allowedServer($this->path, 1000);
+    expect($ask('api.postmarkapp.com', of: $stranger))->toBe(['error' => 'forbidden']);
+    $stranger->close();
 });
 
 it('refuses a peer with another uid, or one whose uid the kernel did not report, and reveals nothing', function (?int $reportedUid) {

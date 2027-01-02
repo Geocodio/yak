@@ -612,7 +612,7 @@
         "ciChecks": null,
         "publicReview": null,
         "turnAnchors": {
-            "ncz1svwc": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
+            "9hdfbwwp": "message-9c1fa689-6f6e-3a49-b2b3-c2e56d181c74"
         },
         "isExpiredCoOwnerStop": false,
         "queuedMessages": [],
@@ -650,6 +650,8 @@
         "sendRun": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": null,
         "project": {
             "current": {
@@ -738,7 +740,7 @@
         "openLog": null
     },
     "url": "/threads/thread01",
-    "version": "12aa36b32fe49cf93533a9fd3457121a",
+    "version": "5f17c808aad678c2dfcde8d59630bd3a",
     "sharedProps": [
         "errors",
         "userActionRuns",

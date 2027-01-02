@@ -83,7 +83,7 @@ class SendMessage extends YakTool
             'effort' => ['nullable', Rule::enum(EffortLevel::class)],
         ])->validate();
 
-        ThreadTarget::carryFromCaller($caller, $target);
+        ThreadTarget::carryFromCaller($caller, $target, $text);
 
         // Before the message goes out, so no push of the target slips in between.
         $marks = $caller->thread !== null && app(OutsideText::class)->started($caller->thread);

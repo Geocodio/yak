@@ -8,11 +8,13 @@ use App\Exceptions\DatasetCommandFailed;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Services\Datasets\DatasetClones;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Contracts\SessionFileSync;
+use App\Services\Threads\ThreadCloser;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
@@ -213,6 +215,18 @@ test('work that waits for the owner of a private thread is neither pushed nor de
         ->and(removalOperations($this->git))->toBe(['stop'])
         ->and($this->git->calls)->toHaveCount($callsAfterFirstAttempt)
         ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Stopped);
+});
+
+test('closing a thread does not push unsaved work that holds a key Claude could see', function () {
+    $thread = removalThread($this->git);
+    $secret = ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
+    file_put_contents("{$this->git->workspace}/work.txt", 'real-key-123456');
+
+    app(ThreadCloser::class)->close($thread, 'manual');
+
+    expect($this->git->git(['branch', '--list', $this->git->branch]))->toBe('')
+        ->and($thread->fresh()->sandbox_state)->toBe(ThreadSandboxState::Running)
+        ->and($secret->refresh()->value)->toBe('real-key-123456');
 });
 
 test('a strict destroy leaves a sandbox that somebody uses, also from a sub-thread', function (bool $isChild, Closure $use) {

@@ -26,6 +26,7 @@ import DevicePairingCodeController from './DevicePairingCodeController'
 import DatasetLoginController from './DatasetLoginController'
 import LimitsController from './LimitsController'
 import PeopleController from './PeopleController'
+import OnePasswordController from './OnePasswordController'
 import SshKeyController from './SshKeyController'
 
 const Settings = {
@@ -57,6 +58,7 @@ const Settings = {
     DatasetLoginController: Object.assign(DatasetLoginController, DatasetLoginController),
     LimitsController: Object.assign(LimitsController, LimitsController),
     PeopleController: Object.assign(PeopleController, PeopleController),
+    OnePasswordController: Object.assign(OnePasswordController, OnePasswordController),
     SshKeyController: Object.assign(SshKeyController, SshKeyController),
 }
 

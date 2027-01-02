@@ -1,10 +1,10 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefaults } from './../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:120
 * @route '/projects/moves/{move}/undo'
 */
-export const undo = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const undo = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -16,10 +16,10 @@ undo.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:120
 * @route '/projects/moves/{move}/undo'
 */
-undo.url = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
+undo.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { move: args }
     }
@@ -49,20 +49,20 @@ undo.url = (args: { move: string | number | { public_id: string | number } } | [
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undo
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:112
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:120
 * @route '/projects/moves/{move}/undo'
 */
-undo.post = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+undo.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:109
 * @route '/projects/moves/{move}/answer'
 */
-export const answer = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const answer = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: answer.url(args, options),
     method: 'post',
 })
@@ -74,10 +74,10 @@ answer.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:109
 * @route '/projects/moves/{move}/answer'
 */
-answer.url = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
+answer.url = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { move: args }
     }
@@ -107,17 +107,17 @@ answer.url = (args: { move: string | number | { public_id: string | number } } |
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::answer
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:101
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:109
 * @route '/projects/moves/{move}/answer'
 */
-answer.post = (args: { move: string | number | { public_id: string | number } } | [move: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+answer.post = (args: { move: string | { public_id: string } } | [move: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: answer.url(args, options),
     method: 'post',
 })
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:135
 * @route '/projects/move-batches/{batch}/undo'
 */
 export const undoBatch = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
@@ -132,7 +132,7 @@ undoBatch.definition = {
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:135
 * @route '/projects/move-batches/{batch}/undo'
 */
 undoBatch.url = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions) => {
@@ -159,7 +159,7 @@ undoBatch.url = (args: { batch: string | number } | [batch: string | number ] | 
 
 /**
 * @see \App\Http\Controllers\Projects\ThreadProjectController::undoBatch
-* @see app/Http/Controllers/Projects/ThreadProjectController.php:127
+* @see app/Http/Controllers/Projects/ThreadProjectController.php:135
 * @route '/projects/move-batches/{batch}/undo'
 */
 undoBatch.post = (args: { batch: string | number } | [batch: string | number ] | string | number, options?: RouteQueryOptions): RouteDefinition<'post'> => ({

@@ -17,6 +17,7 @@ use App\Models\Repository;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Teleport\EnsurePushedBranch;
@@ -31,6 +32,7 @@ use App\YakPromptBuilder;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Sleep;
+use Tests\Support\LocalGitSandboxManager;
 
 require_once __DIR__ . '/helpers.php';
 
@@ -97,6 +99,30 @@ it('lets nothing go out for a teleport of somebody else, or one that went nowher
     'expired' => [true, TeleportState::Expired],
 ]);
 
+/**
+ * Every path that pushes files of the sandbox.
+ *
+ * @return array<string, Closure>
+ */
+function tasksG7PushPaths(Thread $thread, LocalGitSandboxManager $git): array
+{
+    $joined = fn (): ThreadRepository => ThreadRepository::query()->firstOrCreate(['thread_id' => $thread->id, 'repo' => 'acme/docs'], ['role' => RepositoryRole::Changes, 'branch' => 'yak/joined', 'sandbox_path' => $git->workspace, 'setup_status' => 'ready']);
+
+    return [
+        'work in progress' => fn () => app(WipPreserver::class)->preserveAll($thread),
+        'end of a turn' => fn () => app(UnpushedCommits::class)->push($thread),
+        'a push of the branch' => fn () => app(EnsurePushedBranch::class)->pushIfBehind($thread, $git->workspace, $git->branch),
+        'a repository that joined' => function () use ($thread, $joined): void {
+            $joined();
+            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
+        },
+        'work in progress of a repository that joined' => fn () => app(RepositoryWip::class)->preserve($thread, $joined()),
+        'stop' => fn () => app(ThreadSandbox::class)->stop($thread, true),
+        'removal' => fn () => app(ThreadSandbox::class)->destroy($thread),
+        'close by a person' => fn () => app(ThreadCloser::class)->close($thread, 'manual'),
+    ];
+}
+
 it('pushes nothing for a held family, whichever path works on the files in the sandbox', function (string $member) {
     Sleep::fake();
     $git = tasksG7Git();
@@ -110,21 +136,8 @@ it('pushes nothing for a held family, whichever path works on the files in the s
     tasksG7Commit($git, 'work.txt');
     $commit = $git->git(['rev-parse', 'HEAD'], $git->workspace);
     $thread->refresh();
-    $joined = fn (): ThreadRepository => ThreadRepository::query()->firstOrCreate(['thread_id' => $thread->id, 'repo' => 'acme/docs'], ['role' => RepositoryRole::Changes, 'branch' => 'yak/joined', 'sandbox_path' => $git->workspace, 'setup_status' => 'ready']);
 
-    foreach ([
-        'work in progress' => fn () => app(WipPreserver::class)->preserveAll($thread),
-        'end of a turn' => fn () => app(UnpushedCommits::class)->push($thread),
-        'a push of the branch' => fn () => app(EnsurePushedBranch::class)->pushIfBehind($thread, $git->workspace, $git->branch),
-        'a repository that joined' => function () use ($thread, $joined): void {
-            $joined();
-            app(ThreadRepositoryPullRequests::class)->publishChangedRepositories($thread);
-        },
-        'work in progress of a repository that joined' => fn () => app(RepositoryWip::class)->preserve($thread, $joined()),
-        'stop' => fn () => app(ThreadSandbox::class)->stop($thread, true),
-        'removal' => fn () => app(ThreadSandbox::class)->destroy($thread),
-        'close by a person' => fn () => app(ThreadCloser::class)->close($thread, 'manual'),
-    ] as $path => $work) {
+    foreach (tasksG7PushPaths($thread, $git) as $path => $work) {
         // An earlier path stops the sandbox and records the hold, which would let a later one return early.
         if ($git->state($thread) === ThreadSandboxState::Stopped) {
             $git->start($thread);
@@ -142,6 +155,44 @@ it('pushes nothing for a held family, whichever path works on the files in the s
 
     tasksG7RemoveGit($git);
 })->with(['root', 'child']);
+
+it('pushes files of the sandbox only while Claude has seen no key that a person shared', function (string $path, bool $isVisible) {
+    Sleep::fake();
+    $git = tasksG7Git();
+    ['root' => $root, 'child' => $thread] = tasksG7HeldFamily($git->branch, $git->workspace);
+    ThreadPublishGuard::acknowledge($root);
+    ThreadSecret::factory()->when($isVisible, fn ($secrets) => $secrets->visible())->create(['root_thread_id' => $root->id]);
+    tasksG7Commit($git, 'work.txt');
+
+    // The test machine has no key files, and a check that cannot run stops the push like a key that it finds.
+    rescue(fn () => tasksG7PushPaths($thread->refresh(), $git)[$path](), report: false);
+
+    expect(tasksG7Branches($git) === ['main'])->toBe($isVisible);
+
+    tasksG7RemoveGit($git);
+})->with([
+    'work in progress', 'end of a turn', 'a push of the branch', 'a repository that joined',
+    'work in progress of a repository that joined', 'stop', 'removal', 'close by a person',
+])->with(['a visible key' => [true], 'a hidden key' => [false]]);
+
+it('ends no turn with a push of a key that Claude could see', function (string $job, TaskRunKind $kind) {
+    $shell = fakeAfterTurnCollaborators()['shell'];
+    [$task, $run, $thread] = endedTurn(repositoryAttributes: ['ci_system' => 'none'], kind: $kind);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]);
+    $shell->failCommand('yak-check-commits', 'A commit holds a key that a person shared with this thread', 3);
+
+    rescue(fn () => runFinisher($run, $job), report: false);
+
+    // It names the branch that is pushed: Claude can have left another one checked out.
+    expect($shell->commandsMatching("'yak-check-commits' '{$task->branch_name}'"))->not->toBe([])
+        ->and($shell->commandsMatching('git push'))->toBe([])
+        ->and($task->fresh()->status)->toBe(TaskStatus::Failed)
+        ->and($task->fresh()->error_log)->toContain('A commit holds a key');
+})->with([
+    'first turn' => [FinishRunYakTurnJob::class, TaskRunKind::Initial],
+    'retry' => [FinishRetryTurnJob::class, TaskRunKind::Retry],
+    'follow-up' => [FinishFollowUpTurnJob::class, TaskRunKind::FollowUp],
+]);
 
 it('commits what a held thread left loose in an extra repository, except after a turn that was stopped halfway', function (bool $commitsLooseFiles) {
     $git = tasksG7Git();

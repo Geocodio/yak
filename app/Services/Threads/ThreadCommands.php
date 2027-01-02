@@ -19,6 +19,7 @@ use App\Services\Threads\Contracts\BrokerStreams;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Holds\SettingsBaseline;
 use App\Services\Threads\Repos\ThreadRepositoryPrompt;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -81,6 +82,9 @@ class ThreadCommands
 
             return;
         }
+
+        // A sandbox that started again in the middle of a turn has lost the keys it held in memory.
+        app(SandboxSecrets::class)->ensure($thread);
 
         // Recorded before the placeholder exists: the driver revokes the thread's placeholder when the runner it counts on
         // ends, and the exit of the runner this one replaces can still be on its way.

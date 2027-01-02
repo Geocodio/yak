@@ -1,0 +1,369 @@
+<?php
+
+use App\Enums\ThreadSandboxState;
+use App\Exceptions\SandboxCommandFailed;
+use App\Jobs\Threads\GrantThreadSecretJob;
+use App\Models\ActionRun;
+use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretRequest;
+use App\Models\ThreadSecretSandbox;
+use App\Services\Sandboxes\SandboxServers;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\Secrets\SandboxSecrets;
+use App\Services\Threads\Secrets\SecretAuthority;
+use App\Services\Threads\Secrets\SecretPushGuard;
+use App\Services\Threads\Secrets\SecretValue;
+use App\Services\Threads\Secrets\ThreadSecrets;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
+
+beforeEach(function () {
+    app()->bind(SandboxManager::class, IncusThreadSandboxManager::class);
+    app()->instance(SecretAuthority::class, Mockery::mock(SecretAuthority::class, ['certificate' => "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----"]));
+    $this->thread = Thread::factory()->create(['sandbox_container' => 'yak-thread-1', 'sandbox_state' => ThreadSandboxState::Running]);
+    $this->scripts = [];
+    $this->sandbox = function (int $exitCode = 0, bool $isEmpty = false): void {
+        Process::fake([
+            '*check-commits*' => Process::result(exitCode: $isEmpty ? 1 : 0),
+            '*bash -s*' => function ($process) use ($exitCode) {
+                $this->scripts[] = (string) $process->input;
+
+                return Process::result(errorOutput: 'cannot write real-key-123456', exitCode: $exitCode);
+            },
+            '*' => Process::result('2: eth0    inet 10.100.0.9/24 brd 10.100.0.255 scope global eth0'),
+        ]);
+    };
+    $this->file = function (string $script, string $name): string {
+        preg_match("#printf %s '([^']*)' \\| base64 -d > /run/yak-secrets/\\.new\n(?:.*\n){2}mv -f /run/yak-secrets/\\.new /run/yak-secrets/" . preg_quote($name) . "\n#", $script, $match);
+
+        return (string) base64_decode($match[1] ?? '');
+    };
+});
+
+it('writes a stand-in for a hidden key and the way to the proxy, once', function () {
+    ($this->sandbox)();
+    $secret = ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+
+    app(SandboxSecrets::class)->sync($this->thread);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    expect($this->scripts)->toHaveCount(1);
+    $environment = ($this->file)($this->scripts[0], 'env');
+    expect($environment)->toContain('export POSTMARK_TEST_KEY=' . "'" . ThreadSecrets::placeholder($secret, 'yak-thread-1') . "'")
+        ->toContain('NODE_EXTRA_CA_CERTS')
+        ->not->toContain('real-key')
+        ->and(($this->file)($this->scripts[0], 'values.json'))->toBe('[]')
+        ->and($this->scripts[0])->toContain(base64_encode("10.100.0.1 api.postmarkapp.com # yak-secrets\n"))
+        ->toContain('-d 10.100.0.1/32 -p tcp --dport 443 -j DNAT --to-destination 10.100.0.1:8787')
+        ->and(ThreadSecretSandbox::query()->sole()->only('container', 'container_ip'))->toBe(['container' => 'yak-thread-1', 'container_ip' => '10.100.0.9']);
+    Process::assertNotRan(fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'yaksec-'));
+});
+
+it('writes the keys to the server that the sandbox runs on', function () {
+    ($this->sandbox)();
+    $this->partialMock(SandboxServers::class, fn ($servers) => $servers->shouldReceive('isReachable')->andReturnTrue());
+    $this->thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    $isScript = fn ($process): bool => str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'bash -s');
+    Process::assertRan(fn ($process): bool => $isScript($process) && str_contains(is_array($process->command) ? implode(' ', $process->command) : $process->command, 'runner-1:yak-thread-1'));
+});
+
+it('gives no key to a server that names an address outside its own network', function () {
+    ($this->sandbox)();
+    config(['yak.sandbox.networks' => 'runner-1=10.101.0.0/24']);
+    $this->partialMock(SandboxServers::class, fn ($servers) => $servers->shouldReceive('isReachable')->andReturnTrue());
+    $this->thread->forceFill(['sandbox_host' => 'runner-1'])->save();
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+
+    expect(fn () => app(SandboxSecrets::class)->sync($this->thread))->toThrow(SandboxCommandFailed::class, 'outside of its own network')
+        ->and($this->scripts)->toBe([])
+        ->and(ThreadSecretSandbox::query()->count())->toBe(0);
+});
+
+it('writes a visible key, and the hooks that check a push for it', function () {
+    ($this->sandbox)();
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id, 'also' => [['variable' => 'POSTMARK_USER', 'value' => "o'brien", 'isSecret' => false]]]);
+
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    expect(($this->file)($this->scripts[0], 'env'))->toContain("export POSTMARK_TEST_KEY='real-key-123456'")->toContain("export POSTMARK_USER='o'\\''brien'")->toContain('core.hooksPath')->not->toContain('CA_CERTS')
+        ->and($this->scripts[0])->not->toContain('iptables')->not->toContain('/workspace');
+});
+
+it('recognises a key, but not what also stands in ordinary text', function (string $value, array $patterns, array $notInOutput = []) {
+    $script = SandboxSecrets::script([], [$value], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    $recognised = json_decode(($this->file)($script, 'values.json'));
+
+    expect(array_values(array_filter(explode("\n", ($this->file)($script, 'patterns')))))->toBe($patterns)
+        ->and(array_diff($patterns, $recognised))->toBe([])
+        ->and(array_intersect($notInOutput, $recognised))->toBe([]);
+})->with([
+    'a key' => ['real-key-123456', ['real-key-123456']],
+    'an app password of letters only' => ['abcdefghijklmnop', ['abcdefghijklmnop']],
+    'an app password as it is shown' => ['abcd efgh ijkl mnop', ['abcd efgh ijkl mnop']],
+    'letters that are not English' => ['kodeÅ2024!', ['kodeÅ2024!']],
+    'words with underscores' => ['correct_horse_battery', ['correct_horse_battery']],
+    'a plain word' => ['assistant', []],
+    'too short' => ['a1b2c3', []],
+    'a private key' => ["-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\nQyNTUxOQAAACBQ\n-----END OPENSSH PRIVATE KEY-----\n", ['b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW']],
+    'an address with a login' => ['mysql://app:hunter2horse@db.example.com/app', ['mysql://app:hunter2horse@db.example.com/app']],
+    'a token of three parts' => ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P', ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ']],
+    'a kubeconfig' => ["apiVersion: v1\nkind: Config\nclusters:\n- cluster:\n    server: https://kubernetes.default.svc.cluster.local:6443\nusers:\n- user:\n    token: eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P\n", ['eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.eyJpc3MiOiJrdWJlcm5ldGVzIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9P'], ['apiVersion: v1', 'kind: Config', 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ']],
+    'a long value in an .env' => ["DEBUG=1\r\nDEPLOY=aB3dE5gH7jK9mN1pQ3sT5v==\r\n", ['aB3dE5gH7jK9mN1pQ3sT5v=='], ['DEBUG=1']],
+    'a file without a long value' => ["first-half-1\nsecond-half-2\n\n", ['first-half-1', 'second-half-2']],
+    'lines with the line end of an old Mac' => ["first-half-1\rsecond-half-2", ['first-half-1', 'second-half-2']],
+]);
+
+it('recognises a private key in JSON as the lines of its file', function (int $flags) {
+    openssl_pkey_export(openssl_pkey_new(['private_key_bits' => 2048]), $pem);
+    $json = json_encode(['type' => 'service_account', 'project_id' => 'example-project', 'private_key' => $pem, 'client_email' => 'app@example.com'], $flags);
+
+    $script = SandboxSecrets::script([], [$json], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    $patterns = array_filter(explode("\n", ($this->file)($script, 'patterns')));
+    $lines = array_slice(explode("\n", trim($pem)), 1, -2);
+
+    expect(array_diff($lines, $patterns))->toBe([])
+        ->and(array_diff($lines, json_decode(($this->file)($script, 'values.json'))))->toBe([])
+        ->and(array_filter($patterns, fn (string $pattern): bool => str_contains($pattern, '-----BEGIN') && strlen($pattern) < 100))->toBe([], 'every private key starts like that');
+})->with(['on several lines' => [JSON_PRETTY_PRINT], 'on one line' => [0]]);
+
+it('knows by its name whether a variable can hold a secret', function (bool $isSecret, array $variables) {
+    expect(array_filter($variables, fn (string $variable): bool => SecretValue::isSecretName($variable) !== $isSecret))->toBe([]);
+})->with([
+    'no secret' => [false, ['AWS_ACCESS_KEY_ID', 'CLOUDFLARE_ACCOUNT_ID', 'AWS_BUCKET', 'AWS_PROFILE', 'AWS_DEFAULT_REGION', 'MAIL_FROM_ADDRESS', 'MYSQL_HOST', 'MYSQL_USER', 'DB_DATABASE', 'SERVICE_ACCOUNT_EMAIL', 'AWS_ROLE_SESSION_NAME', 'PASSPORT_CLIENT_ID', 'PRIVATE_SUBNET_ID']],
+    'a secret' => [true, ['VAULT_SECRET_ID', 'FIREBASE_SERVICE_ACCOUNT', 'AWS_SESSION_TOKEN', 'SESSION_ID', 'DB_PASS', 'DBPASSWORD_ID', 'VAULT_SECRET2_ID', 'APP_SECRETKEY_ID', 'USER_SESSION', 'PRIVATE_KEY', 'APP_CREDENTIALS_ID', 'DATABASE_URL', 'SENTRY_DSN', 'STRIPE_KEY', 'MYSQL_PWD', 'SOMETHING']],
+]);
+
+it('sees whether an address holds a login', function (string $value, bool $hasLogin) {
+    expect(SecretValue::hasLogin($value))->toBe($hasLogin);
+})->with([
+    'a password' => ['mysql://app:hunter2horse@db', true],
+    'without a user' => ['redis://:hunter2horse@cache', true],
+    'a token as the user' => ['https://tok_0123456789abcdef@git.example.com/a.git', true],
+    'no login' => ['https://api-server-01.example.com:8443/users', false],
+]);
+
+it('keeps a visible key of a private thread out of every file of a public sub-thread', function () {
+    ($this->sandbox)();
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
+    Thread::query()->withoutGlobalScopes()->whereKey($child->id)->update(['has_public_repo_limits' => true]);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+
+    app(SandboxSecrets::class)->sync($child);
+
+    foreach (['env', 'values.json', 'patterns'] as $file) {
+        expect(($this->file)($this->scripts[0], $file))->not->toContain('real-key');
+    }
+});
+
+it('takes a removed key out and still recognises a visible one', function () {
+    ($this->sandbox)();
+    $secret = ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    app(ThreadSecrets::class)->end($secret, null);
+    app(SandboxSecrets::class)->ensureFamily($this->thread->id);
+
+    expect($this->scripts)->toHaveCount(2)
+        ->and(($this->file)($this->scripts[1], 'env'))->not->toContain('POSTMARK')
+        ->and(($this->file)($this->scripts[1], 'patterns'))->toBe("real-key-123456\n");
+});
+
+it('writes again after the sandbox started again', function () {
+    ($this->sandbox)();
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    SandboxSecrets::forget($this->thread);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    expect($this->scripts)->toHaveCount(2);
+});
+
+it('writes again after a restart that Yak did not start itself', function () {
+    ($this->sandbox)();
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    ($this->sandbox)(isEmpty: true);
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    expect($this->scripts)->toHaveCount(2);
+});
+
+it('forgets what a sandbox holds when Yak starts it', function () {
+    ThreadSecretSandbox::query()->create(['thread_id' => $this->thread->id, 'container' => 'yak-thread-1', 'container_ip' => '10.100.0.9', 'fingerprint' => 'x']);
+    Process::fake(['*' => Process::result('2: eth0    inet 10.100.0.9/24 brd 10.100.0.255 scope global eth0')]);
+    Repository::factory()->create(['slug' => $this->thread->repo]);
+
+    app(IncusThreadSandboxManager::class)->start($this->thread);
+
+    expect(ThreadSecretSandbox::query()->count())->toBe(0);
+});
+
+it('brings an approved key into the sandboxes that run', function () {
+    ($this->sandbox)();
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id, 'sandbox_container' => 'yak-thread-2', 'sandbox_state' => ThreadSandboxState::Running]);
+    $card = ThreadSecretRequest::factory()->create(['thread_id' => $child->id]);
+    $card->forceFill(['approval' => ['source' => 'paste', 'hosts' => $card->hosts, 'audience' => 'person', 'also' => [], 'value' => 'real-key-123456']])->save();
+    $run = ActionRun::factory()->create(['subject_type' => $child->getMorphClass(), 'subject_id' => $child->id, 'kind' => $card->runKind(), 'status' => 'pending']);
+
+    (new GrantThreadSecretJob($run->id, $card->id))->handle();
+
+    expect($this->scripts)->toHaveCount(2)
+        ->and(ThreadSecretSandbox::query()->pluck('container')->all())->toEqualCanonicalizing(['yak-thread-1', 'yak-thread-2']);
+});
+
+it('leaves a sandbox alone that sleeps or never had a key', function (Closure $prepare) {
+    ($this->sandbox)();
+    $prepare($this->thread);
+
+    app(SandboxSecrets::class)->sync($this->thread);
+
+    Process::assertNothingRan();
+})->with([
+    'no key' => [fn () => null],
+    'asleep' => [function (Thread $thread) {
+        ThreadSecret::factory()->create(['root_thread_id' => $thread->id]);
+        $thread->update(['sandbox_state' => ThreadSandboxState::Paused]);
+    }],
+]);
+
+it('does not record keys that did not arrive, and keeps them out of the error', function () {
+    ($this->sandbox)(1);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+
+    expect(fn () => app(SandboxSecrets::class)->sync($this->thread))->toThrow(fn (RuntimeException $failure) => expect($failure->getMessage())->toContain('cannot write')->not->toContain('real-key'))
+        ->and(ThreadSecretSandbox::query()->count())->toBe(0);
+});
+
+it('checks the commits that a push of Claude names, whatever is checked out and wherever the repository keeps its hooks', function (?string $hooksPath) {
+    $root = sys_get_temp_dir() . '/yak-hook-' . uniqid();
+    $script = SandboxSecrets::script([], ['real-key-123456'], 'yak-thread-1', null, 'http://10.100.0.1:8787');
+    preg_match("#printf %s '([^']*)' \| base64 -d > /run/yak-secrets/hooks/\.new#", $script, $hook);
+    preg_match("#printf %s '([^']*)' \| base64 -d > /run/yak-secrets/bin/\.new#", $script, $git);
+    $here = fn (string $text): string => str_replace('/run/yak-secrets', $root, $text);
+    $yak = fn (string ...$arguments) => Process::path("{$root}/work")->run(['git', '-c', 'user.name=Yak', '-c', 'user.email=yak@example.com', ...$arguments]);
+    // A command of Claude first reads the variables, as bash-setup.sh does.
+    $claude = fn (string $command) => Process::path("{$root}/work")->run(['bash', '-c', ". {$root}/env; {$command}"]);
+
+    try {
+        File::makeDirectory("{$root}/work", recursive: true);
+        File::makeDirectory("{$root}/hooks");
+        Process::run(['git', 'init', '-q', '--bare', "{$root}/remote.git"])->throw();
+        $yak('init', '-q', '-b', 'main')->throw();
+        $yak('remote', 'add', 'origin', "{$root}/remote.git")->throw();
+        $yak('config', 'user.name', 'Claude')->throw();
+        $yak('config', 'user.email', 'claude@example.com')->throw();
+        $yak('commit', '-q', '--allow-empty', '-m', 'clean')->throw();
+        $yak('switch', '-q', '-c', 'feature')->throw();
+        file_put_contents("{$root}/work/notes.txt", 'key: real-key-123456');
+        $yak('add', 'notes.txt')->throw();
+        $yak('commit', '-q', '-m', 'notes')->throw();
+
+        foreach (['env', 'patterns', 'check-commits'] as $file) {
+            file_put_contents("{$root}/{$file}", $here(($this->file)($script, $file)));
+        }
+
+        file_put_contents("{$root}/hooks/pre-push", $here((string) base64_decode($hook[1] ?? '')));
+        chmod("{$root}/hooks/pre-push", 0755);
+        preg_match('/^for name in .+ done$/m', $script, $links);
+        Process::run(['sh', '-c', $here($links[0] ?? 'false')])->throw();
+        File::makeDirectory("{$root}/bin");
+        file_put_contents("{$root}/bin/git", $here((string) base64_decode($git[1] ?? '')));
+        chmod("{$root}/bin/git", 0755);
+
+        // The repository's own hooks still run, also from another folder, as Husky sets it up.
+        $own = "{$root}/work/" . ($hooksPath ?? '.git/hooks');
+        File::ensureDirectoryExists($own);
+        file_put_contents("{$own}/pre-push", "#!/bin/sh\ncat >> {$root}/pushed\n");
+        // A push from inside a hook is checked as well.
+        file_put_contents("{$own}/commit-msg", "#!/bin/sh\ngrep -q refused \"\$1\" && exit 1\ngrep -q nested \"\$1\" && { git push origin feature || exit 1; }\nexit 0\n");
+        $others = ['pre-commit', 'prepare-commit-msg', 'post-commit', 'post-checkout', 'pre-rebase', 'post-rewrite', 'pre-merge-commit', 'post-merge', 'pre-applypatch', 'applypatch-msg', 'post-applypatch', 'pre-auto-gc'];
+        array_map(fn (string $name): int|false => file_put_contents("{$own}/{$name}", "#!/bin/sh\necho {$name} >> {$root}/ran\n"), $others);
+        array_map(fn (string $name): bool => chmod("{$own}/{$name}", 0755), ['pre-push', 'commit-msg', ...$others]);
+        $hooksPath === null || $yak('config', 'core.hooksPath', $hooksPath)->throw();
+
+        // As Yak's own pushes run it: for HEAD, or for a branch that they name.
+        $check = fn (string ...$commits): ?int => $yak('-c', "alias.yak-check-commits=!bash {$root}/check-commits", 'yak-check-commits', ...$commits)->exitCode();
+        expect($check())->toBe(SandboxSecrets::KEY_IN_COMMIT)->and($check('main'))->toBe(0)->and($check('missing'))->not->toBe(0);
+
+        // Lefthook, pre-commit and Git LFS ask for the folder to write their hooks in, and need the one of the repository.
+        expect(trim($claude('command -v git')->output()))->toBe("{$root}/bin/git")
+            ->and(trim($claude('git -C . rev-parse --git-path hooks')->output()))->toBe($hooksPath ?? '.git/hooks')
+            ->and(trim($claude('git config core.hooksPath')->output()))->toBe((string) $hooksPath)
+            ->and(trim($claude('git -c user.name=x var GIT_AUTHOR_IDENT')->output()))->toStartWith('x <')
+            ->and($claude('git -c')->successful())->toBeFalse();
+
+        expect($claude('git push origin main')->successful())->toBeTrue('the key is only on the branch that is checked out')
+            ->and(file_get_contents("{$root}/pushed"))->toContain('refs/heads/main')
+            ->and($claude('git push origin feature')->errorOutput())->toContain('A commit holds a key');
+
+        $pushed = file_get_contents("{$root}/pushed");
+        expect($claude('git push origin main')->successful())->toBeTrue()
+            ->and(file_get_contents("{$root}/pushed"))->toBe($pushed, 'Git sends no line when there is nothing to push');
+
+        $yak('switch', '-q', 'main')->throw();
+        expect($check())->toBe(0)->and($check('feature'))->toBe(SandboxSecrets::KEY_IN_COMMIT)
+            ->and($claude('git push origin feature')->successful())->toBeFalse()
+            ->and($claude('git push origin main:copy feature')->successful())->toBeFalse()
+            ->and($claude('git push --no-verify origin feature')->errorOutput())->toContain('A commit holds a key')
+            ->and($claude('git push origin feature --no-verif')->errorOutput())->toContain('A commit holds a key')
+            ->and($claude('git push --no-verify origin main:unverified')->successful())->toBeTrue()
+            ->and(file_get_contents("{$root}/pushed"))->not->toContain('unverified')
+            ->and($claude('git push origin main:copy')->successful())->toBeTrue()
+            ->and($claude('git push origin --delete copy')->successful())->toBeTrue()
+            ->and($claude('git commit --allow-empty -m refused')->successful())->toBeFalse()
+            ->and($claude('git commit --allow-empty -m nested')->errorOutput())->toContain('A commit holds a key')
+            ->and($claude('git commit --allow-empty -m fine')->successful())->toBeTrue()
+            ->and($claude('for name in ' . implode(' ', $others) . '; do git hook run "$name" || exit 1; done')->successful())->toBeTrue()
+            ->and(array_values(array_diff($others, explode("\n", (string) file_get_contents("{$root}/ran")))))->toBe([])
+            ->and($yak('ls-remote', '--heads', 'origin')->output())->toContain('refs/heads/main')->not->toContain('feature');
+    } finally {
+        File::deleteDirectory($root);
+    }
+})->with(['its own folder' => [null], 'a folder of the repository' => ['.husky/_']]);
+
+it('stops a push that the check refuses or that cannot be checked', function (int $exitCode, bool $isRefused) {
+    ($this->sandbox)();
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->thread->id]);
+    $git = function (array $arguments) use ($exitCode) {
+        expect($arguments[1])->toContain('/run/yak-secrets/check-commits');
+
+        return Process::fake(['*' => Process::result(errorOutput: 'A commit holds a key', exitCode: $exitCode)])->run('git');
+    };
+
+    $refusal = app(SecretPushGuard::class)->refusal($this->thread, $git);
+
+    expect($refusal !== null)->toBe($isRefused);
+})->with(['clean' => [0, false], 'a key in a commit' => [3, true], 'no check in the sandbox' => [127, true]]);
+
+it('checks no push of a thread without a visible key', function () {
+    ThreadSecret::factory()->create(['root_thread_id' => $this->thread->id]);
+
+    expect(app(SecretPushGuard::class)->refusal($this->thread, fn () => throw new LogicException('no check')))->toBeNull();
+});
+
+it('takes only a real certificate from the broker', function (int $status, string $body, bool $isTaken) {
+    app()->forgetInstance(SecretAuthority::class);
+    Http::preventStrayRequests();
+    Http::fake(['10.100.0.1:8787/yak-secrets/ca.pem' => Http::response($body, $status)]);
+
+    expect((new SecretAuthority)->certificate() !== null)->toBe($isTaken);
+})->with([
+    'an old broker' => [404, '{"error":"path not allowed"}', false],
+    'something else' => [200, "-----BEGIN CERTIFICATE-----\nabc\n-----END CERTIFICATE-----", false],
+    'a certificate' => [200, function () {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        openssl_x509_export(openssl_csr_sign(openssl_csr_new(['commonName' => 'Yak'], $key), null, $key, 1), $certificate);
+
+        return $certificate;
+    }, true],
+]);

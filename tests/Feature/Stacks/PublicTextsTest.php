@@ -9,6 +9,7 @@ use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadKind;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
+use App\Exceptions\StackRuleViolation;
 use App\Jobs\DeliverPublicTextsJob;
 use App\Jobs\StartChildThreadJob;
 use App\Models\ClaudeAccount;
@@ -20,13 +21,16 @@ use App\Models\TaskRun;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Models\ThreadPlanPart;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Stacks\ChildSpawner;
 use App\Services\Stacks\StackActions;
+use App\Services\Stacks\StackMessenger;
 use App\Services\Tasks\TaskActions;
 use App\Services\Teleport\ThreadNotOwnedByYak;
 use App\Services\Teleport\ThreadOwnership;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\YakToolRouter;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Exceptions;
@@ -101,6 +105,27 @@ it('starts a public sub-thread at once with its brief stored as sent and without
         ->state->toBe(PublicTextCheckState::Sent)
         ->delivered_at->not->toBeNull()
         ->sent_text->toBe("Helper\n\nMove the flag to the new helper.");
+});
+
+it('takes no key that Claude can see to a public sub-thread that does not know it', function (): void {
+    fakeSettingsBaselineGitHub();
+    $parent = stackNewsPublicParent();
+    $key = ThreadSecret::factory()->visible()->create(['root_thread_id' => $parent->id, 'value' => 'hunter222!']);
+    $spawn = fn (string $repo, string $brief, array $files = []): Thread => app(ChildSpawner::class)->spawn($parent, 'helper', $brief, ThreadKind::Implement, null, repo: $repo, files: $files);
+
+    expect(fn () => $spawn('acme/open', 'Sign in with hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared')
+        ->and(fn () => $spawn('acme/open', 'Read the file.', ['hunter222!.md']))->toThrow(StackRuleViolation::class, 'a key that a person shared')
+        ->and(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $parent->id)->exists())->toBeFalse();
+
+    $public = $spawn('acme/open', 'Move the flag.');
+    expect(fn () => app(StackMessenger::class)->send($parent, $public, 'The password is hunter222!'))->toThrow(StackRuleViolation::class, 'a key that a person shared');
+
+    // A sub-thread that knows the key hides it and checks its pushes for it, so the brief may name it.
+    $private = $spawn('acme/website', 'Sign in with hunter222!');
+    expect($private->brief)->toContain('hunter222!')
+        ->and(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $parent, $private))->toBeFalse();
+    $key->update(['is_for_public_repos' => true]);
+    expect(app(ThreadSecrets::class)->bringsUnknownKey('hunter222!', $parent, $public))->toBeFalse();
 });
 
 it('starts the public part of a plan like the private parts and sends a failed joint test back to it', function (): void {

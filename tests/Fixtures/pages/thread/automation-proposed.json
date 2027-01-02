@@ -523,6 +523,8 @@
         "claudeWait": null,
         "closedInfo": null,
         "connectionRequests": [],
+        "secretRequests": [],
+        "secrets": [],
         "automationCard": {
             "id": "c6206fbx",
             "revision": "0f5d64c276f7c61bdb764deefbdb51478f8b474c",

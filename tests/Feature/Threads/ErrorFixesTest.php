@@ -18,6 +18,7 @@ use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadPlan;
 use App\Models\ThreadPlanPart;
 use App\Models\ThreadRepository;
+use App\Models\ThreadSecretRequest;
 use App\Models\ThreadSnooze;
 use App\Models\User;
 use App\Models\YakTask;
@@ -124,6 +125,7 @@ test('an error that still waits for somebody after days does not count as nothin
     'a co-owner' => [fn (Thread $thread) => CoOwnerRequest::factory()->create(['task_id' => $thread->tasks()->sole()->id])],
     'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id])],
     'a connection' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id])],
+    'a key' => [fn (Thread $thread) => ThreadSecretRequest::factory()->create(['thread_id' => $thread->id])],
     'a plan' => [fn (Thread $thread) => ThreadPlanPart::factory()->create(['thread_plan_id' => ThreadPlan::factory()->create(['thread_id' => $thread->id])->id])],
 ]);
 
@@ -335,6 +337,7 @@ test('a thread that changed when its turn to close comes stays open', function (
     'planned work' => [fn (Thread $thread) => $thread->update(['remaining_work' => 'the second import']), 'More work is planned. The thread stays open.'],
     'a held step' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id]), 'Something in it needs a look. The thread stays open.'],
     'a connection' => [fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id]), 'Something in it needs a look. The thread stays open.'],
+    'a key' => [fn (Thread $thread) => ThreadSecretRequest::factory()->create(['thread_id' => $thread->id]), 'Something in it needs a look. The thread stays open.'],
     'a paused turn' => [fn (Thread $thread) => TaskRun::query()->where('thread_id', $thread->id)->update(['turn_state' => TurnState::StoppedByGuard]), 'Something in it needs a look. The thread stays open.'],
     'a move to a computer' => [fn (Thread $thread) => $thread->update(['owner_side' => ThreadOwnerSide::Device]), 'Something in it needs a look. The thread stays open.'],
     'a held step in a sub-thread' => [fn (Thread $thread) => StepHold::factory()->create(['thread_id' => Thread::factory()->child($thread)->create()->id]), 'Something in it needs a look. The thread stays open.'],

@@ -1,5 +1,6 @@
 import { ClaudeWaitCard } from '@/components/threads/cards/ClaudeWaitCard';
 import { ConnectionRequestCards } from '@/components/threads/cards/ConnectionRequestCards';
+import { SecretRequestCards, useSecretRequests } from '@/components/threads/cards/SecretRequestCards';
 import { WORKSPACE_SLUG } from '@/threads/workspaceRepository';
 import { CiChecksCard } from '@/components/threads/cards/CiChecksCard';
 import { QuestionsForm } from '@/components/tasks/QuestionsForm';
@@ -54,6 +55,7 @@ export function ThreadCards({ page, reviewBar = null, automation = null, failedS
     const { thread, card, repositoryQuestion, earlyWarning, coOwner, stopped, actions, isExpiredCoOwnerStop, request, ciChecks, existingWorkRun = null, question = null, composer, linearIssueCheck = null, claudeWait = null, canDrive = false } = page;
     const linearCheck = linearIssueCheck === null ? null : <div id="card-linear-check"><LinearIssueCheckCard threadId={thread.id} check={linearIssueCheck} /></div>;
     const reviewCard = reviewBar;
+    const secretRequests = useSecretRequests();
     let content = null;
     let anchor = '';
 
@@ -103,7 +105,7 @@ export function ThreadCards({ page, reviewBar = null, automation = null, failedS
         content = null;
     }
 
-    if (content === null && reviewCard === null && failedStartBar === null && automation === null && linearCheck === null && connectionRequests.length === 0) {
+    if (content === null && reviewCard === null && failedStartBar === null && automation === null && linearCheck === null && connectionRequests.length === 0 && secretRequests.length === 0) {
         return null;
     }
 
@@ -111,6 +113,7 @@ export function ThreadCards({ page, reviewBar = null, automation = null, failedS
         <div className={cn('thread-cards', isInline ? 'pt-4' : 'max-h-[60dvh] min-h-0 overflow-y-auto bg-app px-4 py-3 outline-none sm:px-8')} data-testid="thread-cards">
             <div className="mx-auto flex w-full max-w-[820px] flex-col gap-3">
                 <ConnectionRequestCards threadId={thread.id} requests={connectionRequests} />
+                <SecretRequestCards threadId={thread.id} requests={secretRequests} />
                 {automation}
                 {linearCheck}
                 {failedStartBar}

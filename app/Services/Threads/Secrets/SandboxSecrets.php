@@ -1,0 +1,370 @@
+<?php
+
+namespace App\Services\Threads\Secrets;
+
+use App\DataTransferObjects\SandboxReference;
+use App\Enums\ThreadSandboxState;
+use App\Models\Thread;
+use App\Models\ThreadSecret;
+use App\Models\ThreadSecretSandbox;
+use App\Services\IncusSandboxManager;
+use App\Services\Sandboxes\SandboxServers;
+use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
+use App\Services\Threads\SandboxAddress;
+use App\Support\SecretRedactor;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Writes the keys of a thread into its sandbox: the variables that every new command of Claude reads, the values that the
+ * runner and the push guard must recognise, and for a hidden key the way to the broker's proxy. Everything secret lives
+ * in memory (/run) and travels on stdin only.
+ */
+class SandboxSecrets
+{
+    public const string DIRECTORY = '/run/yak-secrets';
+
+    /** How the push guard says that a commit holds a key. */
+    public const int KEY_IN_COMMIT = 3;
+
+    private const string CERTIFICATE_FILE = '/usr/local/share/ca-certificates/yak-secrets.crt';
+
+    private const string SYSTEM_BUNDLE = '/etc/ssl/certs/ca-certificates.crt';
+
+    /** A shorter value, or one that can be a plain word, also stands in ordinary text and in the runner's own lines. */
+    private const int RECOGNISABLE_LENGTH = 8;
+
+    private const int RECOGNISABLE_LETTERS = 12;
+
+    /** The hooks besides pre-push that Git runs where commits are made. It would call reference-transaction for every branch that it fetches. */
+    private const array OTHER_HOOKS = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'post-rewrite', 'pre-auto-gc'];
+
+    public function __construct(
+        private readonly ThreadSecrets $secrets,
+        private readonly SecretAuthority $authority,
+        private readonly SandboxManager $sandboxes,
+        private readonly IncusSandboxManager $containers,
+        private readonly SandboxServers $servers,
+    ) {}
+
+    /**
+     * {@see sync()} for the start of a turn, which goes on without the keys: a removed hidden key is dead at the broker
+     * already, and the next turn tries again.
+     */
+    public function ensure(Thread $thread): void
+    {
+        try {
+            $this->sync($thread);
+        } catch (Throwable $exception) {
+            Log::channel('yak')->warning('Writing the keys of a thread into its sandbox failed', ['thread' => $thread->id, 'error' => $exception->getMessage()]);
+        }
+    }
+
+    /**
+     * Brings a running sandbox up to date. Does nothing for a thread that never had a key, or when nothing changed.
+     */
+    public function sync(Thread $thread): void
+    {
+        $holder = $thread->sharesParentSandbox() ? Thread::query()->withoutGlobalScopes()->findOrFail($thread->parent_thread_id) : ($thread->fresh() ?? $thread);
+
+        if (! $this->sandboxes instanceof IncusThreadSandboxManager || $holder->sandbox_container === null || $holder->sandbox_state !== ThreadSandboxState::Running || ! $this->secrets->hadAny($holder)) {
+            return;
+        }
+
+        Cache::lock("thread-secrets:{$holder->id}", 90)->block(20, fn () => $this->write($holder));
+    }
+
+    /**
+     * Every awake sandbox of the family; the others get the keys when they wake.
+     */
+    public function ensureFamily(int $rootThreadId): void
+    {
+        Thread::query()->withoutGlobalScopes()
+            ->where(fn ($query) => $query->whereKey($rootThreadId)->orWhere('root_thread_id', $rootThreadId))
+            ->where('sandbox_state', ThreadSandboxState::Running)
+            ->get()
+            ->reject(fn (Thread $thread): bool => $thread->sharesParentSandbox())
+            ->each(fn (Thread $thread) => $this->ensure($thread));
+    }
+
+    /** A sandbox that starts has lost what it held in memory. */
+    public static function forget(Thread $thread): void
+    {
+        ThreadSecretSandbox::query()->where('thread_id', $thread->id)->delete();
+    }
+
+    private function write(Thread $holder): void
+    {
+        $container = (string) $holder->sandbox_container;
+        $secrets = $this->secrets->activeFor($holder);
+        $seen = $this->secrets->seenValues($holder);
+        $certificate = null;
+
+        if ($secrets->contains(fn (ThreadSecret $secret): bool => $secret->isHidden())) {
+            $certificate = $this->authority->certificate() ?? throw new RuntimeException('The broker gives no certificate to hide keys with.');
+        }
+
+        $script = self::script($secrets->all(), $seen, $container, $certificate, (string) config('yak.threads.auth_proxy_url'));
+        $fingerprint = hash_hmac('sha256', $script . '|' . $holder->sandbox_ip, (string) config('app.key'));
+        $row = ThreadSecretSandbox::query()->where('thread_id', $holder->id)->first();
+
+        if ($row !== null && $row->container === $container && hash_equals($row->fingerprint, $fingerprint) && $this->isStillThere($holder)) {
+            return;
+        }
+
+        // The broker gives hidden keys by address, so a server must not name the sandbox of another one.
+        $address = $this->servers->ownAddress($holder->sandboxServer(), SandboxAddress::fromIpAddr($this->sandboxes->exec($holder, SandboxAddress::COMMAND)->output()));
+        $result = $this->containers->run((string) SandboxReference::of($holder), 'bash -s', timeout: 60, asRoot: true, input: $script);
+
+        if ($result->failed()) {
+            // The script holds the keys, so only its last words go to the log.
+            throw new RuntimeException('exit ' . $result->exitCode() . ': ' . mb_substr(trim(SecretRedactor::redactExact($result->errorOutput(), $seen)), 0, 300));
+        }
+
+        ThreadSecretSandbox::query()->updateOrCreate(['thread_id' => $holder->id], ['container' => $container, 'container_ip' => $address, 'fingerprint' => $fingerprint]);
+    }
+
+    /** A restart of the host or of the container that Yak did not start itself empties /run as well. */
+    private function isStillThere(Thread $holder): bool
+    {
+        return $this->sandboxes->exec($holder, ['test', '-r', self::DIRECTORY . '/check-commits'])->successful();
+    }
+
+    /**
+     * The root script. It is safe to run again: it replaces what an earlier one wrote.
+     *
+     * @param  array<int, ThreadSecret>  $secrets
+     * @param  list<string>  $seenValues
+     */
+    public static function script(array $secrets, #[\SensitiveParameter] array $seenValues, string $container, ?string $certificate, string $proxyUrl): string
+    {
+        $hosts = [];
+        $environment = [];
+
+        foreach ($secrets as $secret) {
+            $environment[] = "export {$secret->variable}=" . self::quote($secret->isHidden() ? ThreadSecrets::placeholder($secret, $container) : (string) $secret->value);
+
+            foreach ($secret->also ?? [] as $also) {
+                $environment[] = "export {$also['variable']}=" . self::quote($also['value']);
+            }
+
+            array_push($hosts, ...$secret->hosts);
+        }
+
+        $hosts = array_values(array_unique($hosts));
+
+        if ($hosts !== []) {
+            // Node and Python bring their own list of trusted certificates.
+            $environment[] = 'export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-' . self::CERTIFICATE_FILE . '}"';
+            $environment[] = 'export SSL_CERT_FILE="${SSL_CERT_FILE:-' . self::SYSTEM_BUNDLE . '}" REQUESTS_CA_BUNDLE="${REQUESTS_CA_BUNDLE:-' . self::SYSTEM_BUNDLE . '}"';
+        }
+
+        [$recognised, $patterns] = self::recognisable($seenValues);
+
+        if ($patterns !== []) {
+            // Through the environment, so it counts in every repository and Yak writes nothing into a checkout.
+            $environment[] = 'export GIT_CONFIG_COUNT=$((${GIT_CONFIG_COUNT:-0} + 1))';
+            $environment[] = 'export "GIT_CONFIG_KEY_$((GIT_CONFIG_COUNT - 1))=core.hooksPath" "GIT_CONFIG_VALUE_$((GIT_CONFIG_COUNT - 1))=' . self::DIRECTORY . '/hooks"';
+            $environment[] = 'export PATH="' . self::DIRECTORY . '/bin:$PATH"';
+        }
+
+        $proxyHost = (string) parse_url($proxyUrl, PHP_URL_HOST);
+        $proxyPort = (int) (parse_url($proxyUrl, PHP_URL_PORT) ?? 80);
+        $hostLines = implode('', array_map(fn (string $host): string => "{$proxyHost} {$host} # yak-secrets\n", $hosts));
+        $files = [
+            'env' => implode("\n", $environment) . "\n",
+            'values.json' => json_encode($recognised, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE),
+            'patterns' => implode("\n", $patterns) . ($patterns === [] ? '' : "\n"),
+            'check-commits' => self::commitCheck(),
+        ];
+        $directory = self::DIRECTORY;
+        $script = "set -eu\numask 077\ninstall -d -m 0750 -o root -g yak {$directory}\n";
+
+        foreach ($files as $name => $content) {
+            // printf is a part of the shell, so no process list shows the content.
+            $script .= "printf %s '" . base64_encode($content) . "' | base64 -d > {$directory}/.new\nchgrp yak {$directory}/.new\nchmod 0640 {$directory}/.new\nmv -f {$directory}/.new {$directory}/{$name}\n";
+        }
+
+        $script .= "sed '/ # yak-secrets$/d' /etc/hosts > {$directory}/.hosts\nprintf %s '" . base64_encode($hostLines) . "' | base64 -d >> {$directory}/.hosts\ncat {$directory}/.hosts > /etc/hosts\nrm -f {$directory}/.hosts\n";
+
+        if ($hosts !== []) {
+            $rule = "OUTPUT -d {$proxyHost}/32 -p tcp --dport 443 -j DNAT --to-destination {$proxyHost}:{$proxyPort}";
+            $file = self::CERTIFICATE_FILE;
+            $script .= "iptables -w -t nat -C {$rule} 2>/dev/null || iptables -w -t nat -A {$rule}\n"
+                . "printf %s '" . base64_encode((string) $certificate . "\n") . "' | base64 -d > {$directory}/.ca\n"
+                . "if ! cmp -s {$directory}/.ca {$file} || ! grep -qF \"\$(sed -n 2p {$file})\" " . self::SYSTEM_BUNDLE . "; then install -m 0644 {$directory}/.ca {$file}; update-ca-certificates >/dev/null 2>&1; fi\nrm -f {$directory}/.ca\n";
+        }
+
+        if ($patterns !== []) {
+            $hooks = "{$directory}/hooks";
+
+            foreach (["{$directory}/bin" => ['git', self::git()], $hooks => ['pre-push', self::hook()]] as $folder => [$name, $content]) {
+                $script .= "install -d -m 0750 -o root -g yak {$folder}\nprintf %s '" . base64_encode($content) . "' | base64 -d > {$folder}/.new\nchgrp yak {$folder}/.new\nchmod 0750 {$folder}/.new\nmv -f {$folder}/.new {$folder}/{$name}\n";
+            }
+
+            $script .= 'for name in ' . implode(' ', self::OTHER_HOOKS) . "; do ln -sf pre-push {$hooks}/\$name; done\n";
+        }
+
+        return $script;
+    }
+
+    /**
+     * Stands in for every hook that a repository can have on the machine of a person, and runs the repository's own one.
+     * Before a push it checks the commits first: Git names each on a line of its own, and gives only zeros for a branch
+     * that the push deletes.
+     */
+    private static function hook(): string
+    {
+        $directory = self::DIRECTORY;
+
+        return <<<SH
+            #!/bin/sh
+            # Yak: stops a push of a commit that holds a key a person shared with this thread, and runs the repository's own hooks.
+            own="\$(GIT_CONFIG_COUNT=0 git rev-parse --git-path hooks)/\${0##*/}"
+            case "\$own" in /*) ;; *) own="./\$own" ;; esac
+            if [ "\${0##*/}" != pre-push ]; then
+                [ -x "\$own" ] || exit 0
+                exec "\$own" "\$@"
+            fi
+            pushed=\$(cat)
+            commits=\$(printf '%s\n' "\$pushed" | while read -r localRef commit remote; do case "\$commit" in *[!0]*) echo "\$commit" ;; esac; done)
+            [ -z "\$commits" ] || bash {$directory}/check-commits \$commits || exit 1
+            [ -x "\$own" ] && [ -z "\${YAK_SKIP_OWN_HOOK-}" ] || exit 0
+            # Git sends no line at all when there is nothing to push.
+            { [ -z "\$pushed" ] || printf '%s\n' "\$pushed"; } | "\$own" "\$@"
+
+            SH;
+    }
+
+    /**
+     * Goes before the real Git. Lefthook, pre-commit and Git LFS ask Git where the hooks are and write theirs there, so
+     * the commands that they ask with name the folder of the repository. Every other command keeps the folder that checks
+     * a push, also one that finds the real Git without this script. A push with --no-verify skips only the hook of the repository.
+     */
+    private static function git(): string
+    {
+        $directory = self::DIRECTORY;
+
+        return <<<BASH
+            #!/bin/bash
+            # Yak: tells an installer of hooks the folder of the repository, not the one that checks each push for a shared key.
+            all=("\$@")
+            while [ \$# -gt 0 ]; do
+                case "\$1" in
+                    -C | -c | --git-dir | --work-tree | --namespace | --config-env | --attr-source) shift 2 || break ;;
+                    -*) shift ;;
+                    *) break ;;
+                esac
+            done
+            case "\${1-}" in
+                config | rev-parse | lfs)
+                    for ((index = 0; index < \${GIT_CONFIG_COUNT:-0}; index++)); do
+                        value="GIT_CONFIG_VALUE_\$index"
+                        [ "\${!value-}" != {$directory}/hooks ] || export "GIT_CONFIG_KEY_\$index=yak.pushCheck"
+                    done ;;
+                push)
+                    # Only the repository's own hook can be skipped.
+                    kept=()
+                    for argument in "\${all[@]}"; do
+                        case "\$argument" in --no-veri*) export YAK_SKIP_OWN_HOOK=1 ;; *) kept+=("\$argument") ;; esac
+                    done
+                    all=("\${kept[@]}") ;;
+            esac
+            IFS=:
+            set -f
+            for folder in \$PATH; do
+                [ "\$folder" = {$directory}/bin ] || [ ! -x "\$folder/git" ] || exec "\$folder/git" "\${all[@]}"
+            done
+            echo 'git: command not found' >&2
+            exit 127
+
+            BASH;
+    }
+
+    /**
+     * Looks for a key in everything a push of the given commits, or of HEAD without any, would add: each new file as it is
+     * stored and each commit message. A diff would leave out what a repository marks as binary. A check that
+     * breaks off stops the push as well.
+     */
+    private static function commitCheck(): string
+    {
+        $patterns = self::DIRECTORY . '/patterns';
+        $found = self::KEY_IN_COMMIT;
+
+        return <<<BASH
+            [ -s {$patterns} ] || exit 0
+            result=\$(git rev-list --objects "\${@:-HEAD}" --not --remotes=origin | cut -d' ' -f1 | git cat-file --batch | grep -acFf {$patterns}; echo "\${PIPESTATUS[*]}")
+            case "\${result##*\$'\\n'}" in
+                '0 0 0 1') exit 0 ;;
+                '0 0 0 0') echo 'A commit holds a key that a person shared with this thread, so Yak does not push it. Take the key out of every commit first.' >&2; exit {$found} ;;
+                *) echo 'Yak could not check the commits for a shared key, so it does not push them.' >&2; exit 4 ;;
+            esac
+
+            BASH;
+    }
+
+    /**
+     * Whether a text holds one of the values, or a part of one that the push check knows, in any form.
+     *
+     * @param  list<string>  $values
+     */
+    public static function holdsAny(string $text, #[\SensitiveParameter] array $values): bool
+    {
+        return array_any(self::recognisable($values)[0], fn (string $form): bool => str_contains($text, $form));
+    }
+
+    /**
+     * The forms of the values the runner takes out of its output, and the lines the push guard looks for.
+     *
+     * @param  list<string>  $values
+     * @return array{0: list<string>, 1: list<string>}
+     */
+    private static function recognisable(#[\SensitiveParameter] array $values): array
+    {
+        $parts = array_values(array_unique(array_merge(...array_map(self::parts(...), $values))));
+        $forms = array_merge(...array_map(SecretRedactor::forms(...), [...$values, ...$parts]));
+        $forms = array_values(array_unique(array_filter($forms, self::isRecognisable(...))));
+        usort($forms, fn (string $first, string $second): int => strlen($second) <=> strlen($first));
+
+        return [$forms, $parts];
+    }
+
+    /**
+     * What identifies a value on one line, because the push check looks at one line at a time. A value of one line counts
+     * as it is. Of a file, such as a certificate or a kubeconfig, only the long parts that look random do: its other lines
+     * also stand in files that hold no key. A file without any counts line by line.
+     *
+     * shortcut: a short password in a file with long random parts is not found; shared on its own it is.
+     *
+     * @return list<string>
+     */
+    private static function parts(#[\SensitiveParameter] string $value): array
+    {
+        // JSON writes the lines of a private key as one, and a program that reads it shows them as they are.
+        $unescaped = strtr($value, ['\\n' => "\n", '\\r' => '', '\\/' => '/']);
+        $lines = preg_split('/\r\n?|\n/', trim($value)) ?: [];
+        $long = [];
+
+        if (str_contains(trim($unescaped), "\n")) {
+            preg_match_all('#[\w+/.-]{20,}={0,2}#', "{$value}\n{$unescaped}", $long);
+        }
+
+        $random = array_filter($long[0] ?? [], fn (string $part): bool => preg_match('/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)|^[a-f0-9]{32,}$/', $part) === 1);
+
+        return array_values(array_filter(array_map(trim(...), count($lines) === 1 || $random === [] ? [...$lines, ...$random] : $random), self::isRecognisable(...)));
+    }
+
+    private static function isRecognisable(#[\SensitiveParameter] string $text): bool
+    {
+        return strlen($text) >= (preg_match('/^[a-z]+$/i', $text) === 1 ? self::RECOGNISABLE_LETTERS : self::RECOGNISABLE_LENGTH);
+    }
+
+    /** escapeshellarg() drops characters that the server's locale does not know. */
+    private static function quote(#[\SensitiveParameter] string $value): string
+    {
+        return "'" . str_replace("'", "'\\''", $value) . "'";
+    }
+}

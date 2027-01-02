@@ -6,15 +6,16 @@ use App\Enums\ThreadStatus;
 use App\Models\SessionFile;
 use App\Models\Thread;
 use App\Services\SessionStore\SessionStore;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('yak:prune-session-store')]
-#[Description('Delete stored session files of threads closed past the retention window')]
+#[Description('Delete stored session files and shared keys of threads closed past the retention window')]
 class PruneSessionStoreCommand extends Command
 {
-    public function handle(SessionStore $store): int
+    public function handle(SessionStore $store, ThreadSecrets $secrets): int
     {
         $days = (int) config('yak.threads.session_retention_days');
         $pruned = 0;
@@ -30,6 +31,7 @@ class PruneSessionStoreCommand extends Command
                 }
             });
 
+        $secrets->forgetClosedBefore(now()->subDays($days));
         $this->components->info("Pruned the session files of {$pruned} thread(s) closed more than {$days} days ago.");
 
         return self::SUCCESS;

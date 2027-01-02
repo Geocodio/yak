@@ -4,6 +4,7 @@ namespace App\Mcp;
 
 use App\Models\Thread;
 use App\Services\Connections\ConnectionSensitivity;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use Illuminate\Support\Facades\Gate;
 
 /**
@@ -71,12 +72,17 @@ class ThreadTarget
     }
 
     /**
-     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first.
+     * Text of the calling thread goes into `$target`: the sensitive connections the caller read bind the target first, and
+     * a key that the target does not know stays out.
      *
      * @throws ToolRefused
      */
-    public static function carryFromCaller(ToolCaller $caller, Thread $target): void
+    public static function carryFromCaller(ToolCaller $caller, Thread $target, string $text = ''): void
     {
+        if ($caller->thread !== null && app(ThreadSecrets::class)->bringsUnknownKey($text, $caller->thread, $target)) {
+            throw new ToolRefused('The text holds a key that a person shared with this thread, and the other thread may not have it. Take the key out.');
+        }
+
         if ($caller->thread !== null && ! $caller->thread->is($target) && ! app(ConnectionSensitivity::class)->carryInto($target, $caller->thread, $caller->person, $caller->thread->runs()->max('id'))) {
             throw new ToolRefused('This thread read a sensitive connection, so its text may not go into that thread. Ask a person to do this from the thread page.');
         }

@@ -1,3 +1,4 @@
+import type { SecretRequest, SharedSecret } from './threadSecrets';
 import type { ThreadProject } from '@/types/projects';
 import type { StepView } from '@/components/activity/types';
 import type { Appearance, ModelFamily, PickerAccount } from '@/types/claudeAccounts';
@@ -500,6 +501,10 @@ export type ThreadPageData = {
     openPullRequestCount?: number;
     /** Web only: sign-in and sensitive-connection cards. */
     connectionRequests: ConnectionRequest[];
+    /** Web only: cards that ask a person for a key. */
+    secretRequests: SecretRequest[];
+    /** Web only: the keys the thread has now. */
+    secrets: SharedSecret[];
     /** Web only: the automation this thread proposed, or null. */
     automationCard: AutomationCard | null;
     /** Web only: the sidebar tab that holds this thread, or null while the list stays as it is. */

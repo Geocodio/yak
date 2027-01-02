@@ -27,6 +27,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
+use App\Models\ThreadSecret;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Models\YakTask;
@@ -35,6 +36,7 @@ use App\Services\CoOwner\OutsideText;
 use App\Services\Repositories\RepositoryPeople;
 use App\Services\Threads\ActionVia;
 use App\Services\Threads\Repos\ThreadsAwaitingRepository;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadStarter;
 use App\Services\Threads\ThreadTurns;
 use App\Services\Threads\TurnOrigin;
@@ -335,6 +337,64 @@ it('copies the named files before the first turn or the branch check, and starts
 
     expect(separateCardFor($broken, $this->person))->toMatchArray(['state' => 'started', 'files' => 0, 'missing' => ['plan.md (could not be copied)']]);
     Queue::assertPushed(RunYakJob::class, 2);
+});
+
+it('takes no key that Claude can see into a thread that does not know it', function () {
+    Storage::fake('artifacts');
+    $from = separateAsking($this->person);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id, 'value' => 'hunter/222!']);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id, 'variable' => 'OTHER_KEY', 'value' => 'hunter-222']);
+    Storage::disk('artifacts')->put('shared/plan.md', '# Plan');
+    Storage::disk('artifacts')->put('shared/setup.json', '{"password":"hunter\\/222!"}');
+    Artifact::factory()->shared('plan.md')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    Artifact::factory()->shared('setup.json')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+
+    $refused = separateStart($from, ['description' => 'Sign in with hunter/222!']);
+    expect($refused->isError)->toBeTrue()
+        ->and($refused->content)->toContain('a key that a person shared')->not->toContain('hunter')
+        ->and(separateStartedBy($from))->toBeNull();
+
+    expect(separateStart($from, ['files' => ['hunter-222.md', 'plan.md']], 'call-3')->isError)->toBeTrue('a name of a file can hold a key too');
+
+    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed\x00");
+    Artifact::factory()->shared('all.zip')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+    separateStart($from, ['files' => ['plan.md', 'setup.json', 'all.zip']], 'call-2');
+    separateRunCopy();
+
+    expect(separateStartedBy($from)->tasks()->sole()->attachments()->pluck('original_name')->all())->toBe(['plan.md'])
+        ->and(separateCardFor($from, $this->person)['missing'])->toBe(['setup.json (holds a key that a person shared with this thread)', 'all.zip (neither text nor a picture, so Yak cannot check it for the keys of this thread)']);
+});
+
+it('takes along only files that it can check from a thread with a key that Claude can see', function (string $content, bool $isCopied) {
+    $from = separateAsking($this->person);
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $from->id]);
+
+    expect(app(ThreadSecrets::class)->mayHideUnknownKey($content, $from, null))->toBe(! $isCopied);
+})->with([
+    'text' => ["# Plan\nÜber alles", true],
+    'an empty file' => ['', true],
+    'a picture' => [fn () => (string) base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='), true],
+    'a picture with a zip behind it' => [fn () => base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==') . "PK\x03\x04packedPK\x05\x06", false],
+    'a zip' => ["PK\x03\x04packed\x00", false],
+    'a RAR archive' => ["Rar!\x1a\x07\x01\x00", false],
+    'a PDF' => ["%PDF-1.7\n%\xe2\xe3\xcf\xd3\n", false],
+    'a PDF behind an empty line' => ["\n%PDF-1.7\n1 0 obj", false],
+    'bytes that look like an old kind of picture' => ["\x00\x00\x10\x10" . str_repeat("\xff", 40), false],
+    'text about a PDF' => ['The file starts with %PDF.', true],
+    'a PDF of plain signs' => ["%PDF-1.7\n1 0 obj", false],
+]);
+
+it('copies a packed file from a thread without a key that Claude can see', function () {
+    Storage::fake('artifacts');
+    $from = separateAsking($this->person);
+    ThreadSecret::factory()->create(['root_thread_id' => $from->id]);
+    Storage::disk('artifacts')->put('shared/all.zip', "PK\x03\x04packed");
+    Artifact::factory()->shared('all.zip')->create(['yak_task_id' => $from->tasks()->sole()->id]);
+
+    separateStart($from, ['files' => ['all.zip']]);
+    separateRunCopy();
+
+    expect(separateCardFor($from, $this->person))->toMatchArray(['files' => 1, 'missing' => []]);
 });
 
 it('lets the reaper start a thread whose start was lost, without the files that were not copied', function () {

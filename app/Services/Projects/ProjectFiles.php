@@ -17,6 +17,7 @@ use App\Models\YakTask;
 use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
+use App\Services\Threads\Secrets\ThreadSecrets;
 use App\Services\Threads\ThreadActions;
 use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,7 +36,7 @@ class ProjectFiles
 
     public const string NAME_PATTERN = '/^[A-Za-z0-9_][A-Za-z0-9._ -]*$/';
 
-    public function __construct(private readonly RepositoryPeople $people, private readonly ThreadActions $actions, private readonly ConnectionAccess $connectionAccess, private readonly ConnectionSensitivity $sensitivity) {}
+    public function __construct(private readonly RepositoryPeople $people, private readonly ThreadActions $actions, private readonly ConnectionAccess $connectionAccess, private readonly ConnectionSensitivity $sensitivity, private readonly ThreadSecrets $secrets) {}
 
     /**
      * Puts a shared file of the thread into its project, as a new file or as the next version of the one it has there.
@@ -45,13 +46,17 @@ class ProjectFiles
      * @param  bool  $isQuiet  leaves out the line in the conversation, because the page says it already
      * @return array{file: ProjectFile, outcome: 'added'|'updated'|'unchanged'|'kept_both'}
      *
-     * @throws ThreadActionRefused when the thread has no project, or the project is full
+     * @throws ThreadActionRefused when the thread has no project, the project is full, or the file can hold a key of the thread
      */
     public function give(Thread $thread, Artifact $artifact, bool $knowsLatest = true, ?User $by = null, bool $isQuiet = false): array
     {
         $root = $thread->rootThread();
         $path = Storage::disk('artifacts')->path((string) $artifact->disk_path);
         $hash = is_file($path) ? (string) hash_file('sha256', $path) : throw ThreadActionRefused::because('file_missing', "{$artifact->filename} is not in the shared folder.");
+
+        if (($reason = $this->keyReason($thread, $artifact, $path)) !== null) {
+            throw ThreadActionRefused::because('file_holds_key', "{$artifact->filename} stays in this thread: {$reason}.");
+        }
 
         $given = DB::transaction(function () use ($thread, $root, $artifact, $knowsLatest, $by, $path, $hash): array {
             // The lock on the thread comes first, as in a move, so a thread that turns private meanwhile gives nothing.
@@ -132,10 +137,30 @@ class ProjectFiles
             // `withdraw` can have brought the given version back under a new number. The thread did not change it, and must still hear of that number.
             $isUnchanged = $given === null ? $use->file?->versions->where('version', '>', $use->given_version)->contains('hash', $hash) : $given->hash === $hash;
 
-            if (! $isUnchanged) {
+            if (! $isUnchanged && $this->keyReason($thread, $use->artifact, $path) === null) {
                 $this->give($thread, $use->artifact, knowsLatest: false);
             }
         }
+    }
+
+    /**
+     * Why the file must not leave the thread. The other threads of the project do not know its keys, so they would neither
+     * hide one nor stop a push of it. The name counts too: it is in the prompt of each of those threads.
+     */
+    private function keyReason(Thread $thread, Artifact $artifact, string $path): ?string
+    {
+        // A file can be large, so it is read only when there is a key to look for.
+        if ($this->secrets->seenValues($thread) === []) {
+            return null;
+        }
+
+        $content = (string) file_get_contents($path);
+
+        return match (true) {
+            $this->secrets->bringsUnknownKey("{$artifact->filename}\n{$content}", $thread, null) => 'it holds a key that a person shared with this thread',
+            $this->secrets->mayHideUnknownKey($content, $thread, null) => 'it is neither text nor a picture, so Yak cannot check it for the keys of this thread',
+            default => null,
+        };
     }
 
     /**

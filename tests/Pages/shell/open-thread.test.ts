@@ -118,6 +118,35 @@ for (const [name, open] of [['a click', (row: Locator) => row.click()], ['the ke
     });
 }
 
+test('news for the page that is left does not keep the opening page away', async ({ yak, page, live }) => {
+    let showOpeningPage = (): void => {};
+    const held = new Promise<void>((resolve) => (showOpeningPage = resolve));
+    await page.route('**/Opening-*.js', async (route) => {
+        await held;
+        await route.fallback();
+    });
+    const { title, row } = await openList(yak, page, (props) => {
+        props.myPullRequests = { state: 'ready', data: [], updatedAt: null, error: null };
+    });
+    await expect.poll(() => live.hasSubscriber('private-user.1')).toBe(true);
+    await page.evaluate(() => {
+        document.addEventListener('inertia:before', (event) => {
+            if ((event as CustomEvent<{ visit: { async: boolean } }>).detail.visit.async) {
+                document.body.dataset.askedAgain = 'yes';
+            }
+        });
+    });
+
+    await row.click();
+    live.send('private-user.1', 'remote.changed', { props: ['myPullRequests'] });
+    await expect(page.locator('body')).toHaveAttribute('data-asked-again');
+    showOpeningPage();
+
+    await expect(page.getByTestId('thread-opening').getByRole('heading')).toHaveText(title);
+    // The visit of the page itself is the only one.
+    expect(yak.sentTo('GET', '/threads/new')).toHaveLength(1);
+});
+
 for (const [name, failure] of [['a server error', { status: 500, body: 'Server Error' }], ['a lost connection', null]] as const) {
     test(`${name} shows on the opening page, and Retry opens the thread`, async ({ yak, page }) => {
         const { title, answer, row } = await openList(yak, page);

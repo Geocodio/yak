@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-const ProjectRoadmapController = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+const ProjectRoadmapController = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: ProjectRoadmapController.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ ProjectRoadmapController.definition = {
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-ProjectRoadmapController.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
+ProjectRoadmapController.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -52,7 +52,7 @@ ProjectRoadmapController.url = (args: { project: string | number | { public_id: 
 * @see app/Http/Controllers/Projects/ProjectRoadmapController.php:39
 * @route '/projects/{project}/roadmap'
 */
-ProjectRoadmapController.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+ProjectRoadmapController.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: ProjectRoadmapController.url(args, options),
     method: 'post',
 })

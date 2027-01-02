@@ -11,6 +11,7 @@ use App\Models\ThreadAccessRequest;
 use App\Models\ThreadConnectionRequest;
 use App\Models\ThreadDecision;
 use App\Models\ThreadPlan;
+use App\Models\ThreadSecretRequest;
 use App\Models\User;
 use App\Services\Push\Widgets\WidgetReloads;
 use Illuminate\Support\Facades\Cache;
@@ -105,6 +106,7 @@ it('schedules a check for each other input of the needs-you rows', function (str
     'access request' => [ThreadAccessRequest::class, 'thread_id'],
     'plan' => [ThreadPlan::class, 'thread_id'],
     'connection request' => [ThreadConnectionRequest::class, 'thread_id'],
+    'request for a key' => [ThreadSecretRequest::class, 'thread_id'],
     'decision' => [ThreadDecision::class, 'thread_id'],
     'stack message' => [StackThreadMessage::class, 'from_thread_id'],
 ]);

@@ -1,14 +1,14 @@
 import type { SettingsNavSection } from '@geocodio/console-ui';
-import { Activity, BarChart3, Bell, Bot, Code2, Database, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Video as VideoIcon } from 'lucide-react';
+import { Activity, BarChart3, Bell, Bot, Code2, Database, DollarSign, FileText, Gauge, GitPullRequestArrow, Heart, IdCard, Inbox, KeyRound, MessageSquare, MonitorSmartphone, Palette, Plug, Puzzle, Rocket, ScrollText, SlidersHorizontal, Type, User, Users, Vault, Video as VideoIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { analytics, channels, costs, deployments, health, prompts, prReviews, repos, skills, system, usage } from '@/routes';
 import { index as connections } from '@/routes/connections';
 import { edit as profileEdit } from '@/routes/profile';
-import { agentsMd, claudeAccounts, datasetLogins, devices, limits, look, notifications, people, prReview, sshKeys, video } from '@/routes/settings';
+import { agentsMd, claudeAccounts, datasetLogins, devices, limits, look, notifications, onePassword, people, prReview, sshKeys, video } from '@/routes/settings';
 import { show as automations } from '@/routes/settings/automations';
 import { log as threadLog } from '@/routes/threads';
 
-export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'dataset-logins' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
+export type SettingsSlug = 'profile' | 'look' | 'notifications' | 'claude-accounts' | 'devices' | 'ssh-keys' | '1password' | 'agents-md' | 'prompts' | 'skills' | 'connections' | 'video' | 'repositories' | 'pr-reviews' | 'pr-review' | 'deployments' | 'people' | 'channels' | 'limits' | 'dataset-logins' | 'automations' | 'analytics' | 'costs' | 'usage' | 'health' | 'system' | 'thread-log';
 
 const icon = (component: typeof User) => createElement(component, { size: 15 });
 
@@ -96,6 +96,14 @@ export const SETTINGS_SECTIONS: SettingsNavSection[] = [
                     { id: 'ssh-extra-heading', label: 'Extra keys' },
                     { id: 'ssh-config-heading', label: 'Set up your computer', keywords: ['config'] },
                 ],
+            },
+            {
+                slug: '1password',
+                href: onePassword.url(),
+                label: '1Password',
+                icon: icon(Vault),
+                description: 'The vault Yak may ask you for keys from.',
+                keywords: ['key', 'secret', 'password', 'token', 'vault', 'credentials'],
             },
         ],
     },

@@ -15,6 +15,7 @@ use App\Models\YakTask;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\Repos\CommitAuthor;
 use App\Services\Threads\Repos\ThreadRepositoryBranches;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Support\LocalLinkFiles;
 use App\Support\SecretFilePatterns;
@@ -137,7 +138,7 @@ class ThreadRepositoryPullRequests
                 $row->forceFill(['branch' => ThreadRepositoryBranches::extraBranchFor($thread)])->save();
             }
 
-            $push = $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
+            $push = app(SecretPushGuard::class)->refusal($thread, fn (array $arguments) => $this->git($thread, $row, $arguments)) ?? $this->git($thread, $row, ['push', 'origin', "HEAD:refs/heads/{$row->branch}"]);
         }, $row->repo);
 
         if ($push === null) {

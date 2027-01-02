@@ -14,6 +14,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\WipPreserver;
 use Illuminate\Support\Facades\Cache;
@@ -60,6 +61,39 @@ test('waking a stopped sandbox starts it, drops the old runner and queues the de
         ->and($thread->fresh()->runner_state)->toBe(RunnerState::None)
         ->and($thread->fresh()->place_taken_at)->toBeNull();
     Queue::assertPushed(StartThreadPreviewJob::class);
+});
+
+test('ensure awake gives a sandbox its shared keys back, also when no turn follows', function () {
+    Queue::fake();
+    $thread = Thread::factory()->stopped()->create(['runner_state' => RunnerState::Idle]);
+    $stateAtWrite = null;
+    app()->instance(SandboxSecrets::class, $secrets = Mockery::mock(SandboxSecrets::class));
+    $secrets->shouldReceive('ensure')->once()->andReturnUsing(function (Thread $woken) use (&$stateAtWrite): void {
+        $stateAtWrite = $woken->fresh()?->sandbox_state;
+    });
+
+    app(ThreadSandbox::class)->ensureAwake($thread);
+
+    expect($stateAtWrite)->toBe(ThreadSandboxState::Running);
+});
+
+test('a sandbox gets its shared keys back before its last work is pushed', function () {
+    $thread = Thread::factory()->stopped()->create(['runner_state' => RunnerState::None]);
+    $order = [];
+    app()->instance(SandboxSecrets::class, $secrets = Mockery::mock(SandboxSecrets::class));
+    $secrets->shouldReceive('ensure')->andReturnUsing(function () use (&$order): void {
+        $order[] = 'keys';
+    });
+    app()->instance(WipPreserver::class, $wip = Mockery::mock(WipPreserver::class));
+    $wip->shouldReceive('preserveAll')->once()->andReturnUsing(function () use (&$order): bool {
+        $order[] = 'push';
+
+        return false;
+    });
+
+    app(ThreadSandbox::class)->destroy($thread);
+
+    expect($order)->toBe(['keys', 'push']);
 });
 
 test('a wake sends nothing when the sandbox is awake, starting or already being woken', function (ThreadSandboxState $state, bool $isLocked, array $expected) {

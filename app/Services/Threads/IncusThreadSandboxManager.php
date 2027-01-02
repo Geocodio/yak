@@ -17,6 +17,7 @@ use App\Services\IncusSandboxManager;
 use App\Services\Sandboxes\SandboxServers;
 use App\Services\Ssh\SandboxShellUser;
 use App\Services\Threads\Contracts\SandboxManager;
+use App\Services\Threads\Secrets\SandboxSecrets;
 use Closure;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Database\Eloquent\Builder;
@@ -228,6 +229,7 @@ class IncusThreadSandboxManager implements SandboxManager
             $this->taskSandboxes->removePrivateAccess($container);
         }
 
+        SandboxSecrets::forget($thread);
         $result = Process::timeout(self::creationSeconds($container))->run(['incus', 'start', $container]);
 
         if ($result->failed() && ! str_contains(strtolower($result->errorOutput()), 'already running')) {

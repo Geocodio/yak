@@ -4,7 +4,7 @@ import { queryParams, type RouteQueryOptions, type RouteDefinition, applyUrlDefa
 * @see app/Http/Controllers/Projects/ProjectStateController.php:40
 * @route '/projects/{project}/open/undo'
 */
-export const undo = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+export const undo = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })
@@ -19,7 +19,7 @@ undo.definition = {
 * @see app/Http/Controllers/Projects/ProjectStateController.php:40
 * @route '/projects/{project}/open/undo'
 */
-undo.url = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions) => {
+undo.url = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions) => {
     if (typeof args === 'string' || typeof args === 'number') {
         args = { project: args }
     }
@@ -52,7 +52,7 @@ undo.url = (args: { project: string | number | { public_id: string | number } } 
 * @see app/Http/Controllers/Projects/ProjectStateController.php:40
 * @route '/projects/{project}/open/undo'
 */
-undo.post = (args: { project: string | number | { public_id: string | number } } | [project: string | number | { public_id: string | number } ] | string | number | { public_id: string | number }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
+undo.post = (args: { project: string | { public_id: string } } | [project: string | { public_id: string } ] | string | { public_id: string }, options?: RouteQueryOptions): RouteDefinition<'post'> => ({
     url: undo.url(args, options),
     method: 'post',
 })

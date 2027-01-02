@@ -222,3 +222,8 @@ it('asks for the tests of the change and leaves the whole suite to CI', function
     'with CI' => ['github_actions', 'Leave the whole test suite to CI.'],
     'without CI' => ['none', 'This repository has no CI, so run its whole test suite too.'],
 ]);
+
+it('names the tool for a key only where Claude has it', function () {
+    expect(tasksG5System())->toContain('NO SECRETS')->not->toContain('request_secret')
+        ->and(tasksG5System(thread: new Thread))->toContain('call `request_secret`');
+});

@@ -63,6 +63,7 @@ export default defineConfig({
             { slug: 'docs/previews' },
             { slug: 'docs/teleport' },
             { slug: 'docs/ssh' },
+            { slug: 'docs/keys' },
             { slug: 'docs/cli' },
             { slug: 'docs/claude-accounts' },
             { slug: 'docs/notifications' },

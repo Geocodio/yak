@@ -321,7 +321,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(!isIdea && canOpenPanes() ? [{ key: 'pane-window', label: 'Open in its own window', icon: <AppWindowMac size={14} />, submenu: [{ id: 'overview', label: 'Overview' }, ...dockPanels].map(({ id, label }) => ({ key: id, label, onSelect: () => openPaneWindow(thread.id, id), testId: `thread-menu-pane-window-${id}` })), testId: 'thread-menu-pane-window' }] : []),
         ],
         [
-            ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length, showAllowed)] : []),
+            ...(allowed.isShown ? [allowedMenuItem(allowed.allowances.length + allowed.secrets.length, showAllowed)] : []),
             ...(canDrive && isOpen && hasPullRequestFamily && pullRequest !== null ? [{ key: 'record', label: isRecording ? 'Recording walkthrough' : 'Record walkthrough', icon: <Video size={14} />, disabled: isRecording || thread.runnerState === 'busy', onSelect: () => requestWalkthrough(thread.id, 'record_walkthrough', false), testId: 'record-walkthrough' }] : []),
             ...(idea !== undefined && canDrive && !(isIdea && isDesktop) ? [{ key: 'rest', label: 'Let it rest', icon: <Moon size={14} />, onSelect: () => setIsPickingRest(true), testId: 'thread-menu-rest' }] : []),
             ...(threadActions.canRequestReview ? [{ key: 'request-review', label: 'Ask Yak to check', icon: <MessageSquareCode size={14} />, onSelect: () => setConfirming('requestReview'), testId: 'thread-menu-request-review' }] : []),

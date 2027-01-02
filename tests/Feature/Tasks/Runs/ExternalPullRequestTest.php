@@ -8,6 +8,8 @@ use App\Jobs\ProcessCIResultJob;
 use App\Models\GitHubInstallationToken;
 use App\Models\PrReview;
 use App\Models\Repository;
+use App\Models\Thread;
+use App\Models\ThreadSecret;
 use App\Models\YakTask;
 use Illuminate\Contracts\Process\ProcessResult;
 use Illuminate\Http\Client\Request;
@@ -138,6 +140,16 @@ test('a git failure fails the task with a written reply that keeps git output of
     'the fetch fails' => [["git fetch origin 'feature/warnings'" => 'fatal: raw fetch stderr'], "couldn't update the branch", 'raw fetch stderr', 0],
     'the push is rejected' => [['git push' => '! [rejected] raw stderr'], 'GitHub rejected the push', 'raw stderr', 1],
 ]);
+
+test('a key that Claude could see is not pushed onto the branch of a person', function () {
+    Thread::created(fn (Thread $thread) => ThreadSecret::factory()->visible()->create(['root_thread_id' => $thread->id]));
+    $sandbox = (new FakeSandboxManager)->failCommand('yak-check-commits', 'raw stderr', 3);
+
+    $task = tasksG4FinishExternal(tasksG4ExternalTask(), $sandbox, "## What changed in this run\n\nDid it.");
+
+    expect($sandbox->commandsMatching('git push'))->toBe([])->and($task->status)->toBe(TaskStatus::Failed);
+    Http::assertSent(fn (Request $request): bool => tasksG4BodyHas($request, 'may hold a key') && ! tasksG4BodyHas($request, 'raw stderr'));
+});
 
 test('a rebase conflict aborts the rebase, and a failed fetch is logged with its error', function () {
     Log::spy()->shouldReceive('channel')->andReturnSelf();

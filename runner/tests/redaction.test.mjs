@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRedactor } from '../lib/redaction.mjs';
+import { mkdtempSync, renameSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRedactor, createSharedSecretsReader } from '../lib/redaction.mjs';
 import { SECRET } from './helpers/fake-sdk.mjs';
 
 const delta = (index, text) => ({ type: 'stream_event', event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text } } });
@@ -30,4 +33,18 @@ test('it flushes held text on content_block_stop and message_stop', () => {
   assert.equal(rest.length, 1);
   assert.equal(rest[0].event.delta.text, SECRET.slice(0, 3));
   assert.deepEqual(redactor.flushHeld(stop), []);
+});
+
+test('it reads the shared keys when the file changes and keeps a removed one', () => {
+  const path = join(mkdtempSync(join(tmpdir(), 'yak-secrets-')), 'values.json');
+  const save = (text) => { writeFileSync(`${path}.new`, text); renameSync(`${path}.new`, path); };
+  const read = createSharedSecretsReader(path);
+  assert.equal(read(), null);
+  save(JSON.stringify(['short-key-1', 'a-much-longer-key-2']));
+  assert.deepEqual(read(), ['a-much-longer-key-2', 'short-key-1']);
+  assert.equal(read(), null);
+  save('[]');
+  assert.deepEqual(read(), ['a-much-longer-key-2', 'short-key-1']);
+  save('not json');
+  assert.equal(read(), null);
 });

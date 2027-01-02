@@ -9,6 +9,7 @@ use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadVisibility;
 use App\Enums\TurnState;
 use App\Exceptions\SandboxServerUnreachable;
+use App\Exceptions\ThreadActionRefused;
 use App\Jobs\AfterTurn\CollectTurnArtifactsJob;
 use App\Jobs\Projects\DeliverProjectFilesJob;
 use App\Models\ActionRun;
@@ -23,6 +24,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadConnectionUse;
 use App\Models\ThreadEvent;
+use App\Models\ThreadSecret;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Projects\ProjectFiles;
@@ -146,6 +148,27 @@ it('gives a file to the project, says so in the conversation, and follows its la
 it('explains a file it cannot take', function (?string $name, string $sentence): void {
     expect(givesFile($this->giver, (string) $name))->toContain($sentence);
 })->with([['../secret', 'not a path'], ['missing.md', 'There is no missing.md']]);
+
+it('keeps a file that can hold a key of the thread out of the project, and still takes the others', function (): void {
+    sharedByThread($this->giver, 'env.md', 'no key yet');
+    sharedByThread($this->giver, 'plan.md', 'one');
+    givesFile($this->giver, 'env.md');
+    givesFile($this->giver, 'plan.md');
+    ThreadSecret::factory()->visible()->create(['root_thread_id' => $this->giver->id, 'value' => 'hunter222!']);
+
+    sharedByThread($this->giver, 'login.md', 'Log in with hunter222!');
+    sharedByThread($this->giver, 'login.zip', "PK\x03\x04\0");
+    sharedByThread($this->giver, 'login-hunter222!.md', 'no key in here');
+    expect(givesFile($this->giver, 'login.md'))->toContain('holds a key')
+        ->and(givesFile($this->giver, 'login.zip'))->toContain('cannot check it');
+    expect(fn () => $this->files->give($this->giver, Artifact::query()->where('filename', 'login-hunter222!.md')->sole()))->toThrow(ThreadActionRefused::class, 'holds a key');
+
+    sharedByThread($this->giver, 'env.md', 'KEY=hunter222!');
+    sharedByThread($this->giver, 'plan.md', 'two');
+    $this->files->followThread($this->giver);
+
+    expect($this->project->files()->orderBy('id')->pluck('current_version', 'name')->all())->toBe(['env.md' => 1, 'plan.md' => 2]);
+});
 
 it('has nobody to share with outside a project', function (): void {
     $this->giver->update(['project_id' => null]);

@@ -1,6 +1,29 @@
+import { readFileSync, statSync } from 'node:fs';
+
 const DELTA_FIELDS = ['text', 'thinking', 'partial_json'];
 
-export function createRedactor(secrets) {
+// The keys people shared with the thread, as Yak writes them next to the variables. Returns null while the file is the
+// one it read last. A key that leaves the file stays in the list: Claude can still repeat it in this session.
+export function createSharedSecretsReader(path = '/run/yak-secrets/values.json') {
+  let version = null;
+  const known = new Set();
+  return () => {
+    try {
+      const { mtimeMs, ino } = statSync(path);
+      if (version === `${ino}:${mtimeMs}`) return null;
+      const values = JSON.parse(readFileSync(path, 'utf8'));
+      version = `${ino}:${mtimeMs}`;
+      for (const value of Array.isArray(values) ? values : []) if (typeof value === 'string' && value !== '') known.add(value);
+      return [...known].sort((first, second) => second.length - first.length);
+    } catch {
+      return null;
+    }
+  };
+}
+
+export function createRedactor(initialSecrets) {
+  let secrets = initialSecrets;
+  const setSecrets = (next) => { secrets = next; };
   // Text withheld from partial deltas because it could be the start of a secret, by block and field.
   const held = new Map();
   const redactText = (text) => secrets.reduce((result, secret) => result.split(secret).join('[redacted]'), text);
@@ -38,5 +61,5 @@ export function createRedactor(secrets) {
     return lines;
   };
 
-  return { redactText, withholdDelta, flushHeld };
+  return { setSecrets, redactText, withholdDelta, flushHeld };
 }

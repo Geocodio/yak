@@ -28,6 +28,7 @@ use App\Services\TaskMetricsAccumulator;
 use App\Services\Telemetry\RunRecorder;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
+use App\Services\Threads\Secrets\SecretPushGuard;
 use App\Services\Threads\ThreadPublishGuard;
 use App\Services\YakPersonality;
 use Illuminate\Support\Facades\Log;
@@ -176,7 +177,8 @@ trait FinishesAgentRuns
                 $this->pushOntoExternalBranch($shell, $container, $repository, $this->task->branch_name);
             } else {
                 ThreadPublishGuard::publish($this->task->thread, function () use ($shell, $container, $workspacePath): void {
-                    $pushResult = $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 300);
+                    $pushResult = app(SecretPushGuard::class)->refusalInShell($this->task->thread, $shell, $container, $workspacePath, $this->task->branch_name)
+                        ?? $shell->run($container, "cd {$workspacePath} && git push origin {$this->task->branch_name}", timeout: 300);
 
                     if ($pushResult->exitCode() !== 0) {
                         throw new \RuntimeException("Git push failed in sandbox: {$pushResult->errorOutput()}");
