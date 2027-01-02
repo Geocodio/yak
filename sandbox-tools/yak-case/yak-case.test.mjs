@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createRunner, cut, fill, namesIn } from './yak-case.mjs';
 
 const workspace = mkdtempSync(join(tmpdir(), 'yak-case-test-'));
@@ -91,6 +93,32 @@ test('a case is right again after the data was changed by hand', async () => {
 
     assert.equal(first.output, 'first\nmore');
     assert.equal(second.output, 'first\nmore');
+});
+
+test('a case that was right in a try is right again when Yak saves the data after it', () => {
+    const tool = (words, input) => spawnSync(process.execPath, [fileURLToPath(new URL('./yak-case.mjs', import.meta.url)), ...words], { input: JSON.stringify(input), encoding: 'utf8' });
+    const directory = mkdtempSync(join(workspace, 'try-'));
+    const config = { url: 'http://localhost:1', workspace: directory, script: '', timeoutSeconds: 30 };
+    // The folder stands for a row with a unique value: it cannot be made twice.
+    const unique = { ...definition, name: 'Remove a key', setup: 'mkdir data/key', command: 'ls data', expect: ['key'] };
+    const plan = { save: 'mkdir -p data && rm -rf saved && cp -r data saved', restore: 'rm -rf data && cp -r saved data', cases: [unique] };
+    const file = join(directory, 'plan.json');
+    writeFileSync(file, JSON.stringify(plan));
+
+    try {
+        tool(['config'], config);
+
+        // Claude tries a plan more than once while it corrects it.
+        for (const time of ['first', 'second']) {
+            const tried = tool(['try', file]);
+            assert.equal(tried.status, 0, `${time} try: ${tried.stdout}${tried.stderr}`);
+        }
+
+        assert.match(tool(['run'], { ...config, ...plan, action: 'save' }).stdout, /"ok":true/);
+        assert.match(tool(['run'], { ...config, ...plan, action: 'prove', case: unique }).stdout, /"ok":true/);
+    } finally {
+        ['/tmp/yak-case.json', '/tmp/yak-case-tried.json'].forEach((path) => rmSync(path, { force: true }));
+    }
 });
 
 test('a command that does not print the text is wrong on the branch and only recorded on the old code', async () => {

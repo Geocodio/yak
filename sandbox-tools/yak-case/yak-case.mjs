@@ -11,6 +11,8 @@ const MARKER = '@@yak-case-result@@';
 const OUTPUT_LIMIT = 24_000;
 const SESSION = 'yak-case';
 const CONFIG = '/tmp/yak-case.json';
+/** The restore command of the last `try`, whose cases left their data in the app. */
+const TRIED = '/tmp/yak-case-tried.json';
 
 /** Puts the values that the setup printed in the place of `{{name}}`. */
 export function fill(value, names) {
@@ -214,6 +216,8 @@ export function createRunner({ url, workspace, save, restore, script, timeoutSec
     return {
         ran,
         save: () => shell(save, { isShown: false }),
+        // It may fail: a plan with a wrong restore command must be possible to correct.
+        undo: (command) => shell(command, { isShown: false, mayFail: true }),
         run,
         close: () => spawnSync(browser[0], [...browser.slice(1), '--session', SESSION, 'close'], { timeout: 10_000 }),
     };
@@ -224,6 +228,11 @@ async function answer(input) {
 
     try {
         if (input.action === 'save') {
+            // Otherwise the data of a tried case becomes the start of every case, and its setup finds its own rows.
+            if (existsSync(TRIED)) {
+                runner.undo(JSON.parse(readFileSync(TRIED, 'utf8')));
+            }
+
             runner.save();
 
             return { ok: true, ran: [] };
@@ -249,6 +258,9 @@ async function tryPlan(path) {
         console.log(`The save command failed: ${saved.error}`);
         process.exit(1);
     }
+
+    // Before the first case, so a try that is stopped halfway is undone too.
+    writeFileSync(TRIED, JSON.stringify(input.restore));
 
     for (const row of plan.cases ?? []) {
         const definition = { setup: '', sign_in: [], steps: [], expect: [], runs: 1, ...row };
