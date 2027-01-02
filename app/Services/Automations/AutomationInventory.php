@@ -79,23 +79,23 @@ class AutomationInventory
 
     /**
      * The new owner of a conversation did not choose who reads it: the earlier one did. So after a handover it names only the
-     * connections and automations that everybody who can read it may see.
+     * repositories, connections and automations that everybody who can read it may see.
      *
      * @param  Inventory  $inventory
      * @return Inventory
      */
     private function openToReadersOfHandedOver(Thread $thread, array $inventory): array
     {
-        $keyOf = fn (array $automation): array => [$automation['name'], $automation['trigger'], $automation['is_active']];
-
         if ($thread->rootThread()->former_owner_ids === null) {
             return $inventory;
         }
 
         foreach (app(ThreadAccess::class)->peopleWhoCanSee($thread)->get() as $person) {
             $theirs = $this->for($person);
-            $inventory['connections'] = array_values(array_filter($inventory['connections'], fn (array $connection): bool => in_array($connection['slug'], array_column($theirs['connections'], 'slug'), true)));
-            $inventory['automations'] = array_values(array_filter($inventory['automations'], fn (array $automation): bool => in_array($keyOf($automation), array_map($keyOf, $theirs['automations']), true)));
+            // An entry differs when it names a repository that they cannot open, so it goes as a whole.
+            $inventory['repositories'] = array_values(array_filter($inventory['repositories'], fn (array $entry): bool => in_array($entry, $theirs['repositories'], true)));
+            $inventory['connections'] = array_values(array_filter($inventory['connections'], fn (array $entry): bool => in_array($entry, $theirs['connections'], true)));
+            $inventory['automations'] = array_values(array_filter($inventory['automations'], fn (array $entry): bool => in_array($entry, $theirs['automations'], true)));
         }
 
         return $inventory;

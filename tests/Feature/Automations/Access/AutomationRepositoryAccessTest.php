@@ -505,6 +505,19 @@ it('keeps private threads, events and conversations from the people who cannot o
 
             expect(AutomationEvent::query()->count())->toBe(0)->and(AutomationRun::query()->sole()->repository)->toBe('acme/unread');
         },
+        'names in a handed over conversation only the repositories that everybody who reads it can open' => function (): void {
+            ($this->automation)($this->jane, ['name' => 'Watch the closed one', 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);
+            $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'is_automation_setup' => true]);
+            $run = TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open', 'author_user_id' => $this->jane->id])->id, 'thread_id' => $thread->id]);
+            ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+            $answer = fn (): string => app(AutomationInventoryHandler::class)->handle($thread->refresh(), [])->content;
+
+            expect($answer())->toContain('acme/secret')->toContain('Watch the closed one');
+
+            $thread->update(['former_owner_ids' => [$this->priya->id]]);
+
+            expect($answer())->toContain('acme/open')->not->toContain('acme/secret')->not->toContain('Watch the closed one');
+        },
         'names in a conversation only the repositories that everyone who asked there can open' => function (): void {
             ($this->automation)($this->jane, ['name' => 'Watch the closed one', 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);
             $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'is_automation_setup' => true]);
