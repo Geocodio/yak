@@ -4,11 +4,13 @@ use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DestroyDeploymentJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\ReportPreviewFailureJob;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\DeploymentLog;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
+use App\Services\DeploymentGitHubSync;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Process;
 
@@ -46,6 +48,7 @@ it('hibernates a running preview once it is idle past its limit', function (?arr
     $this->mock(DeploymentContainerManager::class)->shouldReceive('stop')
         ->times($expected === DeploymentStatus::Hibernated ? 1 : 0)
         ->with(Mockery::on(fn ($d): bool => $d->id === $deployment->id));
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync')->times($expected === DeploymentStatus::Hibernated ? 1 : 0);
 
     (new HibernateIdleDeploymentsJob)->handle(app(DeploymentContainerManager::class));
 
@@ -56,6 +59,21 @@ it('hibernates a running preview once it is idle past its limit', function (?arr
     'long-lived within its longer limit' => [[null], 30, DeploymentStatus::Running],
     'long-lived past its own limit' => [[720], 800, DeploymentStatus::Hibernated],
     'own limit shorter than the general one' => [[5], 10, DeploymentStatus::Hibernated],
+]);
+
+it('writes nothing over a preview that moved on while its container was stopped', function (DeploymentStatus $status) {
+    $deployment = BranchDeployment::factory()->running()->create(['last_accessed_at' => now()->subMinutes(20)]);
+    $this->mock(DeploymentContainerManager::class)->shouldReceive('stop')->once()
+        ->andReturnUsing(fn () => BranchDeployment::query()->whereKey($deployment->id)->update(['status' => $status->value]));
+    $this->mock(DeploymentGitHubSync::class)->shouldNotReceive('sync');
+
+    (new HibernateIdleDeploymentsJob)->handle(app(DeploymentContainerManager::class));
+
+    expect($deployment->fresh()->status)->toBe($status);
+})->with([
+    'being destroyed' => DeploymentStatus::Destroying,
+    'destroyed' => DeploymentStatus::Destroyed,
+    'being rebuilt' => DeploymentStatus::Starting,
 ]);
 
 it('stops only previews that run', function () {
@@ -168,4 +186,15 @@ it('ignores old running and sleeping previews', function () {
     infraWatch();
 
     Bus::assertNotDispatched(DestroyDeploymentJob::class);
+});
+
+it('reports a stuck start at the commit that was starting, not at one pushed meanwhile', function () {
+    infraFakeIncusInfo('GONE');
+    $stuck = infraStarting();
+    $startedCommit = $stuck->current_commit_sha;
+    (new UpdateDeploymentJob($stuck->id, 'new-sha'))->handle(app(DeploymentContainerManager::class));
+
+    infraWatch();
+
+    Bus::assertDispatched(ReportPreviewFailureJob::class, fn (ReportPreviewFailureJob $job): bool => $job->commitSha === $startedCommit);
 });

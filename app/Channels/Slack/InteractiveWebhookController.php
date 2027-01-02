@@ -4,7 +4,6 @@ namespace App\Channels\Slack;
 
 use App\Channels\RepositoryEntryReply;
 use App\Enums\TaskStatus;
-use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
 use App\Jobs\ApplyCoOwnerDecisionJob;
 use App\Jobs\ApplyEarlyWarningChoiceJob;
@@ -34,7 +33,7 @@ use Illuminate\Support\Facades\Http;
  */
 class InteractiveWebhookController extends Controller
 {
-    use VerifiesWebhookSignature;
+    use VerifiesSlackSignature;
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -232,19 +231,5 @@ class InteractiveWebhookController extends Controller
         parse_str($request->getContent(), $parsed);
 
         return (string) ($parsed['payload'] ?? '');
-    }
-
-    private function verifySlackSignature(Request $request): void
-    {
-        $timestamp = $request->header('X-Slack-Request-Timestamp', '');
-        $basestring = "v0:{$timestamp}:{$request->getContent()}";
-
-        $this->verifyWebhookSignature(
-            $request,
-            (string) config('yak.channels.slack.signing_secret'),
-            'X-Slack-Signature',
-            prefix: 'v0=',
-            payload: $basestring,
-        );
     }
 }

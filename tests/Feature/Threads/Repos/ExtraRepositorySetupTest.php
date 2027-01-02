@@ -87,6 +87,18 @@ test('marks one repo failed and keeps the other ready when two setup scripts run
         ->and($second->fresh()->last_refresh_commit)->toBe('bbb');
 });
 
+test('clones a repository with a short name in Yak by its full name on GitHub', function () {
+    Repository::factory()->create(['slug' => 'docs', 'github_full_name' => 'acme/docs', 'github_visibility' => 'private']);
+    $thread = extrasThread();
+    $row = extraRow($thread, 'docs');
+    queueExtras(cloneOutput([[0, '']]), inspectOutput([[false, 'aaa', '', '']]));
+
+    app(ExtraRepositorySetup::class)->setUp($thread, $row);
+
+    $script = collect(app(SandboxManager::class)->calls)->where('operation', 'exec')->values()[0]['arguments']['stdin'];
+    expect($script)->toContain("'https://github.com/acme/docs.git'");
+});
+
 test('the clone script skips only the clone for an existing checkout and still checks out the thread branch', function () {
     $thread = extrasThread();
     $row = extraRow($thread, 'acme/one');

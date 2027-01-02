@@ -113,6 +113,13 @@ it('names the variables a saved text uses that the prompt does not have', functi
         ->where('prompt.unusedVariables', fn ($unused): bool => ! collect($unused)->contains('repoName')));
 });
 
+it('does not warn about the default setup prompt', function (): void {
+    $this->actingAs(User::factory()->create())->get(route('prompts.show', 'tasks-setup'))->assertInertia(fn (Assert $page) => $page
+        ->where('prompt.customized', false)
+        ->where('prompt.unknownVariables', [])
+        ->where('prompt.unusedVariables', []));
+});
+
 it('saves nothing when the text is refused', function (): void {
     $this->actingAs(User::factory()->create());
 

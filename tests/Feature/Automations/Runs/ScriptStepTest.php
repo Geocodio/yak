@@ -51,7 +51,10 @@ function runsAreaScript(int $exitCode, string $output = '', string $errorOutput 
         if (str_contains($command, 'yak-step.out')) {
             $whileItRuns && $whileItRuns();
 
-            return Process::result($output, $errorOutput, $exitCode);
+            // Like the real command, it returns only the end of what the script printed.
+            preg_match('/tail -c (\d+)/', $command, $tail);
+
+            return Process::result(substr($output, -(int) $tail[1]), $errorOutput, $exitCode);
         }
 
         return match (true) {
@@ -201,6 +204,31 @@ it('runs the script in a sandbox of its own that it removes, without secrets in 
             expect($result->script?->output)->toContain('token ')->not->toContain('npm-secret-value')->not->toContain('registry-secret')
                 ->and($result->say)->not->toContain('registry-secret');
         },
+        'removes them from long output too' => [function (string $secret, int $copies, int $bytesAfter): void {
+            $this->repository->update(['build_credentials' => ['REGISTRY_PASSWORD' => $secret]]);
+            runsAreaScript(0, str_repeat($secret, $copies) . str_repeat('.', $bytesAfter) . "\nDone.\n");
+
+            $result = ($this->gate)();
+
+            $output = (string) $result->script?->output;
+            $pieces = array_filter(str_split($secret, 4), fn (string $piece): bool => str_contains($output, $piece));
+
+            expect($pieces)->toBe([])
+                ->and($output)->toEndWith("\nDone.\n")
+                ->and(strlen($output))->toBeLessThanOrEqual(ScriptStep::OUTPUT_LIMIT_BYTES + 40);
+        }, (function (): array {
+            $short = 'Qx7#Lm2$Vb9!Zt4&Kp';
+            $long = implode('', array_map(fn (int $part): string => hash('sha256', "part {$part}"), range(1, 80)));
+
+            return [
+                'one byte over the limit' => [$short, 1, 16385 - 18 - 7],
+                'halfway over the limit' => [$short, 1, 16384 - 9 - 7],
+                'at the start of what is read' => [$short, 1, 16384 + 4096 - 9 - 7],
+                'many times' => [$short, 1000, 9000],
+                'a long value' => [$long, 1, 16384 - 2000],
+                'a long value, many times' => [$long, 6, 16000],
+            ];
+        })()],
         'limits the sandbox of a public repository only' => [function (GitHubVisibility $visibility, bool $isLimited): void {
             runsAreaScript(0, 'ok');
             $this->repository->update(['github_visibility' => $visibility]);

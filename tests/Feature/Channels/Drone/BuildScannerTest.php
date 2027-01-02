@@ -3,6 +3,7 @@
 use App\Channels\Drone\BuildScanner;
 use App\Models\Repository;
 use Illuminate\Http\Client\Request;
+use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function (): void {
@@ -84,4 +85,13 @@ it('answers only for a finished build, with the logs of a failed one', function 
 })->with([
     ['running', null], ['skipped', null], ['success', true],
     ['failure', false], ['error', false], ['killed', false], ['declined', false],
+]);
+
+it('throws the status when Drone refuses the list of builds', function (Closure $read): void {
+    Http::fake(['drone.example.com/*' => Http::response(['message' => 'Unauthorized'], 401)]);
+
+    expect(fn () => $read(app(BuildScanner::class), $this->repository))->toThrow(RequestException::class, 'status code 401');
+})->with([
+    'scan' => [fn (BuildScanner $scanner, Repository $repository) => $scanner->getRecentFailures($repository, 48)],
+    'poll' => [fn (BuildScanner $scanner, Repository $repository) => $scanner->pollBranchStatus($repository, 'yak/abc', now())],
 ]);

@@ -1352,6 +1352,7 @@ class WebhookController extends Controller
                 'pr_number' => $prNumber,
                 'pr_state' => 'open',
                 'current_commit_sha' => $sha,
+                'pushed_commit_sha' => null,
             ]);
             DeployBranchJob::dispatch($deployment->id);
 

@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
  * A named tab and filter combination of the sidebar thread list. A view is its maker's alone until it is
- * shared; a shared view shows for everyone, and anyone can change or delete it. Only its maker can stop
- * sharing it. Anyone can hide a shared view of somebody else for themselves.
+ * shared; a shared view shows for everyone who can open its repositories, and they can change or delete it.
+ * Only its maker can stop sharing it. They can hide a shared view of somebody else for themselves.
  *
  * @property int $id
  * @property ?int $user_id
@@ -72,9 +72,14 @@ class ThreadListView extends Model
         });
     }
 
+    /**
+     * A person's own view always shows to them. A shared one shows when they can open every repository it filters on,
+     * so it names none that they cannot open on GitHub.
+     */
     public function isVisibleTo(User $user): bool
     {
-        return $this->is_shared || $this->user_id === $user->id;
+        return $this->user_id === $user->id
+            || ($this->is_shared && array_all($this->repos, fn (string $slug): bool => app(RepositoryPeople::class)->canSeeSlug($user, $slug)));
     }
 
     /**
@@ -91,8 +96,7 @@ class ThreadListView extends Model
             ->where(fn ($query) => $query->where('user_id', $user->id)->orWhere('is_shared', true))
             ->orderBy('id')
             ->get()
-            // A shared view that filters on a repository the viewer cannot open on GitHub does not show to them, so it names none.
-            ->filter(fn (self $view): bool => $view->user_id === $user->id || array_all($view->repos, fn (string $slug): bool => app(RepositoryPeople::class)->canSeeSlug($user, $slug)))
+            ->filter(fn (self $view): bool => $view->isVisibleTo($user))
             ->map(fn (self $view): array => [
                 'id' => $view->id,
                 'name' => $view->name,

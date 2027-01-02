@@ -126,6 +126,16 @@ it('queues a reply to running work as Markdown with its author, a card and an ey
     expect($reaction->data())->toBe(['channel' => 'C123', 'timestamp' => '1234567899.999999', 'name' => 'eyes']);
 });
 
+it('keeps a queued reply and finishes the delivery when Slack cannot be reached for the reaction', function () {
+    slackIntakeHttp(['slack.com/api/reactions.add' => Http::failedConnection()]);
+    $task = slackIntakeTask(['status' => TaskStatus::Running]);
+
+    slackIntakeReply('Use the other table')->assertSuccessful()->assertWebhookJson(['handled' => 'steering']);
+
+    expect(PendingSteeringMessage::where('root_task_id', $task->id)->count())->toBe(1)
+        ->and(slackIntakeSent('reactions.add'))->toHaveCount(1);
+});
+
 it('declines a follow-up when the pull request is merged', function () {
     slackIntakeHttp();
     YakTask::factory()->merged()->create(['source' => 'slack', 'slack_channel' => 'C123', 'slack_thread_ts' => '111.222', 'pr_url' => 'https://github.com/acme/web/pull/9', 'branch_name' => 'yak/x']);

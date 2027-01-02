@@ -3,7 +3,6 @@
 use App\Enums\DeploymentStatus;
 use App\Enums\RepositoryPermission;
 use App\Events\RepositoryBecamePublic;
-use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Reviews\RunReviewBuildJob;
 use App\Jobs\Reviews\RunReviewCopyJob;
 use App\Jobs\Reviews\StartReviewCasesJob;
@@ -235,19 +234,15 @@ test('a person who loses the repository on GitHub loses the copy', function (): 
     Queue::assertPushed(RunReviewCopyJob::class, fn (RunReviewCopyJob $job): bool => $job->copyId === $copy->id && $job->action === 'remove');
 });
 
-test('the previews of the team never see a copy, but the cleanups know its sandbox', function (): void {
-    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id, 'template_version' => 2]);
-    $this->commandAnswers = ['incus list --format csv -c n,s' => "{$copy->container_name},RUNNING\ndeploy-999999999,RUNNING", 'incus snapshot list' => "yak-tpl-acme-widgets/ready-v2\nyak-tpl-acme-widgets/ready-v1"];
+test('the previews of the team never see a copy, but the cleanup knows its sandbox', function (): void {
+    $copy = ReviewCopy::factory()->running()->create(['repository_id' => $this->repository->id]);
+    $this->commandAnswers = ['incus list --format csv -c n,s' => "{$copy->container_name},RUNNING\ndeploy-999999999,RUNNING"];
 
     expect(BranchDeployment::query()->count())->toBe(0);
 
     app(IncusSandboxManager::class)->cleanupStale();
     Process::assertRan('incus delete deploy-999999999 --force');
     Process::assertNotRan("incus delete {$copy->container_name} --force");
-
-    app(GarbageCollectTemplateSnapshotsJob::class)->handle();
-    Process::assertRan('incus snapshot delete yak-tpl-acme-widgets/ready-v1');
-    Process::assertNotRan('incus snapshot delete yak-tpl-acme-widgets/ready-v2');
 });
 
 test('a second try after a failure starts over, and a thread can look for the cause', function (): void {

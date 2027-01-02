@@ -91,20 +91,21 @@ it('counts the days of shadow checks at a level above 1', function () {
     $this->get(route('repos.edit', $repository))->assertInertia(fn (Assert $page) => $page->where('shadowDays', 20));
 });
 
-it('reads the open concerns pull request in the background', function (?Throwable $failure, string $state, ?int $number) {
+it('reads the open concerns pull request in the background', function (int $status, array $answer, string $state, ?int $number) {
     $repository = Repository::factory()->create();
-    $find = $this->mock(AppService::class)->shouldReceive('findOpenPullRequestForBranch')->once();
-    $failure === null ? $find->andReturn(['number' => 9431, 'html_url' => 'https://github.com/acme/site/pull/9431']) : $find->andThrow($failure);
+    $this->partialMock(AppService::class)->shouldReceive('getInstallationToken')->andReturn('ghs_test');
+    Http::fake(['api.github.com/repos/*/pulls?*' => Http::response($answer, $status)]);
 
     $this->get(route('repos.edit', $repository))->assertInertia(fn (Assert $page) => $page->where('concernsPullRequest.state', 'loading'));
     Queue::pushed(RefreshRemoteReadJob::class)->first(fn (RefreshRemoteReadJob $job): bool => $job->key === "repo:{$repository->id}:concerns-pr")->handle();
 
     $this->get(route('repos.edit', $repository))->assertInertia(fn (Assert $page) => $page
         ->where('concernsPullRequest.state', $state)
-        ->where('concernsPullRequest.data', fn ($data): bool => ($data === null ? null : $data['pullRequest']['number']) === $number));
+        ->where('concernsPullRequest.data', fn ($data): bool => ($data === null ? null : $data['pullRequest']['number'] ?? null) === $number));
 })->with([
-    'found' => [null, 'ready', 9431],
-    'GitHub fails' => [new RuntimeException('down'), 'unreachable', null],
+    'found' => [200, [['number' => 9431, 'html_url' => 'https://github.com/acme/site/pull/9431']], 'ready', 9431],
+    'none open' => [200, [], 'ready', null],
+    'GitHub fails' => [502, ['message' => 'Server Error'], 'unreachable', null],
 ]);
 
 it('shows the newest ten setup runs of the repository', function () {

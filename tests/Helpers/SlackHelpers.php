@@ -13,7 +13,7 @@ use Illuminate\Support\Str;
  */
 function signSlackPayload(string $body, string $secret, ?string $timestamp = null): array
 {
-    $timestamp = $timestamp ?? (string) time();
+    $timestamp = $timestamp ?? (string) now()->getTimestamp();
     $basestring = "v0:{$timestamp}:{$body}";
     $signature = 'v0=' . hash_hmac('sha256', $basestring, $secret);
 

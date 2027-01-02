@@ -32,6 +32,13 @@ it('turns an external id into a branch name that git accepts', function (string 
     'trailing dot' => ['issue.', 'issue'],
     'leading and trailing slash' => ['/issue/', 'issue'],
     'lock suffix' => ['branch.lock', 'branch'],
+    'two lock suffixes' => ['x.lock.lock', 'x'],
+    'lock suffix before a hyphen' => ['x.lock-.lock', 'x'],
+    'lock suffix of a folder' => ['a.lock/b', 'a/b'],
+    'dot after a slash' => ['a/.b', 'a/b'],
+    'part with only a dot' => ['a/./b', 'a/b'],
+    'part that is zero' => ['a/0', 'a/0'],
+    'control characters' => ["a\x01b\x7fc", 'a-b-c'],
     'empty' => ['', 'task'],
     'only specials' => ['***', 'task'],
 ]);

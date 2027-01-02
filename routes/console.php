@@ -4,7 +4,6 @@ use App\Channels\GitHub\PollPullRequestReactionsJob;
 use App\Jobs\AnswerThreadWaitsJob;
 use App\Jobs\CheckUsageLimitJob;
 use App\Jobs\Deployments\BackfillOpenPrDeploymentsJob;
-use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\HibernateIdleDeploymentsJob;
 use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Jobs\Deployments\WatchdogStuckDeploymentsJob;
@@ -84,7 +83,6 @@ Schedule::job(PollPullRequestReactionsJob::class)->hourly()->name('poll-pr-react
 Schedule::job(HibernateIdleDeploymentsJob::class)->everyMinute()->name('deployments:hibernate-idle')->withoutOverlapping(15);
 Schedule::job(SweepExpiredDeploymentsJob::class)->hourly()->name('deployments:sweep-expired')->withoutOverlapping(120);
 Schedule::job(WatchdogStuckDeploymentsJob::class)->everyTenMinutes()->name('deployments:watchdog-stuck')->withoutOverlapping(30);
-Schedule::job(GarbageCollectTemplateSnapshotsJob::class)->hourly()->name('deployments:gc-template-snapshots')->withoutOverlapping(120);
 Schedule::job(BackfillOpenPrDeploymentsJob::class)->hourly()->name('deployments:backfill-open-prs')->withoutOverlapping(120);
 Schedule::command('yak:co-owner:sweep')->hourly()->withoutOverlapping(120);
 Schedule::command('yak:preview-repair:sweep')->hourly()->withoutOverlapping(120);

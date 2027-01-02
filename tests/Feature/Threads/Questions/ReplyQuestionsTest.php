@@ -186,6 +186,19 @@ it('sends an answer that comes after Not now and names who put the question away
     expect($sent->getArrayCopy())->toBe([[$child->id, 'Jane Cooper', "**Use the new endpoint?**\nNew endpoint"]]);
 });
 
+it('keeps the end of a question with the thread that asked it', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [, $child, $jane, $priya, $sent] = askedSubThread();
+    $id = $child->fresh()->open_questions[0]['id'];
+    app(ThreadOpenQuestions::class)->dismiss($child, $priya, $id);
+    $other = Thread::factory()->create();
+
+    $this->actingAs($jane)->postJson(route('threads.open-questions.answer', $other), ['id' => $id, 'answers' => ['New endpoint']])
+        ->assertOk()->assertJsonPath('message', 'This question was closed already. Yak got your answer as a message.');
+
+    expect($sent->getArrayCopy())->toBe([[$other->id, 'Jane Cooper', 'New endpoint']]);
+});
+
 it('keeps one card for each person: a new turn replaces it and other turns leave it', function () {
     [$thread, $task] = replyingThread();
     [$asker, $other] = User::factory()->count(2)->create();

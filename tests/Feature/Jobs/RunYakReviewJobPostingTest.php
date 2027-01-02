@@ -107,6 +107,18 @@ it('posts the findings in the body as a comment when GitHub rejects the line com
         ->and($world->task->fresh()->status)->toBe(TaskStatus::Success);
 });
 
+it('fails instead of posting a weaker review when GitHub does not take the review for another reason', function () {
+    $world = new ReviewJobWorld;
+    $world->reviewPostFails = new RuntimeException('GitHub did not take the review (status 500)');
+    $world->findings = [ReviewJobWorld::finding()];
+
+    $world->run();
+
+    expect($world->reviews)->toHaveCount(1)
+        ->and(PrReview::count())->toBe(0)
+        ->and($world->task->fresh()->status)->toBe(TaskStatus::Failed);
+});
+
 it('picks the cases for the reviewers once the review is there', function (string $suffix, int $times) {
     config(['yak.deployments.hostname_suffix' => $suffix]);
     $world = new ReviewJobWorld;

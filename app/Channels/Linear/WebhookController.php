@@ -204,11 +204,13 @@ class WebhookController extends Controller
             $tasks = YakTask::where('source', 'linear')
                 ->where('context', 'like', '%' . $escaped . '%')
                 ->get()
-                ->filter(function (YakTask $t) use ($cancellable): bool {
+                ->filter(function (YakTask $t) use ($cancellable, $issueId): bool {
                     /** @var TaskStatus $status */
                     $status = $t->status;
 
-                    return in_array($status, $cancellable, strict: true);
+                    // The LIKE also finds a task whose title or description only quotes the issue id.
+                    return in_array($status, $cancellable, strict: true)
+                        && app(NotificationDriver::class)->resolveLinearIssueId($t) === $issueId;
                 });
 
             foreach ($tasks as $task) {

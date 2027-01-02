@@ -242,7 +242,7 @@ class ChildOutcomeRecorder
     {
         $tries = (int) $child->fresh()?->failure_retries;
 
-        return $tries === 0 ? 'A person decides what happens next.' : "Yak started it again {$tries} times, so a person decides what happens next.";
+        return $tries === 0 ? 'A person decides what happens next.' : "Yak started it again {$tries} " . Str::plural('time', $tries) . ', so a person decides what happens next.';
     }
 
     private function errorTextOf(Thread $child, TaskRun $run): string

@@ -40,7 +40,7 @@ final class AwakeShareData
         $rows = self::counts($slots);
         $people = array_map(fn (array $row): array => [
             'name' => $row['name'],
-            'initials' => collect(preg_split('/\s+/', trim($row['name'])) ?: [])->filter()->take(2)->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))->implode(''),
+            'initials' => User::initialsOf($row['name']),
             'awake' => $row['awake'],
         ], array_values($rows));
         $perPersonCap = (int) config('yak.threads.person_awake_cap');

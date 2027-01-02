@@ -180,6 +180,18 @@ it('tells the parent at once why a sub-thread failed', function (TurnState $stat
     'runner gave up' => [TurnState::Failed, null, ['category' => 'claude_unavailable', 'summary' => "Claude's API was overloaded for 35 minutes.", 'detail' => 'API Error: 529 Overloaded'], "failed before finishing: Claude's API was overloaded for 35 minutes. Last progress"],
 ]);
 
+it('says how often a failed sub-thread was started again', function (int $tries, string $expected): void {
+    config(['yak.threads.failure_retries' => $tries]);
+    $child = stackNewsWorker(['failure_retries' => $tries]);
+
+    app(ChildOutcomeRecorder::class)->recordFailed($child, stackNewsResult($child, state: TurnState::Failed));
+
+    expect(StackThreadMessage::query()->sole()->text)->toContain($expected);
+})->with([
+    'once' => [1, 'Yak started it again 1 time, so a person decides what happens next.'],
+    'twice' => [2, 'Yak started it again 2 times, so a person decides what happens next.'],
+]);
+
 it('records nothing for an interrupted turn, a sub-thread a person took over or a stopped stack', function (): void {
     $recorder = app(ChildOutcomeRecorder::class);
     $child = stackNewsWorker();

@@ -50,7 +50,7 @@ final class PersonRefData
                 'id' => $user === null ? $userId : $user->id,
                 'name' => $name,
                 'firstName' => $words[0],
-                'initials' => $user?->initials() ?? ThreadMessagesData::initials($name),
+                'initials' => $user?->initials() ?? User::initialsOf($name),
                 'avatarUrl' => $user?->profilePhotoUrl(),
                 'colour' => $position === null ? null : (($position - 1) % self::COLOUR_COUNT) + 1,
             ];

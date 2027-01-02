@@ -336,6 +336,23 @@ it('finds a waiting thread whatever the case of the name on its card', function 
     expect(collect(($this->cards)())->last()['state'])->toBe('connected');
 });
 
+it('continues the waiting thread when the connected repository has a short name in Yak', function () {
+    ($this->visible)(['acme/docs']);
+    ($this->denied)();
+    $repository = Repository::factory()->create(['slug' => 'docs', 'github_full_name' => 'acme/docs', 'setup_status' => 'running']);
+
+    $repository->update(['setup_status' => 'ready']);
+
+    expect(collect(($this->cards)())->last()['state'])->toBe('connected');
+});
+
+it('reaches a repository on GitHub by its full name, whichever name it is asked for', function (string $name) {
+    Repository::factory()->create(['slug' => 'docs', 'github_full_name' => 'acme/docs']);
+    ($this->visible)(['acme/docs']);
+
+    expect(app(RepositoryAccess::class)->check($name)->allowed)->toBeTrue();
+})->with(['docs', 'acme/docs']);
+
 it('reports a switched-off repository as its own cause and leads an admin to its settings', function () {
     Repository::factory()->create(['slug' => 'acme/docs', 'is_active' => false]);
     ($this->visible)(['acme/docs']);
@@ -373,7 +390,7 @@ it('continues the waiting thread when a switched-off repository is switched back
 
 it('matches a repository without regard to case when it checks access', function () {
     Repository::factory()->create(['slug' => 'Acme/Docs']);
-    ($this->visible)(['acme/docs']);
+    ($this->visible)(['Acme/Docs']);
 
     expect(app(RepositoryAccess::class)->check('acme/docs')->allowed)->toBeTrue();
 });

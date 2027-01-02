@@ -109,6 +109,70 @@ it('does not reply twice when an earlier attempt already replied', function () {
         ->and(reviewJobEarlierComment(1001))->resolution_status->toBe('withdrawn')->resolution_reply_github_id->toBe(99);
 });
 
+/** The next review of the same pull request, after GitHub refused every reply of the first one. */
+function reviewJobAfterFailedReplies(ReviewJobWorld $world): void
+{
+    $world->replyFails = true;
+    $world->run();
+    expect($world->replies)->toBe([]);
+
+    $world->replyFails = false;
+    $context = ['head_sha' => 'newer', 'incremental_base_sha' => 'abc123'] + $world->context();
+    $world->task = $world->task->replicate(['public_id'])->fill(['status' => TaskStatus::Pending, 'context' => json_encode($context)]);
+    $world->task->save();
+    $world->liveHeads = ['newer'];
+}
+
+it('sends a reply that failed with the next review, once', function (array $nextVerdicts, array $replies) {
+    $world = reviewJobWithEarlierFindings();
+    reviewJobAfterFailedReplies($world);
+    expect(reviewJobEarlierComment(1001))->resolution_status->toBe('fixed')->resolution_reply_github_id->toBeNull();
+    $world->priorFindings = $nextVerdicts;
+
+    $world->run();
+
+    expect($world->replies)->toBe($replies)
+        ->and($world->events)->toContain('resolve A')->not->toContain('resolve B')
+        ->and(reviewJobEarlierComment(1001))->resolution_status->toBe('fixed')->resolution_reply_github_id->toBe(71001)->pending_reply->toBeNull()
+        ->and(reviewJobEarlierComment(1002))->resolution_status->toBe('still_outstanding')->resolution_reply_github_id->toBe(71002)->pending_reply->toBeNull();
+
+    $world->replies = [];
+    $world->task = $world->task->replicate(['public_id'])->fill(['status' => TaskStatus::Pending]);
+    $world->task->save();
+    $world->run();
+
+    expect($world->replies)->toBe([])
+        ->and($world->reviews)->toHaveCount(3);
+})->with([
+    'the file did not change since' => [[new ParsedPriorFinding(1002, 'untouched', '')], [1001 => 'Fixed in c0ffee1.', 1002 => 'Still busted on line 9.']],
+    'still not solved, in newer words' => [[new ParsedPriorFinding(1002, 'still_outstanding', 'Line 12 is still off.')], [1001 => 'Fixed in c0ffee1.', 1002 => 'Line 12 is still off.']],
+]);
+
+it('drops a reply that failed when something newer settled the finding', function (array $settled) {
+    $world = reviewJobWithEarlierFindings();
+    reviewJobAfterFailedReplies($world);
+    PrReviewComment::where('github_comment_id', 1001)->update($settled);
+    $world->priorFindings = [new ParsedPriorFinding(1002, 'fixed', 'Fixed in beef123.')];
+
+    $world->run();
+
+    expect($world->replies)->toBe([1002 => 'Fixed in beef123.']);
+})->with([
+    'an address turn answered' => [['resolution_reply_github_id' => 99]],
+    'a person will not fix it' => [['resolution_status' => 'wont_fix']],
+]);
+
+it('leaves a finding of another pull request alone', function (string $status) {
+    $world = reviewJobWithEarlierFindings();
+    PrReviewComment::factory()->create(['github_comment_id' => 5005, 'resolution_status' => $status]);
+    $world->priorFindings = [new ParsedPriorFinding(5005, 'fixed', 'Fixed in c0ffee1.')];
+
+    $world->run();
+
+    expect($world->replies)->toBe([])
+        ->and(reviewJobEarlierComment(5005))->resolution_status->toBe($status)->resolved_in_review_id->toBeNull();
+})->with(['untouched', 'withdrawn']);
+
 it('settles findings without a comment thread, only of this pull request', function (?string $before, string $status, ?string $expected) {
     $world = reviewJobWithEarlierFindings();
     $reviewId = reviewJobEarlierComment(1001)->pr_review_id;

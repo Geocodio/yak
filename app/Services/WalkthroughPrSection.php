@@ -59,7 +59,7 @@ final class WalkthroughPrSection
 
         return $url === null
             ? null
-            : DescriptionSections::picture(['light' => $url, 'dark' => null], 'Walkthrough, ' . self::timestamp(self::durationSeconds($cutOwner)), $isLinked ? self::playerUrl($cutOwner) : null);
+            : DescriptionSections::picture(['light' => $url, 'dark' => null], self::label(self::durationSeconds($cutOwner)), $isLinked ? self::playerUrl($cutOwner) : null);
     }
 
     /**
@@ -87,13 +87,13 @@ final class WalkthroughPrSection
     /** The block of a body of an older shape: the thumbnail linked to the walkthrough player, or a plain link when there is no thumbnail. */
     public static function ready(?string $thumbnailUrl, string $playerUrl, float $durationSeconds): string
     {
-        $label = 'Walkthrough, ' . self::timestamp($durationSeconds);
-
         if ($thumbnailUrl !== null && $thumbnailUrl !== '') {
-            return self::wrap("[![{$label}]({$thumbnailUrl})]({$playerUrl})");
+            return self::wrap('[![' . self::label($durationSeconds) . "]({$thumbnailUrl})]({$playerUrl})");
         }
 
-        return self::wrap('[Watch the walkthrough (' . self::timestamp($durationSeconds) . ")]({$playerUrl})");
+        $length = self::timestamp($durationSeconds);
+
+        return self::wrap('[Watch the walkthrough' . ($length === '' ? '' : " ({$length})") . "]({$playerUrl})");
     }
 
     /**
@@ -148,14 +148,26 @@ final class WalkthroughPrSection
         return $section . "\n\n" . ltrim($body);
     }
 
-    /** `84.0` => `1:24` */
+    /** `84.0` => `1:24`; an empty string for 0, the length of a walkthrough that could not be measured. */
     public static function timestamp(float $seconds): string
     {
         $wholeSeconds = (int) floor($seconds);
+
+        if ($wholeSeconds <= 0) {
+            return '';
+        }
+
         $minutes = intdiv($wholeSeconds, 60);
         $remainingSeconds = $wholeSeconds % 60;
 
         return sprintf('%d:%02d', $minutes, $remainingSeconds);
+    }
+
+    private static function label(float $durationSeconds): string
+    {
+        $length = self::timestamp($durationSeconds);
+
+        return $length === '' ? 'Walkthrough' : "Walkthrough, {$length}";
     }
 
     private static function wrap(string $body): string
