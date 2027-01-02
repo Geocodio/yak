@@ -285,5 +285,5 @@ it('ends when the people who can see the thread change', function (string $momen
         ->and(stepBroadcasts()[1]['event'])->toBe('end')
         ->and(stepBroadcasts()[1]['content-state'])->toMatchArray(['state' => $moment === 'step' ? 'stopped' : 'finished', 'step' => '', 'isPrivate' => true])
         ->and(DeviceLiveActivity::query()->count())->toBe(0)
-        ->and($this->thread->fresh()->live_activity_channel === null)->toBe($moment === 'step');
+        ->and($this->thread->fresh()->live_activity_channel)->toBeNull();
 })->with(['step', 'end']);

@@ -61,7 +61,7 @@ class LiveActivities
 
         // Before the rows of this turn exist, so the end of the old channel does not take them along.
         if ($this->canBroadcast($thread) && $this->isShownToOutsider($thread)) {
-            $this->leaveChannel($thread);
+            $this->leaveChannel($thread, LiveActivityState::Stopped);
         }
 
         $hadChannel = filled($thread->live_activity_channel);
@@ -159,9 +159,9 @@ class LiveActivities
     }
 
     /** The thread lets go of its channel at once, so what starts next gets a new one and not the one that is being deleted. */
-    private function leaveChannel(Thread $thread): void
+    private function leaveChannel(Thread $thread, LiveActivityState $state): void
     {
-        $this->endAndDeleteChannel($thread, LiveActivityState::Stopped);
+        $this->endAndDeleteChannel($thread, $state);
         Thread::withoutGlobalScopes()->whereKey($thread->id)->where('live_activity_channel', $thread->live_activity_channel)->update(['live_activity_channel' => null]);
         $thread->live_activity_channel = null;
         $thread->syncOriginalAttribute('live_activity_channel');
@@ -245,7 +245,7 @@ class LiveActivities
         $fresh = $this->fresh($thread);
 
         if ($this->isShownToOutsider($fresh)) {
-            $this->leaveChannel($fresh);
+            $this->leaveChannel($fresh, LiveActivityState::Stopped);
 
             return;
         }
@@ -258,6 +258,12 @@ class LiveActivities
      */
     public function end(Thread $thread, LiveActivityState $state): void
     {
+        if ($this->canBroadcast($thread) && $this->isShownToOutsider($thread)) {
+            $this->leaveChannel($thread, $state);
+
+            return;
+        }
+
         $job = $this->prepareEnd($thread, $state);
 
         if ($job !== null) {
