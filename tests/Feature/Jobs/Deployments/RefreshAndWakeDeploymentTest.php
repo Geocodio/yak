@@ -3,6 +3,7 @@
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\RebuildDeploymentJob;
+use App\Jobs\Deployments\ReportPreviewFailureJob;
 use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Jobs\Deployments\WakeHibernatedDeploymentJob;
 use App\Models\BranchDeployment;
@@ -148,6 +149,11 @@ it('applies a push that arrived during a start once the start ends', function (s
         ->dirty->toBeFalse();
     Queue::assertPushed(UpdateDeploymentJob::class, 1);
     Queue::assertPushed(UpdateDeploymentJob::class, fn (UpdateDeploymentJob $job): bool => $job->deploymentId === $deployment->id && $job->commitSha === 'new-sha');
+    Queue::assertPushed(ReportPreviewFailureJob::class, $fails ? 1 : 0);
+
+    if ($fails) {
+        Queue::assertPushed(ReportPreviewFailureJob::class, fn (ReportPreviewFailureJob $job): bool => $job->commitSha === 'old-sha');
+    }
 })->with([
     'deploy' => [DeployBranchJob::class, DeploymentStatus::Pending],
     'rebuild' => [RebuildDeploymentJob::class, DeploymentStatus::Running],

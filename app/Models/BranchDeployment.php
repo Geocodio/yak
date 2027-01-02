@@ -142,13 +142,17 @@ class BranchDeployment extends Model
 
         $this->refresh();
         $storedCommit = $this->current_commit_sha;
+        $hasNewerCommit = $storedCommit !== null && $storedCommit !== $startedCommit;
 
-        if ($storedCommit !== null && $storedCommit !== $startedCommit) {
+        if ($hasNewerCommit) {
             $this->update(['current_commit_sha' => $startedCommit, 'dirty' => false]);
-            UpdateDeploymentJob::dispatch($this->id, $storedCommit);
         }
 
         app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
+
+        if ($hasNewerCommit) {
+            UpdateDeploymentJob::dispatch($this->id, $storedCommit);
+        }
 
         return true;
     }
