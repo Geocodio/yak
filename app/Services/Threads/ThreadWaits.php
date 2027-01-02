@@ -282,7 +282,7 @@ final class ThreadWaits
             return null;
         }
 
-        return self::forRequester(NeedsYouReason::EarlyWarning, $thread->standInFor($request->started_by_user_id), $request->slack_user_id, $viewer, isForEveryone: false);
+        return self::forRequester(NeedsYouReason::EarlyWarning, self::askedInPlaceOf($thread, $request->started_by_user_id, $request->slack_user_id), $request->slack_user_id, $viewer, isForEveryone: false);
     }
 
     /**
@@ -314,7 +314,20 @@ final class ThreadWaits
 
         $first = $tasks->first();
 
-        return self::forRequester(NeedsYouReason::RepositoryQuestion, $thread->standInFor($thread->created_by_user_id ?? $first?->started_by_user_id), $first?->slack_user_id, $viewer, isForEveryone: true);
+        return self::forRequester(NeedsYouReason::RepositoryQuestion, self::askedInPlaceOf($thread, $thread->created_by_user_id ?? $first?->started_by_user_id, $first?->slack_user_id), $first?->slack_user_id, $viewer, isForEveryone: true);
+    }
+
+    /**
+     * Who answers for the requester: the owner once the requester handed the thread on. Only a handed over thread needs to
+     * know whose Slack id asked.
+     */
+    private static function askedInPlaceOf(Thread $thread, ?int $userId, ?string $slackUserId): ?int
+    {
+        if ($userId === null && filled($slackUserId) && $thread->rootThread()->former_owner_ids !== null) {
+            $userId = User::query()->where('slack_user_id', $slackUserId)->value('id');
+        }
+
+        return $thread->standInFor($userId);
     }
 
     /**
