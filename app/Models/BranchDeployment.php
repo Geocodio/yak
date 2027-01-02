@@ -30,6 +30,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int|null $github_deployment_id
  * @property int|null $review_user_id set only on a {@see ReviewCopy}
  * @property string|null $review_side set only on a {@see ReviewCopy} or a {@see ReviewBuild}
+ * @property string|null $pushed_commit_sha the newest pushed commit that is not applied yet; current_commit_sha names the one that runs
  * @property bool $dirty
  * @property bool $long_lived
  * @property int|null $idle_timeout_minutes
@@ -121,8 +122,7 @@ class BranchDeployment extends Model
      * so a build, wake or failure never writes over a teardown. Returns false when it wrote nothing. It goes past the
      * state machine with a raw update and reports the change like the observer does for a saved one.
      *
-     * A commit that was pushed during the start is queued as a refresh. Until that has run, the row names the commit
-     * that was started.
+     * A commit that was pushed during the start is queued as a refresh.
      *
      * @param  array<string, mixed>  $attributes
      */
@@ -130,7 +130,6 @@ class BranchDeployment extends Model
     {
         $from = $this->status;
         $previousChange = $this->updated_at;
-        $startedCommit = $this->current_commit_sha;
 
         $written = static::query()->whereKey($this->id)
             ->whereNotIn('status', [DeploymentStatus::Destroying->value, DeploymentStatus::Destroyed->value])
@@ -141,17 +140,16 @@ class BranchDeployment extends Model
         }
 
         $this->refresh();
-        $storedCommit = $this->current_commit_sha;
-        $hasNewerCommit = $storedCommit !== null && $storedCommit !== $startedCommit;
 
-        if ($hasNewerCommit) {
-            $this->update(['current_commit_sha' => $startedCommit, 'dirty' => false]);
+        if ($this->pushed_commit_sha !== null && $this->pushed_commit_sha === $this->current_commit_sha) {
+            static::query()->whereKey($this->id)->where('pushed_commit_sha', $this->pushed_commit_sha)->update(['pushed_commit_sha' => null]);
+            $this->refresh();
         }
 
         app(BranchDeploymentObserver::class)->statusChanged($this, $from, $previousChange);
 
-        if ($hasNewerCommit) {
-            UpdateDeploymentJob::dispatch($this->id, $storedCommit);
+        if ($this->pushed_commit_sha !== null) {
+            dispatch(UpdateDeploymentJob::forStoredCommit($this->id, $this->pushed_commit_sha));
         }
 
         return true;

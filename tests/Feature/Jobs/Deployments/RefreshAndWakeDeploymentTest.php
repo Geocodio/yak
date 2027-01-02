@@ -113,9 +113,9 @@ it('remembers a push to a preview that has not finished starting', function (Dep
     infraPush($deployment);
 
     // The watchdog measures a stuck start by updated_at, so a push must not move it.
-    expect($deployment->fresh())->status->toBe($status)->dirty->toBeTrue()->current_commit_sha->toBe('new-sha')
+    expect($deployment->fresh())->status->toBe($status)->dirty->toBeFalse()->current_commit_sha->toBe('old-sha')->pushed_commit_sha->toBe('new-sha')
         ->updated_at->equalTo($deployment->updated_at)->toBeTrue()
-        ->and($deployment->logs()->where('phase', 'lifecycle')->sole()->message)->toStartWith('Marked dirty at new-sha');
+        ->and($deployment->logs()->where('phase', 'lifecycle')->sole()->message)->toStartWith('Saved new-sha');
 })->with([DeploymentStatus::Pending, DeploymentStatus::Starting]);
 
 it('deploys the commit that was pushed before the deploy ran', function () {
@@ -143,12 +143,12 @@ it('applies a push that arrived during a start once the start ends', function (s
     $run = fn () => (new $jobClass($deployment->id))->handle(app(DeploymentContainerManager::class));
     $fails ? expect($run)->toThrow(RuntimeException::class, 'boom') : $run();
 
-    // The row names the commit that the container holds until the queued refresh has run.
     expect($deployment->fresh())->status->toBe($fails ? DeploymentStatus::Failed : DeploymentStatus::Running)
         ->current_commit_sha->toBe('old-sha')
+        ->pushed_commit_sha->toBe('new-sha')
         ->dirty->toBeFalse();
     Queue::assertPushed(UpdateDeploymentJob::class, 1);
-    Queue::assertPushed(UpdateDeploymentJob::class, fn (UpdateDeploymentJob $job): bool => $job->deploymentId === $deployment->id && $job->commitSha === 'new-sha');
+    Queue::assertPushed(UpdateDeploymentJob::class, fn (UpdateDeploymentJob $job): bool => $job->deploymentId === $deployment->id && $job->appliesStoredCommit);
     Queue::assertPushed(ReportPreviewFailureJob::class, $fails ? 1 : 0);
 
     if ($fails) {
@@ -159,3 +159,41 @@ it('applies a push that arrived during a start once the start ends', function (s
     'rebuild' => [RebuildDeploymentJob::class, DeploymentStatus::Running],
     'wake' => [WakeHibernatedDeploymentJob::class, DeploymentStatus::Starting],
 ])->with(['the start succeeds' => false, 'the start fails' => true]);
+
+it('has nothing left to apply when the commit that is starting is pushed again', function () {
+    $deployment = BranchDeployment::factory()->create(['status' => DeploymentStatus::Starting, 'current_commit_sha' => 'new-sha']);
+    $this->manager->shouldReceive('start')->once()->andReturnUsing(function () use ($deployment): string {
+        infraPush($deployment);
+
+        return '10.0.0.5';
+    });
+
+    infraWake($deployment);
+
+    expect($deployment->fresh())->status->toBe(DeploymentStatus::Running)->dirty->toBeFalse()->pushed_commit_sha->toBeNull();
+    Queue::assertNotPushed(UpdateDeploymentJob::class);
+});
+
+it('applies the stored commit of a running preview', function () {
+    $deployment = BranchDeployment::factory()->running()->create(['pushed_commit_sha' => 'stored-sha']);
+    $this->manager->shouldReceive('applyCheckoutRefresh')->once()->with(Mockery::any(), 'stored-sha');
+
+    UpdateDeploymentJob::forStoredCommit($deployment->id, 'stored-sha')->handle($this->manager);
+
+    expect($deployment->fresh()->pushed_commit_sha)->toBeNull();
+});
+
+it('does not go back to the stored commit after a newer push was applied first', function () {
+    $deployment = BranchDeployment::factory()->running()->create(['pushed_commit_sha' => 'stored-sha']);
+    $this->manager->shouldReceive('applyCheckoutRefresh')->once()->with(Mockery::any(), 'new-sha');
+
+    infraPush($deployment);
+    UpdateDeploymentJob::forStoredCommit($deployment->id, 'stored-sha')->handle($this->manager);
+});
+
+it('reads a job that an earlier release queued as a push', function () {
+    $payload = str_replace('s:19:"appliesStoredCommit";b:0;', '', serialize(new UpdateDeploymentJob(1, 'new-sha')), $removed);
+    $job = unserialize((string) preg_replace_callback('/^(O:\d+:"[^"]+":)(\d+)/', fn (array $match): string => $match[1] . ($match[2] - $removed), $payload));
+
+    expect($job)->appliesStoredCommit->toBeFalse()->commitSha->toBe('new-sha');
+});

@@ -45,6 +45,8 @@ class DeployBranchJob implements ShouldQueue
             $this->resetForRedeploy($deployment);
         }
 
+        $this->takePushedCommit($deployment);
+
         try {
             $deployment->status = DeploymentStatus::Starting;
             $deployment->save();
@@ -82,6 +84,21 @@ class DeployBranchJob implements ShouldQueue
     }
 
     /**
+     * Deploys a commit that was pushed while the deployment was pending directly. A push that lands during this update
+     * stays stored, and is applied when the start ends.
+     */
+    private function takePushedCommit(BranchDeployment $deployment): void
+    {
+        $pushedCommit = $deployment->refresh()->pushed_commit_sha;
+
+        if ($pushedCommit !== null) {
+            BranchDeployment::query()->whereKey($deployment->id)->where('pushed_commit_sha', $pushedCommit)
+                ->update(['current_commit_sha' => $pushedCommit, 'pushed_commit_sha' => null]);
+            $deployment->refresh();
+        }
+    }
+
+    /**
      * Destroyed is a final state, so the reset bypasses the state machine with
      * a raw update -- same pattern as DestroyDeploymentJob. The old container
      * is gone, so the row gets a fresh container name and the current template.
@@ -103,6 +120,7 @@ class DeployBranchJob implements ShouldQueue
             'container_name' => 'deploy-' . Str::lower((string) Str::ulid()),
             'template_version' => max(1, $deployment->repository->current_template_version ?? 0),
             'dirty' => false,
+            'pushed_commit_sha' => null,
             'failure_reason' => null,
             'last_accessed_at' => null,
         ];
