@@ -185,7 +185,7 @@ class ThreadSharing
             }
 
             $earlierOwnerId = $root->owner_user_id ?? $root->created_by_user_id;
-            $formerOwnerIds = array_values(array_diff(array_unique(array_filter([...$root->former_owner_ids ?? [], $root->created_by_user_id, $earlierOwnerId])), [$owner->id]));
+            $formerOwnerIds = array_values(array_diff(array_unique(array_filter([...$root->former_owner_ids ?? [], $earlierOwnerId])), [$owner->id]));
             $family = Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->lockForUpdate()->get();
 
             foreach ($family as $member) {

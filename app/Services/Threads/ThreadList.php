@@ -1390,7 +1390,7 @@ class ThreadList
             ->merge(YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->whereNotNull('started_by_user_id')->pluck('started_by_user_id'))
             ->push($root->owner_user_id)
             ->merge(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->whereNotNull('brief_by_user_id')->pluck('brief_by_user_id'))
-            ->reject(fn (mixed $id): bool => in_array((int) $id, $root->former_owner_ids ?? [], true))
+            ->reject(fn (mixed $id): bool => $root->isHandedOnBy((int) $id))
             ->merge(CoOwnerRequest::query()
                 ->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->select('id'))
                 ->where('status', CoOwnerRequestStatus::Pending)
@@ -1417,11 +1417,12 @@ class ThreadList
         };
 
         return $query->where(fn (Builder $query) => $query
-            // Who handed the thread to somebody else did their part.
+            // Who handed the thread to somebody else did their part; the same rule as Thread::isHandedOnBy().
             ->where(fn (Builder $query) => $query->where($takesPart)->whereNotExists(fn ($handedOn) => $handedOn
                 ->selectRaw('1')
                 ->from('threads as owner_root')
                 ->whereRaw('owner_root.id = coalesce(threads.root_thread_id, threads.id)')
+                ->where('owner_root.owner_user_id', '!=', $user->id)
                 ->whereJsonContains('owner_root.former_owner_ids', $user->id)))
             ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
                 ->select('task_id')

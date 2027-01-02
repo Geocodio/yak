@@ -87,6 +87,32 @@ it('leaves everybody who handed it on, and comes back to the starter', function 
 
     expect([changeOwnerMine($this->jane), changeOwnerMine($this->sam)])->toBe([[$thread->public_id], []])
         ->and($thread->refresh()->standInFor($this->jane->id))->toBe($this->jane->id);
+
+    $this->actingAs($this->jane)->get(route('threads.show', $thread))->assertInertia(fn (AssertableInertia $page) => $page->missing('thread.ownerName'));
+});
+
+it('gives the thread back to the people of it when the new owner is gone, or an earlier one owns it again', function () {
+    $thread = changeOwnerThread($this->jane);
+    ($this->handOver)($thread, $this->jane, $this->priya);
+
+    // A private teleport to a computer makes its person the owner without a handover.
+    $thread->refresh()->update(['owner_user_id' => $this->jane->id]);
+
+    expect(changeOwnerMine($this->jane))->toBe([$thread->public_id])->and(ThreadList::ownerIds($thread->refresh()))->toBe([$this->jane->id]);
+
+    $thread->update(['owner_user_id' => $this->priya->id]);
+    $this->priya->delete();
+
+    expect(changeOwnerMine($this->jane))->toBe([$thread->public_id])->and(ThreadList::ownerIds($thread->refresh()))->toBe([$this->jane->id]);
+});
+
+it('keeps the thread with a starter who did not hand it on', function () {
+    $thread = changeOwnerThread($this->jane, ['owner_user_id' => $this->priya->id]);
+
+    ($this->handOver)($thread, $this->priya, $this->sam)->assertRedirect();
+
+    expect($thread->refresh()->former_owner_ids)->toBe([$this->priya->id])
+        ->and([changeOwnerMine($this->jane), changeOwnerMine($this->priya), changeOwnerMine($this->sam)])->toBe([[$thread->public_id], [], [$thread->public_id]]);
 });
 
 it('is for the owner, and for anybody while nobody owns a team thread', function () {

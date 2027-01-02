@@ -138,7 +138,7 @@ final class ThreadPageData
         $owner = $thread->rootThread()->owner;
 
         // Only for a thread that Yak started or that somebody handed on: any other names its starter, who owns it.
-        if (($thread->created_by_user_id === null || $thread->rootThread()->former_owner_ids !== null) && $owner !== null) {
+        if ($owner !== null && ($thread->created_by_user_id === null || ($thread->rootThread()->former_owner_ids !== null && $owner->id !== $thread->created_by_user_id))) {
             $page['thread']['ownerName'] = $owner->name;
         }
 

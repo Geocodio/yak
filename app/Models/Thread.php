@@ -1162,9 +1162,18 @@ class Thread extends Model
      */
     public function standInFor(?int $userId): ?int
     {
+        return $this->isHandedOnBy($userId) ? $this->rootThread()->owner_user_id : $userId;
+    }
+
+    /**
+     * Whether this person gave the thread to somebody who owns it now. Not true any more once the person owns it again,
+     * or once the account of the new owner is gone.
+     */
+    public function isHandedOnBy(?int $userId): bool
+    {
         $root = $this->rootThread();
 
-        return $userId !== null && in_array($userId, $root->former_owner_ids ?? [], true) ? $root->owner_user_id ?? $userId : $userId;
+        return $userId !== null && ! in_array($root->owner_user_id, [null, $userId], true) && in_array($userId, $root->former_owner_ids ?? [], true);
     }
 
     public function isPrivate(): bool
