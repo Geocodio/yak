@@ -13,6 +13,7 @@ use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
+use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
@@ -253,6 +254,8 @@ class AskTools
             return;
         }
 
+        // The id stays right when the repository gets another name.
+        $message->addRepositories(Repository::query()->withoutVisibilityScope()->where('slug', $slug)->pluck('id'));
         $message->update(['thread_draft' => [
             'title' => SecretRedactor::redact(ThreadText::oneLine($input['title'])),
             'description' => SecretRedactor::redact(trim($input['description'])),

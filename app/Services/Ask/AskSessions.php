@@ -541,7 +541,10 @@ class AskSessions
             $became = $thread === null ? null : "(This became the thread {$thread}.)";
             $draft = $message->thread_draft;
             $prepared = $draft === null ? null : "(You prepared a thread that the person did not start: {$draft['title']}\n{$draft['description']})";
-            $isOpen = array_diff($message->repository_ids ?? [], $open) === [] && ($draft === null || $people->canSeeSlug($person, (string) $draft['repo']));
+            // The name in a draft can be out of date, so it counts only where no repository was recorded.
+            $isOpen = $message->repository_ids === null
+                ? $draft === null || $people->canSeeSlug($person, (string) $draft['repo'])
+                : array_diff($message->repository_ids, $open) === [];
             $answer = $isOpen ? array_filter([$message->answer, $prepared, $became]) : ['(Left out: the person can no longer open a repository that this answer is about.)'];
             $files = $message->attachments->isEmpty() ? '' : "\n(With files, for " . AskTools::OPEN_ATTACHMENT . ":\n{$this->filesOf($message)})";
             $part = "Person: {$message->question}{$files}\nYak: " . (implode("\n", $answer) ?: '(no answer)');

@@ -424,3 +424,18 @@ test('a question that is asked again keeps to the repositories that the person c
 
     expect($session->refresh()->ended_at)->not->toBeNull()->and(askSessionOf($this->person)->id)->not->toBe($session->id);
 })->with([false, true]);
+
+test('a prepared thread is carried on after its repository got another name', function (): void {
+    [$open] = askTwoRepositories($this->person);
+    $message = askYak($this->person, 'Prepare it');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'prepare_thread', 'input' => ['title' => 'Draft title', 'description' => 'B', 'kind' => 'fix', 'repository' => 'acme/open']], askClaudeAnswers('It is ready.'));
+    expect($message->refresh()->repository_ids)->toBe([$open->id]);
+
+    $open->update(['slug' => 'acme/renamed']);
+    askGitHubWhoOpensRepositories();
+    app(AskSessions::class)->end($session->refresh());
+    askYak($this->person, 'What did you prepare?');
+
+    expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('It is ready.')->toContain('Draft title');
+});
