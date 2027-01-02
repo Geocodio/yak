@@ -338,10 +338,13 @@ class YakTask extends Model
      */
     public function standInFor(?User $person): ?User
     {
-        $thread = $person === null || $this->thread_id === null ? null : Thread::query()->withoutGlobalScopes()->find($this->thread_id);
-        $id = $thread === null ? null : $thread->standInFor($person?->id);
+        if ($person === null || $this->thread_id === null) {
+            return $person;
+        }
 
-        return $id === null || $id === $person?->id ? $person : User::query()->find($id);
+        $thread = Thread::query()->withoutGlobalScopes()->find($this->thread_id);
+
+        return $thread?->isHandedOnBy($person->id) === true ? User::query()->find($thread->standInFor($person->id)) : $person;
     }
 
     /**
