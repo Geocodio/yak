@@ -91,3 +91,18 @@ it('finds the threads that the person started since a time', function () {
         ->and(($this->call)(FindThreads::class, ['started_by_me_since' => 'not a time'], $this->jane)[0])->toBeTrue()
         ->and(($this->call)(FindThreads::class, ['started_by_me_since' => $since], null)[0])->toBeTrue();
 });
+
+it('finds the whole batch, leaves out what was handed over, and says when there is more', function () {
+    $threads = collect(range(1, 12))->map(fn (): Thread => ($this->mine)());
+    $find = fn (array $arguments): string => ($this->call)(FindThreads::class, ['started_by_me_since' => now()->subHour()->toIso8601String(), ...$arguments], $this->jane)[1];
+
+    expect($threads->every(fn (Thread $thread): bool => str_contains($find([]), $thread->public_id)))->toBeTrue()
+        ->and($find([]))->not->toContain('There can be more')
+        ->and($find(['limit' => 12]))->not->toContain('There can be more')
+        ->and($find(['limit' => 11]))->toContain('There can be more threads than these 11.');
+
+    $first = $threads->firstOrFail();
+    ($this->call)(AssignThreadOwner::class, ['threads' => [$first->public_id], 'owner' => 'Priya Shah'], $this->jane);
+
+    expect($find([]))->not->toContain($first->public_id);
+});

@@ -24,7 +24,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('find_threads')]
-#[Description('Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time, such as a batch to hand over with assign_thread_owner. At most 50 results. Follow with read_thread for one result.')]
+#[Description('Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time and did not hand on, such as a batch to hand over with assign_thread_owner. At most 50 results; the answer says when there can be more. Follow with read_thread for one result.')]
 class FindThreads extends YakTool
 {
     /**
@@ -37,7 +37,7 @@ class FindThreads extends YakTool
             'state' => $schema->string()->enum(['open', 'closed', 'failed', 'waiting']),
             'for_you' => $schema->string()->enum(array_column(ThreadState::cases(), 'value'))->description('Only threads in this state for you, as your sidebar groups them.'),
             'in_project' => $schema->boolean()->description('Only the other threads of the project that this thread is in.'),
-            'started_by_me_since' => $schema->string()->description('Only threads that the person of this turn started at this time or later, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.'),
+            'started_by_me_since' => $schema->string()->description('Only threads that the person of this turn started at this time or later and did not hand to somebody else, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.'),
             'limit' => $schema->integer()->min(1)->max(self::MOST_RESULTS),
         ];
     }
@@ -48,24 +48,26 @@ class FindThreads extends YakTool
 
     protected function run(Request $request, ToolCaller $caller): Response
     {
-        $limit = max(1, min(self::MOST_RESULTS, (int) ($request->get('limit') ?? 10)));
         $query = is_string($request->get('query')) ? trim($request->get('query')) : '';
         $state = is_string($request->get('state')) ? $request->get('state') : null;
         $forYou = ThreadState::tryFrom((string) $request->get('for_you'));
         $callingRoot = $caller->thread?->rootThread();
         $since = $this->startedSince($request->get('started_by_me_since'));
         $starter = $since === null ? null : $caller->requirePerson();
+        // A batch must be whole, so it is not cut at the few results that fit a search.
+        $limit = max(1, min(self::MOST_RESULTS, (int) ($request->get('limit') ?? ($since === null ? 10 : self::MOST_RESULTS))));
 
         $candidates = Thread::query()->withoutGlobalScopes()->whereNull('root_thread_id')
             ->when($callingRoot, fn (Builder $threads, Thread $root) => $threads->whereKeyNot($root->id))
             ->tap(fn (Builder $threads) => $this->matching($threads, $query))
             // Without a project there are no such threads.
             ->when($request->get('in_project') === true, fn (Builder $threads) => $threads->where('project_id', $callingRoot->project_id ?? 0))
-            ->when($starter, fn (Builder $threads, User $person) => $threads->where('created_by_user_id', $person->id)->where('created_at', '>=', $since))
+            ->when($starter, fn (Builder $threads, User $person) => $threads->where('created_by_user_id', $person->id)->where('created_at', '>=', $since)->where(fn (Builder $owned) => $owned->whereNull('owner_user_id')->orWhere('owner_user_id', $person->id)))
             ->orderByDesc('last_activity_at')->orderByDesc('id')
             ->limit(self::CANDIDATES)->get();
 
         $lines = [];
+        $hasMore = $candidates->count() === self::CANDIDATES;
 
         foreach ($candidates as $candidate) {
             if (! ThreadReadAccess::mayRead($caller->person, $caller->thread, $candidate) || ! $this->matchesState($candidate, $state)) {
@@ -79,18 +81,20 @@ class FindThreads extends YakTool
                 continue;
             }
 
-            $lines[] = $candidate->public_id . ' | ' . ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name) . ' | ' . StackListing::state($candidate) . ' | ' . ($viewerState?->label() ?? 'unknown') . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
-
             if (count($lines) === $limit) {
+                $hasMore = true;
+
                 break;
             }
+
+            $lines[] = $candidate->public_id . ' | ' . ThreadText::oneLine($candidate->title !== '' ? $candidate->title : $candidate->name) . ' | ' . StackListing::state($candidate) . ' | ' . ($viewerState?->label() ?? 'unknown') . ' | ' . ($candidate->repo ?? 'no repository') . ' | ' . ($candidate->last_activity_at?->toDateString() ?? 'no activity') . ' | ' . (ThreadText::pullRequests($candidate) ?: 'none');
         }
 
         if ($lines === []) {
             return Response::text(ThreadText::answer('No threads found.' . ($query === '' ? '' : ' Every word must be in the title, or be the number or link of a pull request, or an issue key. Try fewer words.')));
         }
 
-        return Response::text(ThreadText::answer("id | title | state | for you | repository | last activity | pull requests\n" . implode("\n", $lines)));
+        return Response::text(ThreadText::answer("id | title | state | for you | repository | last activity | pull requests\n" . implode("\n", $lines) . ($hasMore ? "\n\nThere can be more threads than these " . count($lines) . '.' . ($since === null ? ' Use a higher limit, or search more narrowly.' : ' Once you handed these over, search again for the rest.') : '')));
     }
 
     /**

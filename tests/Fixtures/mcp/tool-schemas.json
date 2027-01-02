@@ -490,7 +490,7 @@
     }
   },
   "find_threads": {
-    "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time, such as a batch to hand over with assign_thread_owner. At most 50 results. Follow with read_thread for one result.",
+    "description": "Find earlier threads in this project, for example to see whether the work was done before. Read only; you see only threads the person of this turn can open. query is a few words of the title, a pull request (its link or #123) or an issue key; every word must match, so use few. state is open, closed, failed or waiting. started_by_me_since lists the threads that the person of this turn started since a time and did not hand on, such as a batch to hand over with assign_thread_owner. At most 50 results; the answer says when there can be more. Follow with read_thread for one result.",
     "inputSchema": {
       "properties": {
         "query": {
@@ -527,7 +527,7 @@
           "type": "boolean"
         },
         "started_by_me_since": {
-          "description": "Only threads that the person of this turn started at this time or later, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.",
+          "description": "Only threads that the person of this turn started at this time or later and did not hand to somebody else, in ISO 8601 with a timezone, such as 2027-03-05T14:00:00Z.",
           "type": "string"
         },
         "limit": {
