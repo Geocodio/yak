@@ -97,15 +97,18 @@ it('leaves the placeholder of a starting runner alone when the line of an older 
     'a broker restart in the same second' => [['type' => 'broker.restarted']],
 ]);
 
-it('revokes the placeholder when the turn ends with the lost runner', function () {
+it('revokes the placeholder when the turn ends with the lost runner', function (array $line) {
     [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
     $run->forceFill(['restart_count' => 3])->save();
     $commands->shouldReceive('revokePlaceholder')->once();
 
-    afterBrokerRestart($thread, 5, ['type' => 'broker.runner_exited', 'generation' => 5, 'exit_code' => 1], fromBroker: true);
+    afterBrokerRestart($thread, 5, $line, fromBroker: true);
 
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed);
-});
+})->with([
+    'the runner exits' => [['type' => 'broker.runner_exited', 'generation' => 5, 'exit_code' => 1]],
+    'the broker restarts' => [['type' => 'broker.restarted']],
+]);
 
 it('still restarts a refused turn when an older start comes up during the backoff', function () {
     [$thread, $run] = turnStartingAfterBrokerRestart();
