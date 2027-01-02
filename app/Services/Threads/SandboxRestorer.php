@@ -48,6 +48,9 @@ class SandboxRestorer
 {
     private const OUTPUT_LIMIT = 65536;
 
+    /** The most bytes the TEXT column of a step's error holds: MariaDB refuses a longer value. */
+    private const ERROR_LIMIT = 65535;
+
     /** @var list<string> */
     private array $secrets = [];
 
@@ -151,7 +154,7 @@ class SandboxRestorer
             Log::warning('A restore step failed on another server', ['thread' => $thread->id, 'server' => $server, 'error' => $exception instanceof SandboxCommandFailed ? $this->scrub($exception->getMessage()) : $exception::class]);
         }
 
-        return $this->scrub($sentence);
+        return mb_strcut($this->scrub($sentence), 0, self::ERROR_LIMIT);
     }
 
     /**

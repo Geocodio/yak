@@ -1,7 +1,10 @@
 <?php
 
+use App\Enums\RestoreStepName;
+use App\Enums\RestoreStepStatus;
 use App\Enums\RunnerState;
 use App\Enums\ThreadBlockReason;
+use App\Enums\ThreadKind;
 use App\Enums\ThreadLockHolder;
 use App\Enums\ThreadStatus;
 use App\Enums\TurnState;
@@ -183,3 +186,22 @@ it('counts only the minutes since the last block ended', function () {
     checkStuckTurnsFor(1);
     Exceptions::assertReportedCount(1);
 });
+
+it('does not report a turn while its sandbox is built, until the step hangs', function (bool $isResearch) {
+    Exceptions::fake();
+    $run = unstartedTurn(['turn_state' => TurnState::Pending]);
+    $builds = $run->thread;
+
+    if ($isResearch) {
+        $builds = Thread::factory()->create();
+        $run->thread->update(['kind' => ThreadKind::Research, 'parent_thread_id' => $builds->id]);
+    }
+
+    $builds->restoreSteps()->create(['position' => 3, 'step' => RestoreStepName::RunSetupScript, 'status' => RestoreStepStatus::Running, 'started_at' => now()]);
+
+    checkStuckTurnsFor(10);
+    Exceptions::assertNothingReported();
+
+    checkStuckTurnsFor(5);
+    Exceptions::assertReportedCount(1);
+})->with(['its own sandbox' => false, 'the sandbox of its parent' => true]);

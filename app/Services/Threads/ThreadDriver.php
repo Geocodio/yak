@@ -882,7 +882,15 @@ class ThreadDriver
                 $events[] = fn () => app(ThreadEventPublisher::class)->append($thread->id, 'message.state', ['uuid' => (string) $uuid, 'state' => $state->value]);
             }
 
-            if ((string) $uuid !== (string) $run->getAttribute('prompt_uuid') || $run->agent_started_at !== null) {
+            if ($run->agent_started_at !== null) {
+                continue;
+            }
+
+            // A restart can replace the prompt with a message to carry on; its start is then the start of the turn.
+            $startsTurn = (string) $uuid === (string) $run->getAttribute('prompt_uuid')
+                || ($isMoved && $state === TurnMessageState::Started && ThreadTurnMessage::query()->where('task_run_id', $run->id)->where('uuid', (string) $uuid)->where('intent', RunnerRecovery::INTENT)->exists());
+
+            if (! $startsTurn) {
                 continue;
             }
 

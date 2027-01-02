@@ -352,3 +352,12 @@ test('a failed refresh command fails its step', function () {
     expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse()
         ->and(restoreStatuses($thread)[3])->toBe(RestoreStepStatus::Failed);
 });
+
+test('a failure with a very long message still blocks the thread', function () {
+    $this->mock(TeleportWorktrees::class)->shouldReceive('markMissing')->andThrow(new RuntimeException(str_repeat('é', 40_000)));
+    $thread = restoringThread();
+
+    expect(app(SandboxRestorer::class)->restore($thread))->toBeFalse()
+        ->and($thread->fresh()->blocked_reason)->toBe(ThreadBlockReason::RestoreFailed)
+        ->and(strlen((string) $thread->restoreSteps()->first()->error))->toBeLessThanOrEqual(65535);
+});
