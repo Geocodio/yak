@@ -10,6 +10,7 @@ use App\DataTransferObjects\SandboxReference;
 use App\Enums\TaskRunKind;
 use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
+use App\Exceptions\ReviewCopyRefused;
 use App\Jobs\Concerns\ClaimsTask;
 use App\Jobs\Concerns\GuardsTerminalTaskStatus;
 use App\Jobs\Concerns\ReturnsTaskToQueue;
@@ -175,9 +176,11 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         } catch (AccountSlotUnavailable) {
             $mustWait = true;
         } catch (Throwable $exception) {
-            Log::channel('yak')->warning('Work on a pull request failed', ['task_id' => $this->task->id, 'job' => static::class, 'error' => SecretRedactor::redact($exception->getMessage())]);
+            // A pull request that closed while the work waited is no fault, and a warning goes to Sentry.
+            $isRefused = $exception instanceof ReviewCopyRefused;
+            Log::channel('yak')->log($isRefused ? 'info' : 'warning', 'Work on a pull request failed', ['task_id' => $this->task->id, 'job' => static::class, 'error' => SecretRedactor::redact($exception->getMessage())]);
             $recorder->failed($exception);
-            $this->markFailed($exception->getMessage());
+            $this->markFailed($exception->getMessage(), $isRefused ? 'info' : 'error');
         } finally {
             $recorder->closePostAgent();
 
@@ -338,14 +341,14 @@ abstract class ReviewSandboxJob implements ShouldBeUnique, ShouldQueue
         return $reason === null ? null : $whatFailed . ': ' . Str::limit($reason === '' ? 'no reason given' : mb_substr($reason, -800), 800);
     }
 
-    private function markFailed(string $error): void
+    private function markFailed(string $error, string $level = 'error'): void
     {
         $error = SecretRedactor::redact($error);
         $task = $this->task->fresh();
 
         if ($task !== null && ! $this->taskIsTerminal($task)) {
             $this->task->update(['status' => TaskStatus::Failed, 'error_log' => $error, 'completed_at' => now()]);
-            TaskLogger::error($this->task, 'The work on the pull request failed', ['error' => $error]);
+            TaskLogger::log($this->task, 'The work on the pull request failed', $level, ['error' => $error]);
         }
 
         $this->ended($error);
