@@ -131,9 +131,8 @@ class AskSessions
             }
         }
 
-        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories. A
-        // question that was asked again has those of the deleted one.
-        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session, $message)->merge($message->repository_ids ?? [])->diff($this->openRepositoryIds($person))->isNotEmpty())) {
+        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories.
+        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session)->diff($this->openRepositoryIds($person))->isNotEmpty())) {
             $this->end($session);
             $session = null;
         }
@@ -173,7 +172,7 @@ class AskSessions
 
         // A new session knows only the earlier text it gets, which records its own repositories.
         if ($isClaimed && ! $isNew) {
-            $message->addRepositories($this->repositoriesIn($person, $session, $message));
+            $message->addRepositories($this->repositoriesIn($person, $session));
         }
 
         if (! $isClaimed) {
@@ -504,13 +503,14 @@ class AskSessions
     }
 
     /**
-     * The repositories that Claude read in this session before the question.
+     * The repositories that Claude read in this session. A question that did not end yet can have those of the one it
+     * replaced, which is deleted, whatever its place in the line.
      *
      * @return Collection<int, int>
      */
-    private function repositoriesIn(User $person, AskSession $session, AskMessage $before): Collection
+    private function repositoriesIn(User $person, AskSession $session): Collection
     {
-        return $person->askMessages()->where('id', '<', $before->id)->where('finished_at', '>=', $session->created_at)->whereNotNull('repository_ids')
+        return $person->askMessages()->whereNotNull('repository_ids')->where(fn ($known) => $known->whereNull('finished_at')->orWhere('finished_at', '>=', $session->created_at))
             ->get(['id', 'repository_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->repository_ids ?? []);
     }
 

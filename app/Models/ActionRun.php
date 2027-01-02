@@ -9,6 +9,7 @@ use App\Jobs\Settings\ValidateClaudeAccountJob;
 use App\Jobs\Threads\PrepareThreadTurnJob;
 use App\Jobs\Threads\RebuildElsewhereJob;
 use App\Jobs\Threads\ThreadActionJob;
+use App\Services\Automations\AutomationAccess;
 use App\Services\DeployDrain;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Repositories\RepositoryPeople;
@@ -16,6 +17,7 @@ use Closure;
 use Database\Factories\ActionRunFactory;
 use Illuminate\Database\Eloquent\Attributes\UseFactory;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
@@ -105,7 +107,8 @@ class ActionRun extends Model
     }
 
     /**
-     * Whether the person can open the repository of the run. True for a run without one.
+     * Whether the person can open the repository of the run. A run on the person has none, and a run on something that is
+     * gone answers no, because nobody can be checked.
      *
      * @param  ?Model  $subject  the subject, read without the scopes that hide it
      */
@@ -118,10 +121,17 @@ class ActionRun extends Model
             $subject = Repository::query()->withoutGlobalScopes()->find((int) $matches[1]);
         }
 
+        if ($subject instanceof SandboxTemplateCopy && $subject->repository_id !== null) {
+            $subject = Repository::query()->withoutGlobalScopes()->find($subject->repository_id);
+        }
+
         return match (true) {
             $subject instanceof Thread => $people->canSeeThread($user, $subject),
             $subject instanceof Repository => $people->canSee($user, $subject),
-            default => true,
+            $subject instanceof YakTask => $people->canSeeSlug($user, (string) $subject->repo),
+            $subject instanceof PrReviewRating => $people->canSeeSlug($user, (string) $subject->finding()->withoutGlobalScopes()->value('repo')),
+            $subject instanceof AutomationEffect => app(AutomationAccess::class)->openEffects($user, new Collection([$subject]))->isNotEmpty(),
+            default => $subject instanceof User || $subject instanceof SandboxTemplateCopy,
         };
     }
 
