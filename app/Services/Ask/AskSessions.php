@@ -131,7 +131,8 @@ class AskSessions
             }
         }
 
-        if ($session !== null && ! $this->fits($session, $account, $model, $review['key'] ?? null)) {
+        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories.
+        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session, $message)->diff($this->openRepositoryIds($person))->isNotEmpty())) {
             $this->end($session);
             $session = null;
         }
@@ -512,6 +513,12 @@ class AskSessions
             ->get(['id', 'repository_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->repository_ids ?? []);
     }
 
+    /** @return list<int> */
+    private function openRepositoryIds(User $person): array
+    {
+        return array_values(Repository::query()->withoutVisibilityScope()->tap(fn ($query) => app(RepositoryPeople::class)->scopeRepositories($query, $person))->pluck('id')->map(intval(...))->all());
+    }
+
     /**
      * The earlier questions and answers for a new session. An answer that can hold something of a repository the person
      * can no longer open is left out. The question gets the repositories of the answers that are carried on.
@@ -519,7 +526,7 @@ class AskSessions
     private function earlierText(User $person, AskMessage $before): string
     {
         $people = app(RepositoryPeople::class);
-        $open = Repository::query()->withoutVisibilityScope()->tap(fn ($query) => $people->scopeRepositories($query, $person))->pluck('id')->all();
+        $open = $this->openRepositoryIds($person);
         $repositoryIds = [];
         $parts = [];
         $length = 0;

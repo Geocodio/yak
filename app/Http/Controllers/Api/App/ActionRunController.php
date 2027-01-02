@@ -27,7 +27,7 @@ class ActionRunController extends Controller
         $run = ActionRun::query()->findOrFail($actionRun);
         // Unscoped: a hidden subject must not look like one that was deleted.
         $subject = $run->subject()->withoutGlobalScopes()->first();
-        $mayView = ($run->started_by_user_id === $user->id && $this->canOpenRepositoryOf($user, $subject))
+        $mayView = ($run->started_by_user_id === $user->id && $this->canOpenRepositoryOf($user, $run, $subject))
             || ($subject instanceof Thread && Gate::forUser($user)->allows('view', $subject));
 
         abort_unless($mayView, 404);
@@ -35,9 +35,14 @@ class ActionRunController extends Controller
         return response()->json(ActionRunData::for($run));
     }
 
-    private function canOpenRepositoryOf(User $user, ?Model $subject): bool
+    private function canOpenRepositoryOf(User $user, ActionRun $run, ?Model $subject): bool
     {
         $people = app(RepositoryPeople::class);
+
+        // A review action belongs to the person, and its kind names the repository: `review.merge:{repository}:{number}`.
+        if (preg_match('/^review\.[a-z-]+:(\d+):/', $run->kind, $matches) === 1) {
+            $subject = Repository::query()->withoutGlobalScopes()->find((int) $matches[1]);
+        }
 
         return match (true) {
             $subject instanceof Thread => $people->canSeeThread($user, $subject),

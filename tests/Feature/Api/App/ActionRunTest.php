@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Jobs\Reviews\MergeReviewedPullRequestJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
@@ -44,7 +45,7 @@ it('hides the run of a thread whose repository the person cannot open', function
 it('follows the repository access of the person who started the run', function () {
     $repository = Repository::factory()->create(['slug' => 'example/api']);
     $starter = User::factory()->create();
-    $runs = [appRunFor(Thread::factory()->create(['repo' => 'example/api']), $starter), appRunFor($repository, $starter)];
+    $runs = [appRunFor(Thread::factory()->create(['repo' => 'example/api']), $starter), appRunFor($repository, $starter), appRunFor($starter, $starter, ['kind' => MergeReviewedPullRequestJob::kindFor($repository->id, 7)])];
     $headers = phoneHeadersFor($starter);
     letOpen($repository, RepositoryPermission::Write, $starter);
     askGitHubWhoOpensRepositories();

@@ -369,7 +369,7 @@ test('usage counts questions as their own work and lists only your own', functio
     $this->get('/costs?source=slack')->assertInertia(fn ($page) => $page->where('summary.claudeCode.amount', 0)->has('breakdown', 0));
 });
 
-test('a new session gets the earlier answers that the person can still open', function (bool $canOpen): void {
+test('the next question knows the earlier answers that the person can still open', function (bool $canOpen, bool $isSessionOver): void {
     [$open, $changing] = askTwoRepositories($this->person);
     letOpen($changing, RepositoryPermission::Read, $this->person);
     $thread = Thread::factory()->create(['repo' => $changing->slug, 'title' => 'Some work']);
@@ -388,13 +388,19 @@ test('a new session gets the earlier answers that the person can still open', fu
     }
 
     askGitHubWhoOpensRepositories();
-    app(AskSessions::class)->end($session->refresh());
+    $isSessionOver && app(AskSessions::class)->end($session->refresh());
     $next = askYak($this->person, 'What else?');
-    $text = askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'];
 
+    // While everything stays open, the session goes on and needs no earlier text.
+    expect(askSessionOf($this->person)->id === $session->id)->toBe($canOpen && ! $isSessionOver);
+    if ($canOpen && ! $isSessionOver) {
+        return;
+    }
+
+    $text = askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'];
     expect($text)->toContain('Answer of the open one.')->toContain('Person: And shorter?');
     foreach (['Draft answer.', 'Draft title', 'Answer of the thread.', 'Short answer.'] as $words) {
         expect(str_contains($text, $words))->toBe($canOpen);
     }
     expect($next->refresh()->repository_ids)->toBe($canOpen ? [$open->id, $changing->id] : [$open->id]);
-})->with([true, false]);
+})->with([true, false])->with([true, false]);
