@@ -164,9 +164,11 @@ it('leaks nothing of a private family to a person who cannot open it', function 
 it('puts the board on the thread page with a fixed number of queries for any number of parts', function (bool $hasAnswers) {
     $countQueries = function (int $parts) use ($hasAnswers): int {
         ['parent' => $parent] = builtPlan(array_map(fn (int $number): string => "part{$number}", range(1, $parts)), hasPullRequests: false, parentAttributes: ['owner_user_id' => User::factory()->create()->id]);
-        // One pull request that all parts share, whose checks have not answered. The review sections of the page read
-        // each distinct pull request on its own, which this test does not cover.
-        $hasAnswers || ThreadRepository::query()->whereIn('thread_id', Thread::query()->where('parent_thread_id', $parent->id)->select('id'))->update(['pull_request_url' => "https://github.com/acme/app/pull/{$parent->id}", 'pull_request_number' => $parent->id, 'pull_request_state' => 'open', 'ci_status' => null, 'ci_finished_at' => now()]);
+        // Each part has a pull request of its own, whose checks have not answered.
+        foreach ($hasAnswers ? [] : ThreadRepository::query()->whereIn('thread_id', Thread::query()->where('parent_thread_id', $parent->id)->select('id'))->get() as $row) {
+            $row->update(['pull_request_url' => "https://github.com/acme/app/pull/{$row->id}", 'pull_request_number' => $row->id, 'pull_request_state' => 'open', 'ci_status' => null, 'ci_finished_at' => now()]);
+        }
+
         $this->actingAs(User::factory()->create());
 
         DB::flushQueryLog();
