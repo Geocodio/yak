@@ -1,45 +1,66 @@
 # Channels
 
-A channel connects Yak to another tool: Slack, Linear, Sentry, email, GitHub or Drone. Each channel creates a task, and the task runs as a turn in a thread (see [Concepts](concepts.md)). To see where your channels stand, open **Settings > Channels**.
+A channel connects Yak to another tool: GitHub, Slack, Linear, Sentry, email or Drone. A request from a channel becomes a task, and the task runs as a turn in a thread (see [Concepts](concepts.md)). To see where your channels stand, open **Settings > Channels**.
 
-> **Scope.** The channel driver interfaces (InputDriver, NotificationDriver, CIDriver, CIBuildScanner) cover task workflows. PR checks and branch deployments integrate with GitHub directly and do not go through a channel driver.
-
-Every external integration in Yak is a pluggable channel. A channel can fill up to three roles:
+A channel fills one or more of these roles:
 
 | Role | What it does | Example |
 |---|---|---|
-| **Input** | Creates tasks from external events | Slack `@yak` mention, Linear label, Sentry alert |
-| **CI** | Reports build results back to Yak | GitHub Actions, Drone |
-| **Notification** | Posts status updates and results | Slack thread reply, Linear comment, PR comment |
+| **Input** | Creates tasks from outside events | `@yak` mention in Slack, Linear issue assigned to Yak, Sentry alert, `/yak` on a GitHub issue |
+| **CI** | Tells Yak how a build ended | GitHub Actions, Drone |
+| **Notification** | Posts status updates and results | Slack thread reply, Linear agent session, GitHub comment |
 
-Channels are enabled by the presence of credentials. No credentials, no channel. Yak detects which channels are active at boot and only registers routes, webhooks and MCP servers for active channels. Disabled channel routes return 404.
+A channel is on when its credentials are set. Yak registers webhook routes only for channels that are on. The webhook address of any other channel returns 404.
 
-**The routing rule is simple:** respond where you were asked. If a task comes from Slack, results go back to Slack. If it comes from Linear, results go back to Linear. If it comes from a GitHub issue, results go back to the issue. Tasks started with `yak:run` or from Sentry post results to the PR only.
+**Yak responds where you asked.** A task from Slack gets its results in the Slack thread, a task from Linear in the agent session, and a task from a GitHub issue on the issue. These cases differ:
+
+- **Email** gets one acknowledgment. Everything after that is in the thread and in the sender's Slack direct messages.
+- **Sentry** and **`yak:run`** have no conversation to answer in. Their results are in the thread and the pull request.
+- **Linked Linear tickets** also get the updates of their thread, whatever channel the work came from.
+- **Private threads** post no status or results to Slack, Linear or a GitHub issue. Direct messages go only to people who can open the thread.
+
+> **Scope.** Channels cover tasks. PR checks and branch previews work with GitHub directly.
+
+## Who can start work
+
+Yak checks the person who asks, and works only in repositories that this person can open on GitHub (see [Who can see a repository](repositories.md#who-can-see-a-repository)).
+
+| Channel | Who | What anyone else gets |
+|---|---|---|
+| Slack, Linear | A Yak user with a connected GitHub account | A reply that says what is missing |
+| Email | The same, writing from a sign-in or confirmed address | Nothing for an unknown address. A Yak user who cannot use the repository gets an email that says why |
+| GitHub | A person whose GitHub account is linked to a Yak user who can open the repository, or a person with write access to it | Nothing |
+
+Yak matches people in Slack and Linear by their email address. In Slack, guests and people from other organizations are ignored.
 
 ## Which Claude account a channel uses
 
-A thread runs on one Claude account (see [Claude accounts](claude-accounts.md)). For a channel-started task, Yak looks for the person who started it:
+A thread runs on one Claude account. For a task from a channel, it depends on who started it:
 
-- **Email** and **Linear** (when the issue's creator has a Yak user with the same email address) use that person's default account for the repository, then their overall default.
-- **Sentry** alerts, flaky tests and other threads Yak opens by itself run on the account of the repository's **Observations** route (see [Claude accounts](claude-accounts.md#routing)).
-- **Slack** messages and **GitHub** comments from someone without a Yak user run on a shared account: the one the repository has its own **Observations** route to, else the default Yak account.
+- **A Yak user**, through Slack, Linear, email or a GitHub issue: the account that person set for the repository, then their default account, then a shared account.
+- **Nobody Yak can match**: a shared account. This covers a GitHub issue from someone without a Yak user, a `/yak` comment that starts work on a pull request Yak did not open, and `yak:run`.
+- **Yak itself**, for Sentry issues, CI failures, flaky tests and broken previews: the account of the repository's **Observations** route (see [Routing](claude-accounts.md#routing)).
 
-A follow-up in the same conversation stays on the thread's account.
+A follow-up in the same conversation stays on the thread's account. [Claude accounts](claude-accounts.md#which-account-a-thread-uses) has the full order and says which shared account Yak picks.
 
 ## What a reply does while Yak is working
 
+A reply from a channel never interrupts the running turn. It waits, and then runs as its own turn under the name of the person who wrote it, oldest first.
+
 | Channel | A reply while Yak is working |
 |---|---|
-| Slack | A reply meant for Yak, or a mention, is queued before the PR exists, and Yak reacts to it. When the run succeeds, all queued replies become one follow-up. After the PR is open it is a follow-up (see [Slack follow-ups](#follow-ups-1)). Other replies are kept as comments (see [Which replies are for Yak](#which-replies-are-for-yak)). |
-| Linear | Not queued. Reply in the agent session once the PR is open, and the reply becomes a follow-up. Before that, Yak answers that there is nothing to follow up on. |
-| GitHub | A `/yak` comment starts a follow-up after a 60 second batching window. A review on Yak's PR, or a `/yak` summon on any PR, while a run is active is queued behind it and Yak says so. A `/yak` comment on an issue is queued too, and Yak reacts 👀 to it. |
-| Email | Replies in a thread that already started a task are ignored. |
+| Slack | A mention, or a reply meant for Yak, waits. Before the PR exists, Yak reacts 👀 to it. Other replies are kept as comments (see [Which replies are for Yak](#which-replies-are-for-yak)). |
+| Linear | A reply in the agent session waits. Yak confirms it in the session. |
+| GitHub | A `/yak` comment on an issue or a pull request waits, and Yak reacts 👀 to it. Comments on a pull request that Yak opened are first collected for 60 seconds and run together. On a pull request that Yak did not open, Yak also replies that the request is queued. On a pull request, a request that only needs an answer does not wait. |
+| Email | A reply in an email thread that already started a task is ignored. |
 
-A follow-up that starts while another turn is running on the same thread waits for that turn to end, then runs as the next turn. Only the dashboard can steer a running turn mid-work (see [Threads](threads.md)). Channel replies never do.
+Waiting messages show in the thread. Someone who can drive the thread can click one there to send it into the running turn, except a GitHub review. After a stop or a failed turn, waiting messages stay where they are (see [Asking Claude: steer and queue](threads.md#asking-claude-steer-and-queue)).
+
+When Yak waits for an answer to a question, a reply can be that answer (see [Clarification Flow](#clarification-flow)).
 
 ## Actions
 
-Ask Yak to do something in one of your tools, not change code, and it does it and replies with links. There is no PR and no report. Yak can do whatever its tools allow: the servers on the **MCP servers** page, plus the `gh` CLI acting as the Yak GitHub App.
+Ask Yak to do something in one of your tools instead of changing code, and it does it and replies with links. There is no PR and no report. Yak can use your [connections](connections.md) and the `gh` CLI.
 
 Examples:
 
@@ -54,27 +75,28 @@ Examples:
 @yak find every call to the old export endpoint and file one issue per owning team
 ```
 
-- **Where it works.** Slack mentions and DMs, email, dashboard threads, and `yak:run --research`. You do not need the `research:` prefix: Yak sees that the request is an action. Linear assignment runs the same classifier on the issue title and description, so an issue worded as an action becomes one too. Ask in Slack or a thread instead: an action request is a poor fit for an issue.
+- **Where it works.** Slack mentions and DMs, email, `/yak` on a GitHub issue, dashboard threads, and `yak:run --research`. You do not need the `research:` prefix: Yak sees that the request is an action. An issue assigned to Yak in Linear becomes an action too when its text reads like one, but Slack or a thread is a better place to ask.
 - **Duplicates.** Before Yak creates an issue or similar item, it searches for one that already exists, and links or updates that instead.
-- **Skills.** An installed skill that covers the tool, such as your team's guide for writing issues, is used.
-- **Asking first.** The same rule holds in every run, not only in actions: if a request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and asks for an OK first, and makes none of those changes without one. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. The rule lives in Yak's prompt, so treat it as a strong default, not a hard block.
-- **Adding a tool.** Add its MCP server on the **Connections** page, see [Connections](connections.md). For example, a Slack connection lets Yak post to other channels. Linear is listed there automatically while it is connected.
-- **GitHub.** `gh` acts as the Yak GitHub App, never as you. In a thread it reaches the thread's repositories, and the private ones on Yak that everyone who sees the thread can open on GitHub. It can comment on, label and close issues and pull requests there. Its prompt forbids submitting or approving pull request reviews. Its contents access is read-only, so it cannot push or merge.
-- **What it never does.** Merge pull requests, push code from an action, or act as a person.
+- **Skills.** Yak uses an installed skill that covers the tool, such as your team's guide for writing issues.
+- **Asking first.** If a request touches more than 3 items, is destructive (close, delete, resolve, archive), or posts where people other than you will see it, Yak lists every planned change and makes none of them without your OK. You answer in the same thread, as with any [clarification](#clarification-flow). A small single change you clearly asked for goes ahead. This rule holds in every run, not only in actions. It lives in Yak's prompt, so treat it as a strong default, not a hard block.
+- **Adding a tool.** An admin adds its MCP server under **Settings > Connections**. A tool that changes something in the other system stays off until an admin turns it on. For example, a Slack connection lets Yak post to other channels. Linear is listed there by itself while it is connected.
+- **GitHub.** When you ask in Yak or Slack, `gh` acts as you, with the GitHub account you linked, so GitHub's own permissions apply. If you linked none, `gh` only reads. Requests from GitHub, Linear, email and `yak:run` use the Yak GitHub App, which can write issues and pull requests but cannot push or merge. See [GitHub account](concepts.md#github-account).
+- **Public repos.** A thread in a public repo reaches only that repo with `gh`, and its connections can be off. See [Public repos](public-repos.md#what-is-off).
+- **What an action never does.** Push code, or submit, approve or dismiss a pull request review. Yak merges a pull request only when you ask for that merge (see [Merge a pull request](threads.md#merge-a-pull-request)).
 
 ## Channel Summary
 
 | Channel | Roles | Required | Where usage begins |
 |---|---|---|---|
-| GitHub | CI (Actions), input (issues), notification (PRs, issues) | **yes** | Always on |
-| `yak:run` command | Input | **yes** | Always on |
-| Slack | Input, notification | no | Bot mention |
-| Linear | Input, notification | no | Assign issue to Yak |
-| Sentry | Input | no | Alert rule |
+| GitHub | CI (Actions), input (issues, PR comments), notification (issues, PRs) | **yes** | `/yak` on an issue or a pull request |
+| `yak:run` command | Input | **yes** | Run it on the server, no setup |
+| Slack | Input, notification | no | Mention `@yak` or send it a direct message |
+| Linear | Input, notification | no | Assign an issue to Yak |
+| Sentry | Input | no | Link a Sentry project to a repository |
 | Email | Input | no | Forward an email to Yak |
-| Drone CI | CI | no | Polled by `yak:poll-drone-ci` |
+| Drone CI | CI | no | Set `ci_system: drone` for the repository |
 
-The minimum viable setup is **GitHub + the `yak:run` command**. Everything else is optional.
+The smallest setup is **GitHub + the `yak:run` command**. Everything else is optional.
 
 ---
 
