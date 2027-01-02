@@ -3,6 +3,7 @@
 use App\DataTransferObjects\ClarificationQuestion;
 use App\DataTransferObjects\StreamEntry;
 use App\Enums\RunnerState;
+use App\Enums\TaskStatus;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Exceptions\TurnStuck;
@@ -11,6 +12,7 @@ use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
 use App\Models\ThreadTurnMessage;
+use App\Models\YakTask;
 use App\Services\Threads\RunnerRecovery;
 use App\Services\Threads\ThreadCommands;
 use App\Services\Threads\ThreadDriver;
@@ -278,4 +280,15 @@ it('does not take the time that no driver was running for silence', function () 
 
     expect($run->refresh()->restart_count)->toBe(1)
         ->and($thread->refresh()->runner_state)->toBe(RunnerState::Busy);
+});
+
+it('keeps the task of a restarted silent turn from being reaped as orphaned', function () {
+    [, $run] = silentTurn();
+    YakTask::query()->whereKey($run->yak_task_id)->update(['status' => TaskStatus::Running, 'updated_at' => now()->subMinutes(16)]);
+
+    app(ThreadDriver::class)->tick();
+    $this->artisan('yak:reap-orphaned-tasks')->assertSuccessful();
+
+    expect($run->task->refresh()->status)->toBe(TaskStatus::Running)
+        ->and($run->refresh()->turn_state)->toBe(TurnState::Running);
 });
