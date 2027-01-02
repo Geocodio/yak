@@ -1672,7 +1672,7 @@ class ThreadList
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             // A thread that nobody started has an owner once somebody claimed it. A sub-thread only copies that owner.
-            'ownerName' => ($thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
+            'ownerName' => ($thread->isHandedOnBy($thread->created_by_user_id) ? $thread->owner : $thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'feedbackLine' => $feedbackWait['line'] ?? null,
             'lastActivityAt' => $lastActivityAt,

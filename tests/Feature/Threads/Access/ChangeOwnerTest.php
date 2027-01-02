@@ -1,5 +1,14 @@
 <?php
 
+use App\Enums\DecisionState;
+use App\Enums\NeedsYouReason;
+use App\Enums\NotificationType;
+use App\Models\Artifact;
+use App\Models\ThreadConnectionRequest;
+use App\Models\ThreadDecision;
+use App\Models\ThreadPlan;
+use App\Models\ThreadPlanPart;
+use App\Services\DirectMessageRecipients;
 use App\Enums\RepositoryPermission;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadListFilter;
@@ -163,4 +172,65 @@ it('refuses a person who cannot open the repository of the thread', function () 
     ($this->handOver)($thread, $this->jane, $this->priya)->assertSessionHasErrors(['user_id' => 'Priya Shah cannot open the repository of this thread on GitHub, so they cannot own it.']);
 
     expect($thread->refresh()->owner_user_id)->toBe($this->jane->id);
+});
+
+it('sends direct messages and the alerts of sub-threads and plans to the new owner', function () {
+    $thread = changeOwnerThread($this->jane);
+    $thread->tasks()->firstOrFail()->update(['source' => 'linear']);
+    $child = Thread::factory()->child($thread)->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'brief_by_user_id' => $this->jane->id]);
+    $plan = ThreadPlan::factory()->create(['thread_id' => $thread->id, 'requested_by_user_id' => $this->jane->id]);
+
+    ($this->handOver)($thread, $this->jane, $this->priya);
+
+    $people = app(PushRecipients::class);
+    $child = Thread::query()->findOrFail($child->id);
+    $ids = fn (array $users): array => array_column($users, 'id');
+
+    expect($ids(app(DirectMessageRecipients::class)->for($thread->tasks()->firstOrFail(), NotificationType::Clarification)))->toBe([$this->priya->id])
+        ->and($ids(app(DirectMessageRecipients::class)->for($thread->tasks()->firstOrFail(), NotificationType::Error)))->toBe([$this->priya->id])
+        ->and($ids($people->forChildEscalation($child)))->toBe([$this->priya->id])
+        ->and($ids($people->forChildEscalation($child, $this->jane)))->toBe([$this->priya->id])
+        ->and($ids($people->forChildEscalation($child, $this->sam)))->toBe([$this->sam->id])
+        ->and($ids($people->forClarification($child)))->toBe([$this->priya->id])
+        ->and($ids($people->forPlan($plan->fresh())))->toBe([$this->priya->id]);
+});
+
+it('waits for the new owner with everything that waited for the old one, but not with a sign-in', function () {
+    $waits = function (Closure $open): array {
+        $thread = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id]);
+        YakTask::factory()->create(['thread_id' => $thread->id, 'started_by_user_id' => $this->jane->id, 'status' => TaskStatus::Success]);
+        $open($thread);
+        ($this->handOver)($thread, $this->jane, $this->priya);
+        $thread = Thread::query()->findOrFail($thread->id);
+        $wait = ThreadWaits::for(collect([$thread]), $this->priya)[$thread->id];
+
+        return [$wait['reason'], $wait['isForViewer'], ThreadWaits::for(collect([$thread]), $this->jane)[$thread->id]['isForViewer']];
+    };
+    $connection = fn (string $kind): Closure => fn (Thread $thread) => ThreadConnectionRequest::factory()->create(['thread_id' => $thread->id, 'user_id' => $this->jane->id, 'kind' => $kind]);
+
+    expect($waits(function (Thread $thread): void {
+        Artifact::factory()->count(2)->shared()->create(['yak_task_id' => $thread->tasks()->firstOrFail()->id]);
+        ThreadDecision::factory()->create(['thread_id' => $thread->id, 'kind' => 'choice', 'state' => DecisionState::Variants, 'raised_by_user_id' => $this->jane->id]);
+    }))->toBe([NeedsYouReason::Choice, true, false])
+        ->and($waits(function (Thread $thread): void {
+            $plan = ThreadPlan::factory()->create(['thread_id' => $thread->id, 'started_at' => null, 'requested_by_user_id' => $this->jane->id]);
+            ThreadPlanPart::factory()->create(['thread_plan_id' => $plan->id]);
+        }))->toBe([NeedsYouReason::Plan, true, false])
+        ->and($waits(function (Thread $thread): void {
+            Repository::factory()->create(['slug' => 'acme/web']);
+            $thread->update(['repo' => Thread::UNKNOWN_REPOSITORY]);
+            $thread->tasks()->firstOrFail()->update(['clarification_options' => ['acme/web']]);
+        }))->toBe([NeedsYouReason::RepositoryQuestion, true, false])
+        ->and($waits($connection('sensitive')))->toBe([NeedsYouReason::Connection, true, false])
+        ->and($waits($connection('sign_in')))->toBe([NeedsYouReason::Connection, false, true]);
+});
+
+it('says in the list that the thread waits on the new owner', function () {
+    $thread = Thread::factory()->create(['created_by_user_id' => $this->jane->id, 'owner_user_id' => $this->jane->id, 'last_activity_at' => now()]);
+
+    expect(ThreadList::rowFor($this->sam, $thread)['stateLine'])->toBe('Waiting on Jane Cooper');
+
+    ($this->handOver)($thread, $this->jane, $this->priya);
+
+    expect(ThreadList::rowFor($this->sam, Thread::query()->findOrFail($thread->id))['stateLine'])->toBe('Waiting on Priya Shah');
 });
