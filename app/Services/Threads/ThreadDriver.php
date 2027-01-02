@@ -70,6 +70,8 @@ class ThreadDriver
 
     private const ACTIVITY_WRITE_INTERVAL_MS = 1000;
 
+    private const int SILENT_AFTER_MINUTES = 15;
+
     private int $tickedAtMs = 0;
 
     /** @var array<int, int> thread id => when a stream line last wrote its activity time */
@@ -282,8 +284,37 @@ class ThreadDriver
                     app(ThreadTurns::class)->cancelMessages($run);
                 }
                 $events[] = fn () => app(GuardStopNotifier::class)->ask($run, $reason, (int) $run->getAttribute('assistant_turns'));
+
+                return;
             }
+
+            $this->isolated(function () use ($thread, $run, &$events): void {
+                if ($run->getAttribute('turn_state') === TurnState::Running && $this->isSilent($thread, $run)) {
+                    $this->recovery->recoverSilent($thread, $run, $events);
+                }
+            });
         });
+    }
+
+    /**
+     * Whether nothing was heard for a long time of a turn that waits for nothing Yak knows of. An open tool call, a
+     * background command, an agent or a question can be silent for as long as it needs; the runaway guard ends those.
+     */
+    private function isSilent(Thread $thread, TaskRun $run): bool
+    {
+        $cutoff = CarbonImmutable::now()->subMinutes(self::SILENT_AFTER_MINUTES);
+
+        return $run->agent_started_at !== null
+            && $run->agent_started_at->lessThanOrEqualTo($cutoff)
+            && ($thread->last_activity_at === null || $thread->last_activity_at->lessThanOrEqualTo($cutoff))
+            && $thread->oom_restart === null
+            && ($thread->sandboxParent() ?? $thread)->blocked_reason !== ThreadBlockReason::ServerUnreachable
+            && ($run->claude_wait['retryAt'] ?? null) === null
+            && ! $this->trackerFor($run)->hasOpenWork()
+            && ! ThreadAgent::hasRunning($thread->id)
+            && ! ($run->task !== null && ThreadLiveQuestions::isOpen($run->task))
+            && ! StepHold::gateClosedFor($thread->id)
+            && app(SandboxServers::class)->isReachable($thread->sandboxServer());
     }
 
     /**
@@ -361,6 +392,10 @@ class ThreadDriver
         }
 
         $run = ThreadTurns::activeTurn($thread);
+
+        if ($isStarted && $this->isReplacedStart($thread, $run)) {
+            return;
+        }
 
         if ($isStarted) {
             // A reopened thread numbers its lines from the start again.
@@ -463,6 +498,17 @@ class ThreadDriver
         $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
     }
 
+    /**
+     * A runner that comes up after its turn was already given to a restart that waits for its time. Taking it as the
+     * thread's runner would cancel that restart, and the tracker of such a turn ignores everything the runner says.
+     */
+    private function isReplacedStart(Thread $thread, ?TaskRun $run): bool
+    {
+        return $thread->runner_state === RunnerState::None
+            && $run?->turn_state === TurnState::Running
+            && ($this->trackerFor($run)->state()['ended'] ?? false) === true;
+    }
+
     /** A blocked runner refuses every later turn, so the next turn starts a new one, which checks the settings anew. */
     private function endBlockedRunner(Thread $thread): void
     {
@@ -526,8 +572,9 @@ class ThreadDriver
             $endedForGood = ThreadTurns::activeTurn($thread) === null
                 && ($thread->runner_state === RunnerState::Stopping || $thread->status === ThreadStatus::Closed);
 
+            $isConfirmed = $this->hasConfirmedRunner($thread);
             $thread->forceFill(['runner_state' => RunnerState::None, 'runner_generation' => $generation]);
-            $this->commands->revokePlaceholder($thread);
+            $isConfirmed && $this->commands->revokePlaceholder($thread);
             app(ThreadAgents::class)->failRunning($thread, $events);
             app(ThreadLiveQuestions::class)->abandonForThread($thread);
 
@@ -542,6 +589,10 @@ class ThreadDriver
                 $this->recovery->recover($thread, $events);
             }
 
+            if (! $isConfirmed && ThreadTurns::runningTurn($thread) === null) {
+                $this->commands->revokePlaceholder($thread);
+            }
+
             if ($endedForGood) {
                 $events[] = function () use ($entry): void {
                     $this->streams->delete($entry->channel);
@@ -552,6 +603,15 @@ class ThreadDriver
         }
 
         $events[] = new ThreadActivity($thread, $entry->generation, $entry->sequence, $line);
+    }
+
+    /**
+     * Whether the thread's placeholder belongs to a runner that said it started. Until then the runner that was lost can
+     * be an older one, and revoking would lock out the one that is still coming up. A restart replaces the placeholder.
+     */
+    private function hasConfirmedRunner(Thread $thread): bool
+    {
+        return ! in_array($thread->runner_state, [RunnerState::Starting, RunnerState::None], true);
     }
 
     /**
@@ -595,6 +655,11 @@ class ThreadDriver
             return;
         }
 
+        // The driver can read the restart after it sent a new start, which the restarted broker then runs.
+        if ($thread->runner_state === RunnerState::Starting && $thread->runner_started_at !== null && (int) $entry->id < $thread->runner_started_at->getTimestampMs()) {
+            return;
+        }
+
         if (BrokerLine::event($line) === 'no_runner') {
             $isOutstanding = $entry->generation >= $thread->runner_generation
                 && ThreadTurnMessage::query()
@@ -608,8 +673,13 @@ class ThreadDriver
             }
         }
 
-        $this->commands->revokePlaceholder($thread);
+        $isConfirmed = $this->hasConfirmedRunner($thread);
+        $isConfirmed && $this->commands->revokePlaceholder($thread);
         $this->recovery->recover($thread, $events);
+
+        if (! $isConfirmed && ThreadTurns::runningTurn($thread) === null) {
+            $this->commands->revokePlaceholder($thread);
+        }
     }
 
     /**

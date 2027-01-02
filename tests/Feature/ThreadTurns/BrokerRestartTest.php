@@ -1,0 +1,211 @@
+<?php
+
+use App\DataTransferObjects\StreamEntry;
+use App\Enums\RunnerState;
+use App\Enums\TurnMessageState;
+use App\Enums\TurnState;
+use App\Exceptions\TurnStuck;
+use App\Models\TaskRun;
+use App\Models\Thread;
+use App\Models\ThreadAgent;
+use App\Models\ThreadTurnMessage;
+use App\Services\Threads\RunnerRecovery;
+use App\Services\Threads\ThreadCommands;
+use App\Services\Threads\ThreadDriver;
+use App\Services\Threads\ThreadTurns;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Exceptions;
+use Mockery\MockInterface;
+
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
+
+const BROKER_RESTART_PROMPT = '00000000-0000-4000-8000-000000000002';
+
+/**
+ * A turn that was restarted once and whose new runner has not said it started.
+ *
+ * @return array{0: Thread, 1: TaskRun, 2: MockInterface}
+ */
+function turnStartingAfterBrokerRestart(): array
+{
+    test()->travelTo(CarbonImmutable::parse('2027-01-01 12:00:10'));
+    [$thread, $run] = runningTurnFor(['prompt_uuid' => BROKER_RESTART_PROMPT, 'prompt' => 'Do the thing', 'restart_count' => 1, 'agent_started_at' => now()]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => BROKER_RESTART_PROMPT, 'state' => TurnMessageState::Sent]);
+    ThreadTurns::trackUuid($run, BROKER_RESTART_PROMPT);
+    $thread->forceFill(['runner_state' => RunnerState::Starting, 'runner_started_at' => now(), 'runner_restart_at' => now()->addSeconds(2), 'last_activity_at' => now()])->save();
+
+    $commands = Mockery::mock(ThreadCommands::class);
+    // Like the real one, a start leaves the thread starting.
+    $commands->shouldReceive('startRunner')->andReturnUsing(fn (Thread $started) => $started->forceFill(['runner_state' => RunnerState::Starting, 'runner_started_at' => now()])->save())->byDefault();
+    $commands->shouldReceive('kill', 'turn', 'revokePlaceholder')->byDefault();
+    app()->instance(ThreadCommands::class, $commands);
+
+    return [$thread, $run, $commands];
+}
+
+/**
+ * @param  array<string, mixed>  $line
+ */
+function afterBrokerRestart(Thread $thread, int $generation, array $line, bool $fromBroker = false, ?CarbonImmutable $at = null): void
+{
+    static $sequence = 100;
+
+    app(ThreadDriver::class)->handle(new StreamEntry("threads:{$thread->id}", ($at ?? CarbonImmutable::now())->getTimestampMs() . '-0', $generation, ++$sequence, $line, $fromBroker));
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function refusedByProxy(): array
+{
+    return ['type' => 'result', 'subtype' => 'success', 'is_error' => true, 'api_error_status' => 403, 'session_id' => 'session-1'];
+}
+
+it('keeps a runner that was sent to the new broker when the restart line before it is read later', function () {
+    [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
+    $commands->shouldNotReceive('revokePlaceholder');
+    $commands->shouldNotReceive('startRunner');
+
+    afterBrokerRestart($thread, 5, ['type' => 'broker.restarted'], fromBroker: true, at: CarbonImmutable::now()->subSeconds(3));
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
+        ->and($run->refresh()->restart_count)->toBe(1);
+});
+
+it('starts a runner again that the restarted broker never got', function () {
+    [$thread, $run] = turnStartingAfterBrokerRestart();
+
+    $this->travel(3)->seconds();
+    afterBrokerRestart($thread, 5, ['type' => 'broker.restarted'], fromBroker: true);
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
+        ->and($run->refresh()->restart_count)->toBe(2);
+});
+
+it('leaves the placeholder of a starting runner alone when the line of an older one counts as its end', function (array $line) {
+    [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
+    $commands->shouldNotReceive('revokePlaceholder');
+    $commands->shouldNotReceive('startRunner');
+
+    afterBrokerRestart($thread, 5, $line, fromBroker: true);
+    afterBrokerRestart($thread, 6, ['type' => 'runner', 'event' => 'started']);
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::Busy)
+        ->and($run->refresh()->restart_count)->toBe(1);
+})->with([
+    'the exit of a runner that never said started' => [['type' => 'broker.runner_exited', 'generation' => 5, 'exit_code' => 143]],
+    'a broker restart in the same second' => [['type' => 'broker.restarted']],
+]);
+
+it('revokes the placeholder when the turn ends with the lost runner', function () {
+    [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
+    $run->forceFill(['restart_count' => 3])->save();
+    $commands->shouldReceive('revokePlaceholder')->once();
+
+    afterBrokerRestart($thread, 5, ['type' => 'broker.runner_exited', 'generation' => 5, 'exit_code' => 1], fromBroker: true);
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed);
+});
+
+it('still restarts a refused turn when an older start comes up during the backoff', function () {
+    [$thread, $run] = turnStartingAfterBrokerRestart();
+    afterBrokerRestart($thread, 5, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 5, refusedByProxy());
+    afterBrokerRestart($thread, 6, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 6, refusedByProxy());
+
+    expect($thread->refresh()->runner_state)->toBe(RunnerState::None);
+
+    $this->travel(3)->seconds();
+    app(ThreadDriver::class)->tick();
+    expect($run->refresh()->restart_count)->toBe(2);
+
+    afterBrokerRestart($thread, 7, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 7, refusedByProxy());
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed);
+});
+
+it('does not wait for a continuation that a later restart replaced', function () {
+    [$thread, $run] = turnStartingAfterBrokerRestart();
+    ThreadTurnMessage::query()->where('uuid', BROKER_RESTART_PROMPT)->update(['state' => TurnMessageState::Cancelled]);
+    $tracker = ThreadTurns::trackerFor($run);
+    $tracker->apply(['type' => 'command_lifecycle', 'command_uuid' => BROKER_RESTART_PROMPT, 'state' => 'cancelled'], CarbonImmutable::now());
+    $run->forceFill(['tracker_state' => json_encode($tracker->state())])->save();
+    $recovery = app(RunnerRecovery::class);
+    $thread->forceFill(['runner_restart_at' => null]);
+
+    $recovery->recover($thread);
+    $this->travel(10)->seconds();
+    $recovery->recover($thread);
+    $thread->save();
+
+    $continuations = ThreadTurnMessage::query()->where('intent', RunnerRecovery::INTENT)->orderBy('id')->get();
+    expect($continuations->pluck('state')->all())->toBe([TurnMessageState::Cancelled, TurnMessageState::Sent]);
+
+    afterBrokerRestart($thread, 7, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 7, ['type' => 'result', 'subtype' => 'success', 'is_error' => false, 'session_id' => 'session-1']);
+    afterBrokerRestart($thread, 7, ['type' => 'command_lifecycle', 'command_uuid' => $continuations[1]->uuid, 'state' => 'completed']);
+    $this->travel(31)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Completed);
+});
+
+/**
+ * A turn whose runner works, last heard of sixteen minutes ago.
+ *
+ * @param  list<array<string, mixed>>  $lines  what it said before it went silent
+ * @return array{0: Thread, 1: TaskRun, 2: MockInterface}
+ */
+function silentTurn(array $lines = []): array
+{
+    [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
+    afterBrokerRestart($thread, 5, ['type' => 'runner', 'event' => 'started']);
+
+    foreach ($lines as $line) {
+        afterBrokerRestart($thread, 5, $line);
+    }
+
+    test()->travel(16)->minutes();
+
+    return [$thread, $run, $commands];
+}
+
+it('restarts and reports a turn that says nothing and works on nothing', function () {
+    Exceptions::fake();
+    [$thread, $run] = silentTurn([['type' => 'result', 'subtype' => 'error_during_execution', 'is_error' => true, 'session_id' => 'session-1']]);
+
+    app(ThreadDriver::class)->tick();
+    $this->travel(3)->seconds();
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->restart_count)->toBe(2)
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting);
+    expect(array_filter(Exceptions::reported(), fn (Throwable $exception): bool => $exception instanceof TurnStuck))->toHaveCount(1);
+});
+
+it('fails a silent turn that has no restarts left', function () {
+    [, $run] = silentTurn();
+    $run->forceFill(['restart_count' => 3])->save();
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->turn_state)->toBe(TurnState::Failed);
+});
+
+it('leaves a silent turn alone while something is still at work or the wait is meant', function (array $lines, ?Closure $change = null) {
+    [$thread, $run, $commands] = silentTurn($lines);
+    $change === null || $change($thread, $run);
+    $commands->shouldNotReceive('startRunner');
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->restart_count)->toBe(1)
+        ->and($run->turn_state)->toBe(TurnState::Running);
+})->with([
+    'a tool call' => [[['type' => 'assistant', 'message' => ['content' => [['type' => 'tool_use', 'id' => 'tool-1', 'name' => 'Bash', 'input' => []]]]]]],
+    'a background command' => [[['type' => 'system', 'subtype' => 'background_tasks_changed', 'tasks' => [['task_id' => 'b1', 'task_type' => 'local_bash']]]]],
+    'an agent' => [[], fn (Thread $thread) => ThreadAgent::factory()->create(['thread_id' => $thread->id])],
+    'a wait for Claude' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(20)->toIso8601String()]])->save()],
+    'a turn Claude only just began' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['agent_started_at' => now()])->save()],
+]);

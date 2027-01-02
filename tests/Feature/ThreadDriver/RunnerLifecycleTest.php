@@ -97,7 +97,8 @@ it('starts the runner again when the broker restarts while a recovery start is u
     ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => THREAD_DRIVER_GO_UUID, 'state' => 'cancelled']);
     $thread->forceFill(['runner_state' => RunnerState::Starting])->save();
     $commands = Mockery::mock(ThreadCommands::class);
-    $commands->shouldReceive('revokePlaceholder', 'kill', 'startRunner', 'turn')->once();
+    $commands->shouldNotReceive('revokePlaceholder');
+    $commands->shouldReceive('kill', 'startRunner', 'turn')->once();
     app()->instance(ThreadCommands::class, $commands);
 
     threadDriverBroker($thread, ['event' => 'restarted'], sequence: 2);

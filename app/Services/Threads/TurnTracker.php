@@ -104,12 +104,15 @@ class TurnTracker
     /**
      * A new runner generation replaces the one that was lost: uuids that had
      * started there will never complete, so they are cancelled and the turn
-     * carries on. Sent and queued uuids stay because recovery re-sends them.
+     * carries on. Sent and queued uuids stay because recovery re-sends them,
+     * except the `$replaced` ones, which a new message stands in for.
+     *
+     * @param  list<string>  $replaced
      */
-    public function abandonStarted(CarbonImmutable $at): void
+    public function abandonStarted(CarbonImmutable $at, array $replaced = []): void
     {
         foreach ($this->uuids as $uuid => $state) {
-            if ($state === TurnMessageState::Started) {
+            if ($state === TurnMessageState::Started || in_array((string) $uuid, $replaced, true)) {
                 $this->uuids[$uuid] = TurnMessageState::Cancelled;
             }
         }
@@ -374,6 +377,12 @@ class TurnTracker
         $window = $this->isRequestWaiting ? min($this->graceSeconds, $this->waitingRequestGraceSeconds) : $this->graceSeconds;
 
         return $now >= $this->lastActivityAt->addSeconds($window);
+    }
+
+    /** Whether Claude waits for a tool call, a background command, an agent or a workflow. */
+    public function hasOpenWork(): bool
+    {
+        return $this->openToolUses !== [] || $this->backgroundTaskCount > 0 || $this->agentTaskCount > 0;
     }
 
     /**

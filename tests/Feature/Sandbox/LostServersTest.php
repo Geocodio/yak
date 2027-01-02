@@ -401,6 +401,21 @@ describe('when the server answers again', function (): void {
         expect($thread->fresh()->applied_sequence)->toBe(6);
     });
 
+    test('a turn that worked before the silence is not taken for a stuck one', function (): void {
+        [$thread, $run] = busyThreadOn();
+        $this->travel(1)->hours();
+        $thread->fresh()->forceFill(['last_activity_at' => now()])->save();
+        goesSilent(seconds: 3 * 3600);
+        app(LostServers::class)->sweep();
+        returns();
+
+        app(ThreadDriver::class)->tick();
+        app(ThreadDriver::class)->tick();
+
+        expect($run->fresh()->restart_count)->toBe(0)
+            ->and(saidToRunners($thread, 'start_runner'))->toBe([]);
+    });
+
     test('a turn whose broker restarted is resumed as after any lost runner', function (): void {
         [$thread, $run] = busyThreadOn();
         $thread->forceFill(['runner_state' => RunnerState::None, 'runner_restart_at' => now()])->save();

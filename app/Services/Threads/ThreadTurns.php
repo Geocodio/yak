@@ -157,12 +157,15 @@ class ThreadTurns
 
     /**
      * Drops the uuids that started on a runner generation that is gone, so the
-     * continuation sent to the new runner can end the turn.
+     * continuation sent to the new runner can end the turn. `$replaced` are
+     * uuids that never started and that nothing sends again.
+     *
+     * @param  list<string>  $replaced
      */
-    public static function abandonStarted(TaskRun $run): void
+    public static function abandonStarted(TaskRun $run, array $replaced = []): void
     {
         $tracker = self::trackerFor($run);
-        $tracker->abandonStarted(CarbonImmutable::now());
+        $tracker->abandonStarted(CarbonImmutable::now(), $replaced);
 
         $run->forceFill(['tracker_state' => json_encode($tracker->state(), JSON_THROW_ON_ERROR)])->save();
     }
