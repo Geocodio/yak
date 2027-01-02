@@ -514,6 +514,13 @@ it('keeps private threads, events and conversations from the people who cannot o
 
             expect($answer())->toContain('acme/secret')->toContain('Watch the closed one');
 
+            // A teammate who never owned the thread and can open no repository takes none away.
+            User::factory()->create();
+            $thread->update(['former_owner_ids' => []]);
+
+            expect(array_column(json_decode($answer(), true)['repositories'], 'slug'))->toContain('acme/secret')
+                ->and(app(ProposeAutomationHandler::class)->handle($thread, ['name' => 'Weekly', 'what' => 'Look.', 'trigger' => 'call', 'repos' => ['mode' => 'list', 'slugs' => ['acme/secret']]])->isError)->toBeFalse();
+
             $thread->update(['former_owner_ids' => [$this->priya->id]]);
 
             expect($answer())->toContain('acme/open')->not->toContain('acme/secret')->not->toContain('Watch the closed one');
