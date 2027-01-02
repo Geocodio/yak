@@ -1,6 +1,7 @@
 <?php
 
 use App\Channels\GitHub\AppService;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Models\GitHubInstallationToken;
 use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
@@ -20,13 +21,67 @@ it('posts a review pinned to the reviewed commit when there is one', function (s
         && $request->data() === array_filter(['body' => 'Review', 'event' => $event, 'comments' => $comments, 'commit_id' => $sha]));
 })->with([['APPROVE', 'reviewed-sha'], ['REQUEST_CHANGES', 'reviewed-sha'], ['COMMENT', null]]);
 
+/** What GitHub answers to each attempt to post a review, and the reviews it lists in between. */
+function fakeReviewPosts(array $posts, array $listed = []): void
+{
+    $answers = Http::sequence($posts);
+    Http::fake(['api.github.com/repos/acme/api/pulls/42/reviews*' => fn (Request $request) => $request->method() === 'GET' ? Http::response($listed) : $answers($request)]);
+}
+
+function postReviewOnAcme(): array
+{
+    return app(AppService::class)->createPullRequestReview(42, 'acme/api', 42, "Review\n\nBody\n", 'REQUEST_CHANGES', [['path' => 'app/Foo.php', 'line' => 12, 'body' => 'Fix me.']], 'reviewed-sha');
+}
+
+function sentReviewPosts(): array
+{
+    return Http::recorded(fn (Request $request): bool => $request->method() === 'POST')->map(fn (array $exchange): array => $exchange[0]->data())->values()->all();
+}
+
+it('sends the same review again when GitHub fails for a moment', function (int $status) {
+    fakeReviewPosts([Http::response('', $status), Http::response(['id' => 77777])]);
+
+    expect(postReviewOnAcme()['id'])->toBe(77777);
+
+    $posts = sentReviewPosts();
+    expect($posts)->toHaveCount(2)
+        ->and($posts[1])->toBe($posts[0])
+        ->and($posts[1]['event'])->toBe('REQUEST_CHANGES');
+})->with([500, 502, 429]);
+
+it('gives up after three attempts without calling it a rejection', function () {
+    fakeReviewPosts(array_fill(0, 3, Http::response('', 500)));
+
+    expect(postReviewOnAcme(...))->toThrow(fn (RuntimeException $exception) => expect($exception)->not->toBeInstanceOf(PullRequestReviewRejected::class));
+    expect(sentReviewPosts())->toHaveCount(3);
+});
+
+it('does not repeat a review that GitHub rejects', function () {
+    fakeReviewPosts([Http::response(['message' => 'Unprocessable Entity'], 422)]);
+
+    expect(postReviewOnAcme(...))->toThrow(PullRequestReviewRejected::class);
+    expect(sentReviewPosts())->toHaveCount(1);
+});
+
+it('uses the review GitHub saved although it answered with an error', function (array $difference, int $id) {
+    $saved = ['id' => 555, 'body' => "Review\r\n\r\nBody", 'commit_id' => 'reviewed-sha', 'submitted_at' => now()->toIso8601String()];
+    fakeReviewPosts([Http::response('', 502), Http::response(['id' => 77777])], [[...$saved, ...$difference]]);
+
+    expect(postReviewOnAcme()['id'])->toBe($id);
+})->with([
+    'the same review' => [[], 555],
+    'another text' => [['body' => 'Other'], 77777],
+    'another commit' => [['commit_id' => 'older-sha'], 77777],
+    'a review from before' => [['submitted_at' => '2020-01-01T00:00:00Z'], 77777],
+]);
+
 it('reads pull requests, review comments, one comment and reactions', function () {
     Http::fake([
         'api.github.com/repos/acme/api/pulls?*' => Http::response([['number' => 1], ['number' => 2]]),
         'api.github.com/repos/acme/api/pulls/42/reviews/7/comments*' => Http::response([['id' => 111], ['id' => 112, 'path' => 'app/Bar.php']]),
         'api.github.com/repos/acme/api/pulls/comments/5' => Http::response(['body' => 'Also the list item schema.', 'user' => ['login' => 'yak-bot[bot]']]),
         'api.github.com/repos/acme/api/pulls/comments/6' => Http::response(['message' => 'Not Found'], 404),
-        'api.github.com/repos/acme/api/pulls/comments/999/reactions' => Http::response([['content' => '+1'], ['content' => '-1']]),
+        'api.github.com/repos/acme/api/pulls/comments/999/reactions*' => Http::response([['content' => '+1'], ['content' => '-1']]),
     ]);
     $github = app(AppService::class);
 

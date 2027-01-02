@@ -23,6 +23,7 @@ use Illuminate\Support\Str;
  * in the text of their reviews and in comments on the pull request.
  *
  * @phpstan-import-type ReviewRow from ThreadReviews
+ * @phpstan-import-type FeedbackSubject from TeammateFeedback
  *
  * @phpstan-type ReviewItem array{key: string, kind: string, source: string, pr: array{number: int, repo: string, url: string}, holderThreadId: int, severity: ?string, isQuestion: bool, isSuggestion: bool, file: ?string, line: ?int, summary: string, body: string, author: ?string, commentAuthors: list<string>, proof: ?string}
  */
@@ -51,13 +52,20 @@ class ReviewAddressItems
      */
     public function openItems(Thread $thread, ?int $number = null, bool $mayLookUp = false): array
     {
-        $items = [];
+        return array_merge(...array_values($this->forPullRequests($this->pullRequests($thread, $number), $mayLookUp)));
+    }
 
-        foreach ($this->pullRequests($thread, $number) as $row) {
-            array_push($items, ...$this->forPullRequest($row, $mayLookUp));
-        }
+    /**
+     * {@see openItems()} of pull requests whose rows the caller has already, read with the same few queries as one.
+     *
+     * @param  list<ReviewRow>  $rows
+     * @return array<string, list<ReviewItem>> by pull request URL; none for one that another thread owns
+     */
+    public function openItemsOfEach(array $rows): array
+    {
+        $own = array_values(array_filter($rows, fn (array $row): bool => $row['isPrimary']));
 
-        return $items;
+        return [...array_fill_keys(array_map(fn (array $row): string => $row['pullRequest']['url'], $rows), []), ...$this->forPullRequests($own, false)];
     }
 
     /**
@@ -68,7 +76,7 @@ class ReviewAddressItems
      */
     public function openTeammateItems(array $rows): array
     {
-        $items = array_merge(...array_map(fn (array $row): array => $this->forPullRequest($row, false), $rows));
+        $items = array_merge(...array_values($this->forPullRequests($rows, false)));
 
         return array_values(array_filter($items, fn (array $item): bool => $item['source'] === 'teammate'));
     }
@@ -484,7 +492,7 @@ class ReviewAddressItems
     private function waitingItem(Thread $thread, string $prUrl, string $key): ?array
     {
         $row = collect($this->pullRequests($thread))->first(fn (array $row): bool => $row['pullRequest']['url'] === $prUrl);
-        $item = $row === null ? null : collect($this->forPullRequest($row, false, onlyForYak: false))->firstWhere('key', $key);
+        $item = $row === null ? null : collect($this->forPullRequests([$row], false, onlyForYak: false)[$prUrl])->firstWhere('key', $key);
 
         if ($item !== null && $item['source'] === 'teammate' && ($this->feedback->find($prUrl, $item['pr']['repo'], $key)['clash'] ?? null) !== null) {
             throw self::refused('Two people want different things here. Choose one of them first.');
@@ -525,16 +533,41 @@ class ReviewAddressItems
     }
 
     /**
-     * @param  ReviewRow  $row
+     * @param  list<ReviewRow>  $rows
      * @param  bool  $onlyForYak  false for everything people still wait for, also what a person must decide first
+     * @return array<string, list<ReviewItem>> by pull request URL
+     */
+    private function forPullRequests(array $rows, bool $mayLookUp, bool $onlyForYak = true): array
+    {
+        if ($rows === []) {
+            return [];
+        }
+
+        $repos = array_column(array_column($rows, 'pullRequest'), 'repo', 'url');
+        $findings = $this->reviews->findingsThatCountOfEach(array_keys($repos));
+        $subjects = $this->feedback->subjectsOfEach($repos, $mayLookUp);
+        $items = [];
+
+        foreach ($rows as $row) {
+            $url = $row['pullRequest']['url'];
+            $items[$url] = self::itemsOf($row, $findings[$url], $subjects[$url], $onlyForYak);
+        }
+
+        return $items;
+    }
+
+    /**
+     * @param  ReviewRow  $row
+     * @param  Collection<int, PrReviewFinding>  $findings  the ones that count, settled ones too
+     * @param  list<FeedbackSubject>  $subjects
      * @return list<ReviewItem>
      */
-    private function forPullRequest(array $row, bool $mayLookUp, bool $onlyForYak = true): array
+    private static function itemsOf(array $row, Collection $findings, array $subjects, bool $onlyForYak): array
     {
         $pr = ['number' => $row['pullRequest']['number'], 'repo' => $row['pullRequest']['repo'], 'url' => $row['pullRequest']['url']];
         $items = [];
 
-        foreach ($this->reviews->openFindings($pr['url']) as $finding) {
+        foreach ($findings->filter(fn (PrReviewFinding $finding): bool => $finding->isOpen()) as $finding) {
             $items[] = [
                 'key' => "finding:{$finding->id}",
                 'kind' => ReviewAddressItem::KIND_FINDING,
@@ -554,7 +587,7 @@ class ReviewAddressItems
             ];
         }
 
-        foreach ($this->feedback->subjects($pr['url'], $pr['repo'], $mayLookUp) as $subject) {
+        foreach ($subjects as $subject) {
             $isForYak = TeammateFeedback::isForYak($subject);
 
             if ($subject['isResolved'] || $subject['isSettled'] || ($onlyForYak && ! $isForYak)) {

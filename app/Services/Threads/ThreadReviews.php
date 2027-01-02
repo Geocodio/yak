@@ -129,10 +129,26 @@ class ThreadReviews
      */
     public function findingsThatCount(string $prUrl): Collection
     {
-        $reviews = PrReview::query()->withoutGlobalScopes()->where('pr_url', $prUrl)->orderBy('id')->get();
-        $findings = PrReviewFinding::query()->where('pr_url', $prUrl)->orderBy('id')->get();
+        return $this->findingsThatCountOfEach([$prUrl])[$prUrl];
+    }
 
-        return self::liveFindings($reviews, $findings)->values();
+    /**
+     * {@see findingsThatCount()} of several pull requests, read with the same few queries as one.
+     *
+     * @param  list<string>  $prUrls
+     * @return array<string, Collection<int, PrReviewFinding>> by pull request URL
+     */
+    public function findingsThatCountOfEach(array $prUrls): array
+    {
+        $reviews = PrReview::query()->withoutGlobalScopes()->whereIn('pr_url', $prUrls)->orderBy('id')->get()->groupBy('pr_url');
+        $findings = PrReviewFinding::query()->whereIn('pr_url', $prUrls)->orderBy('id')->get()->groupBy('pr_url');
+        $live = [];
+
+        foreach ($prUrls as $prUrl) {
+            $live[$prUrl] = self::liveFindings($reviews->get($prUrl, new Collection), $findings->get($prUrl, new Collection))->values();
+        }
+
+        return $live;
     }
 
     /**
@@ -169,7 +185,7 @@ class ThreadReviews
         $skips = PrReviewSkip::query()->whereIn('pr_url', $urls)->get()->keyBy('pr_url');
         $openThreads = PrTeammateReviewThread::query()->whereIn('pr_url', $urls)->where('is_resolved', false)->get()->groupBy('pr_url');
         $teammateReviews = PrTeammateReview::query()->whereIn('pr_url', $urls)->orderBy('id')->get()->groupBy('pr_url');
-        $repositories = Repository::query()->whereIn('slug', $rows->pluck('repo')->unique()->all())->get()->keyBy('slug');
+        $repositories = Repository::query()->with('configFiles')->whereIn('slug', $rows->pluck('repo')->unique()->all())->get()->keyBy('slug');
 
         return array_values($rows->map(fn (ThreadRepository $row): array => $this->row(
             $row,

@@ -10,6 +10,7 @@ use App\Models\ActionRun;
 use App\Models\PrTeammateReview;
 use App\Models\PrTeammateReviewThread;
 use App\Models\ReviewAddressItem;
+use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadRepository;
 use App\Models\User;
@@ -100,23 +101,61 @@ final class ThreadFeedbackData
     private const EVENT_COMMENTS = 3;
 
     /**
+     * What people said on each pull request of a page, read for all of them at once.
+     *
+     * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>  $pullRequests  by pull request URL
+     * @param  array<string, ReviewStatus>  $statuses  by pull request URL
+     * @return array<string, ThreadFeedback> by pull request URL
+     */
+    public static function forEach(Thread $page, array $pullRequests, array $statuses, ?User $viewer): array
+    {
+        if ($pullRequests === []) {
+            return [];
+        }
+
+        $urls = array_keys($pullRequests);
+        $held = new Collection(array_column($pullRequests, 'row'));
+        $threadIds = array_values($held->map(fn (ThreadRepository $row): int => $row->thread_id)->unique()->all());
+        $subjects = app(TeammateFeedback::class)->subjectsOfEach(array_map(fn (array $pullRequest): string => $pullRequest['row']->repo, $pullRequests));
+        $allSubjects = array_merge(...array_values($subjects));
+        $reviews = PrTeammateReview::query()->whereIn('pr_url', $urls)->orderBy('id')->get();
+        $answers = ReviewAddressItem::query()->whereIn('pr_url', $urls)->where('source', 'teammate')->where('reply_status', 'posted')->orderBy('id')->get();
+        $deciders = User::query()->whereIn('id', $answers->pluck('reply_decided_by_user_id')->filter()->unique())->get()->keyBy('id');
+        $asked = $held->flatMap(fn (ThreadRepository $row): array => self::askedLogins($row));
+        $authors = self::authors([...array_column($allSubjects, 'author'), ...array_merge(...array_map(fn (array $subject): array => array_column($subject['comments'], 'author'), $allSubjects)), ...$reviews->map(fn (PrTeammateReview $review): string => $review->author_login)->values()->all(), ...$asked->values()->all(), ...$deciders->map(fn (User $decider): string => (string) $decider->github_login)->filter()->values()->all()], $viewer);
+        $askedKeys = $allSubjects === [] ? [] : ReviewQuestionCards::waitingItemKeysOfEach($threadIds);
+        // The last one of a thread wins, as in ThreadTurns::activeTurn().
+        $activeRunIds = $allSubjects === [] ? new Collection : TaskRun::query()->whereIn('thread_id', $threadIds)->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->orderBy('id')->pluck('id', 'thread_id');
+        $askAgainRuns = ActionRunData::forKinds($held->map(fn (ThreadRepository $row): ?Thread => $row->thread)->filter()->values(), array_values($held->map(fn (ThreadRepository $row): string => "ask-again:{$row->id}:*")->all()), 10);
+        $reviews = $reviews->groupBy('pr_url');
+        $answers = $answers->groupBy('pr_url');
+        $feedback = [];
+
+        foreach ($pullRequests as $url => ['row' => $row, 'review' => $review]) {
+            $feedback[$url] = self::of($page, $row, $review, $statuses[$url], $viewer, $subjects[$url], $reviews->get($url, new Collection), $answers->get($url, new Collection), $deciders, $authors, $askedKeys[$row->thread_id] ?? [], $activeRunIds->get($row->thread_id), $askAgainRuns);
+        }
+
+        return $feedback;
+    }
+
+    /**
      * @param  ReviewRow  $row
      * @param  ReviewStatus  $status
+     * @param  list<FeedbackSubject>  $subjects
+     * @param  Collection<int, PrTeammateReview>  $reviews
+     * @param  Collection<int, ReviewAddressItem>  $answers  the replies that were posted, oldest first
+     * @param  Collection<int, User>  $deciders
+     * @param  array<string, FeedbackAuthor>  $authors
+     * @param  list<string>  $askedKeys
+     * @param  array<string, ActionRunShape>  $askAgainRuns  by kind
      * @return ThreadFeedback
      */
-    public static function for(Thread $page, ThreadRepository $held, array $row, array $status, ?User $viewer): array
+    private static function of(Thread $page, ThreadRepository $held, array $row, array $status, ?User $viewer, array $subjects, Collection $reviews, Collection $answers, Collection $deciders, array $authors, array $askedKeys, ?int $activeRunId, array $askAgainRuns): array
     {
         $url = (string) $held->pull_request_url;
         $isClosed = $held->pull_request_state !== 'open';
-        $subjects = app(TeammateFeedback::class)->subjects($url, $held->repo);
-        $reviews = PrTeammateReview::query()->where('pr_url', $url)->orderBy('id')->get();
-        $thread = Thread::query()->withoutGlobalScopes()->find($held->thread_id) ?? $page;
-        $asked = array_map(strtolower(...), $held->pull_request_requested_reviewers ?? []);
-        $answers = ReviewAddressItem::query()->where('pr_url', $url)->where('source', 'teammate')->where('reply_status', 'posted')->orderBy('id')->get()->groupBy('item_key');
-        $deciders = User::query()->whereIn('id', $answers->flatten()->pluck('reply_decided_by_user_id')->filter()->unique())->get()->keyBy('id');
-        $authors = self::authors([...array_column($subjects, 'author'), ...array_merge(...array_map(fn (array $subject): array => array_column($subject['comments'], 'author'), $subjects)), ...$reviews->map(fn (PrTeammateReview $review): string => $review->author_login)->values()->all(), ...$asked, ...$deciders->map(fn (User $decider): string => (string) $decider->github_login)->filter()->values()->all()], $viewer);
-        $askedKeys = $subjects === [] ? [] : ReviewQuestionCards::waitingItemKeys($thread->id);
-        $activeRunId = $subjects === [] ? null : ThreadTurns::activeTurn($thread)?->id;
+        $asked = self::askedLogins($held);
+        $answers = $answers->groupBy('item_key');
         $isYakOn = $subjects !== [] && ! $isClosed && self::isYakOn($held, $row);
         $items = [];
 
@@ -127,7 +166,7 @@ final class ThreadFeedbackData
             $items[] = self::item($subject, $state, $authors, $answers->get($subject['key'], new Collection), $deciders, $url);
         }
 
-        $people = self::people($held, $row, $subjects, $items, $reviews, $authors, $asked, $isClosed);
+        $people = self::people($held, $row, $subjects, $items, $reviews, $authors, $asked, $isClosed, $askAgainRuns);
 
         return [
             'load' => match (true) {
@@ -145,6 +184,12 @@ final class ThreadFeedbackData
             'items' => $items,
             'events' => self::events($subjects, $items, $reviews, $people, $url),
         ];
+    }
+
+    /** @return list<string> */
+    private static function askedLogins(ThreadRepository $held): array
+    {
+        return array_map(strtolower(...), $held->pull_request_requested_reviewers ?? []);
     }
 
     /** Whether a person asked for another try that is still under way. */
@@ -271,9 +316,10 @@ final class ThreadFeedbackData
      * @param  Collection<int, PrTeammateReview>  $reviews
      * @param  array<string, FeedbackAuthor>  $authors
      * @param  list<string>  $asked
+     * @param  array<string, ActionRunShape>  $runs  the requests to look again, by kind
      * @return list<FeedbackPerson>
      */
-    private static function people(ThreadRepository $held, array $row, array $subjects, array $items, Collection $reviews, array $authors, array $asked, bool $isClosed): array
+    private static function people(ThreadRepository $held, array $row, array $subjects, array $items, Collection $reviews, array $authors, array $asked, bool $isClosed, array $runs): array
     {
         $verdicts = array_column($row['teammates'], 'state', 'login');
         $keysByReview = [];
@@ -309,7 +355,6 @@ final class ThreadFeedbackData
         }
 
         $byKey = collect($items)->keyBy('key');
-        $runs = ActionRunData::forKinds($held->thread ?? $held, ["ask-again:{$held->id}:*"], 10);
         $people = [];
 
         foreach ($groups as $login => $said) {
