@@ -453,7 +453,7 @@ class ThreadSandbox
                 $this->leaveCopy($thread);
             }
 
-            if ($thread->sandbox_state === ThreadSandboxState::Running) {
+            if ($thread->sandbox_state === ThreadSandboxState::Running || $this->isRestoreUnfinished($thread)) {
                 $this->forgetIfMissing($thread);
             }
 

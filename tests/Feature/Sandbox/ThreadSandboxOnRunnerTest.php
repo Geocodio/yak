@@ -944,15 +944,15 @@ describe('a container that is gone while its row says that it runs', function ()
         expect($thread->fresh()->only('sandbox_state', 'sandbox_host'))->toBe(['sandbox_state' => ThreadSandboxState::Destroyed, 'sandbox_host' => null]);
     })->with([[null], ['runner-1']])->with([ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped])->with(['the sweep' => [false], 'the drain' => [true]]);
 
-    test('a restore that failed half way starts again with a new one', function (): void {
+    test('a restore that failed half way starts again with a new one', function (ThreadSandboxState $state): void {
         $thread = ($this->running)('runner-1');
-        $thread->update(['blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()]);
-        incusAnswers($this->gone);
+        $thread->update(['sandbox_state' => $state, 'blocked_reason' => ThreadBlockReason::RestoreFailed, 'blocked_at' => now()]);
+        incusAnswers([...$this->gone, 'yak-thread-old' => failsWith('Error: Instance not found')]);
 
         expect(app(ThreadSandbox::class)->ensureAwake($thread)->ready)->toBeTrue()
             ->and(commandsWith('incus copy'))->toHaveCount(1)
             ->and($thread->fresh()->blocked_reason)->toBeNull();
-    });
+    })->with([ThreadSandboxState::Running, ThreadSandboxState::Paused, ThreadSandboxState::Stopped]);
 
     test('a wake keeps a sandbox that is there, or whose server gives no answer', function (?string $server, Closure $info): void {
         $thread = ($this->running)($server);
