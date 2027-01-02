@@ -6,6 +6,7 @@ use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Enums\TaskMode;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Facades\Telemetry;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
@@ -202,7 +203,7 @@ function reviewsG2RejectLineComments(): void
     test()->github->shouldReceive('createPullRequestReview')->twice()->andReturnUsing(function (...$arguments) {
         test()->posted = [...test()->posted, $arguments];
         if (count(test()->posted) === 1) {
-            throw new RuntimeException('Unprocessable');
+            throw new PullRequestReviewRejected('Unprocessable');
         }
 
         return ['id' => 9002];
@@ -516,7 +517,7 @@ it('keeps the review done when a step after the post fails', function (string $s
 it('leaves the first review as it was when it cannot post, and does not double rows on a retry', function () {
     $review = reviewsG2WithFast();
     $result = reviewsG2PublisherResult([reviewsG2Refuted(), reviewsG2PublisherCandidate(['severity' => 'must_fix'])]);
-    $this->github->shouldReceive('createPullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+    $this->github->shouldReceive('createPullRequestReview')->twice()->andThrow(new RuntimeException('GitHub is down'));
 
     expect(fn () => ($this->publish)($review, $result))->toThrow(RuntimeException::class);
     expect(fn () => ($this->publish)($review->fresh(), $result))->toThrow(RuntimeException::class);

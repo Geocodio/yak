@@ -24,6 +24,7 @@ use App\Enums\TaskStatus;
 use App\Exceptions\AccountSlotUnavailable;
 use App\Exceptions\ClaudeAuthException;
 use App\Exceptions\DeepReviewHeld;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxServerUnreachable;
@@ -1199,7 +1200,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                 $placed->lineComments,
                 (string) $metadata['head_sha'],
             );
-        } catch (\RuntimeException $e) {
+        } catch (PullRequestReviewRejected $e) {
             // GitHub rejects line comments whose line number isn't inside a
             // diff hunk. Rather than lose the whole review, fold the
             // non-consider findings into the body and submit without

@@ -4,6 +4,7 @@ namespace App\Channels\GitHub;
 
 use App\Enums\RepositoryPermission;
 use App\Exceptions\PullRequestHasNoChanges;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\User;
@@ -1970,8 +1971,12 @@ GRAPHQL;
     }
 
     /**
+     * Posts a review. Any failure except a rejection is tried again twice, because GitHub may only be down for a moment.
+     *
      * @param  array<int, array{path: string, line: int, body: string, start_line?: int, start_side?: string}>  $comments
      * @return array<string, mixed>
+     *
+     * @throws PullRequestReviewRejected when GitHub refuses the content of the review
      */
     public function createPullRequestReview(
         int $installationId,
@@ -1982,27 +1987,56 @@ GRAPHQL;
         array $comments,
         ?string $commitSha = null,
     ): array {
-        $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
+        $startedAt = CarbonImmutable::now();
 
-        $response = Http::withToken($token)
-            ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->post("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews", array_filter([
-                'body' => $body,
-                'event' => $event,
-                'comments' => $comments,
-                'commit_id' => $commitSha,
-            ], fn (mixed $value): bool => $value !== null));
+        return retry([5_000, 20_000], function (int $attempt) use ($installationId, $repoSlug, $prNumber, $body, $event, $comments, $commitSha, $startedAt): array {
+            // GitHub can save a review and still answer with an error, so a second post could double it.
+            $saved = $attempt === 1 ? null : $this->savedPullRequestReview($installationId, $repoSlug, $prNumber, $body, $commitSha, $startedAt);
 
-        if (! $response->successful()) {
-            throw new \RuntimeException(sprintf(
-                'GitHub rejected pull_request review (status %d): %s',
-                $response->status(),
-                (string) $response->body(),
-            ));
-        }
+            if ($saved !== null) {
+                return $saved;
+            }
 
-        /** @var array<string, mixed> */
-        return $response->json();
+            $token = $this->getInstallationToken(Repository::installationIdFor($repoSlug, $installationId));
+
+            $response = Http::withToken($token)
+                ->withHeaders(['Accept' => 'application/vnd.github+json'])
+                ->post("https://api.github.com/repos/{$repoSlug}/pulls/{$prNumber}/reviews", array_filter([
+                    'body' => $body,
+                    'event' => $event,
+                    'comments' => $comments,
+                    'commit_id' => $commitSha,
+                ], fn (mixed $value): bool => $value !== null));
+
+            if ($response->status() === 422) {
+                throw new PullRequestReviewRejected("GitHub rejected pull_request review (status 422): {$response->body()}");
+            }
+
+            if (! $response->successful()) {
+                throw new \RuntimeException("GitHub did not take the pull_request review (status {$response->status()}): {$response->body()}");
+            }
+
+            /** @var array<string, mixed> */
+            return $response->json();
+        }, when: fn (\Throwable $exception): bool => ! $exception instanceof PullRequestReviewRejected);
+    }
+
+    /**
+     * The review with this text on this commit that GitHub saved since the given moment.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function savedPullRequestReview(int $installationId, string $repoSlug, int $prNumber, string $body, ?string $commitSha, CarbonImmutable $since): ?array
+    {
+        $normalize = fn (string $text): string => trim(str_replace("\r\n", "\n", $text));
+
+        return array_find(
+            $this->listPullRequestReviews($installationId, $repoSlug, $prNumber),
+            fn (array $review): bool => $normalize((string) ($review['body'] ?? '')) === $normalize($body)
+                && ($commitSha === null || ($review['commit_id'] ?? null) === $commitSha)
+                // A minute of room for a clock that differs from GitHub's.
+                && CarbonImmutable::parse((string) ($review['submitted_at'] ?? '1970-01-01'))->gte($since->subMinute()),
+        );
     }
 
     /**
