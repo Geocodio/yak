@@ -41,11 +41,18 @@ class ThreadActionQueue
     }
 
     /**
+     * A run on another task of the thread than its head carries the task in its kind, so it never joins the run of the
+     * head. The head keeps the plain kind: the thread page finds its run, and takes it back, by that kind.
+     *
      * @param  string  $kind  the run kind, e.g. `task.retry`
      * @param  string  $action  one of the RunThreadTaskActionJob actions
      */
     public function taskAction(Thread|YakTask $subject, User $user, string $kind, string $action, ?int $taskId = null): ActionRun
     {
+        if ($taskId !== null && $subject instanceof Thread && ThreadTasks::head($subject)?->id !== $taskId) {
+            $kind .= ":t{$taskId}";
+        }
+
         $run = ActionRuns::startAndDispatch($subject, $kind, $user, fn (ActionRun $run) => RunThreadTaskActionJob::dispatch($run->id, $subject instanceof Thread ? $subject->id : null, $user->id, $action, $taskId));
 
         return $run;

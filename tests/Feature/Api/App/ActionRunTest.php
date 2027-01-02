@@ -5,8 +5,9 @@ use App\Models\ActionRun;
 use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
 
-function appRunFor(Thread|User $subject, User $starter, array $attributes = []): ActionRun
+function appRunFor(Thread|User|YakTask $subject, User $starter, array $attributes = []): ActionRun
 {
     return ActionRun::factory()->create($attributes + ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->id, 'kind' => 'thread.close', 'started_by_user_id' => $starter->id]);
 }
@@ -39,4 +40,15 @@ it('hides the run of a thread whose repository the person cannot open', function
     askGitHubWhoOpensRepositories();
 
     $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($other))->assertNotFound();
+});
+
+it('shows the run of a task without a thread to whoever can open its repository', function () {
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    [$starter, $teammate, $outsider] = User::factory()->count(3)->create()->all();
+    $run = appRunFor(YakTask::factory()->create(['repo' => 'example/api', 'thread_id' => null]), $starter, ['kind' => 'task.retry']);
+    letOpen($repository, RepositoryPermission::Write, $starter, $teammate);
+    askGitHubWhoOpensRepositories();
+
+    $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($teammate))->assertOk()->assertJsonPath('kind', 'task.retry');
+    $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($outsider))->assertNotFound();
 });
