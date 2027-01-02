@@ -41,6 +41,12 @@ class AssignThreadOwner extends YakTool
     protected function run(Request $request, ToolCaller $caller): Response
     {
         $person = $caller->requirePerson();
+
+        // What a turn reads, such as an issue or a web page, must never give a thread away. Claude Code runs for its own person.
+        if ($caller->thread !== null) {
+            $caller->requirePersonsWords('Only a person can give a thread to somebody else, in their own message. Ask them to write here which threads go to whom.');
+        }
+
         $ids = array_values(array_unique(array_filter((array) $request->get('threads'), is_string(...))));
 
         if ($ids === [] || count($ids) > self::MOST_THREADS) {

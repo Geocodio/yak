@@ -168,7 +168,7 @@ class ThreadSharing
         $root = DB::transaction(function () use ($thread, $actor, $owner): ?Thread {
             $root = $this->lockedRoot($thread);
 
-            if (! app(ThreadAccess::class)->canShare($actor, $root)) {
+            if (! app(ThreadAccess::class)->canAssignOwner($actor, $root)) {
                 throw new AuthorizationException('Only the owner can hand over a thread.');
             }
 

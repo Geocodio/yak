@@ -1,18 +1,24 @@
 <?php
 
 use App\Enums\ToolSource;
+use App\Enums\TurnMessageKind;
 use App\Mcp\ToolCaller;
 use App\Mcp\Tools\AssignThreadOwner;
 use App\Mcp\Tools\FindThreads;
+use App\Models\PendingSteeringMessage;
 use App\Models\Thread;
 use App\Models\ThreadEvent;
+use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use Laravel\Mcp\Request;
+
+require_once __DIR__ . '/../../Support/ThreadTurnHelpers.php';
 
 beforeEach(function (): void {
     $this->jane = User::factory()->create(['name' => 'Jane Cooper', 'email' => 'jane@example.com']);
     $this->priya = User::factory()->create(['name' => 'Priya Shah', 'email' => 'priya@example.com']);
-    $this->caller = Thread::factory()->create();
+    [$this->caller, $run] = runningTurnFor();
+    $this->message = ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'kind' => TurnMessageKind::Prompt, 'text' => 'Give these to Priya', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
     $this->mine = fn (array $attributes = []): Thread => Thread::factory()->create(['owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, ...$attributes]);
     $this->call = function (string $tool, array $arguments, ?User $person): array {
         $response = app($tool)->handle(new Request($arguments), new ToolCaller($person, $this->caller, ToolSource::Thread));
@@ -49,6 +55,19 @@ it('changes nothing without a person, for an unknown name, or for a name that tw
         ->and($assign('', $this->jane))->toBe([true, 'Nobody in Yak has that name or email address.'])
         ->and($assign('Priya', $this->jane))->toBe([true, 'More than one person has that name: Priya Nair, Priya Shah. Pass their email address.'])
         ->and($thread->refresh()->owner_user_id)->toBe($this->jane->id);
+});
+
+it('hands nothing over in a turn that the person did not write, but does from their own computer', function () {
+    $thread = ($this->mine)();
+    $arguments = ['threads' => [$thread->public_id], 'owner' => 'Priya Shah'];
+    $this->message->update(['source' => PendingSteeringMessage::STACK_SOURCE]);
+
+    expect(($this->call)(AssignThreadOwner::class, $arguments, $this->jane)[1])->toStartWith('Only a person can give a thread to somebody else')
+        ->and($thread->refresh()->owner_user_id)->toBe($this->jane->id);
+
+    $response = app(AssignThreadOwner::class)->handle(new Request($arguments), new ToolCaller($this->jane, null, ToolSource::Device));
+
+    expect($response->isError())->toBeFalse()->and($thread->refresh()->owner_user_id)->toBe($this->priya->id);
 });
 
 it('finds the threads that the person started since a time', function () {

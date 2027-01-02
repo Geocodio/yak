@@ -92,13 +92,17 @@ it('leaves everybody who handed it on, and comes back to the starter', function 
 it('is for the owner, and for anybody while nobody owns a team thread', function () {
     $thread = changeOwnerThread($this->jane);
     $private = Thread::factory()->private($this->jane)->create();
+    // The starter is known, but no owner is stored.
+    $unstored = changeOwnerThread($this->jane, ['owner_user_id' => null]);
     $ownerless = Thread::factory()->create(['owner_user_id' => null, 'created_by_user_id' => null]);
 
     ($this->handOver)($thread, $this->sam, $this->priya)->assertForbidden();
     ($this->handOver)($private, $this->sam, $this->priya)->assertNotFound();
+    ($this->handOver)($unstored, $this->sam, $this->priya)->assertForbidden();
+    ($this->handOver)($unstored, $this->jane, $this->priya)->assertRedirect();
     ($this->handOver)($ownerless, $this->sam, $this->priya)->assertRedirect();
 
-    expect([$thread->refresh()->owner_user_id, $private->refresh()->owner_user_id, $ownerless->refresh()->owner_user_id])->toBe([$this->jane->id, $this->jane->id, $this->priya->id]);
+    expect([$thread->refresh()->owner_user_id, $private->refresh()->owner_user_id, $unstored->refresh()->owner_user_id, $ownerless->refresh()->owner_user_id])->toBe([$this->jane->id, $this->jane->id, $this->priya->id, $this->priya->id]);
 });
 
 it('keeps a co-owner who took on the change as the responsible person', function () {
