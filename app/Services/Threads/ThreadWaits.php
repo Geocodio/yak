@@ -127,6 +127,10 @@ final class ThreadWaits
         $leftOpen = self::questionsLeftOpen($threads);
         $holds = StepHold::query()->whereIn('thread_id', $ids)->whereNull('answer')->orderBy('id')->get(['id', 'thread_id', 'title', 'tool_name', 'answerable_by', 'answerer_ids'])->groupBy('thread_id');
         $holdRepositories = $holds->isEmpty() ? collect() : Repository::query()->whereIn('slug', $threads->whereIn('id', $holds->keys())->pluck('repo')->filter()->unique())->get()->keyBy('slug');
+        // Only a handed over thread needs to know who asked from Slack.
+        $slackIds = $threads->filter(fn (Thread $thread): bool => $thread->rootThread()->former_owner_ids !== null)
+            ->flatMap(fn (Thread $thread): Collection => $tasks->get($thread->id, collect())->whereNull('started_by_user_id')->pluck('slack_user_id'))->filter()->unique();
+        $slackUserIds = $slackIds->isEmpty() ? collect() : User::query()->whereIn('slack_user_id', $slackIds)->pluck('id', 'slack_user_id');
         $activeSlugs = null;
         $found = [];
 
@@ -138,8 +142,8 @@ final class ThreadWaits
             [$choice, $plan, $message] = [$choices->get($thread->id), $plans->get($thread->id), $leftOpen->get($thread->id)];
             $candidates = [
                 $latestRequest?->status === CoOwnerRequestStatus::Pending ? self::candidate(NeedsYouReason::CoOwner, $latestRequest->asked_user_ids, $viewer, isForEveryone: false) : null,
-                $latestRequest === null ? self::earlyWarning($thread, $threadTasks, $viewer) : null,
-                self::repositoryQuestion($thread, $threadTasks, $viewer, $activeSlugs),
+                $latestRequest === null ? self::earlyWarning($thread, $threadTasks, $viewer, $slackUserIds) : null,
+                self::repositoryQuestion($thread, $threadTasks, $viewer, $slackUserIds, $activeSlugs),
                 $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer, ($threadTasks->last()->pendingClarificationQuestions()[0] ?? null)->question ?? '') : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
                 ...array_values($connections->get($thread->id, collect())->map(fn (ThreadConnectionRequest $request): array => self::candidate(NeedsYouReason::Connection, [$request->kind === 'sign_in' ? $request->user_id : $thread->standInFor($request->user_id)], $viewer, ($request->kind === 'sign_in' ? 'sign in to ' : 'decide about ') . $request->connection?->name))->all()),
@@ -271,9 +275,10 @@ final class ThreadWaits
      * The requester owes the early warning an answer while it is shown and no co-owner request exists.
      *
      * @param  Collection<int, YakTask>  $tasks
+     * @param  Collection<string, int>  $slackUserIds
      * @return ?Candidate
      */
-    private static function earlyWarning(Thread $thread, Collection $tasks, User $viewer): ?array
+    private static function earlyWarning(Thread $thread, Collection $tasks, User $viewer, Collection $slackUserIds): ?array
     {
         $request = $tasks->first(fn (YakTask $task): bool => $task->early_warning !== null && $task->parent_task_id === null);
         $state = $request->early_warning['state'] ?? null;
@@ -282,17 +287,18 @@ final class ThreadWaits
             return null;
         }
 
-        return self::forRequester(NeedsYouReason::EarlyWarning, self::askedInPlaceOf($thread, $request->started_by_user_id, $request->slack_user_id), $request->slack_user_id, $viewer, isForEveryone: false);
+        return self::forRequester(NeedsYouReason::EarlyWarning, $thread->standInFor($request->started_by_user_id ?? $slackUserIds->get((string) $request->slack_user_id)), $request->slack_user_id, $viewer, isForEveryone: false);
     }
 
     /**
      * Only when the page shows the repository card: the head task offers repositories or awaits the choice.
      *
      * @param  Collection<int, YakTask>  $tasks
+     * @param  Collection<string, int>  $slackUserIds
      * @param  list<string>|null  $activeSlugs  loaded on first use
      * @return ?Candidate
      */
-    private static function repositoryQuestion(Thread $thread, Collection $tasks, User $viewer, ?array &$activeSlugs): ?array
+    private static function repositoryQuestion(Thread $thread, Collection $tasks, User $viewer, Collection $slackUserIds, ?array &$activeSlugs): ?array
     {
         $head = $tasks->last();
 
@@ -314,20 +320,7 @@ final class ThreadWaits
 
         $first = $tasks->first();
 
-        return self::forRequester(NeedsYouReason::RepositoryQuestion, self::askedInPlaceOf($thread, $thread->created_by_user_id ?? $first?->started_by_user_id, $first?->slack_user_id), $first?->slack_user_id, $viewer, isForEveryone: true);
-    }
-
-    /**
-     * Who answers for the requester: the owner once the requester handed the thread on. Only a handed over thread needs to
-     * know whose Slack id asked.
-     */
-    private static function askedInPlaceOf(Thread $thread, ?int $userId, ?string $slackUserId): ?int
-    {
-        if ($userId === null && filled($slackUserId) && $thread->rootThread()->former_owner_ids !== null) {
-            $userId = User::query()->where('slack_user_id', $slackUserId)->value('id');
-        }
-
-        return $thread->standInFor($userId);
+        return self::forRequester(NeedsYouReason::RepositoryQuestion, $thread->standInFor($thread->created_by_user_id ?? $first->started_by_user_id ?? $slackUserIds->get((string) $first?->slack_user_id)), $first?->slack_user_id, $viewer, isForEveryone: true);
     }
 
     /**
