@@ -14,10 +14,12 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationHandOff;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function (): void {
     $this->setUpScenario = function (): void {
@@ -127,6 +129,34 @@ it('checks the card and its limits again when a person starts a draft', function
                 ->and(Thread::query()->where('automation_key', 'flaky-1')->exists())->toBeFalse();
         })->call($this, ...array_values(is_array($row) ? $row : [$row]));
     }
+});
+
+it('starts one of two drafts when the second Start comes while the first thread is being created', function (): void {
+    $this->automation->update(['guardrails' => ['open_at_once' => 1]]);
+    $second = handoffAreaDraft($this->run, ['key' => 'flaky-2']);
+    $refusal = null;
+    Thread::creating(function () use ($second, &$refusal): void {
+        if ($refusal !== null) {
+            return;
+        }
+
+        $refusal = '';
+
+        try {
+            app(AutomationHandOff::class)->startDraft($second, $this->person);
+        } catch (ValidationException $exception) {
+            $refusal = $exception->getMessage();
+        }
+    });
+
+    handoffAreaPost('start', $this->draft)->assertSessionHas('success', 'Thread started.');
+
+    expect(Thread::query()->where('started_by_run_id', $this->run->id)->pluck('automation_key')->all())->toBe(['flaky-1'])
+        ->and($refusal)->toBe('Another automation thread is starting. Try again in a moment.')
+        ->and($second->fresh())->state->toBe(AutomationDraftState::Waiting)->decided_by_user_id->toBeNull()->decided_at->toBeNull();
+
+    handoffAreaPost('start', $second)->assertSessionHasErrors('draft');
+    expect(session('errors')->first('draft'))->toContain('1 may be open at once');
 });
 
 it('writes a skipped or expired draft into memory without private details or cutting notes', function (): void {
