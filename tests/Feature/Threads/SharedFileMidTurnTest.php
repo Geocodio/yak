@@ -2,6 +2,7 @@
 
 use App\Enums\ThreadSandboxState;
 use App\Enums\TurnState;
+use App\Events\ThreadEventBroadcast;
 use App\Jobs\CollectSharedFileJob;
 use App\Models\TaskRun;
 use App\Models\Thread;
@@ -10,6 +11,7 @@ use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadArtifacts;
 use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -80,6 +82,27 @@ it('adds a version and changes the show key only when the bytes changed', functi
         ->and($changed)->not->toBe($first)
         ->and($file->currentVersion())->toBe(2)
         ->and($file->versions->sole()->task_run_id)->toBe($run->id);
+});
+
+it('tells the open pages about a file that is copied after the turn has ended', function () {
+    [$thread, $run] = midTurnSharedWorld();
+    Event::fake([ThreadEventBroadcast::class]);
+
+    collectSharedFiles($thread, ['deals.csv' => 'a,b'], $run);
+
+    $key = ThreadShowChanged::key($thread->id);
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $thread->id && $event->type === 'thread' && ($event->data['showKey'] ?? null) === $key);
+});
+
+it('tells the open pages about a new version of a file', function () {
+    [$thread, $run] = midTurnSharedWorld();
+    collectSharedFiles($thread, ['deals.csv' => 'a,b'], $run);
+    Event::fake([ThreadEventBroadcast::class]);
+
+    collectSharedFiles($thread, ['deals.csv' => 'a,b,c'], $run);
+
+    $key = ThreadShowChanged::key($thread->id);
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $thread->id && $event->type === 'thread' && ($event->data['showKey'] ?? null) === $key);
 });
 
 it('pulls nothing for a name that leaves the folder', function (string $name) {

@@ -7,12 +7,11 @@ import type { ThreadEventState } from '@/types/thread-events';
 export const BOARD_PROPS = ['board', 'familyPullRequests', 'reviewPages', 'familyLinearIssues', 'openQuestions', 'checklist'];
 
 /**
- * Reads the board again at once when a sub-thread starts or reports another state, so a row does not wait for the next
- * poll. What the event feed replays on opening the page is already in the board.
+ * Reads the board again at once when a sub-thread starts, or reports another state or other steps. What the event feed replays on opening the page is already in the board.
  */
 export function useBoardRefresh(threadId: string, board: ThreadBoard | null, children: ThreadEventState['children']): void {
     const signature = Object.entries(children)
-        .map(([id, { data }]) => `${id}:${data.state}`)
+        .map(([id, { data }]) => `${id}:${data.state}:${data.stepsKey ?? ''}`)
         .join(',');
     const last = useRef({ threadId, signature: '' });
 

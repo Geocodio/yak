@@ -3,6 +3,7 @@
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
+use App\Events\ThreadEventBroadcast;
 use App\Models\Thread;
 use App\Models\ThreadApiRequest;
 use App\Models\ThreadApiResponse;
@@ -11,6 +12,7 @@ use App\Models\User;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadSecretFiles;
 use App\Services\Threads\ThreadSharing;
+use App\Services\Threads\ThreadShowChanged;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
 
@@ -42,6 +44,23 @@ it('moves a thread between only me, chosen people and everyone', function () {
     // The owner and ids of nobody are dropped.
     $apply(ThreadShareMode::People, [$this->owner->id, $this->guest->id, 999999]);
     expect($sharing->current($this->thread)['userIds'])->toBe([$this->guest->id]);
+});
+
+it('tells the open pages of the thread and its sub-threads when somebody loses access', function () {
+    $child = Thread::factory()->create(['parent_thread_id' => $this->thread->id, 'root_thread_id' => $this->thread->id]);
+    ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->guest->id]);
+    $keys = fn (): array => [ThreadShowChanged::key($this->thread->id), ThreadShowChanged::key($child->id)];
+    $before = $keys();
+    Event::fake([ThreadEventBroadcast::class]);
+
+    app(ThreadSharing::class)->apply($this->thread, $this->owner, ThreadShareMode::OnlyMe);
+
+    $after = $keys();
+    expect($after[0])->not->toBe($before[0])->and($after[1])->not->toBe($before[1]);
+
+    foreach ([$this->thread->id, $child->id] as $index => $threadId) {
+        Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $threadId && ($event->data['showKey'] ?? null) === $after[$index]);
+    }
 });
 
 it('lets nobody but the owner share, admins and guests included', function () {

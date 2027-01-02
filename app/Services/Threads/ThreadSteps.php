@@ -4,6 +4,7 @@ namespace App\Services\Threads;
 
 use App\Jobs\RecordThreadStatesJob;
 use App\Models\Thread;
+use App\Services\Stacks\ChildCardPublisher;
 
 /**
  * The to-do list of a thread: the steps its agent says it works through. A new list replaces the old one.
@@ -11,6 +12,8 @@ use App\Models\Thread;
 class ThreadSteps
 {
     public const int LIMIT = 30;
+
+    public function __construct(private readonly ChildCardPublisher $cards) {}
 
     /**
      * @param  list<array<string, mixed>>  $steps
@@ -37,6 +40,8 @@ class ThreadSteps
 
         $thread->forceFill(['steps' => $clean === [] ? null : $clean])->saveQuietly();
         ThreadPageRevision::bump($thread->id);
+        // The board of the main thread shows the steps of its sub-threads.
+        $this->cards->publish($thread);
         // The row of the thread names the step it is at.
         RecordThreadStatesJob::dispatchFor($thread->id);
     }

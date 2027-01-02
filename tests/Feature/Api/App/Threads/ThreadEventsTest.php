@@ -50,7 +50,8 @@ it('reads events and one event from the database when the window is empty, also 
     $recipient = User::factory()->create();
     app(ThreadSharing::class)->apply($thread, $user, ThreadShareMode::People, [$recipient->id]);
     $theirs = phoneHeadersFor($recipient);
-    $this->getJson(appThreadPath($thread, '/events'), $theirs)->assertOk()->assertJsonCount(2, 'events');
+    // The change of sharing is an event too, so that open pages read again.
+    $this->getJson(appThreadPath($thread, '/events'), $theirs)->assertOk()->assertJsonCount(3, 'events')->assertJsonPath('events.2.type', 'thread');
     $this->getJson(appThreadPath($thread, '/events/1'), $theirs)->assertOk()->assertJsonPath('sequence', 1);
 });
 

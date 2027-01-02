@@ -329,8 +329,6 @@ export function Conversation({ lead = null, holds = NO_HOLDS, canAddDetails = tr
             jumpToNewest();
         }
     }, [unsent.length, jumpToNewest]);
-    // New files arrive after a turn ends; the card appears without a reload.
-    usePoll(10_000, { only: ['sharedFiles'] });
     const isWalkthroughWorking = walkthrough?.isRecording === true || walkthrough?.isRendering === true;
     const walkthroughPoll = usePoll(4000, { only: ['walkthrough', 'earlierWalkthroughs'] }, { autoStart: false });
 
@@ -544,8 +542,9 @@ export function Conversation({ lead = null, holds = NO_HOLDS, canAddDetails = tr
         ...(reviewAddress?.rounds ?? []).map((round) => ({ kind: 'address_round' as const, key: `round-${round.id}`, at: round.at, round })),
         ...feedbackEntries,
     ];
+    const entryTimes = useMemo(() => entries.map((entry) => { const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt; return at === undefined ? null : Date.parse(at); }), [entries]);
     reviewEntries.filter((event) => !toldByTurns.has(event.key)).forEach((event) => {
-        const index = placeByTime(entries, (entry) => { const at = entry.type === 'event' ? entry.item.at : entry.message.sentAt; return at === undefined ? null : Date.parse(at); }, event.at);
+        const index = placeByTime(entryTimes, (time) => time, event.at);
 
         if (index === -1) {
             leadingReviews.push(event);

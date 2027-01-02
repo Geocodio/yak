@@ -6,6 +6,7 @@ use App\Enums\ThreadShareMode;
 use App\Enums\ThreadStatus;
 use App\Enums\ThreadVisibility;
 use App\Enums\ToolSource;
+use App\Events\ThreadEventBroadcast;
 use App\Exceptions\ThreadActionRefused;
 use App\Facades\Prompts;
 use App\Http\Resources\Redesign\ThreadConnectionRequestsData;
@@ -28,6 +29,7 @@ use App\Services\Threads\ThreadParticipants;
 use App\Services\Threads\ThreadSharing;
 use App\YakPromptBuilder;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
@@ -63,6 +65,35 @@ it('makes the family private at the first use and records it on the root', funct
 
     expect($this->thread->fresh())->visibility->toBe(ThreadVisibility::Private)->owner_user_id->toBe($this->priya->id)
         ->and(ThreadConnectionUse::query()->sole())->toMatchArray(['root_thread_id' => $this->thread->id, 'connection_id' => $connection->id]);
+});
+
+it('tells the open page of every thread of the family when people lose access', function (bool $wasPrivate) {
+    $connection = sensitiveFor($this->priya);
+    $children = Thread::factory()->count(2)->child($this->thread)->create();
+
+    if ($wasPrivate) {
+        $this->thread->update(['visibility' => ThreadVisibility::Private, 'owner_user_id' => $this->priya->id]);
+        ThreadShare::factory()->create(['thread_id' => $this->thread->id, 'user_id' => $this->sam->id]);
+    }
+
+    $card = sensitiveCard($children[0], $connection, $this->priya);
+    Event::fake([ThreadEventBroadcast::class]);
+
+    expect($this->sensitivity->decide($card, $this->priya, true))->toBeTrue()
+        ->and(app(ThreadAccess::class)->canSee($this->sam, $children[1]->fresh()))->toBeFalse();
+
+    foreach ([$this->thread, ...$children] as $thread) {
+        Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $thread->id && isset($event->data['showKey']));
+    }
+})->with(['a team thread' => false, 'a thread that was private and shared' => true]);
+
+it('tells the open page of a sub-thread when its own call makes the family private', function () {
+    $child = Thread::factory()->child($this->thread)->create();
+    Event::fake([ThreadEventBroadcast::class]);
+
+    expect($this->sensitivity->guard($child, sensitiveFor(), $this->priya))->toBeNull();
+
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $child->id && isset($event->data['showKey']));
 });
 
 it('keeps the thread for the people who took part, and for the others only when the connection was chosen for them', function (bool $isChosen) {

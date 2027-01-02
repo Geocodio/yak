@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { reportFeedProgress } from '@/embed/feedProgress';
 import { useThreadEventFeed } from '@/threads/realtime/useThreadEventFeed';
+import { announceThreadChanged } from '@/threads/realtime/threadChanged';
 import { livePropsSignature, useRefreshThreadProps } from '@/threads/realtime/useRefreshThreadProps';
 import type { LinkState } from '@/threads/realtime/catchUpRunner';
 import type { ThreadEventState } from '@/types/thread-events';
@@ -40,6 +41,12 @@ export function useConversation(threadId: string, messages: ThreadMessage[], fal
             announceDiffUpdated(threadId);
         }
     }, [threadId, liveDiffVersion]);
+    const showKey = events.thread?.showKey;
+    useEffect(() => {
+        if (showKey !== undefined) {
+            announceThreadChanged(threadId);
+        }
+    }, [threadId, showKey]);
     const track = useRef(createReadTracker()).current;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- lists the parts of events the projection reads; every event also moves lastSequence
     const { items, readSequences } = useMemo(() => projectConversation(events, entrySequences, entryTimes, holds), [holds, events.entries, entrySequences, entryTimes, events.streamingBlocks, events.children, events.childResults, events.stackMessages, events.repositories, events.apiRequestCards, events.actions, events.comments, events.decisions, events.limitCards, events.separateThreads, events.endedAllowances, events.autoModeOff, events.claudeBack, events.lastSequence]);
