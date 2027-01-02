@@ -261,8 +261,7 @@ class JointTest
         $plan->forceFill(['joint_test_state' => JointTestState::Failed, 'joint_test_summary' => $sentence, 'joint_test_tries' => 0])->save();
         ThreadPageRevision::bump($plan->thread_id);
 
-        $person = $plan->worksFor();
-        rescue(fn () => app(ThreadPush::class)->send(PushEvent::NeedsYou, $plan->thread, $person === null ? app(PushRecipients::class)->forStack($plan->thread) : [$person], $sentence, "joint-test-{$plan->id}-" . now()->getTimestamp()));
+        rescue(fn () => app(ThreadPush::class)->send(PushEvent::NeedsYou, $plan->thread, app(PushRecipients::class)->forPlan($plan), $sentence, "joint-test-{$plan->id}-" . now()->getTimestamp()));
     }
 
     /**

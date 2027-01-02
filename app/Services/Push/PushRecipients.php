@@ -5,6 +5,7 @@ namespace App\Services\Push;
 use App\Enums\TurnMessageKind;
 use App\Models\TaskRun;
 use App\Models\Thread;
+use App\Models\ThreadPlan;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\ActiveRequester;
@@ -71,14 +72,15 @@ class PushRecipients
     /**
      * The person who asked for the sub-thread when known, else the parent's latest driver, otherwise the root owner.
      *
+     * @param  User|null  $asker  who asked for the turn that failed, when that is known
      * @return list<User>
      */
-    public function forChildEscalation(Thread $child): array
+    public function forChildEscalation(Thread $child, ?User $asker = null): array
     {
         $parent = $child->parent;
         $driverId = $parent === null ? null : $this->latestDriverId($parent);
 
-        return $this->users([$child->standInFor(app(ActiveRequester::class)->for($child)?->id) ?? $driverId ?? $child->effectiveOwnerUserId()]);
+        return $this->users([$child->standInFor(($asker ?? app(ActiveRequester::class)->for($child))?->id) ?? $driverId ?? $child->effectiveOwnerUserId()]);
     }
 
     private function isInStack(Thread $thread): bool
@@ -100,6 +102,16 @@ class PushRecipients
     public function forStack(Thread $root): array
     {
         return $this->users([$root->rootThread()->owner_user_id]);
+    }
+
+    /**
+     * The person who asked for the plan, else the owner of the stack.
+     *
+     * @return list<User>
+     */
+    public function forPlan(ThreadPlan $plan): array
+    {
+        return $this->users([$plan->thread->standInFor($plan->requested_by_user_id)]) ?: $this->forStack($plan->thread);
     }
 
     private function latestDriverId(Thread $thread): ?int
