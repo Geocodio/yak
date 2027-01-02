@@ -82,6 +82,56 @@ test('the page of a sub-thread reads the stack again for a change of its main th
     await yak.waitForSent('GET', own, quiet + 3);
 });
 
+test('the page of a sub-thread reads the stack again when its main thread changes, and when the socket is back', async ({ yak, page }) => {
+    const own = '/threads/cd000001/stack';
+    const parent = 'private-thread.thread01';
+    await yak.open('thread/families/sub-thread');
+    await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(true);
+    await page.clock.runFor(2_000);
+    const reads = () => yak.sentTo('GET', own).length;
+    const quiet = reads();
+
+    yak.live.send(parent, 'thread.event', { sequence: 900, type: 'thread', data: { showKey: 'other' }, createdAt: '2026-03-02T09:31:00+00:00' });
+    await yak.waitForSent('GET', own, quiet + 1);
+
+    await yak.live.goDown();
+    await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(false);
+    yak.live.comeBack();
+    await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(true);
+    await yak.waitForSent('GET', own, quiet + 2);
+});
+
+test('the list of pull requests reads again for a change, and once a minute for a change on GitHub', async ({ yak, page }) => {
+    const list = `${thread}/pull-requests`;
+    await yak.open('thread/pull-request-menu/several', undefined, `${thread}?panel=pull-requests`);
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await yak.waitForSent('GET', list, 1);
+    await page.clock.runFor(2_000);
+    const reads = () => yak.sentTo('GET', list).length;
+    const quiet = reads();
+
+    await yak.announceChange();
+    await yak.waitForSent('GET', list, quiet + 1);
+    await page.clock.runFor(50_000);
+    expect(reads()).toBe(quiet + 1);
+
+    await page.clock.runFor(10_000);
+    await yak.waitForSent('GET', list, quiet + 2);
+});
+
+test('the board reads again once a minute while a pull request is open', async ({ yak, page }) => {
+    await yak.open('thread/families/pull-requests');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await page.clock.runFor(2_000);
+    await yak.waitForSent('GET', thread, 2);
+    const before = yak.sentTo('GET', thread).length;
+    await page.clock.runFor(50_000);
+    expect(yak.sentTo('GET', thread)).toHaveLength(before);
+
+    await page.clock.runFor(10_000);
+    await yak.waitForSent('GET', thread, before + 1);
+});
+
 test('a person who loses access gets the page that says so, in place of the thread', async ({ yak, page }) => {
     await yak.open('thread/families/stack');
     await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
