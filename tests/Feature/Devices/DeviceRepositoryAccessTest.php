@@ -18,6 +18,7 @@ it('shows a device nothing of a thread in a repository its person cannot open on
     $thread = Thread::factory()->paused()->create(['repo' => $repository->slug, 'title' => 'Team thread']);
     [$device, $headers] = signedInDevice(attributes: ['last_teleport_thread_id' => $thread->id, 'last_teleport_at' => now()]);
     SshKey::factory()->forUser($device->user)->create();
+    Thread::factory()->ownedByDevice($device->id)->create(['repo' => $repository->slug, 'title' => 'On the computer']);
 
     if ($canOpen) {
         letOpen($repository, RepositoryPermission::Write, $device->user);
@@ -28,6 +29,6 @@ it('shows a device nothing of a thread in a repository its person cannot open on
     $this->getJson("/api/cli/v1/threads/{$thread->id}/ssh", $headers)->assertStatus($canOpen ? 200 : 404);
     $this->actingAs($device->user->fresh())->get(route('settings.devices'))
         ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $loaded) => $canOpen
-            ? $loaded->where('devices.0.last_teleport.title', 'Team thread')
-            : $loaded->where('devices.0.last_teleport', null)));
+            ? $loaded->where('devices.0.last_teleport.title', 'Team thread')->where('devices.0.owned_threads.0.title', 'On the computer')
+            : $loaded->where('devices.0.last_teleport', null)->where('devices.0.owned_threads', [])));
 })->with([true, false]);

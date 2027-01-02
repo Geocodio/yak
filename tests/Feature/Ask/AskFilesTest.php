@@ -133,6 +133,7 @@ test('a file of the private copy is made smaller, and Claude looks at it first',
     askYak($this->person);
 
     $answer = askToolAnswer($this->person, 'show_picture', ['title' => 'The invoices page', 'repository' => $repository->slug, 'path' => '/tmp/page.png']);
+    expect($this->person->askMessages()->latest('id')->first()->repository_ids)->toBe([$repository->id]);
     $picture = AskPicture::query()->sole();
     $seen = getimagesizefromstring((string) base64_decode($answer['image']['data']));
 

@@ -150,6 +150,11 @@ class LiveActivities
             default => LiveActivityState::Stopped,
         };
 
+        $this->endAndDeleteChannel($thread, $state);
+    }
+
+    private function endAndDeleteChannel(Thread $thread, LiveActivityState $state): void
+    {
         $endJob = $this->prepareEnd($thread, $state, $thread->live_activity_channel);
         $deleteJob = $this->channels->deleteJobFor($thread);
 
@@ -213,6 +218,10 @@ class LiveActivities
         }
     }
 
+    /**
+     * A channel reaches every phone that listens to it. When one of them belongs to a person who can no longer see the
+     * thread, the activity ends for everybody, and the next turn starts on a new channel.
+     */
     public function update(Thread $thread, LiveActivityState $state, string $step, int $priority): void
     {
         if (! $this->canBroadcast($thread)) {
@@ -220,6 +229,12 @@ class LiveActivities
         }
 
         $fresh = $this->fresh($thread);
+
+        if ($this->isShownToOutsider($fresh)) {
+            $this->endAndDeleteChannel($fresh, LiveActivityState::Stopped);
+
+            return;
+        }
 
         BroadcastLiveActivityJob::dispatch($thread->id, 'update', LiveActivityContent::for($fresh, $state, $step), now()->getTimestamp(), $priority);
     }
@@ -238,6 +253,7 @@ class LiveActivities
 
     private function prepareEnd(Thread $thread, LiveActivityState $state, ?string $channelId = null): ?BroadcastLiveActivityJob
     {
+        $isShownToOutsider = $this->canBroadcast($thread) && $this->isShownToOutsider($thread);
         DeviceLiveActivity::query()->where('thread_id', $thread->id)->delete();
 
         $this->forgetPendingStep($thread);
@@ -252,7 +268,14 @@ class LiveActivities
             return null;
         }
 
-        return new BroadcastLiveActivityJob($thread->id, 'end', LiveActivityContent::for($this->fresh($thread), $state, ''), now()->getTimestamp(), 10, $channelId);
+        $content = LiveActivityContent::for($this->fresh($thread), $state, '');
+
+        if ($isShownToOutsider) {
+            // The phone then hides the title too.
+            $content['isPrivate'] = true;
+        }
+
+        return new BroadcastLiveActivityJob($thread->id, 'end', $content, now()->getTimestamp(), 10, $channelId);
     }
 
     public function blocked(Thread $thread, ThreadBlockReason $reason): void
@@ -326,6 +349,13 @@ class LiveActivities
     private static function id(Thread|int $thread): int
     {
         return $thread instanceof Thread ? $thread->id : $thread;
+    }
+
+    private function isShownToOutsider(Thread $thread): bool
+    {
+        return DeviceLiveActivity::query()->where('thread_id', $thread->id)
+            ->whereHas('device', fn ($device) => $device->whereNotIn('user_id', app(ThreadAccess::class)->peopleWhoCanSee($thread)->select('users.id')))
+            ->exists();
     }
 
     private function canBroadcast(Thread $thread): bool

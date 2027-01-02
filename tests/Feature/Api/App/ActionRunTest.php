@@ -6,7 +6,7 @@ use App\Models\Repository;
 use App\Models\Thread;
 use App\Models\User;
 
-function appRunFor(Thread|User $subject, User $starter, array $attributes = []): ActionRun
+function appRunFor(Thread|User|Repository $subject, User $starter, array $attributes = []): ActionRun
 {
     return ActionRun::factory()->create($attributes + ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->id, 'kind' => 'thread.close', 'started_by_user_id' => $starter->id]);
 }
@@ -39,4 +39,24 @@ it('hides the run of a thread whose repository the person cannot open', function
     askGitHubWhoOpensRepositories();
 
     $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($other))->assertNotFound();
+});
+
+it('follows the repository access of the person who started the run', function () {
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    $starter = User::factory()->create();
+    $runs = [appRunFor(Thread::factory()->create(['repo' => 'example/api']), $starter), appRunFor($repository, $starter)];
+    $headers = phoneHeadersFor($starter);
+    letOpen($repository, RepositoryPermission::Write, $starter);
+    askGitHubWhoOpensRepositories();
+
+    foreach ($runs as $run) {
+        $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertOk();
+    }
+
+    $repository->people()->delete();
+    askGitHubWhoOpensRepositories();
+
+    foreach ($runs as $run) {
+        $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertNotFound();
+    }
 });

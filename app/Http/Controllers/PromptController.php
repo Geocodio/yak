@@ -103,7 +103,7 @@ class PromptController extends Controller
             return null;
         }
 
-        $suggestion = ReviewTuningSuggestion::query()->new()->where('kind', 'prompt')->find($id);
+        $suggestion = app(ReviewTuningSuggestions::class)->visible()->new()->where('kind', 'prompt')->find($id);
 
         return $suggestion !== null && ($suggestion->change['prompt'] ?? null) === $slug ? $suggestion : null;
     }

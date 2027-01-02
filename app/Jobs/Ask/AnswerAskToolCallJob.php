@@ -18,6 +18,7 @@ use App\Services\Ask\AskSessions;
 use App\Services\Ask\AskTools;
 use App\Services\Ask\PictureRefused;
 use App\Services\Automations\ConnectionToolKind;
+use App\Services\Connections\ConnectionAccess;
 use App\Services\Connections\ConnectionCaller;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Queue\ShouldBeEncrypted;
@@ -136,6 +137,8 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
 
         if ($bytes === null) {
             $this->waitForSandbox($person, $message, $repository);
+        } else {
+            $message->addRepositories([$repository->id]);
         }
 
         return $bytes;
@@ -152,8 +155,8 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
-        // First, so a thread that starts from this answer is private whatever happens next.
-        $message->addSensitiveConnections($connection->is_sensitive ? [$connection->id] : []);
+        // First, so a thread that starts from this answer is private whatever happens next. A refused call brings nothing.
+        $message->addSensitiveConnections($connection->is_sensitive && app(ConnectionAccess::class)->mayUse($person, $connection) ? [$connection->id] : []);
         $answer = $connections->call($connection, $person, $tool, (array) ($this->input['arguments'] ?? []), callId: $this->callId, isPrivate: true);
         $text = $connection->is_sensitive && ! $answer->isError ? Prompts::render('partials-sensitive-connections') . "\n\n" . $answer->text : $answer->text;
         $tools->answer($session, $this->callId, $text, $answer->isError);
@@ -181,6 +184,7 @@ class AnswerAskToolCallJob implements ShouldBeEncrypted, ShouldQueue
             return;
         }
 
+        $message->addRepositories([$repository->id]);
         $tools->answer($session, $this->callId, $result['output'], $result['isError']);
     }
 

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AskFailure;
 use App\Enums\AskMessageState;
+use App\Services\Repositories\RepositoryPeople;
 use Carbon\CarbonImmutable;
 use Database\Factories\AskMessageFactory;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -39,6 +40,7 @@ use Illuminate\Support\Facades\DB;
  * @property CarbonImmutable|null $seen_at When the person saw the answer, or that there is none.
  * @property string|null $send_key
  * @property list<int>|null $sensitive_connection_ids The sensitive connections whose data the answer can hold.
+ * @property list<int>|null $repository_ids The repositories whose content the answer can hold.
  * @property array{title: string, description: string, repo: string|null, kind: 'fix'|'research', files?: list<int>}|null $thread_draft The thread Yak prepared with its answer. The person starts it.
  * @property int|null $review_repository_id With `review_number`, the pull request this question is about.
  * @property int|null $review_number
@@ -77,6 +79,7 @@ class AskMessage extends Model
             'finished_at' => 'immutable_datetime',
             'seen_at' => 'immutable_datetime',
             'sensitive_connection_ids' => 'array',
+            'repository_ids' => 'array',
             'created_at' => 'immutable_datetime',
         ];
     }
@@ -98,15 +101,40 @@ class AskMessage extends Model
      */
     public function addSensitiveConnections(iterable $connectionIds): void
     {
-        $added = collect($connectionIds);
+        $this->addIds('sensitive_connection_ids', $connectionIds);
+    }
+
+    /**
+     * Records repositories before their content reaches Claude, so the answer is carried on only while the person can open them.
+     *
+     * @param  iterable<int>  $repositoryIds
+     */
+    public function addRepositories(iterable $repositoryIds): void
+    {
+        $this->addIds('repository_ids', $repositoryIds);
+    }
+
+    public function addRepositoriesOf(Thread $thread): void
+    {
+        $this->addRepositories(Repository::query()->withoutVisibilityScope()->whereIn('slug', app(RepositoryPeople::class)->repositoriesOfFamily($thread))->pluck('id'));
+    }
+
+    /**
+     * @param  'sensitive_connection_ids'|'repository_ids'  $column
+     * @param  iterable<int>  $ids
+     */
+    private function addIds(string $column, iterable $ids): void
+    {
+        $added = collect($ids);
 
         if ($added->isEmpty()) {
             return;
         }
 
-        DB::transaction(function () use ($added): void {
+        DB::transaction(function () use ($column, $added): void {
             $fresh = self::query()->lockForUpdate()->find($this->id);
-            $fresh?->update(['sensitive_connection_ids' => $added->merge($fresh->sensitive_connection_ids ?? [])->unique()->sort()->values()->all()]);
+            $known = $column === 'repository_ids' ? $fresh?->repository_ids : $fresh?->sensitive_connection_ids;
+            $fresh?->update([$column => $added->merge($known ?? [])->unique()->sort()->values()->all()]);
         });
     }
 

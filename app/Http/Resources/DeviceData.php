@@ -54,7 +54,7 @@ final class DeviceData
                 'title' => $thread->title,
                 'at' => $device->last_teleport_at->toIso8601String(),
             ] : null,
-            'owned_threads' => array_values($device->ownedThreads->map(fn ($owned): array => ['id' => $owned->public_id, 'title' => $owned->title])->all()),
+            'owned_threads' => array_values($device->ownedThreads->filter(fn ($owned): bool => app(ThreadAccess::class)->canSee($viewer, $owned))->map(fn ($owned): array => ['id' => $owned->public_id, 'title' => $owned->title])->all()),
         ];
     }
 }

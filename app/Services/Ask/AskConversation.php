@@ -46,6 +46,7 @@ class AskConversation
                 'asked_at_ms' => AskMessage::nowInMilliseconds(),
             ]);
             $message->addSensitiveConnections($replaced->sensitive_connection_ids ?? []);
+            $message->addRepositories($replaced->repository_ids ?? []);
             $replaced?->attachments()->update(['ask_message_id' => $message->id]);
             $replaced?->delete();
 

@@ -205,7 +205,7 @@ class AskTools
 
         try {
             $response = app()->call([$reader, 'handle'], ['request' => new Request($input)]);
-            $this->recordSensitiveThreads($session->user, $message, $tool, $input, (string) $response->content());
+            $this->recordThreads($session->user, $message, $tool, $input, (string) $response->content());
             $this->answer($session, $callId, $response->content() . ($tool === 'read_thread' && ! $response->isError() ? $this->screenshotsOf($session, $input) : ''), $response->isError());
         } catch (Throwable $exception) {
             report($exception);
@@ -264,11 +264,11 @@ class AskTools
     }
 
     /**
-     * A thread can hold data of a sensitive connection, so the answer can hold it too.
+     * An answer can hold what the threads that were read hold: data of their sensitive connections and of their repositories.
      *
      * @param  array<string, mixed>  $input
      */
-    private function recordSensitiveThreads(?User $person, AskMessage $message, string $tool, array $input, string $result): void
+    private function recordThreads(?User $person, AskMessage $message, string $tool, array $input, string $result): void
     {
         // Each line of a list of threads starts with an id.
         $ids = $tool === 'read_thread' ? [(string) ($input['thread'] ?? '')] : (preg_match_all('/^(\w+) \| /m', $result, $lines) ? $lines[1] : []);
@@ -280,6 +280,7 @@ class AskTools
             }
 
             $message->addSensitiveConnections($this->sensitivity->sensitiveUsesOf($thread)->map(fn (Connection $connection): int => $connection->id));
+            $message->addRepositoriesOf($thread);
         }
     }
 
