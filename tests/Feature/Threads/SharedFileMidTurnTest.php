@@ -94,6 +94,17 @@ it('tells the open pages about a file that is copied after the turn has ended', 
     Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $thread->id && $event->type === 'thread' && ($event->data['showKey'] ?? null) === $key);
 });
 
+it('tells the open pages about a new version of a file', function () {
+    [$thread, $run] = midTurnSharedWorld();
+    collectSharedFiles($thread, ['deals.csv' => 'a,b'], $run);
+    Event::fake([ThreadEventBroadcast::class]);
+
+    collectSharedFiles($thread, ['deals.csv' => 'a,b,c'], $run);
+
+    $key = ThreadShowChanged::key($thread->id);
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $thread->id && $event->type === 'thread' && ($event->data['showKey'] ?? null) === $key);
+});
+
 it('pulls nothing for a name that leaves the folder', function (string $name) {
     [$thread, $run] = midTurnSharedWorld();
 
