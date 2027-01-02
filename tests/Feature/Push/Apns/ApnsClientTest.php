@@ -86,10 +86,10 @@ it('sends each kind of push with the headers Apple needs', function (Closure $se
     ],
 ]);
 
-it('creates a channel and deletes it, counting a missing channel as deleted', function () {
+it('creates a channel and deletes it, counting a missing channel as deleted', function (int $status, string $reason) {
     fakeApns(['api-manage-broadcast.push.apple.com:2196/*' => Http::sequence()
         ->push('', 201, ['apns-channel-id' => 'dGVzdC1jaGFubmVs'])
-        ->push(['reason' => 'ChannelNotFound'], 404)]);
+        ->push(['reason' => $reason], $status)]);
 
     $created = app(ApnsClient::class)->createChannel();
     $deleted = app(ApnsClient::class)->deleteChannel('dGVzdC1jaGFubmVs');
@@ -101,7 +101,7 @@ it('creates a channel and deletes it, counting a missing channel as deleted', fu
         ->and($delete->method())->toBe('DELETE')
         ->and($delete->header('apns-channel-id'))->toBe(['dGVzdC1jaGFubmVs'])
         ->and($deleted->isSuccess())->toBeTrue();
-});
+})->with([[404, 'ChannelNotFound'], [400, 'ChannelNotRegistered']]);
 
 it('renews a refused provider token and repeats the request once', function () {
     fakeApns([

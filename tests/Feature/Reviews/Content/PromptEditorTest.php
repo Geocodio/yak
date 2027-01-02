@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\RepositoryPermission;
 use App\Models\Prompt;
 use App\Models\PromptVersion;
 use App\Models\Repository;
@@ -168,3 +169,18 @@ it('offers and applies a tuning suggestion for an admin only, and only on the pr
     expect($suggestion->refresh()->state)->toBe('applied')
         ->and($suggestion->applied_by_user_id)->toBe($admin->id);
 });
+
+it('offers a suggestion for one repository to an admin who can open it', function (bool $canOpen): void {
+    $repository = Repository::factory()->create(['slug' => 'acme/web']);
+    $admin = User::factory()->create(['is_admin' => true]);
+    $find = trim((string) strtok(app(PromptResolver::class)->fileContent('tasks-review'), "\n"));
+    $suggestion = ReviewTuningSuggestion::factory()->prompt()->create(['scope' => 'acme/web', 'change' => ['prompt' => 'tasks-review', 'edits' => [['find' => $find, 'replace' => "{$find} Skip nits."]]]]);
+    letOpen($repository, RepositoryPermission::Read, $canOpen ? $admin : User::factory()->create());
+    askGitHubWhoOpensRepositories();
+    $this->actingAs($admin);
+
+    $this->get(route('prompts.show', ['tasks-review', 'suggestion' => $suggestion->id]))->assertInertia(fn (Assert $page) => $canOpen ? $page->where('suggestion.id', $suggestion->id) : $page->where('suggestion', null));
+    $this->put(route('prompts.update', 'tasks-review'), ['content' => 'Mine', 'suggestion' => $suggestion->id])->assertSessionHas('success');
+
+    expect($suggestion->refresh()->state)->toBe($canOpen ? 'applied' : 'new');
+})->with([true, false]);

@@ -31,7 +31,7 @@ class BroadcastLiveActivityJob implements ShouldQueueAfterCommit
         public readonly array $contentState,
         public readonly int $timestamp,
         public readonly int $priority,
-        /** Where the last message of a thread goes, whose row may be deleted before this runs. */
+        /** Where the last message of a channel goes: the thread may be deleted or have another channel before this runs. */
         public readonly ?string $channelId = null,
     ) {
         $this->onQueue('default');
@@ -48,7 +48,7 @@ class BroadcastLiveActivityJob implements ShouldQueueAfterCommit
     public function handle(ApnsClient $client, ApnsConfig $config, ApnsPayloads $payloads): void
     {
         // The property is not set on a job that an earlier release queued.
-        $channel = Thread::withoutGlobalScopes()->whereKey($this->threadId)->value('live_activity_channel') ?? $this->channelId ?? null;
+        $channel = $this->channelId ?? Thread::withoutGlobalScopes()->whereKey($this->threadId)->value('live_activity_channel');
 
         if ($channel === null || ! $config->isConfigured()) {
             return;

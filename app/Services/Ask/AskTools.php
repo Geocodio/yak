@@ -13,6 +13,7 @@ use App\Models\Artifact;
 use App\Models\AskMessage;
 use App\Models\AskSession;
 use App\Models\Connection;
+use App\Models\Repository;
 use App\Models\TaskAttachment;
 use App\Models\Thread;
 use App\Models\User;
@@ -205,7 +206,7 @@ class AskTools
 
         try {
             $response = app()->call([$reader, 'handle'], ['request' => new Request($input)]);
-            $this->recordSensitiveThreads($session->user, $message, $tool, $input, (string) $response->content());
+            $this->recordThreads($session->user, $message, $tool, $input, (string) $response->content());
             $this->answer($session, $callId, $response->content() . ($tool === 'read_thread' && ! $response->isError() ? $this->screenshotsOf($session, $input) : ''), $response->isError());
         } catch (Throwable $exception) {
             report($exception);
@@ -253,6 +254,8 @@ class AskTools
             return;
         }
 
+        // The id stays right when the repository gets another name.
+        $message->addRepositories(Repository::query()->withoutVisibilityScope()->where('slug', $slug)->pluck('id'));
         $message->update(['thread_draft' => [
             'title' => SecretRedactor::redact(ThreadText::oneLine($input['title'])),
             'description' => SecretRedactor::redact(trim($input['description'])),
@@ -264,11 +267,11 @@ class AskTools
     }
 
     /**
-     * A thread can hold data of a sensitive connection, so the answer can hold it too.
+     * An answer can hold what the threads that were read hold: data of their sensitive connections and of their repositories.
      *
      * @param  array<string, mixed>  $input
      */
-    private function recordSensitiveThreads(?User $person, AskMessage $message, string $tool, array $input, string $result): void
+    private function recordThreads(?User $person, AskMessage $message, string $tool, array $input, string $result): void
     {
         // Each line of a list of threads starts with an id.
         $ids = $tool === 'read_thread' ? [(string) ($input['thread'] ?? '')] : (preg_match_all('/^(\w+) \| /m', $result, $lines) ? $lines[1] : []);
@@ -280,6 +283,7 @@ class AskTools
             }
 
             $message->addSensitiveConnections($this->sensitivity->sensitiveUsesOf($thread)->map(fn (Connection $connection): int => $connection->id));
+            $message->addRepositoriesOf($thread);
         }
     }
 

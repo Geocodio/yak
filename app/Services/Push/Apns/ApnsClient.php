@@ -97,7 +97,7 @@ final class ApnsClient
     {
         $response = $this->call('DELETE', $this->channelsUrl(), ['apns-channel-id' => $channelId], null);
 
-        return $response->status === 404 ? new ApnsResponse(204) : $response;
+        return $response->status === 404 || $response->reason === 'ChannelNotRegistered' ? new ApnsResponse(204) : $response;
     }
 
     /**

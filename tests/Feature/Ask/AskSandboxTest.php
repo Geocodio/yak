@@ -97,6 +97,7 @@ test('a command runs on the new code, in a copy that has lost its network, and t
     $this->github->shouldReceive('revokeInstallationToken')->once()->with('ghs_readonlytoken');
     askYak($this->person, 'Where is the code?');
     askToRunInRepository($this->person, ['repository' => 'acme/widgets', 'command' => 'rg login']);
+    expect($this->person->askMessages()->sole()->repository_ids)->toBe([$this->repository->id]);
 
     expect(askCommandsTo(askSessionOf($this->person), 'tool_result')[0])->content->toBe('app/Login.php')->is_error->toBeFalse()
         ->and(AskSandbox::query()->sole()->container)->toStartWith('yak-ask-box-');

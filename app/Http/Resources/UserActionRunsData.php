@@ -24,7 +24,8 @@ final class UserActionRunsData
             ->where('subject_id', $user->id)
             ->where('created_at', '>=', now()->subMinutes(self::RECENT_MINUTES))
             ->orderBy('id')
-            ->get();
+            ->get()
+            ->filter(fn (ActionRun $run): bool => $run->isRepositoryOpenTo($user, $user));
 
         $byKind = [];
 
