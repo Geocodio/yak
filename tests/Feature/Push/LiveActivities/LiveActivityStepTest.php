@@ -287,3 +287,15 @@ it('ends when the people who can see the thread change', function (string $momen
         ->and(DeviceLiveActivity::query()->count())->toBe(0)
         ->and($this->thread->fresh()->live_activity_channel)->toBeNull();
 })->with(['step', 'end']);
+
+it('ends with the visibility that the thread has now, whatever the model at hand says', function (string $method) {
+    fakeApns();
+    phoneShowing($this->thread);
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['visibility' => 'private']);
+
+    app(LiveActivities::class)->{$method}($this->thread, ...($method === 'end' ? [LiveActivityState::Finished] : []));
+
+    expect(stepBroadcasts())->toHaveCount(1)
+        ->and(stepBroadcasts()[0]['content-state']['isPrivate'])->toBeTrue()
+        ->and($this->thread->fresh()->live_activity_channel)->toBeNull();
+})->with(['end', 'threadClosed']);

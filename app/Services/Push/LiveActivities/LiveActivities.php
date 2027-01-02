@@ -146,6 +146,7 @@ class LiveActivities
      */
     public function threadClosed(Thread $thread): void
     {
+        $thread = $this->fresh($thread);
         $run = $thread->runs()->latest('id')->first();
 
         $state = match ($run?->turn_state) {
@@ -258,6 +259,8 @@ class LiveActivities
      */
     public function end(Thread $thread, LiveActivityState $state): void
     {
+        $thread = $this->fresh($thread);
+
         if ($this->canBroadcast($thread) && $this->isShownToOutsider($thread)) {
             $this->leaveChannel($thread, $state);
 
