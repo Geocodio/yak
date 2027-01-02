@@ -479,7 +479,7 @@ Nothing starts a paused or held merge again by itself. Only a person's choice do
 
 #### Notifications
 
-Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. For a private thread that read a connection with sensitive data, the push and the email name nothing from the thread.
+Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages or Slack does not take the message. A merge sends a push. For a private thread that read a connection with sensitive data, the push and the email name nothing from the thread.
 
 #### How Yak notices
 
