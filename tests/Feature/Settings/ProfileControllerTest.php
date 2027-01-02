@@ -101,3 +101,13 @@ test('direct messages can be turned off and on', function () {
         $this->patch(route('profile.direct-messages.update'), $payload)->assertSessionHasErrors('directMessagesEnabled');
     }
 });
+
+it('clears a verification that a sign-in saved after the profile request loaded the person', function (): void {
+    $user = User::factory()->unverified()->create();
+    $this->actingAs($user);
+    User::query()->whereKey($user->id)->update(['email_verified_at' => now()]);
+
+    $this->patch(route('profile.update'), ['name' => $user->name, 'email' => 'new@example.com'])->assertSessionHasNoErrors();
+
+    expect($user->fresh()->only(['email', 'email_verified_at']))->toBe(['email' => 'new@example.com', 'email_verified_at' => null]);
+});
