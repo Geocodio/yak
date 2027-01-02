@@ -106,17 +106,18 @@ class StackResultBatcher
             return false;
         }
 
-        try {
-            $this->deliver($parent, $claimed);
+        $undelivered = $claimed;
 
+        try {
             if ($parent->isOpen()) {
-                $claimed->each(function (StackThreadMessage $row): void {
-                    $this->cards->publishResult($row);
-                    $this->recordLine($row);
-                });
+                foreach ($this->deliveries($parent, $claimed) as $rows) {
+                    $this->deliver($parent, $rows);
+                    $undelivered = $undelivered->except($rows->modelKeys());
+                    $this->showDelivered($rows);
+                }
             }
         } catch (Throwable $exception) {
-            StackThreadMessage::query()->whereKey($claimed->modelKeys())->update(['delivered_at' => null]);
+            StackThreadMessage::query()->whereKey($undelivered->modelKeys())->update(['delivered_at' => null]);
 
             throw $exception;
         }
@@ -125,26 +126,49 @@ class StackResultBatcher
     }
 
     /**
+     * The rows that go out together: one by one to a computer, otherwise one group for each person who asked, so
+     * the report runs as their request and reaches them.
+     *
      * @param  Collection<int, StackThreadMessage>  $rows
+     * @return iterable<Collection<int, StackThreadMessage>>
+     */
+    private function deliveries(Thread $parent, Collection $rows): iterable
+    {
+        return $rows->groupBy(fn (StackThreadMessage $row): int => $parent->owner_side === ThreadOwnerSide::Device ? $row->id : (int) $this->askerOf($row)?->id);
+    }
+
+    /**
+     * @param  Collection<int, StackThreadMessage>  $rows  one of {@see self::deliveries()}
      */
     private function deliver(Thread $parent, Collection $rows): void
     {
-        if (! $parent->isOpen()) {
-            return;
-        }
+        $row = $rows->firstOrFail();
+        $child = $row->from()->firstOrFail();
 
         if ($parent->owner_side === ThreadOwnerSide::Device) {
-            foreach ($rows as $row) {
-                $kind = $row->kind === StackThreadMessageKind::Failure ? StackMessageKind::Failure : StackMessageKind::Result;
-                $this->inbox->record($parent, $kind, $row->from()->first(), self::marked($row->from()->firstOrFail(), $parent, $this->line($row)));
-            }
+            $kind = $row->kind === StackThreadMessageKind::Failure ? StackMessageKind::Failure : StackMessageKind::Result;
+            $this->inbox->record($parent, $kind, $child, self::marked($child, $parent, $this->line($row)));
 
             return;
         }
 
-        // Each person who asked gets their own report, so it runs as their request and reaches them.
-        foreach ($rows->groupBy(fn (StackThreadMessage $row): int => (int) $this->askerOf($row)?->id) as $askerId => $group) {
-            $this->messenger->deliver($parent, $this->combined($parent, $group), $group->firstOrFail()->from()->firstOrFail(), $askerId === 0 ? null : User::query()->find($askerId));
+        $this->messenger->deliver($parent, $this->combined($parent, $rows), $child, $this->askerOf($row));
+    }
+
+    /**
+     * The parent has these reports, so a card or line that fails is reported and never sends them again.
+     *
+     * @param  Collection<int, StackThreadMessage>  $rows
+     */
+    private function showDelivered(Collection $rows): void
+    {
+        foreach ($rows as $row) {
+            try {
+                $this->cards->publishResult($row);
+                $this->recordLine($row);
+            } catch (Throwable $exception) {
+                report($exception);
+            }
         }
     }
 

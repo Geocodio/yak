@@ -35,6 +35,7 @@ use App\Support\ChannelCard;
 use App\Support\Docs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -469,7 +470,8 @@ class WebhookController extends Controller
 
     /**
      * Mark a message with a reaction (:eyes: for a queued steering reply) so the
-     * person who wrote it can see Yak picked it up. Best-effort, like the status reactions.
+     * person who wrote it can see Yak picked it up. Best-effort: the reply is already saved, so a Slack outage
+     * must not fail the delivery. The timeout keeps a slow Slack below the time limit of the job.
      */
     private function reactToReply(string $channel, string $messageTs, string $emoji = 'eyes'): void
     {
@@ -479,12 +481,17 @@ class WebhookController extends Controller
             return;
         }
 
-        Http::withToken($token)
-            ->post('https://slack.com/api/reactions.add', [
-                'channel' => $channel,
-                'timestamp' => $messageTs,
-                'name' => $emoji,
-            ]);
+        try {
+            Http::withToken($token)
+                ->timeout(5)
+                ->post('https://slack.com/api/reactions.add', [
+                    'channel' => $channel,
+                    'timestamp' => $messageTs,
+                    'name' => $emoji,
+                ]);
+        } catch (ConnectionException $exception) {
+            Log::channel('yak')->warning('Slack reaction could not be added', ['channel' => $channel, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**

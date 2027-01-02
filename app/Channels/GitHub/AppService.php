@@ -800,7 +800,8 @@ class AppService
 
     /**
      * Leave the PR with exactly one `risk: <level>` label, or none when the
-     * level is null. Other labels are untouched.
+     * level is null. Other labels are untouched. Throws when the current
+     * labels cannot be read or an old one cannot be removed, before the new one goes on.
      */
     public function replaceRiskLabel(int $installationId, string $repoSlug, int $prNumber, ?string $level): void
     {
@@ -810,7 +811,8 @@ class AppService
 
         $current = Http::withToken($token)
             ->withHeaders(['Accept' => 'application/vnd.github+json'])
-            ->get($labelsUrl);
+            ->get($labelsUrl)
+            ->throw();
 
         $names = array_column((array) $current->json(), 'name');
 
@@ -826,9 +828,7 @@ class AppService
 
         foreach ($names as $name) {
             if (str_starts_with((string) $name, 'risk: ') && $name !== $wanted) {
-                Http::withToken($token)
-                    ->withHeaders(['Accept' => 'application/vnd.github+json'])
-                    ->delete($labelsUrl . '/' . rawurlencode((string) $name));
+                $this->removeLabel($installationId, $repoSlug, $prNumber, (string) $name);
             }
         }
 
