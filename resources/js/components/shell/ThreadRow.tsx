@@ -193,6 +193,23 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
     // The claim stands on the second line, so it stays while a row has one.
     const hasSecondLine = line !== null || repository !== null || project !== undefined || shows('source') || isClaimable;
 
+    // A question may take two lines, which leaves no room for a name beside it.
+    const hasOwnLine = needsStep && line !== null && (project !== undefined || repository !== null);
+    const hasWordsBeside = claim.hasFailed || (line !== null && !hasOwnLine);
+    const stateWords = (
+        <>
+            {row.statePerson !== undefined && line !== null && line.text === row.stateLine && !claim.hasFailed && <span className="mr-1 shrink-0 self-start" data-testid={`thread-state-person-${row.id}`}><PersonAvatar name={row.statePerson.name} avatarUrl={row.statePerson.avatarUrl} size={16} /></span>}
+            {claim.hasFailed ? (
+                <span className="truncate text-fail" role="alert">Could not claim</span>
+            ) : line === null ? null : (
+                <span className={cn(project === undefined && !hasOwnLine ? 'max-w-full shrink-0' : 'min-w-0', needsStep ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate', line.tone !== null && !(isClaimable && line.tone === 'accent') && LINE_TONE[line.tone])} data-testid={`thread-state-line-${row.id}`}>
+                    {line.number === null ? null : <><span className="tnum" data-testid={`thread-pull-requests-${row.id}`}>#{line.number}</span>, </>}
+                    {line.text}
+                </span>
+            )}
+        </>
+    );
+
     const person =
         others.length > 0 ? (
             <span className="-my-1 flex shrink-0"><PresenceStack members={presence.members} myId={myId} variant="row" testId={`thread-row-presence-${row.id}`} /></span>
@@ -267,10 +284,10 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                 {shows('source') ? <RowMarks row={row} /> : null}
                                 <span className="flex min-w-0 flex-1 overflow-hidden">
                                     {project === undefined ? null : (
-                                        <span className={cn('flex min-w-0 shrink-0 items-center gap-1.5 after:content-[\'\']', repository !== null || line !== null || claim.hasFailed ? 'max-w-[55%]' : 'max-w-full')} data-testid={`thread-project-${row.id}`}>
+                                        <span className={cn('flex min-w-0 shrink-0 items-center gap-1.5 after:content-[\'\']', repository !== null || hasWordsBeside ? 'max-w-[55%]' : 'max-w-full')} data-testid={`thread-project-${row.id}`}>
                                             <ProjectMark tone={project.tone} size={13} />
                                             <span className="relative truncate text-body"><span className="sr-only">Project </span>{project.name}</span>
-                                            {repository !== null || line !== null || claim.hasFailed ? <span className="text-faint" aria-hidden>·</span> : null}
+                                            {repository !== null || hasWordsBeside ? <span className="text-faint" aria-hidden>·</span> : null}
                                         </span>
                                     )}
                                     {repository === null ? null : (
@@ -278,23 +295,16 @@ export function ThreadRow({ row, active = false, activeThreadId = null, isClaima
                                         <span className="flex min-w-0 items-center gap-1.5 overflow-hidden after:content-['']">
                                             <span className={cn('truncate', isRepositorySlug(row.repo) && 'font-mono text-[11px]')} data-testid={`thread-repo-${row.id}`}>{repository}</span>
                                             {row.isPublic ? <PublicRepoBadge iconOnly className="size-auto bg-transparent text-muted" /> : null}
-                                            {line === null ? null : <span className="text-faint" aria-hidden>·</span>}
+                                            {line === null || hasOwnLine ? null : <span className="text-faint" aria-hidden>·</span>}
                                         </span>
                                     )}
-                                    {row.statePerson !== undefined && line !== null && line.text === row.stateLine && !claim.hasFailed && <span className="mr-1 self-center" data-testid={`thread-state-person-${row.id}`}><PersonAvatar name={row.statePerson.name} avatarUrl={row.statePerson.avatarUrl} size={16} /></span>}
-                                    {claim.hasFailed ? (
-                                        <span className="truncate text-fail" role="alert">Could not claim</span>
-                                    ) : line === null ? null : (
-                                        <span className={cn(project === undefined ? 'max-w-full shrink-0' : 'min-w-0', needsStep ? 'line-clamp-2 [overflow-wrap:anywhere]' : 'truncate', line.tone !== null && !(isClaimable && line.tone === 'accent') && LINE_TONE[line.tone])} data-testid={`thread-state-line-${row.id}`}>
-                                            {line.number === null ? null : <><span className="tnum" data-testid={`thread-pull-requests-${row.id}`}>#{line.number}</span>, </>}
-                                            {line.text}
-                                        </span>
-                                    )}
+                                    {hasOwnLine ? null : stateWords}
                                 </span>
                                 {line !== null && line.number === null && pullRequests.length > 0 ? <span className="sr-only" data-testid={`thread-pull-requests-${row.id}`}>{pullRequestsInWords(row)}</span> : null}
                                 {person}
                             </span>
                         ) : null}
+                        {hasOwnLine ? <span className="mt-0.5 flex min-w-0 pl-6 text-[12px]/[17px] text-muted">{stateWords}</span> : null}
                     </Link>
                 </ThreadTip>
                 <span className={cn('absolute right-1.5 flex items-center', hasSecondLine ? 'top-1.5 h-[19px] max-md:top-2.5' : 'inset-y-0')}>
