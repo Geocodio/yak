@@ -9,6 +9,7 @@ use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
 use App\Services\DeploymentGitHubSync;
+use App\Services\DeploymentWaker;
 use App\Support\PreviewHost;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Queue;
@@ -197,3 +198,15 @@ it('rebuilds on the newest commit when an older push is still stored', function 
     'the branch moved on' => ['head-sha', 'head-sha'],
     'GitHub gives no head' => [null, 'stored-sha'],
 ]);
+
+it('deploys a push that was stored when a stuck start was destroyed', function () {
+    $deployment = BranchDeployment::factory()->destroyed()->create(['current_commit_sha' => 'stuck-sha', 'pushed_commit_sha' => 'stored-sha', 'pr_state' => 'open']);
+    $deployment->repository->update(['current_template_version' => 1, 'deployments_enabled' => true]);
+    $this->manager->shouldReceive('createFromTemplate')->once();
+    $this->manager->shouldReceive('start')->once()->with(Mockery::any(), 'stored-sha')->andReturn('10.0.0.5');
+
+    app(DeploymentWaker::class)->ensureReady($deployment);
+    infraDeploy($deployment);
+
+    expect($deployment->fresh())->current_commit_sha->toBe('stored-sha')->pushed_commit_sha->toBeNull();
+});

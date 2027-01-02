@@ -153,6 +153,15 @@ it('deploys a preview for an opened pull request', function (): void {
     $this->assertDatabaseHas('branch_deployments', ['repository_id' => $repository->id, 'branch_name' => 'feat/x', 'pr_number' => 42]);
 });
 
+it('forgets a push that was stored before the pull request was opened again', function (): void {
+    $deployment = BranchDeployment::factory()->for(branchRepository(['deployments_enabled' => true, 'current_template_version' => 1]))->destroyed()
+        ->create(['branch_name' => 'feat/x', 'current_commit_sha' => 'old-sha', 'pushed_commit_sha' => 'stored-sha']);
+
+    deliverHeadChange('reopened');
+
+    expect($deployment->fresh())->current_commit_sha->toBe('abcd1234')->pushed_commit_sha->toBeNull();
+});
+
 it('deploys no preview', function (array $repository): void {
     branchRepository($repository);
 
