@@ -490,6 +490,15 @@ it('replies on the first review\'s threads: proof on a confirmed finding, withdr
         ->and($review->findings()->where('source', 'deep')->count())->toBe(0);
 });
 
+it('keeps a withdrawal that GitHub refused for the next review', function () {
+    $this->github->shouldReceive('replyToReviewComment')->andThrow(new RuntimeException('GitHub is down'));
+
+    ($this->publish)(reviewsG2WithFast([['must_fix', 900]]), reviewsG2PublisherResult([reviewsG2Refuted()]));
+
+    expect(PrReviewComment::where('github_comment_id', 900)->sole())->resolution_status->toBe('withdrawn')->resolution_reply_github_id->toBeNull()
+        ->pending_reply->toStartWith('**Withdrawn.**');
+});
+
 it('keeps the review done when a step after the post fails', function (string $step) {
     $review = reviewsG2WithFast();
 

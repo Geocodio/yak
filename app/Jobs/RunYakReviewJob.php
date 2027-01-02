@@ -830,6 +830,53 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
     }
 
     /**
+     * Sends the replies on closed findings that GitHub did not take in an earlier review. No review looks at a closed
+     * finding again, so nothing else would send them. An open one is answered together with its new verdict.
+     */
+    private function sendPendingReplies(GitHubAppService $github, int $installationId, Repository $repository, int $prNumber): void
+    {
+        $sent = PrReviewComment::query()
+            ->whereHas('review', fn ($query) => $query->where('pr_url', $this->task->pr_url))
+            ->whereNotNull('pending_reply')
+            // An answer posted since then replaces the pending one.
+            ->whereNull('resolution_reply_github_id')
+            ->whereIn('resolution_status', [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN])
+            ->get()
+            ->filter(fn (PrReviewComment $comment): bool => $this->replyToEarlierFinding($github, $installationId, $repository, $prNumber, $comment, (string) $comment->resolution_status, (string) $comment->pending_reply));
+
+        $github->resolveReviewThreadsOf($installationId, $repository->github_full_name, $prNumber, array_values($sent->map(fn (PrReviewComment $comment): int => (int) $comment->github_comment_id)->all()));
+    }
+
+    /**
+     * Saves the verdict on an earlier finding and replies on its thread. A reply that GitHub does not take is kept for
+     * the next review.
+     */
+    private function replyToEarlierFinding(GitHubAppService $github, int $installationId, Repository $repository, int $prNumber, PrReviewComment $comment, string $status, string $body): bool
+    {
+        $replyId = null;
+        $isPosted = false;
+
+        try {
+            $reply = $github->replyToReviewComment($installationId, $repository->github_full_name, $prNumber, (int) $comment->github_comment_id, $body);
+            $replyId = isset($reply['id']) ? (int) $reply['id'] : null;
+            $isPosted = true;
+        } catch (\Throwable $e) {
+            TaskLogger::warning($this->task, 'Failed to post prior-finding reply', [
+                'comment_id' => $comment->github_comment_id,
+                'error' => $e->getMessage(),
+            ]);
+        }
+
+        $comment->update([
+            'resolution_status' => $status,
+            'resolution_reply_github_id' => $replyId,
+            'pending_reply' => $isPosted || trim($body) === '' ? null : $body,
+        ]);
+
+        return $isPosted;
+    }
+
+    /**
      * The paths of `git diff --name-only -z`, spelled as `--numstat -z` spells them.
      *
      * @return list<string>
@@ -1005,6 +1052,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
         // Answered fixes this review did not look at again: they wait for a review that confirms them.
         $unconfirmed = [];
 
+        $this->sendPendingReplies($github, $installationId, $repository, $prNumber);
+
         if ($priorFindings !== []) {
             // Threads of findings that no longer apply (fixed or withdrawn) are resolved once the reply is on them.
             $noLongerApplies = [];
@@ -1044,8 +1093,14 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     continue;
                 }
 
-                // An earlier review already told the author that this one is not solved.
                 if ($wasOutstanding && in_array($pf->status, [ParsedPriorFinding::STATUS_STILL_OUTSTANDING, ParsedPriorFinding::STATUS_UNTOUCHED], true)) {
+                    $reply = trim($pf->replyBody) !== '' ? $pf->replyBody : (string) $row->pending_reply;
+
+                    // Without a reply id the author was never told that this one is not solved.
+                    if ($row->resolution_reply_github_id === null && $reply !== '') {
+                        $this->replyToEarlierFinding($github, $installationId, $repository, $prNumber, $row, ParsedPriorFinding::STATUS_STILL_OUTSTANDING, $reply);
+                    }
+
                     continue;
                 }
 
@@ -1062,31 +1117,15 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
                     continue;
                 }
 
-                $replyId = null;
-                if ($pf->status !== ParsedPriorFinding::STATUS_UNTOUCHED) {
-                    try {
-                        $replyResp = $github->replyToReviewComment(
-                            $installationId,
-                            $repository->github_full_name,
-                            $prNumber,
-                            $pf->commentId,
-                            $pf->replyBody,
-                        );
-                        $replyId = isset($replyResp['id']) ? (int) $replyResp['id'] : null;
-                    } catch (\Throwable $e) {
-                        TaskLogger::warning($this->task, 'Failed to post prior-finding reply', [
-                            'comment_id' => $pf->commentId,
-                            'error' => $e->getMessage(),
-                        ]);
-                    }
+                if ($pf->status === ParsedPriorFinding::STATUS_UNTOUCHED) {
+                    $row->update(['resolution_status' => $pf->status, 'resolution_reply_github_id' => null]);
+
+                    continue;
                 }
 
-                $row->update([
-                    'resolution_status' => $pf->status,
-                    'resolution_reply_github_id' => $replyId,
-                ]);
+                $isPosted = $this->replyToEarlierFinding($github, $installationId, $repository, $prNumber, $row, $pf->status, $pf->replyBody);
 
-                if ($replyId !== null && in_array($pf->status, [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN], true)) {
+                if ($isPosted && in_array($pf->status, [ParsedPriorFinding::STATUS_FIXED, ParsedPriorFinding::STATUS_WITHDRAWN], true)) {
                     $noLongerApplies[] = $pf->commentId;
                 }
             }

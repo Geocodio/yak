@@ -56,7 +56,7 @@ class PriorFindingsHydrator
         // Re-present every row that is still open: undecided, UNTOUCHED (the
         // file may now have changed) or STILL_OUTSTANDING (a later push may
         // solve it). FIXED / WITHDRAWN are sticky decisions, even if the
-        // reply API failed (resolution_reply_github_id stays null).
+        // reply API failed: RunYakReviewJob sends the pending_reply itself.
         // A finding an address turn already answered is shown again until a review has confirmed it (a fixed one),
         // and a won't-fix one when its lines changed.
         $comments = PrReviewComment::query()
