@@ -4,6 +4,7 @@ import type { ThreadMessage } from '@/types/threads';
 import { foldConversation } from '../../../components/threads/conversation/foldConversation.ts';
 import { mergeConversation, type ConversationEntry } from '../../../components/threads/conversation/mergeConversation.ts';
 import { projectConversation } from '../../../components/threads/conversation/projectConversation.ts';
+import { personInitials } from '../../../lib/personInitials.ts';
 import { renderMarkdown } from '../../streaming/streamingMarkdown.ts';
 import type { AgentRowData } from './agentsState';
 
@@ -32,20 +33,13 @@ export function agentFeedStatus(feed: AgentFeed, entries: AgentEntry[]): 'loadin
 /** The message id of a follow-up starts with this, so the view knows it is Yak that speaks. */
 export const FOLLOW_UP_PREFIX = 'agent-follow-up-';
 
-/** The first letters of the first and the last word, the same rule as `User::initialsOf()` on the server. */
-function initialsOf(name: string): string {
-    const words = name.trim().split(/\s+/);
-
-    return [words[0], ...words.slice(1).slice(-1)].map((word) => word.charAt(0).toUpperCase()).join('');
-}
-
 function asThreadMessage(id: string, message: Pick<ThreadAgentMessage, 'text' | 'authorName' | 'sentAt'>): ThreadMessage {
     return {
         id,
         uuid: id,
         text: message.text,
         authorName: message.authorName ?? 'You',
-        authorInitials: initialsOf(message.authorName ?? 'You'),
+        authorInitials: personInitials(message.authorName ?? 'You'),
         via: null,
         isReply: false,
         isRetry: false,
