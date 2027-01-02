@@ -22,6 +22,7 @@ import { ownPane } from '@/threads/window/paneWindow';
 import { PaneWindowGone } from '@/threads/window/PaneWindowParts';
 import { LookBar } from '@/look/LookBar';
 import { Sidebar } from '@/components/Sidebar';
+import { LinearTicketsDrawer } from '@/components/start/linear/LinearTicketsDrawer';
 import { NewThreadDialogHost } from '@/components/threads/start/NewThreadDialogHost';
 import { YAK_ACTIVITY_PIP, YAK_BRAND_COLOR, YAK_MARK } from '@/lib/brand';
 import type { SharedProps } from '@/types/shared';
@@ -106,6 +107,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
                     {children}
                 </div>
                 <LookBar />
+                <LinearTicketsDrawer />
             </div>
             <MobileTabBar />
             <MobileNavSheet />

@@ -81,7 +81,7 @@ export default function Welcome({ welcome, repos, picker, defaultRepo, defaultVi
                 {isList && <ThreadListPanel isPage />}
                 {isStart && hasStarted && (
                     <div className={isList ? 'hidden' : 'flex min-h-0 flex-1 flex-col'}>
-                        <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} myPullRequests={myPullRequests} linearTickets={linearTickets} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
+                        <StartScreen testId="welcome-page" welcomeName={auth.user?.name.split(' ')[0]} installedOn={welcome.installedOn} myPullRequests={myPullRequests} linearTickets={linearTickets} repos={repos} picker={picker} defaultRepo={defaultRepo} defaultVisibility={defaultVisibility} lastPicks={lastPicks} reloadOnly={['repos', 'picker', 'defaultRepo', 'welcome']} />
                     </div>
                 )}
             </>

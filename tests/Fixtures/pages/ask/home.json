@@ -222,7 +222,8 @@
             "hasClaudeAccount": true,
             "hasChannel": false,
             "addRepositoryUrl": "/repos/create",
-            "channelsUrl": "/channels"
+            "channelsUrl": "/channels",
+            "installedOn": "2026-03-02"
         },
         "repos": [
             {

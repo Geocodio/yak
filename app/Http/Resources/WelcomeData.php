@@ -20,6 +20,7 @@ final class WelcomeData
      *     hasChannel: bool,
      *     addRepositoryUrl: string,
      *     channelsUrl: string,
+     *     installedOn: ?string,
      * }
      */
     public static function forUser(?User $user): array
@@ -34,6 +35,7 @@ final class WelcomeData
                 ->contains(fn (string $channel): bool => $registry->for($channel)?->enabled() ?? false),
             'addRepositoryUrl' => route('repos.create'),
             'channelsUrl' => route('channels'),
+            'installedOn' => User::query()->oldest()->first(['created_at'])?->created_at?->toDateString(),
         ];
     }
 }

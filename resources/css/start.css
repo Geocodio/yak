@@ -254,3 +254,76 @@
     text-decoration: underline;
     text-underline-offset: 2px;
 }
+
+/* The tab that pulls the Linear tickets out. At rest it is a sliver, so it covers little of the page. */
+.linear-drawer-tab {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    flex-shrink: 0;
+    place-items: center;
+    width: 22px;
+    height: 64px;
+    margin-right: -1px;
+    border: 1px solid var(--border);
+    border-right: 0;
+    border-radius: 10px 0 0 10px;
+    background: var(--sidebar);
+    color: var(--text-2);
+    box-shadow: -4px 2px 12px -6px rgb(0 0 0 / 0.22);
+    cursor: pointer;
+    transition:
+        width 0.22s var(--ease-out-quart),
+        color 0.15s;
+}
+
+.linear-drawer-tab:is(:hover, :focus-visible, [aria-expanded='true']) {
+    width: 28px;
+    color: var(--text);
+}
+
+.linear-drawer-tab > svg {
+    grid-area: 1 / 1;
+    transition:
+        opacity 0.18s,
+        transform 0.28s var(--ease-out-quart);
+}
+
+.linear-drawer-tab[aria-expanded='false'] > svg:last-child {
+    opacity: 0;
+    transform: translateX(-6px);
+}
+
+.linear-drawer-tab[aria-expanded='true'] > svg:first-child {
+    opacity: 0;
+    transform: translateX(6px);
+}
+
+.linear-drawer > aside {
+    align-self: stretch;
+}
+
+/* The greeting comes up word by word. */
+.greeting-word {
+    display: inline-block;
+    animation: greeting-word-in 0.55s var(--ease-out-quart) backwards;
+    animation-delay: calc(80ms + var(--word) * 45ms);
+}
+
+@keyframes greeting-word-in {
+    from {
+        opacity: 0;
+        transform: translateY(0.35em);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .linear-drawer-tab,
+    .linear-drawer-tab > svg {
+        transition: none;
+    }
+
+    .greeting-word {
+        animation: none;
+    }
+}

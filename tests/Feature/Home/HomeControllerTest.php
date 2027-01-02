@@ -15,12 +15,14 @@ test('a guest is sent to the login page, also from the desktop app, and keeps th
 
 test('a new person sees the welcome page with an empty checklist, and it is done step by step', function () {
     $this->actingAs(User::factory()->create());
+    User::factory()->create(['created_at' => '2025-06-12 08:00:00']);
     Thread::factory()->private()->create();
 
     $this->get('/')->assertInertia(fn (Assert $page) => $page
         ->component('Home/Welcome')
         ->where('welcome.hasRepository', false)
         ->where('welcome.hasClaudeAccount', false)
+        ->where('welcome.installedOn', '2025-06-12')
         ->where('repos', []));
 
     Repository::factory()->create(['is_active' => true]);
