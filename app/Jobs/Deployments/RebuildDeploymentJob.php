@@ -44,6 +44,8 @@ class RebuildDeploymentJob implements ShouldQueue
             ]);
             $holdsOwnDestroying = false;
 
+            // The head of the branch replaces it; without an answer from GitHub it is the newest commit known.
+            $deployment->takePushedCommit();
             $headSha = $this->resolveHeadSha($deployment);
             app(BranchDeploymentProvisioner::class)->refitHostname($deployment, app(PreviewManifestResolver::class)->for($deployment, $headSha));
 

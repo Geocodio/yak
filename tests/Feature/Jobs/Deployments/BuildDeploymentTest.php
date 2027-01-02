@@ -4,6 +4,7 @@ use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DeployBranchJob;
 use App\Jobs\Deployments\RebuildDeploymentJob;
+use App\Jobs\Deployments\UpdateDeploymentJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
@@ -180,3 +181,19 @@ it('gives a rebuilt preview a new hostname when an app of its recipe does not fi
     expect($newHostname)->not->toBe($hostname)
         ->and(PreviewHost::appHostnameFits($newHostname, 'dashboard'))->toBeTrue();
 });
+
+it('rebuilds on the newest commit when an older push is still stored', function (?string $head, string $expected) {
+    $deployment = BranchDeployment::factory()->running()->create(['current_commit_sha' => 'running-sha', 'pushed_commit_sha' => 'stored-sha']);
+    infraBranchHead($head);
+    $this->mock(DeploymentGitHubSync::class)->shouldReceive('sync');
+    $this->manager->shouldReceive('destroy', 'createFromTemplate')->once();
+    $this->manager->shouldReceive('start')->once()->with(Mockery::any(), $expected)->andReturn('10.0.0.5');
+
+    infraRebuild($deployment);
+
+    expect($deployment->fresh())->current_commit_sha->toBe($expected)->pushed_commit_sha->toBeNull();
+    Queue::assertNotPushed(UpdateDeploymentJob::class);
+})->with([
+    'the branch moved on' => ['head-sha', 'head-sha'],
+    'GitHub gives no head' => [null, 'stored-sha'],
+]);

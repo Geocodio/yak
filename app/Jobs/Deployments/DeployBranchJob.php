@@ -45,7 +45,7 @@ class DeployBranchJob implements ShouldQueue
             $this->resetForRedeploy($deployment);
         }
 
-        $this->takePushedCommit($deployment);
+        $deployment->takePushedCommit();
 
         try {
             $deployment->status = DeploymentStatus::Starting;
@@ -80,21 +80,6 @@ class DeployBranchJob implements ShouldQueue
             DeploymentLog::record($deployment, 'error', 'lifecycle', 'Deploy failed: ' . $e->getMessage());
 
             throw $e;
-        }
-    }
-
-    /**
-     * Deploys a commit that was pushed while the deployment was pending directly. A push that lands during this update
-     * stays stored, and is applied when the start ends.
-     */
-    private function takePushedCommit(BranchDeployment $deployment): void
-    {
-        $pushedCommit = $deployment->refresh()->pushed_commit_sha;
-
-        if ($pushedCommit !== null) {
-            BranchDeployment::query()->whereKey($deployment->id)->where('pushed_commit_sha', $pushedCommit)
-                ->update(['current_commit_sha' => $pushedCommit, 'pushed_commit_sha' => null]);
-            $deployment->refresh();
         }
     }
 

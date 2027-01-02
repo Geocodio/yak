@@ -156,6 +156,21 @@ class BranchDeployment extends Model
     }
 
     /**
+     * Makes the stored commit the one to start, so a build uses it from the beginning. A push that lands during this
+     * update stays stored, and is applied when the start ends.
+     */
+    public function takePushedCommit(): void
+    {
+        $pushedCommit = $this->refresh()->pushed_commit_sha;
+
+        if ($pushedCommit !== null) {
+            static::query()->whereKey($this->id)->where('pushed_commit_sha', $pushedCommit)
+                ->update(['current_commit_sha' => $pushedCommit, 'pushed_commit_sha' => null]);
+            $this->refresh();
+        }
+    }
+
+    /**
      * @return BelongsTo<Repository, $this>
      */
     public function repository(): BelongsTo
