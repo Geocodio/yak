@@ -22,6 +22,9 @@ const KEPT_FOR = ['5s', '30s'];
 /** The path of the thread that is on its way, until it fails or the person goes elsewhere. */
 let awaitedPath: string | null = null;
 
+/** The path of the page that a click leaves, while the opening page is on its way to the screen. */
+let leavingPath: string | null = null;
+
 /** Set by the opening page while it shows. */
 let showFailure: (() => void) | null = null;
 
@@ -176,7 +179,13 @@ export function installThreadOpening(): void {
         }
     });
 
-    router.on('before', ({ detail: { visit } }) => {
+    // Inertia drops the opening page when the page that is being left gets an answer first, so that page reads nothing more.
+    router.on('before', ({ detail: { visit } }) => (visit.async && !visit.prefetch && visit.method === 'get' && window.location.pathname === leavingPath ? false : undefined));
+    router.on('before', (event) => {
+        const { visit } = event.detail;
+        if (!visit.prefetch && !visit.async) {
+            leavingPath = null;
+        }
         if (visit.prefetch || visit.async || visit.method !== 'get' || visit.url.pathname === window.location.pathname) {
             return;
         }
@@ -190,6 +199,13 @@ export function installThreadOpening(): void {
             return;
         }
         visit.component = OPENING_PAGE;
+        leavingPath = window.location.pathname;
+        // A later listener can still stop the visit, such as the question about unsaved changes. The person then stays here.
+        queueMicrotask(() => {
+            if (event.defaultPrevented) {
+                leavingPath = null;
+            }
+        });
         // Inertia keeps a once prop, and tells the server that it has it, only when the page props leave it out.
         visit.pageProps = (_, { threadList, nav, ...shared }) => shared;
         // Inertia cannot stop an answer that was loading before the click. One that comes after the person left again,
@@ -204,6 +220,7 @@ export function installThreadOpening(): void {
     // Back and forward stop the load, so an opening page they return to starts its own.
     window.addEventListener('popstate', () => {
         awaitedPath = null;
+        leavingPath = null;
     });
     // Coming back to a thread must not show the page from the first visit, with its unread line.
     router.on('success', ({ detail: { page } }) => forget(page.url));
