@@ -62,7 +62,7 @@ let lastEventAt = 0;
 let peekTimer: ReturnType<typeof setTimeout> | undefined;
 let reading: Promise<void> | null = null;
 let readsAgain = false;
-/** Counts what the page put in the conversation by itself. A read that began before it does not know it yet. */
+/** Counts what the page put in the conversation without a read: its own questions and live changes. A read that began before one may not know it yet. */
 let kept = 0;
 
 function set(change: Partial<AskSnapshot>): void {
@@ -655,7 +655,15 @@ export function connectAsk(userId: number): () => void {
             void readConversation();
         }
     };
-    const onChanged = (progress: AskProgress) => apply(withProgress(snapshot.messages, progress));
+    const onChanged = (progress: AskProgress) => {
+        const change = withProgress(snapshot.messages, progress);
+
+        // A change that needs a read gets a newer one anyway.
+        if (!change.needsRead) {
+            kept++;
+        }
+        apply(change);
+    };
     const onGrew = (growth: { id: number; offset: number; text: string }) => apply(withGrowth(snapshot.messages, growth));
     // Events that came while the socket was away are lost, so every new subscription reads once.
     const onSubscribed = () => void readConversation();
