@@ -822,6 +822,10 @@ class DeepReviewPublisher
                     'error' => $exception->getMessage(),
                 ]);
                 $placements[$index] = 'none';
+                if ($candidate->outcome === 'refuted') {
+                    // The next review sends it and resolves the thread.
+                    $row->update(['pending_reply' => $replyBody]);
+                }
 
                 continue;
             }
