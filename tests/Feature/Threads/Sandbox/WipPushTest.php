@@ -149,7 +149,8 @@ test('a rejected push throws without the remote address and still pushes the oth
 
     expect($message)->toContain('WIP push failed')->not->toContain($this->git->bare)
         ->and($thread->fresh()->wip_commit_sha)->toBeNull()
-        ->and(trim(Process::path($bare)->run(['git', 'show', "{$this->git->branch}:extra.txt"])->output()))->toBe('extra');
+        ->and(trim(Process::path($bare)->run(['git', 'show', "{$this->git->branch}:extra.txt"])->output()))->toBe('extra')
+        ->and(trim(Process::path($bare)->run(['git', 'log', '-1', '--format=%s', $this->git->branch])->output()))->toBe('WIP: Yak sandbox snapshot [skip ci]');
 });
 
 test('a push error hides every address that the server sends back', function () {

@@ -15,19 +15,19 @@ use App\Support\LocalLinkFiles;
 use Illuminate\Contracts\Process\ProcessResult;
 
 /**
- * Commits and pushes the work of one repository checkout in the sandbox for a teleport down.
+ * Commits and pushes the work of one repository checkout in the sandbox, for a teleport down unless the caller gives another subject.
  * A rejected push is rebased onto the remote branch, or saved on a rescue branch when that conflicts.
  */
 class RepositoryWip
 {
-    private const SUBJECT = 'WIP: teleport to local machine [skip ci]';
+    private const TELEPORT_SUBJECT = 'WIP: teleport to local machine [skip ci]';
 
     public function __construct(private readonly SandboxManager $sandboxes) {}
 
     /**
      * @throws SandboxCommandFailed With a message that carries no remote URL.
      */
-    public function preserve(Thread $thread, ThreadRepository $repository): WipResult
+    public function preserve(Thread $thread, ThreadRepository $repository, string $subject = self::TELEPORT_SUBJECT): WipResult
     {
         app(ThreadGitHubCredentials::class)->ensureFresh($thread);
 
@@ -51,7 +51,7 @@ class RepositoryWip
             $hasUnstaged = $this->unstageLocalLinks($thread, $repository);
 
             if (! $hasUnstaged || $this->git($thread, $repository, ['diff', '--cached', '--quiet'])->failed()) {
-                $this->mustGit($thread, $repository, [...CommitAuthor::gitArguments($thread), 'commit', '-m', self::SUBJECT . "\n\n" . $this->trailer()], 'commit');
+                $this->mustGit($thread, $repository, [...CommitAuthor::gitArguments($thread), 'commit', '-m', $subject . "\n\n" . $this->trailer()], 'commit');
             }
         }
 

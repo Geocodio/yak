@@ -75,6 +75,10 @@ it('reads a suggestion block from the posted body, and knows only the pull reque
     $this->getJson(route('threads.reviews.range', [$this->thread, 42, 'repo' => 'acme/other']))->assertNotFound();
 });
 
+it('answers a repo that is a list like a pull request the thread does not hold', function (string $route): void {
+    $this->actingAs($this->user)->getJson(route($route, [$this->thread, 42, 'repo' => ['acme/widgets']]))->assertNotFound();
+})->with(['threads.reviews.findings', 'threads.reviews.range']);
+
 it('answers the range from the cache and fills it from the compare API in a job', function (): void {
     Queue::fake();
     GitHubInstallationToken::factory()->create(['installation_id' => 99999, 'token' => 'ghs_test_token', 'expires_at' => now()->addHour()]);

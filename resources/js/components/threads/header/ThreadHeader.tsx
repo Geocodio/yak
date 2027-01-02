@@ -152,14 +152,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
     const [isBusy, setIsBusy] = useState(false);
     const reviewRun = useThreadRun(RUN_KIND.requestReview);
     const isReviewing = reviewRun?.status === 'pending';
-    useRunOutcome(reviewRun, (run) => {
-        const reviewThread = run.result?.threadId;
-        toast.success(String(run.result?.sentence ?? 'Check requested.'));
-
-        if (typeof reviewThread === 'string') {
-            router.visit(show.url(reviewThread));
-        }
-    });
+    useRunOutcome(reviewRun, (run) => toast.success(String(run.result?.sentence ?? 'Check requested.')));
     useRunFailure(reviewRun, (run) => toast.error('Could not start a check', { description: run.message ?? 'Try again in a moment.' }));
     const [isRenaming, setIsRenaming] = useState(false);
     const [draftTitle, setDraftTitle] = useState('');
