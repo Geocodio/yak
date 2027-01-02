@@ -162,6 +162,17 @@ it('drops a reply that failed when something newer settled the finding', functio
     'a person will not fix it' => [['resolution_status' => 'wont_fix']],
 ]);
 
+it('leaves a finding of another pull request alone', function (string $status) {
+    $world = reviewJobWithEarlierFindings();
+    PrReviewComment::factory()->create(['github_comment_id' => 5005, 'resolution_status' => $status]);
+    $world->priorFindings = [new ParsedPriorFinding(5005, 'fixed', 'Fixed in c0ffee1.')];
+
+    $world->run();
+
+    expect($world->replies)->toBe([])
+        ->and(reviewJobEarlierComment(5005))->resolution_status->toBe($status)->resolved_in_review_id->toBeNull();
+})->with(['untouched', 'withdrawn']);
+
 it('settles findings without a comment thread, only of this pull request', function (?string $before, string $status, ?string $expected) {
     $world = reviewJobWithEarlierFindings();
     $reviewId = reviewJobEarlierComment(1001)->pr_review_id;

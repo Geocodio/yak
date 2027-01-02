@@ -1058,6 +1058,8 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
             // Threads of findings that no longer apply (fixed or withdrawn) are resolved once the reply is on them.
             $noLongerApplies = [];
             $existingComments = PrReviewComment::query()
+                // The ids come from the review's output, so they never reach another pull request.
+                ->whereHas('review', fn ($query) => $query->where('pr_url', $this->task->pr_url))
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
                 ->get()
                 ->keyBy('github_comment_id');
@@ -1394,6 +1396,7 @@ class RunYakReviewJob implements ShouldBeUnique, ShouldQueue
 
         if ($priorFindings !== []) {
             PrReviewComment::query()
+                ->whereHas('review', fn ($query) => $query->where('pr_url', $this->task->pr_url))
                 ->whereIn('github_comment_id', array_map(fn ($pf) => $pf->commentId, $priorFindings))
                 ->whereNotIn('github_comment_id', $unconfirmed)
                 ->whereNull('resolved_in_review_id')
