@@ -182,7 +182,7 @@ class LinearIssueClient
     public function detailsOrFail(string $identifier): ?array
     {
         $json = $this->post(
-            'query($id: String!) { issue(id: $id) { identifier title description priority priorityLabel estimate createdAt updatedAt state { name type } assignee { name } labels { nodes { name } } } }',
+            'query($id: String!) { issue(id: $id) { ' . self::ISSUE_FIELDS . ' description priority priorityLabel estimate updatedAt labels { nodes { name } } } }',
             ['id' => $identifier],
         );
 

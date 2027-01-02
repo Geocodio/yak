@@ -132,6 +132,7 @@ class DemoLinearIssueClient extends LinearIssueClient
             'priorityLabel' => ['No priority', 'Urgent', 'High', 'Medium', 'Low'][$ticket['priority']],
             'state' => ['name' => $ticket['stateName'], 'type' => $ticket['stateType']],
             'labels' => ['nodes' => $ticket['labels']],
+            'team' => ['key' => $ticket['teamKey'], 'visibility' => 'public'],
         ];
     }
 

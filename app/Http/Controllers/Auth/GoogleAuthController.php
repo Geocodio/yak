@@ -37,9 +37,10 @@ class GoogleAuthController extends Controller
             [
                 'name' => $googleUser->getName(),
                 'avatar_url' => $googleUser->getAvatar(),
-                'email_verified_at' => now(),
             ],
         );
+        // Not fillable, so that no form can set it.
+        $user->forceFill(['email_verified_at' => now()])->save();
 
         if (
             $user->wasRecentlyCreated

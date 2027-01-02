@@ -47,18 +47,19 @@ it('creates the first person as a signed-in admin and returns them to the page t
         'avatar_url' => 'https://lh3.googleusercontent.com/a/picture',
         'is_admin' => true,
         'password' => null,
-    ]);
+    ])->and($user->email_verified_at)->not->toBeNull();
 });
 
 it('updates a known person, clears a picture Google no longer sends and does not promote them', function (): void {
-    $user = User::factory()->create(['email' => 'jane@acme.org', 'name' => 'Old Name', 'avatar_url' => 'https://lh3.googleusercontent.com/a/old']);
+    $user = User::factory()->create(['email' => 'jane@acme.org', 'name' => 'Old Name', 'avatar_url' => 'https://lh3.googleusercontent.com/a/old', 'email_verified_at' => null]);
     fakeGoogleAccount('jane@acme.org');
 
     $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
 
     $this->assertAuthenticatedAs($user);
     expect(User::query()->count())->toBe(1)
-        ->and($user->fresh()->only(['name', 'avatar_url', 'is_admin']))->toBe(['name' => 'Jane Doe', 'avatar_url' => null, 'is_admin' => false]);
+        ->and($user->fresh()->only(['name', 'avatar_url', 'is_admin']))->toBe(['name' => 'Jane Doe', 'avatar_url' => null, 'is_admin' => false])
+        ->and($user->fresh()->email_verified_at)->not->toBeNull();
 });
 
 it('does not make a newcomer an admin when someone came before or admins are listed by id', function (int $others, array $listed): void {
