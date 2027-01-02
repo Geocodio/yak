@@ -57,6 +57,7 @@ final class ThreadPageData
      *         isOwner: bool,
      *         canShare: bool,
      *         canClaim?: true,
+     *         canAssignOwner?: false,
      *         ownerName?: string,
      *         hasNothingToPublish?: true,
      *         isStarred: bool,
@@ -139,6 +140,11 @@ final class ThreadPageData
         // Only for a thread that Yak started or that somebody handed on: any other names its starter, who owns it.
         if (($thread->created_by_user_id === null || $thread->rootThread()->former_owner_ids !== null) && $owner !== null) {
             $page['thread']['ownerName'] = $owner->name;
+        }
+
+        // Without a stored owner every teammate may share the thread, but only its starter gives it away.
+        if ($page['thread']['canShare'] && ! $access->canAssignOwner($viewer, $thread)) {
+            $page['thread']['canAssignOwner'] = false;
         }
 
         if ($access->canClaim($viewer, $thread)) {

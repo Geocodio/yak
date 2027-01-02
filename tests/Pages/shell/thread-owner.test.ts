@@ -199,3 +199,11 @@ test('the owner hands the thread to a teammate from the menu, after a try that t
     await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
     await expect(page.getByTestId('thread-menu-owner')).toHaveCount(0);
 });
+
+test('a teammate who may share a thread but not give it away gets no Change owner', async ({ yak, page }) => {
+    await yak.open('thread/cards/private-owner', (props) => Object.assign(props.thread, { canShare: true, canAssignOwner: false }));
+    await page.getByTestId('thread-menu').click();
+
+    await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+    await expect(page.getByTestId('thread-menu-owner')).toHaveCount(0);
+});

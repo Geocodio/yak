@@ -99,6 +99,8 @@ it('is for the owner, and for anybody while nobody owns a team thread', function
     ($this->handOver)($thread, $this->sam, $this->priya)->assertForbidden();
     ($this->handOver)($private, $this->sam, $this->priya)->assertNotFound();
     ($this->handOver)($unstored, $this->sam, $this->priya)->assertForbidden();
+    $this->actingAs($this->sam)->get(route('threads.show', $unstored))->assertInertia(fn (AssertableInertia $page) => $page->where('thread.canAssignOwner', false));
+    $this->actingAs($this->jane)->get(route('threads.show', $unstored))->assertInertia(fn (AssertableInertia $page) => $page->missing('thread.canAssignOwner'));
     ($this->handOver)($unstored, $this->jane, $this->priya)->assertRedirect();
     ($this->handOver)($ownerless, $this->sam, $this->priya)->assertRedirect();
 

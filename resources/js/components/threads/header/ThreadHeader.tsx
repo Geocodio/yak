@@ -314,7 +314,7 @@ export function ThreadHeader({ page, dockPanels, activeDock, diff, subThreadCoun
             ...(canDrive ? [{ key: 'rename', label: 'Rename', icon: <Pencil size={14} />, onSelect: startRenaming, testId: 'thread-menu-rename' }] : []),
             ...(canClaim && (!isDesktop || isSnug) ? [{ key: 'claim', label: claim.hasFailed ? 'Could not claim. Try again' : 'Claim thread', icon: <Hand size={14} />, disabled: claim.isClaiming, onSelect: claim.claim, testId: 'thread-menu-claim' }] : []),
             ...(thread.canShare && !isDesktop ? [{ key: 'share', label: 'Share', icon: <Share2 size={14} />, onSelect: () => setIsSharing(true), testId: 'thread-menu-share' }] : []),
-            ...(thread.canShare && thread.parentThreadId === null ? [{ key: 'owner', label: 'Change owner', icon: <UserPen size={14} />, onSelect: () => setIsChangingOwner(true), testId: 'thread-menu-owner' }] : []),
+            ...(thread.canShare && thread.canAssignOwner !== false && thread.parentThreadId === null ? [{ key: 'owner', label: 'Change owner', icon: <UserPen size={14} />, onSelect: () => setIsChangingOwner(true), testId: 'thread-menu-owner' }] : []),
             ...(hasLinearTickets && (isIdea || !hasLinearIssues) ? [{ key: 'linear', label: hasLinearIssues ? 'Linked tickets' : 'Link a Linear ticket', icon: <SquareCheck size={14} />, onSelect: () => setIsLinkingTicket(true), testId: 'thread-menu-linear' }] : []),
         ],
         [
