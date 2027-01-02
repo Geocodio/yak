@@ -73,8 +73,13 @@ class UpdateDeploymentJob implements ShouldQueue
             return;
         }
 
-        if ($deployment->status === DeploymentStatus::Failed) {
-            $deployment->update(['current_commit_sha' => $this->commitSha]);
+        // A push arrives as two jobs. Only the one that moves the row out of Failed queues the rebuild: two rebuilds at once
+        // would delete and create the same container.
+        $isClaimed = BranchDeployment::query()->whereKey($deployment->id)
+            ->where('status', DeploymentStatus::Failed->value)
+            ->update(['status' => DeploymentStatus::Starting->value, 'current_commit_sha' => $this->commitSha]) === 1;
+
+        if ($isClaimed) {
             DeploymentLog::record($deployment, 'info', 'lifecycle', "Retrying failed deployment at {$this->commitSha}");
             RebuildDeploymentJob::dispatch($deployment->id);
         }

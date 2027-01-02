@@ -55,6 +55,16 @@ it('rebuilds a failed preview at the pushed commit', function () {
     Queue::assertPushed(RebuildDeploymentJob::class, fn (RebuildDeploymentJob $job): bool => $job->deploymentId === $deployment->id);
 });
 
+it('rebuilds a failed preview once when a push arrives as two webhooks', function () {
+    $deployment = BranchDeployment::factory()->failed()->create();
+
+    infraPush($deployment);
+    infraPush($deployment);
+
+    expect($deployment->fresh())->status->toBe(DeploymentStatus::Starting)->current_commit_sha->toBe('new-sha');
+    Queue::assertPushed(RebuildDeploymentJob::class, 1);
+});
+
 it('ignores a push to a destroyed preview', function () {
     $deployment = BranchDeployment::factory()->destroyed()->create();
     $this->manager->shouldNotReceive('applyCheckoutRefresh');
