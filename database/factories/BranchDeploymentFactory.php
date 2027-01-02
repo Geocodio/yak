@@ -20,7 +20,7 @@ class BranchDeploymentFactory extends Factory
      */
     public function definition(): array
     {
-        $branch = fake()->slug(2);
+        $branch = fake()->unique()->slug(2);
         $repoSlug = fake()->slug(1);
 
         return [
