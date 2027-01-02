@@ -9,7 +9,6 @@ use App\Enums\SlackReplyVerdict;
 use App\Enums\TaskMode;
 use App\Facades\Telemetry;
 use App\Http\Concerns\RecordsWebhookTelemetry;
-use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
@@ -45,7 +44,7 @@ use Illuminate\Support\Facades\Log;
 class WebhookController extends Controller
 {
     use RecordsWebhookTelemetry;
-    use VerifiesWebhookSignature;
+    use VerifiesSlackSignature;
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -127,23 +126,6 @@ class WebhookController extends Controller
             'app_home_opened' => $this->handleAppHomeOpened($event),
             default => response()->json(['ok' => true]),
         };
-    }
-
-    /**
-     * Verify Slack's signature format: v0=hmac(secret, "v0:{timestamp}:{body}").
-     */
-    private function verifySlackSignature(Request $request): void
-    {
-        $timestamp = $request->header('X-Slack-Request-Timestamp', '');
-        $basestring = "v0:{$timestamp}:{$request->getContent()}";
-
-        $this->verifyWebhookSignature(
-            $request,
-            (string) config('yak.channels.slack.signing_secret'),
-            'X-Slack-Signature',
-            prefix: 'v0=',
-            payload: $basestring,
-        );
     }
 
     /**

@@ -577,7 +577,7 @@ YAML;
  */
 function signSlackInteractivePayload(string $body, string $secret): array
 {
-    $timestamp = (string) time();
+    $timestamp = (string) now()->getTimestamp();
     $basestring = "v0:{$timestamp}:{$body}";
     $signature = 'v0=' . hash_hmac('sha256', $basestring, $secret);
 
