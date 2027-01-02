@@ -29,12 +29,13 @@ use Illuminate\Support\Collection;
  * The array shape of {@see self::for()} is the source of truth for the types of the page.
  *
  * `mainService` is the telemetry service of the main server, for the panels of the package.
- * `copies` and `controls` are null unless an admin looks at a runner. `problem` is set for the state `problem` only;
+ * `copies` and `controls` are null unless an admin looks at a runner, and `routing` unless an admin looks at all of several servers. `problem` is set for the state `problem` only;
  * the page words the other states itself. `note` is a sentence about one copy. `at` is the time that
  * belongs to the state: ready since, copying since, or the last try.
  *
  * @phpstan-import-type Template from TemplateCopies
  * @phpstan-import-type Drain from ServerDrain
+ * @phpstan-import-type Routing from ThreadRoutingData
  *
  * @phpstan-type ActionRunShape array{id: int, kind: string, status: 'pending'|'done'|'failed', message: ?string, result: array<string, mixed>|null, startedAt: string, finishedAt: ?string}
  * @phpstan-type Server array{name: string, label: string, state: 'active'|'preparing'|'problem'|'unreachable'|'never'|'draining'|'empty', awake: int, awakeCap: int, memory: array{percent: int, total: int}|null, cpu: array{percent: int, threads: int}|null, disk: array{percent: int, total: int}|null, unreachableSince: ?string, templates: array{ready: int, total: int}|null, problem: ?string, problemCount: int, reviews: int}
@@ -55,10 +56,11 @@ class ServersData
         private readonly SandboxPoolUsage $pool,
         private readonly SandboxPlacement $placement,
         private readonly ServerDrain $drain,
+        private readonly ThreadRoutingData $routing,
     ) {}
 
     /**
-     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null, controls: Controls|null, docs: array{baseUrl: string, addServer: string, serverTrouble: string, telemetry: string}}
+     * @return array{telemetryBase: string, telemetryEnabled: bool, mainService: string, servers: list<Server>, selected: ?string, awakeSlots: array{total: int, used: int, perPersonCap: int, people: list<array{name: string, initials: string, awake: int}>}|null, copies: list<Copy>|null, controls: Controls|null, routing: Routing|null, docs: array{baseUrl: string, addServer: string, serverTrouble: string, telemetry: string}}
      */
     public function for(?string $selected, User $user): array
     {
@@ -84,6 +86,7 @@ class ServersData
             'awakeSlots' => $user->can('create', [ClaudeAccount::class, true]) ? AwakeShareData::slots() : null,
             'copies' => $controlled === null ? null : $this->copyList($controlled, $this->wanted($rows->get($controlled), $templates), $rows->get($controlled)),
             'controls' => $controlled === null ? null : $this->controls($controlled, $user),
+            'routing' => $selected === null && count($names) > 1 && $user->isAdmin() ? $this->routing->for($names, $user) : null,
             // Takes the place of the shared `docs` prop, so it keeps its `baseUrl`.
             'docs' => [
                 'baseUrl' => Docs::url(),

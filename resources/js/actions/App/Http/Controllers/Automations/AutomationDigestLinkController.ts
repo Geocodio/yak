@@ -1,7 +1,7 @@
 import { queryParams, type RouteQueryOptions, type RouteDefinition } from './../../../../../wayfinder'
 /**
 * @see \App\Http\Controllers\Automations\AutomationDigestLinkController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:21
+* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:23
 * @route '/automations-digest/open'
 */
 const AutomationDigestLinkController = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -16,7 +16,7 @@ AutomationDigestLinkController.definition = {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDigestLinkController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:21
+* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:23
 * @route '/automations-digest/open'
 */
 AutomationDigestLinkController.url = (options?: RouteQueryOptions) => {
@@ -25,7 +25,7 @@ AutomationDigestLinkController.url = (options?: RouteQueryOptions) => {
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDigestLinkController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:21
+* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:23
 * @route '/automations-digest/open'
 */
 AutomationDigestLinkController.get = (options?: RouteQueryOptions): RouteDefinition<'get'> => ({
@@ -35,7 +35,7 @@ AutomationDigestLinkController.get = (options?: RouteQueryOptions): RouteDefinit
 
 /**
 * @see \App\Http\Controllers\Automations\AutomationDigestLinkController::__invoke
-* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:21
+* @see app/Http/Controllers/Automations/AutomationDigestLinkController.php:23
 * @route '/automations-digest/open'
 */
 AutomationDigestLinkController.head = (options?: RouteQueryOptions): RouteDefinition<'head'> => ({

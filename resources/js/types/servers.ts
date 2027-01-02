@@ -14,6 +14,8 @@ export type ServersPageProps = {
     copies: TemplateCopy[] | null;
     /** Null unless an admin looks at a runner. */
     controls: ServerControls | null;
+    /** Null unless an admin looks at all of several servers. Absent in a page that the browser kept from before a deploy. */
+    routing?: ThreadRouting | null;
     docs: { baseUrl: string; addServer: string; serverTrouble: string; telemetry: string };
 };
 
@@ -62,4 +64,41 @@ export type TemplateCopy = {
     attempts: number;
     nextTryAt: string | null;
     retry: ActionRun | null;
+};
+
+export type ComparedServer = {
+    label: string;
+    isChosen: boolean;
+    awake: number;
+    cap: number;
+    /** Percent, null when the server gave no reading. `full` is the highest of places, CPU and memory. */
+    cpu: number | null;
+    memory: number | null;
+    full: number | null;
+    result: string;
+};
+
+export type RoutedThread = {
+    key: string;
+    at: string;
+    /** Null when the viewer cannot open the repository on GitHub. */
+    title: string | null;
+    repo: string | null;
+    isSubThread: boolean;
+    url: string | null;
+    /** Null while the thread waits. */
+    server: string | null;
+    label: string;
+    why: string;
+    /** Empty when Yak had no servers to compare. */
+    compared: ComparedServer[];
+};
+
+/** Mirrors `ThreadRoutingData::for()`. */
+export type ThreadRouting = {
+    /** New sandboxes of the last 24 hours. */
+    share: Array<{ label: string; count: number }>;
+    threads: RoutedThread[];
+    /** Waiting threads that the list leaves out. */
+    moreWaiting: number;
 };

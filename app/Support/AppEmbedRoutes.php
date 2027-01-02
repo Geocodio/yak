@@ -98,6 +98,7 @@ final class AppEmbedRoutes
         'threads.shared-files.team-share',
         'threads.pull-requests.fix',
         'threads.ci.rerun',
+        'threads.ci.sync-branch',
         'threads.ci.refresh',
         'threads.usage-limit.check',
         'threads.account.update',

@@ -88,6 +88,8 @@ export type ChildCardData = {
     model: string | null;
     state: ChildCardState;
     step: string | null;
+    /** Changes with the to-do list of the sub-thread. An event of an earlier release has none. */
+    stepsKey?: string | null;
     resultSummary: string | null;
     branch: string | null;
     messagesPaused: boolean;

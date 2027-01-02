@@ -18,6 +18,7 @@ use App\Models\Thread;
 use App\Models\ThreadListView;
 use App\Models\User;
 use App\Models\YakTask;
+use App\Services\Automations\AutomationDigest;
 use App\Services\DeployDrain;
 use App\Services\Linear\LinearTickets;
 use App\Services\Threads\NeedsYouCount;
@@ -166,7 +167,8 @@ class HandleInertiaRequests extends Middleware
                 // Present, and true, only for a person with a list of Linear tickets: the phone's drawer links to it.
                 ...($user instanceof User && app(LinearTickets::class)->isOffered($user) ? ['hasLinearTickets' => true] : []),
             ])->fresh($isSidebarSent),
-            ...(! $isEmbed && $user instanceof User ? self::reviewCount($request, $user) : []),
+            ...(! $isEmbed && $user instanceof User ? self::waitingCount($request, 'reviewCount', static fn (): int => ReviewListData::countFor($user)) : []),
+            ...(! $isEmbed && $user instanceof User ? self::waitingCount($request, 'automationCount', static fn (): int => app(AutomationDigest::class)->needsYouCount($user)) : []),
             'operationsPanel' => fn () => ! $isEmbed && $user instanceof User && $request->is(...self::PAGES_WITH_COUNTS)
                 ? OperationsPanelData::for($user)
                 : null,
@@ -196,15 +198,16 @@ class HandleInertiaRequests extends Middleware
     }
 
     /**
-     * How many pull requests wait for the person's review, on the Reviews item. A page load leaves the key out while
+     * How much waits for the person behind an item of the navigation, such as Reviews. A page load leaves the key out while
      * nothing waits; a reload that asks for it always gets it, so the number can go away.
      *
-     * @return array{reviewCount?: int}
+     * @param  Closure(): int  $read
+     * @return array<string, int>
      */
-    private static function reviewCount(Request $request, User $user): array
+    private static function waitingCount(Request $request, string $key, Closure $read): array
     {
         $partial = $request->header('X-Inertia-Partial-Data');
-        $isAsked = $partial !== null && in_array('reviewCount', explode(',', $partial), true);
+        $isAsked = $partial !== null && in_array($key, explode(',', $partial), true);
         // An image or a file passes through here too: only a visit or a document that a browser asks for shows the number.
         $isPageLoad = $partial === null && $request->isMethod('GET') && ! $request->expectsJson()
             && ($request->hasHeader('X-Inertia') || str_contains((string) $request->header('Accept'), 'text/html'));
@@ -213,9 +216,9 @@ class HandleInertiaRequests extends Middleware
             return [];
         }
 
-        $count = ReviewListData::countFor($user);
+        $count = $read();
 
-        return $count > 0 || $isAsked ? ['reviewCount' => $count] : [];
+        return $count > 0 || $isAsked ? [$key => $count] : [];
     }
 
     /**

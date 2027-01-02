@@ -7,6 +7,7 @@ use App\Models\Artifact;
 use App\Models\Thread;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccess;
+use App\Services\Threads\ThreadPageRevision;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -40,6 +41,7 @@ class ThreadSharedFileController extends Controller
             'shared_with_team' => $shared,
             'shared_at' => $shared ? now() : null,
         ]);
+        ThreadPageRevision::bump($thread->id);
 
         return response()->json(['id' => $file->public_id, 'sharedWithTeam' => $file->shared_with_team]);
     }

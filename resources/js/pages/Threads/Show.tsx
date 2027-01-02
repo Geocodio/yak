@@ -368,13 +368,14 @@ export default function Show({ thread, hasFailed, isPausedForUpdate, accessReque
     const [isAddingSubThread, setIsAddingSubThread] = useState(false);
     const [isTeleportOpen, setIsTeleportOpen] = useState(false);
     const [isMoving, setIsMoving] = useState(false);
-    // The left thread list is its own fetch; a sub-thread's card event reads it again at once instead of on its next tick.
+    // The left thread list and the stack are fetches of their own; a sub-thread that changes state reads them again at once.
     const liveChildrenSignature = childrenSignature(liveChildren);
     useEffect(() => {
         if (liveChildrenSignature !== '') {
             refreshThreadList();
+            reloadStack();
         }
-    }, [liveChildrenSignature]);
+    }, [liveChildrenSignature, reloadStack]);
     usePullRequestToasts(thread, pullRequest, publishWarning);
     const { diff, isLoading: isDiffLoading } = useThreadDiff(thread, null, !isEmbed);
     const canAddSubThread = canDrive && stack !== null && stack.canDrive && stack.isRoot && thread.ownerSide === 'yak' && thread.status === 'open';

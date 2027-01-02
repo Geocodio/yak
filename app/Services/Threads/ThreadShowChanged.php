@@ -99,7 +99,7 @@ class ThreadShowChanged
 
     /**
      * The pull requests of the thread and its sub-threads, and what each sub-thread waits for. The steps of a sub-thread
-     * are left out: the board reads them by itself, and each new step would load the whole page again.
+     * are left out: the board reads them again for a `child` event, and here each new step would load the whole page again.
      *
      * @return array<string, mixed>
      */

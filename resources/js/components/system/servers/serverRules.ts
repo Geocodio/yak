@@ -1,5 +1,5 @@
 import { clockTime, formatAgo, formatWhen } from '../../../lib/format.ts';
-import type { Server, ServerDrain, TemplateCopy } from '@/types/servers';
+import type { ComparedServer, Server, ServerDrain, TemplateCopy } from '@/types/servers';
 
 const SHOWN_COPIES = 8;
 
@@ -158,4 +158,13 @@ export function shortList(copies: TemplateCopy[], keep: ReadonlySet<number> = ne
     const picked = new Set([...waiting.slice(0, waitingRoom), ...ready.slice(0, room - waitingRoom)]);
 
     return { shown: copies.filter((copy) => isFixed(copy) || picked.has(copy)), waiting: waiting.length - waitingRoom };
+}
+
+/** Which of places, CPU and memory gave the server its `full` value. */
+export function fullestParts({ awake, cap, cpu, memory, full }: Pick<ComparedServer, 'awake' | 'cap' | 'cpu' | 'memory' | 'full'>): { places: boolean; cpu: boolean; memory: boolean } {
+    return {
+        places: full !== null && Math.round((awake / Math.max(1, cap)) * 100) === full,
+        cpu: full !== null && cpu === full,
+        memory: full !== null && memory === full,
+    };
 }

@@ -15,6 +15,7 @@ use App\Services\CiFailure\KnownCiFixes;
 use App\Services\DefaultBranchCi;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\PullRequests\ConflictFixes;
 use Carbon\CarbonInterface;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Cache;
@@ -41,6 +42,10 @@ use Throwable;
  *     fix: ?KnownCiFixShape,
  *     diagnosis: ?array{why: string, next: string},
  *     canRerun: bool,
+ *     baseBranch: string,
+ *     behindBy: ?int,
+ *     isSynced: bool,
+ *     conflictFix: ?array{rowId: int, isUnderWay: bool},
  * }
  */
 final class ThreadCiChecks
@@ -50,6 +55,9 @@ final class ThreadCiChecks
      * view never waits on GitHub.
      */
     private const FRESH_SECONDS = 15;
+
+    /** How long the card stands after a sync while GitHub starts CI on the merge commit. */
+    private const SYNCED_SECONDS = 180;
 
     private const PASSING_CONCLUSIONS = ['success', 'neutral'];
 
@@ -79,11 +87,12 @@ final class ThreadCiChecks
         $slug = $repository->github_full_name;
         $branch = (string) $task->branch_name;
         $defaultBranch = $repository->default_branch;
+        $baseBranch = self::baseBranch($task, $repository);
 
         $fetched = RemoteRead::read(
             self::cacheKey($slug, $branch),
             self::FRESH_SECONDS,
-            static fn (): array => self::fetchRunsOrFail($installationId, $slug, $branch, $defaultBranch),
+            static fn (): array => self::fetchRunsOrFail($installationId, $slug, $branch, $defaultBranch, $baseBranch),
             RemoteAudience::forThread($thread),
         );
 
@@ -125,12 +134,12 @@ final class ThreadCiChecks
     /**
      * {@see fetchRuns()} for a queued refresh: a failure carries a fixed sentence, never GitHub's own text.
      *
-     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}
+     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null, behindBy?: ?int, isSynced?: bool}
      */
-    public static function fetchRunsOrFail(int $installationId, string $slug, string $branch, string $defaultBranch): array
+    public static function fetchRunsOrFail(int $installationId, string $slug, string $branch, string $defaultBranch, ?string $baseBranch = null): array
     {
         try {
-            return self::fetchRuns($installationId, $slug, $branch, $defaultBranch);
+            return self::fetchRuns($installationId, $slug, $branch, $defaultBranch, $baseBranch);
         } catch (Throwable $unreadable) {
             report($unreadable);
 
@@ -139,11 +148,12 @@ final class ThreadCiChecks
     }
 
     /**
-     * Reads the branch's check runs and, when they failed, the default branch's failing checks. Runs in a queued job.
+     * Reads the branch's check runs and, when they failed, the default branch's failing checks and how many commits of
+     * `$baseBranch` the branch misses. Runs in a queued job.
      *
-     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}
+     * @return array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null, behindBy?: ?int, isSynced?: bool}
      */
-    public static function fetchRuns(int $installationId, string $slug, string $branch, string $defaultBranch): array
+    public static function fetchRuns(int $installationId, string $slug, string $branch, string $defaultBranch, ?string $baseBranch = null): array
     {
         $github = app(GitHubAppService::class);
 
@@ -158,9 +168,17 @@ final class ThreadCiChecks
             return ['runs' => [], 'defaultFailures' => null];
         }
 
+        $synced = Cache::get(self::syncedKey($slug, $branch));
+
+        // GitHub has not merged yet, or has not started CI on the merge commit.
+        if ($synced !== null && ($runs === [] || array_column($runs, 'url') === array_column($synced['runs'], 'url'))) {
+            return $synced;
+        }
+
         $isRunning = collect($runs)->contains(fn (array $run): bool => $run['status'] !== 'completed');
         $hasFailure = collect($runs)->contains(fn (array $run): bool => self::resultOf($run) === 'failed');
         $defaultFailures = null;
+        $behindBy = null;
 
         if (! $isRunning && $hasFailure) {
             try {
@@ -174,15 +192,49 @@ final class ThreadCiChecks
             } catch (Throwable $unreadable) {
                 Log::channel('yak')->warning('Could not read the CI checks of the default branch', ['repo' => $slug, 'error' => $unreadable->getMessage()]);
             }
+
+            try {
+                $behindBy = $baseBranch === null ? null : $github->commitsBehind($installationId, $slug, $baseBranch, $branch, isTimeBounded: true);
+            } catch (Throwable $unreadable) {
+                Log::channel('yak')->warning('Could not read how far a branch is behind', ['repo' => $slug, 'error' => $unreadable->getMessage()]);
+            }
         }
 
-        return ['runs' => $runs, 'defaultFailures' => $defaultFailures];
+        return ['runs' => $runs, 'defaultFailures' => $defaultFailures, 'behindBy' => $behindBy];
+    }
+
+    /**
+     * Keeps the last checks on the card after the base branch was merged into the branch, until CI starts on the merge
+     * commit: GitHub merges in the background, and the new commit has no checks at first.
+     */
+    public static function markSynced(Thread $thread): void
+    {
+        $context = self::context($thread);
+
+        if ($context === null) {
+            return;
+        }
+
+        [$task, $repository] = $context;
+        $raw = RemoteRead::lastGood(self::cacheKey($repository->github_full_name, (string) $task->branch_name));
+
+        if ($raw !== null) {
+            Cache::put(self::syncedKey($repository->github_full_name, (string) $task->branch_name), [...$raw, 'behindBy' => 0, 'isSynced' => true], self::SYNCED_SECONDS);
+        }
+    }
+
+    /**
+     * The branch that a sync merges into the thread's branch: the base of its pull request, else the default branch.
+     */
+    public static function baseBranch(YakTask $task, Repository $repository): string
+    {
+        return ($task->pullRequestNumber() === null ? null : self::row($task)?->pull_request_base_branch) ?? $repository->default_branch;
     }
 
     /**
      * The card for the runs GitHub reported; null when nothing ran or everything passed.
      *
-     * @param  array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null}  $raw
+     * @param  array{runs: list<array{name: string, status: ?string, conclusion: ?string, url: ?string, startedAt: ?string, completedAt: ?string, title: ?string}>, defaultFailures: list<string>|null, behindBy?: ?int, isSynced?: bool}  $raw
      * @return CiChecks|null
      */
     private static function present(Thread $thread, ?User $viewer, YakTask $task, Repository $repository, array $raw): ?array
@@ -223,6 +275,8 @@ final class ThreadCiChecks
         usort($checks, fn (array $a, array $b): int => $order[$a['status']] <=> $order[$b['status']]);
 
         $failing = array_values(array_filter($checks, fn (array $check): bool => $check['status'] === 'failed'));
+        $row = self::row($task);
+        $hasEnded = $task->pr_merged_at !== null || $task->pr_closed_at !== null;
 
         return [
             'state' => $state,
@@ -240,6 +294,10 @@ final class ThreadCiChecks
             'fix' => $state === 'failed' ? self::fix($task) : null,
             'diagnosis' => $state === 'failed' ? $task->ci_diagnosis : null,
             'canRerun' => $state === 'failed' && app(ThreadAccess::class)->canDrive($viewer, $thread),
+            'baseBranch' => self::baseBranch($task, $repository),
+            'behindBy' => $state === 'failed' && ! $hasEnded ? ($raw['behindBy'] ?? null) : null,
+            'isSynced' => $state === 'failed' && ($raw['isSynced'] ?? false),
+            'conflictFix' => $row?->hasOpenPullRequest() === true ? ['rowId' => $row->id, 'isUnderWay' => ConflictFixes::isActive($row)] : null,
         ];
     }
 
@@ -256,6 +314,11 @@ final class ThreadCiChecks
         return filled($holder?->awaited_fix_task_ids) ? null : $holder?->waiting_on_default_branch_at;
     }
 
+    private static function row(YakTask $task): ?ThreadRepository
+    {
+        return ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->first();
+    }
+
     /**
      * The fix in another thread that covers every failing check, or null.
      *
@@ -263,7 +326,7 @@ final class ThreadCiChecks
      */
     private static function fix(YakTask $task): ?array
     {
-        $row = ThreadRepository::query()->where('thread_id', $task->thread_id)->where('repo', $task->repo)->first();
+        $row = self::row($task);
         $fixes = $row === null ? [] : app(KnownCiFixes::class)->forRow($row);
 
         return $fixes === [] || count($fixes) < count(KnownCiFixes::failingNames($row->ci_checks ?? [])) ? null : array_first(KnownCiFixData::all($fixes));
@@ -285,7 +348,7 @@ final class ThreadCiChecks
         $key = self::cacheKey($repository->github_full_name, (string) $task->branch_name);
 
         try {
-            $raw = self::fetchRuns($installationId, $repository->github_full_name, (string) $task->branch_name, $repository->default_branch);
+            $raw = self::fetchRuns($installationId, $repository->github_full_name, (string) $task->branch_name, $repository->default_branch, self::baseBranch($task, $repository));
         } catch (Throwable $unreadable) {
             Log::channel('yak')->warning('Could not read the CI checks of a thread', ['thread_id' => $thread->id, 'error' => $unreadable->getMessage()]);
             RemoteRead::putFailure($key, 'GitHub did not answer.');
@@ -300,6 +363,8 @@ final class ThreadCiChecks
 
         return self::rememberFingerprint($thread, $checks === null ? 'none' : substr(md5(json_encode([
             $checks['state'],
+            $checks['behindBy'],
+            $checks['isSynced'],
             array_map(fn (array $check): array => [$check['name'], $check['status']], $checks['checks']),
         ], JSON_THROW_ON_ERROR)), 0, 12));
     }
@@ -344,6 +409,11 @@ final class ThreadCiChecks
             $run['conclusion'] === 'skipped' => 'skipped',
             default => 'failed',
         };
+    }
+
+    private static function syncedKey(string $slug, string $ref): string
+    {
+        return 'thread-ci-synced:' . strtolower($slug) . ':' . $ref;
     }
 
     private static function cacheKey(string $slug, string $ref): string

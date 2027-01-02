@@ -14,6 +14,7 @@ use App\Models\YakTask;
 use App\Services\PullRequestDescription\PullRequestBodyBuilder;
 use App\Services\PullRequestDescription\WorkReport;
 use App\Services\PullRequestTitle;
+use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\ThreadPullRequestSync;
 use App\Services\Threads\Repos\JoinedRepositoryGate;
 use App\Services\Threads\ThreadPublishGuard;
@@ -109,6 +110,7 @@ class OpenRepositoryPullRequestJob implements ShouldBeUnique, ShouldQueue
         }
 
         $sync->recordOpened($row, (int) $pull['number'], (string) $pull['html_url'], (string) ($pull['title'] ?? ''), $pull);
+        app(RepositoryCiRetry::class)->settleCiFailure($row);
 
         if ($isOpenedNow) {
             app(PullRequestAuthor::class)->assignWhenOpenedByBot($github, $person, $asPerson, $installationId, $fullName, (int) $pull['number']);

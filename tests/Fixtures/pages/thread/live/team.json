@@ -434,7 +434,7 @@
                 "versions": [
                     {
                         "version": 2,
-                        "anchorSequence": null,
+                        "anchorSequence": 1,
                         "createdAt": "2026-12-16T14:15:29+00:00",
                         "sizeBytes": 2310,
                         "askedBy": []

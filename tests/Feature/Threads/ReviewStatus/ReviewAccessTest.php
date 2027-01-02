@@ -31,6 +31,7 @@ function expectReviewRoutesHidden(User $person): void
     test()->getJson(route('threads.reviews.findings', [$thread, 42]))->assertNotFound();
     test()->getJson(route('threads.reviews.range', [$thread, 42]))->assertNotFound();
     test()->post(route('threads.ci.rerun', $thread))->assertNotFound();
+    test()->post(route('threads.ci.sync-branch', $thread))->assertNotFound();
     test()->post(route('threads.ci.refresh', $thread))->assertNotFound();
 }
 
@@ -83,4 +84,4 @@ it('queues no CI work for a person who may not drive the thread', function (stri
     $this->actingAs($this->owner)->post(route($route, $this->thread))->assertForbidden();
 
     Queue::assertNothingPushed();
-})->with(['threads.ci.rerun', 'threads.ci.refresh']);
+})->with(['threads.ci.rerun', 'threads.ci.sync-branch', 'threads.ci.refresh']);

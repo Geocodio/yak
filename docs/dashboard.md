@@ -251,6 +251,7 @@ It opens on **Servers**:
 
 - With one server, the page shows its memory, CPU and sandbox disk now, the charts over time, and the log of the machine.
 - With [sandbox servers](setup.md#add-a-sandbox-server) added, the page lists all servers and draws one line per server in each chart. Open a server for its own values, charts and log.
+- With more than one server, admins see **Thread routing** on **All servers**: how the new sandboxes of the last 24 hours spread over the servers, and the newest threads with the server each one went to. Select a thread to see why, with the places, CPU and memory of each server at that moment. Threads that wait for a server come first. Yak keeps 14 days.
 - A server with templates shows how many are ready. Admins see the list, with the reason when a copy failed and **Try again**.
 - Admins also see which sandboxes are awake, grouped by server when there is more than one.
 - On a runner's page, admins turn on **Threads**, set its limits and [drain it](operations.md#drain-a-server).

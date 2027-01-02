@@ -370,6 +370,14 @@ export type ThreadCiChecks = {
     fix: KnownCiFix | null;
     diagnosis: { why: string; next: string } | null;
     canRerun: boolean;
+    /** What a sync merges in: the base of the pull request, else the default branch. */
+    baseBranch: string;
+    /** How many commits of the base branch the branch misses; null when GitHub did not say or nothing failed. */
+    behindBy: number | null;
+    /** The base branch was just merged in, and CI did not start on the merge commit yet. */
+    isSynced: boolean;
+    /** The open pull request whose conflicts Yak can resolve. */
+    conflictFix: { rowId: number; isUnderWay: boolean } | null;
 };
 
 /** What the viewer may do with the thread; mirrors `ThreadCardsData`. Every flag is false for a viewer who cannot drive the thread. */

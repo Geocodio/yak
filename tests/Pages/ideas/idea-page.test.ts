@@ -29,9 +29,10 @@ async function save(yak: Yak, ...ids: string[]): Promise<void> {
     const createdAt = '2026-03-02T09:31:00+00:00';
     const base = { kind: 'report', sizeBytes: 10, sharedWithTeam: false, anchorSequence: null, updatedAt: null, keptFromVersion: 1, versions: [], askedBy: [], firstAskedBy: [], page: { title: null, parts: null, isGone: false } };
     yak.props.sharedFiles = [...yak.props.sharedFiles, ...ids.map((id) => ({ ...base, id, name: `${id}.html`, url: `/files/${id}`, createdAt }))];
-    const answered = yak.page.waitForResponse((response) => response.request().headers()['x-inertia-partial-data']?.includes('sharedFiles') === true);
-    await yak.page.clock.runFor(10_500);
-    await answered;
+    const { pathname } = new URL(yak.page.url());
+    const reads = yak.sentTo('GET', pathname).length;
+    await yak.announceChange();
+    await yak.waitForSent('GET', pathname, reads + 1);
 }
 
 test.describe('with room beside the conversation', () => {

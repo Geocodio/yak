@@ -3,6 +3,7 @@
 use App\DataTransferObjects\SandboxWake;
 use App\DataTransferObjects\TaskStop;
 use App\Enums\TaskRunKind;
+use App\Enums\TaskStatus;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SendNotificationJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -26,6 +27,7 @@ use App\Services\Threads\PullRequests\OptionalCheckFailures;
 use App\Services\Threads\PullRequests\RepositoryCiRetry;
 use App\Services\Threads\PullRequests\RepositoryTurnPrompts;
 use App\Services\Threads\ThreadBusy;
+use App\Services\Threads\ThreadRequestStatus;
 use App\Services\Threads\ThreadSandbox;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\Queue;
@@ -90,6 +92,23 @@ it('refills the budget on a green result and opens the pull request only when th
 })->with([
     'with a pull request' => [[], 0],
     'without one' => [['pull_request_url' => null, 'pull_request_number' => null, 'pull_request_state' => null], 1],
+]);
+
+it('settles the failed task when CI passes on a later push, and only a CI failure of the primary repository', function (string $role, string $summary, array $row, TaskStatus $status) {
+    [$thread, $web] = threadWithFailingExtra(['role' => $role, ...$row]);
+    $task = YakTask::factory()->failed()->create(['thread_id' => $thread->id, 'stop_summary' => $summary, 'error_log' => 'boom']);
+
+    ciResult($web, true);
+
+    expect($task->refresh()->status)->toBe($status)
+        ->and($task->error_log)->toBe($status === TaskStatus::Success ? null : 'boom')
+        ->and(ThreadRequestStatus::hasFailed($thread->refresh()))->toBe($status === TaskStatus::Failed)
+        ->and(ThreadRequestStatus::keysOf([$thread->id]))->toBe([$thread->id => $status === TaskStatus::Failed ? 'stopped' : 'done']);
+})->with([
+    'a CI failure' => ['primary', "Yak's change still fails CI after 2 tries.", [], TaskStatus::Success],
+    'another failure' => ['primary', 'Yak ran into a problem on its side and stopped before finishing.', [], TaskStatus::Failed],
+    'CI of another repository' => ['changes', "Yak's change still fails CI after 2 tries.", [], TaskStatus::Failed],
+    'no pull request yet' => ['primary', "Yak's change still fails CI after 2 tries.", ['pull_request_url' => null, 'pull_request_number' => null, 'pull_request_state' => null], TaskStatus::Failed],
 ]);
 
 it('counts a result that fails only optional checks as green', function () {

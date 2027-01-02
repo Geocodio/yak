@@ -53,8 +53,7 @@ export function isClockTime(value: string): boolean {
     return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 }
 
-export const DIGEST_CHANNELS: { value: 'yak' | 'slack' | 'email'; label: string; help: string }[] = [
-    { value: 'yak', label: 'In Yak', help: 'A thread with your digest, and a push if you have it on.' },
+export const DIGEST_CHANNELS: { value: 'slack' | 'email'; label: string; help: string }[] = [
     { value: 'slack', label: 'Slack', help: 'A direct message from Yak.' },
     { value: 'email', label: 'Email', help: 'To the address you sign in with.' },
 ];

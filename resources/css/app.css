@@ -1302,7 +1302,48 @@ details[open] > summary > .activity-chevron {
     }
 }
 
+/* The merge line of the CI card: it runs while GitHub merges, then stays and ends in the new commit. */
+.ci-merge-running,
+.ci-merge-done {
+    stroke-dasharray: 1;
+}
+
+@keyframes ci-merge-running {
+    from {
+        stroke-dashoffset: 1;
+    }
+    to {
+        stroke-dashoffset: -1;
+    }
+}
+
+@keyframes ci-merge-done {
+    from {
+        stroke-dashoffset: 1;
+    }
+}
+
+@keyframes ci-merge-commit {
+    from {
+        opacity: 0;
+        scale: 0.2;
+    }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+    .ci-merge-running {
+        animation: ci-merge-running 1.4s ease-in-out infinite;
+    }
+
+    .ci-merge-done {
+        animation: ci-merge-done 0.5s var(--ease-out-quart);
+    }
+
+    .ci-merge-commit {
+        transform-origin: 128px 31px;
+        animation: ci-merge-commit 0.35s 0.4s var(--ease-out-quart) backwards;
+    }
+
     .ci-pulse::after {
         content: '';
         position: absolute;

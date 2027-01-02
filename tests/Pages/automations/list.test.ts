@@ -18,6 +18,28 @@ async function isInsideTheScreen(page: Page): Promise<boolean> {
     return page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 }
 
+test('the navigation counts what needs the person until nothing does', async ({ yak, page }) => {
+    await yak.open('automations/list', (props) => {
+        props.automationCount = 2;
+    });
+    await expect(page.getByTestId('rail-automations-badge')).toHaveText('2');
+    await expect(page.getByRole('link', { name: 'Automations, 2 waiting' })).toBeVisible();
+
+    yak.props.automationCount = 0;
+    await page.clock.runFor(15_000);
+    await expect(page.getByTestId('rail-automations-badge')).toHaveCount(0);
+});
+
+test('a phone marks More and counts beside Automations', async ({ yak, page }) => {
+    await page.setViewportSize({ width: 390, height: 780 });
+    await yak.open('automations/empty', (props) => {
+        props.automationCount = 1;
+    });
+    await expect(page.getByTestId('mobile-more-dot')).toBeVisible();
+    await page.getByTestId('mobile-nav-trigger').click();
+    await expect(page.getByRole('dialog').getByRole('link', { name: 'Automations 1 needs you' })).toBeVisible();
+});
+
 test.describe('a team that has made no automation', () => {
     test('asks what to keep an eye on, shows the herd, and lists what Yak already does', async ({ yak, page }) => {
         await yak.open('automations/empty');

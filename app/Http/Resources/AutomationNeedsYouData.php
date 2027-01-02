@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Enums\AutomationDraftState;
+use App\Enums\AutomationRunState;
 use App\Enums\AutomationSuggestionState;
 use App\Http\Resources\AutomationBoard\BoardRunsData;
 use App\Models\Automation;
@@ -45,7 +46,7 @@ final class AutomationNeedsYouData
         $openRuns = $access->onlyOpen(AutomationRun::query(), 'automation_runs.repository', $viewer)->select('id');
         $ofOpenRuns = fn ($rows) => $rows->where(fn ($open) => $open->whereNull('automation_run_id')->orWhereIn('automation_run_id', $openRuns));
 
-        $questions = $access->onlyOpen(AutomationRun::query(), 'automation_runs.repository', $viewer)->whereIn('automation_id', $ids)->whereNotNull('asked_at')->with('thread')->orderByDesc('asked_at')->get()->unique('automation_id');
+        $questions = $access->onlyOpen(AutomationRun::query(), 'automation_runs.repository', $viewer)->whereIn('automation_id', $ids)->where('state', AutomationRunState::Running)->whereNotNull('asked_at')->with('thread')->orderByDesc('asked_at')->get()->unique('automation_id');
 
         foreach ($questions as $run) {
             $mayOpen = $run->thread !== null && app(ThreadAccess::class)->canSee($viewer, $run->thread);
@@ -67,7 +68,7 @@ final class AutomationNeedsYouData
             $items[] = self::item('suggestions', $readable->firstOrFail('id', $automationId), $group->count() === 1 ? $why : "suggests {$group->count()} changes to how it works", $group->count(), $group->firstOrFail()->created_at?->toIso8601String() ?? '');
         }
 
-        foreach ($readable->filter(fn (Automation $automation): bool => ! $automation->is_active && $automation->paused_reason !== null) as $automation) {
+        foreach ($readable->filter(fn (Automation $automation): bool => ! $automation->is_active && $automation->paused_reason !== null && ! $automation->hasFinishedItself()) as $automation) {
             $items[] = self::item('paused', $automation, $automation->paused_reason ?? '', 1, $automation->updated_at?->toIso8601String() ?? '');
         }
 

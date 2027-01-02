@@ -177,7 +177,7 @@ class ThreadArtifacts
         }
 
         // A re-saved file keeps its first card; the version recorded by this collection sits at the same point.
-        ArtifactVersion::query()
+        $newVersions = ArtifactVersion::query()
             ->whereNull('anchor_sequence')
             ->whereIn('artifact_id', Artifact::query()->shared()->whereIn('yak_task_id', $thread->tasks()->select('id'))->select('id'))
             ->update(['anchor_sequence' => $sequence]);
@@ -187,6 +187,11 @@ class ThreadArtifacts
             app(NoteAnchors::class)->refreshSharedFiles($thread);
         } catch (Throwable $exception) {
             report($exception);
+        }
+
+        // Files of a turn are copied after the event that ended it, so open pages need an event of their own.
+        if ($shared !== [] || $newVersions > 0) {
+            ThreadShowChanged::publish($thread->id);
         }
     }
 

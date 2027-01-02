@@ -160,6 +160,7 @@ class VisibilityRoutes
         'threads.run-next' => ['POST', '/threads/{thread}/run-next'],
         'threads.rerun' => ['POST', '/threads/{child}/rerun'],
         'threads.ci.rerun' => ['POST', '/threads/{thread}/ci/rerun'],
+        'threads.ci.sync-branch' => ['POST', '/threads/{thread}/ci/sync-branch'],
         'threads.settings.reset' => ['POST', '/threads/{thread}/settings/reset'],
         'threads.settings.accept' => ['POST', '/threads/{thread}/settings/accept'],
         'threads.ci.refresh' => ['POST', '/threads/{thread}/ci/refresh'],

@@ -117,7 +117,7 @@ it('lets the session press every card action', function () {
     $actions = [
         'clarification-answers' => ['answers' => []], 'repository-answer' => [], 'co-owner/approve' => [], 'co-owner/request-changes' => ['feedback' => 'x'],
         'co-owner/reject' => [], 'co-owner/withdraw' => [], 'co-owner/check-access' => [], 'co-owner/decline' => [], 'retry' => [], 'cancel' => [],
-        'move' => ['repo' => 'nope'], 'retry-render' => [], 'continue' => [], 'restore/retry' => [], 'seen' => [], 'ci/rerun' => [], 'ci/refresh' => [],
+        'move' => ['repo' => 'nope'], 'retry-render' => [], 'continue' => [], 'restore/retry' => [], 'seen' => [], 'ci/rerun' => [], 'ci/sync-branch' => [], 'ci/refresh' => [],
         'usage-limit/check' => [], 'claude/try-now' => [], 'stop' => [], 'walkthrough/skip-filming' => [],
     ];
 

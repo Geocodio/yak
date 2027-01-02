@@ -432,11 +432,7 @@ class ProjectMoves
 
     private function reload(Thread $root): void
     {
-        DB::afterCommit(fn () => rescue(function () use ($root): void {
-            foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
-                ThreadPageRevision::bump((int) $threadId);
-            }
-        }));
+        DB::afterCommit(fn () => rescue(fn () => ThreadPageRevision::bumpFamily($root->id)));
     }
 
     /**

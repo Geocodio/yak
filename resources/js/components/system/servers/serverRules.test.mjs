@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { awakeGroupLabel, cardMessage, copyWhen, drainParts, drainQuestion, failedNote, listLine, meterTone, shortList, stateBadge } from './serverRules.ts';
+import { awakeGroupLabel, cardMessage, copyWhen, drainParts, drainQuestion, failedNote, fullestParts, listLine, meterTone, shortList, stateBadge } from './serverRules.ts';
 
 const now = Date.parse('2026-03-02T09:30:00+00:00');
 const copy = (id, state, hour) => ({ id, state, at: `2026-03-02T${String(hour).padStart(2, '0')}:00:00+00:00` });
@@ -80,4 +80,10 @@ test('the heading of a server on the awake card says when it takes no threads', 
     assert.equal(awakeGroupLabel({ name: 'local', takesThreads: true, reviews: 0 }), 'Main server');
     assert.equal(awakeGroupLabel({ name: 'runner-1', takesThreads: true, reviews: 1 }), 'runner-1 · 1 Yak check');
     assert.equal(awakeGroupLabel({ name: 'runner-2', takesThreads: false, reviews: 0 }), 'runner-2 · takes no new threads');
+});
+
+test('the value that made a server full is the highest of its three', () => {
+    assert.deepEqual(fullestParts({ awake: 6, cap: 14, cpu: 34, memory: 47, full: 47 }), { places: false, cpu: false, memory: true });
+    assert.deepEqual(fullestParts({ awake: 2, cap: 3, cpu: 10, memory: 67, full: 67 }), { places: true, cpu: false, memory: true });
+    assert.deepEqual(fullestParts({ awake: 1, cap: 4, cpu: null, memory: null, full: null }), { places: false, cpu: false, memory: false });
 });

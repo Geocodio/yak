@@ -2,11 +2,14 @@ import { useEffect } from 'react';
 import { show } from '@/routes/threads/pull-requests';
 import type { ThreadPullRequestsData } from '@/types/thread-pull-requests';
 import type { ThreadData } from '@/types/threads';
+import { pollWhileVisible } from '../../realtime/pollWhileVisible';
+import { useThreadChanged } from '../../realtime/threadChanged';
 import { useJson } from '../useJson';
 
-const POLL_MILLISECONDS = 10_000;
+/** The thread's events keep the list current. Only a pull request that changes on GitHub can miss its webhook. */
+const POLL_MILLISECONDS = 60_000;
 
-/** The pull requests of a thread. Reloads when the thread's activity moves and polls while the page is visible. */
+/** The pull requests of a thread. Reloads when the thread changes, and once a minute while the page is visible. */
 export function usePullRequests(thread: ThreadData): { data: ThreadPullRequestsData | null; isLoading: boolean; error: string | null; reload: () => void } {
     const { data, isLoading, error, reload } = useJson<ThreadPullRequestsData>(show.url(thread.id));
 
@@ -14,15 +17,9 @@ export function usePullRequests(thread: ThreadData): { data: ThreadPullRequestsD
         reload();
     }, [thread.lastActivityAt, reload]);
 
-    useEffect(() => {
-        const interval = setInterval(() => {
-            if (document.visibilityState === 'visible') {
-                reload();
-            }
-        }, POLL_MILLISECONDS);
+    useThreadChanged(thread.id, reload);
 
-        return () => clearInterval(interval);
-    }, [reload]);
+    useEffect(() => pollWhileVisible(reload, { intervalMs: POLL_MILLISECONDS }), [reload]);
 
     return { data, isLoading, error, reload };
 }
