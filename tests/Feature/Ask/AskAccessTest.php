@@ -25,6 +25,7 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ask\AskConversation;
 use App\Services\Ask\AskSandboxes;
 use App\Services\Ask\AskSessions;
 use App\Services\Ask\AskTools;
@@ -404,3 +405,21 @@ test('the next question knows the earlier answers that the person can still open
     }
     expect($next->refresh()->repository_ids)->toBe($canOpen ? [$open->id, $changing->id] : [$open->id]);
 })->with([true, false])->with([true, false]);
+
+test('a question that is asked again keeps to the repositories that the person can open', function (): void {
+    [, $changing] = askTwoRepositories($this->person);
+    letOpen($changing, RepositoryPermission::Read, $this->person);
+    $thread = Thread::factory()->create(['repo' => $changing->slug]);
+    $asked = askYak($this->person, 'What does the thread say?');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $thread->public_id]]);
+    app(AskConversation::class)->stop($asked);
+    askClaudeSays($session, askClaudeAnswers('Stopped.'));
+
+    $changing->people()->where('github_id', $this->person->refresh()->github_id)->delete();
+    askGitHubWhoOpensRepositories();
+    app(AskConversation::class)->ask($this->person, 'What does the thread say?', insteadOf: $asked->id);
+    askHandOver($this->person);
+
+    expect($session->refresh()->ended_at)->not->toBeNull()->and(askSessionOf($this->person)->id)->not->toBe($session->id);
+});

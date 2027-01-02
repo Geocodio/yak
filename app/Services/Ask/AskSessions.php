@@ -131,8 +131,9 @@ class AskSessions
             }
         }
 
-        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories.
-        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session, $message)->diff($this->openRepositoryIds($person))->isNotEmpty())) {
+        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories. A
+        // question that was asked again has those of the deleted one.
+        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session, $message)->merge($message->repository_ids ?? [])->diff($this->openRepositoryIds($person))->isNotEmpty())) {
             $this->end($session);
             $session = null;
         }

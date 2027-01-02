@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Http\Resources\UserActionRunsData;
 use App\Jobs\Reviews\MergeReviewedPullRequestJob;
 use App\Models\ActionRun;
 use App\Models\Repository;
@@ -54,10 +55,13 @@ it('follows the repository access of the person who started the run', function (
         $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertOk();
     }
 
+    expect(UserActionRunsData::for($starter))->toHaveCount(1);
     $repository->people()->delete();
     askGitHubWhoOpensRepositories();
 
     foreach ($runs as $run) {
         $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertNotFound();
     }
+
+    expect(UserActionRunsData::for($starter))->toBe([]);
 });
