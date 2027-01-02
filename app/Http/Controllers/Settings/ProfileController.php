@@ -57,6 +57,7 @@ class ProfileController extends Controller
             $user->email_verified_at = null;
             // save() skips a null that was already null here, also when a Google sign-in has verified the old address since.
             User::query()->whereKey($user->id)->update(['email' => $user->email, 'email_verified_at' => null]);
+            $user->syncOriginalAttributes(['email', 'email_verified_at']);
         }
 
         $user->save();
