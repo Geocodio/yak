@@ -21,6 +21,9 @@ return [
     // Webhook and internal request bodies carry secrets and signatures.
     'max_request_body_size' => 'never',
 
+    // The SDK copies the arguments of every stack frame; without a limit a large list is copied whole each time.
+    'max_breadth' => 100,
+
     // Warning lines on the yak log channel (a failed git push, for example) become Sentry events too.
     'yak_log_warnings' => (bool) env('SENTRY_YAK_LOG_WARNINGS', true),
 
