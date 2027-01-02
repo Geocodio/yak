@@ -31,6 +31,30 @@ test('a published change reads the page and the stack again', async ({ yak, page
     await yak.waitForSent('GET', stack, before[1] + 1);
 });
 
+test('the board shows the new steps of a sub-thread that goes on working', async ({ yak, page }) => {
+    const row = page.getByTestId('board-row-sct00001');
+    const child = (step: string, stepsKey: string) => yak.append('child', { childThreadId: 'sct00001', kind: 'implement', state: 'working', step, stepsKey });
+    const plan = (state: string) => {
+        yak.props.board.rows.find(({ threadId }: { threadId: string }) => threadId === 'sct00001').steps = [{ title: 'Read the code', state }, { title: 'Write the test', state: 'pending' }];
+    };
+    await yak.open('thread/families/stack');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await page.clock.runFor(2_000);
+    await yak.waitForSent('GET', thread, 2);
+    plan('active');
+    child('Read', 'one');
+    await expect(row.getByTestId('board-row-steps')).toHaveText('Plan · 0 of 2 done');
+    const reads = yak.sentTo('GET', thread).length;
+
+    child('Bash', 'one');
+    await expect(row).toContainText('Bash');
+    expect(yak.sentTo('GET', thread)).toHaveLength(reads);
+
+    plan('done');
+    child('Bash', 'two');
+    await expect(row.getByTestId('board-row-steps')).toHaveText('Plan · 1 of 2 done');
+});
+
 test('the page of a sub-thread reads the stack again for a change of its main thread, and on a timer only while the socket is down', async ({ yak, page }) => {
     const own = '/threads/cd000001/stack';
     const parent = 'private-thread.thread01';

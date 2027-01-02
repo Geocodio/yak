@@ -8,6 +8,7 @@ use App\Models\Thread;
 use App\Models\ThreadDiff;
 use App\Services\Stacks\ChildCardPublisher;
 use App\Services\Stacks\ChildSpawner;
+use App\Services\Threads\ThreadSteps;
 use Illuminate\Support\Facades\DB;
 
 /** @return list<array<string, mixed>> */
@@ -39,6 +40,7 @@ it('puts one card of a sub-thread on the stream of its parent only', function ()
         'model' => 'haiku',
         'state' => 'starting',
         'step' => null,
+        'stepsKey' => null,
         'resultSummary' => null,
         'branch' => null,
         'messagesPaused' => false,
@@ -65,6 +67,20 @@ it('shows the open question and the changed lines until the parent answers', fun
     [$asked, $answered] = stackNewsCards($child->parent);
     expect($asked)->toMatchArray(['question' => 'Which table?', 'filesChanged' => 3, 'additions' => 12, 'deletions' => 4])
         ->and($answered['question'])->toBeNull();
+});
+
+it('tells the board of the parent each time the to-do list of a sub-thread changes', function (): void {
+    $child = stackNewsScout();
+    $save = fn (string $state) => app(ThreadSteps::class)->replace($child, [['title' => 'Read the code', 'state' => $state]]);
+
+    $save('active');
+    $save('active');
+    $save('done');
+    app(ThreadSteps::class)->replace($child->parent, [['title' => 'Plan', 'state' => 'active']]);
+
+    $keys = array_column(stackNewsCards($child->parent), 'stepsKey');
+    expect($keys)->toHaveCount(2)->each->not->toBeNull()
+        ->and($keys[0])->not->toBe($keys[1]);
 });
 
 it('records the tool in words as the step of a sub-thread and throttles its card', function (string $tool, string $step): void {
