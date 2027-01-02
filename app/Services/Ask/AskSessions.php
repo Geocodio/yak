@@ -542,6 +542,7 @@ class AskSessions
             $draft = $message->thread_draft;
             $prepared = $draft === null ? null : "(You prepared a thread that the person did not start: {$draft['title']}\n{$draft['description']})";
             // The name in a draft can be out of date, so it counts only where no repository was recorded.
+            // An answer without a record is carried on by choice: it read no repository, or it is older than the record and expires with `yak.ask.keep_days`.
             $isOpen = $message->repository_ids === null
                 ? $draft === null || $people->canSeeSlug($person, (string) $draft['repo'])
                 : array_diff($message->repository_ids, $open) === [];
