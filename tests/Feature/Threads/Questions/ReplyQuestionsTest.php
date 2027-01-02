@@ -80,6 +80,24 @@ it('asks the owner what the turn of a person who handed the thread on asks, and 
     expect($thread->fresh()->open_questions)->toBeNull();
 });
 
+it('keeps the card from a turn of the owner when a turn of a former owner asks something, and replaces the former owner\'s own', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [$starter, $owner] = User::factory()->count(2)->create();
+    [$thread, $task] = replyingThread(Thread::factory()->create(['created_by_user_id' => $starter->id, 'owner_user_id' => $owner->id, 'former_owner_ids' => [$starter->id]]));
+    $ask = function (User $person) use ($thread, $task): int {
+        $run = finishedReply($thread, $task, $person);
+        app(ThreadOpenQuestions::class)->refresh($run);
+
+        return $run->id;
+    };
+
+    $ofOwner = $ask($owner);
+    $ask($starter);
+    $latest = $ask($starter);
+
+    expect(array_map(fn (array $entry): array => [$entry['userId'], $entry['runId']], $thread->fresh()->open_questions))->toBe([[$owner->id, $ofOwner], [$owner->id, $latest]]);
+});
+
 it('makes no card without a question mark, a found question or with a live question in the turn', function () {
     modelFindsQuestions(REPLY_QUESTION);
     [$thread, $task] = replyingThread();
