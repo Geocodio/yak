@@ -138,7 +138,7 @@ final class ThreadWaits
             [$choice, $plan, $message] = [$choices->get($thread->id), $plans->get($thread->id), $leftOpen->get($thread->id)];
             $candidates = [
                 $latestRequest?->status === CoOwnerRequestStatus::Pending ? self::candidate(NeedsYouReason::CoOwner, $latestRequest->asked_user_ids, $viewer, isForEveryone: false) : null,
-                $latestRequest === null ? self::earlyWarning($threadTasks, $viewer) : null,
+                $latestRequest === null ? self::earlyWarning($thread, $threadTasks, $viewer) : null,
                 self::repositoryQuestion($thread, $threadTasks, $viewer, $activeSlugs),
                 $threadTasks->last()?->status === TaskStatus::AwaitingClarification || $threadTasks->last()?->hasOpenQuestion() === true ? self::candidate(NeedsYouReason::Question, [$asker], $viewer, ($threadTasks->last()->pendingClarificationQuestions()[0] ?? null)->question ?? '') : null,
                 ...array_map(fn (array $entry): array => self::candidate(NeedsYouReason::Question, [$entry['userId'] ?? null], $viewer, question: ['id' => $entry['id'], 'text' => Str::limit((string) ($entry['questions'][0]['text'] ?? ''), self::QUESTION_LENGTH)]), $thread->open_questions ?? []),
@@ -273,7 +273,7 @@ final class ThreadWaits
      * @param  Collection<int, YakTask>  $tasks
      * @return ?Candidate
      */
-    private static function earlyWarning(Collection $tasks, User $viewer): ?array
+    private static function earlyWarning(Thread $thread, Collection $tasks, User $viewer): ?array
     {
         $request = $tasks->first(fn (YakTask $task): bool => $task->early_warning !== null && $task->parent_task_id === null);
         $state = $request->early_warning['state'] ?? null;
@@ -282,7 +282,7 @@ final class ThreadWaits
             return null;
         }
 
-        return self::forRequester(NeedsYouReason::EarlyWarning, $request->started_by_user_id, $request->slack_user_id, $viewer, isForEveryone: false);
+        return self::forRequester(NeedsYouReason::EarlyWarning, $thread->standInFor($request->started_by_user_id), $request->slack_user_id, $viewer, isForEveryone: false);
     }
 
     /**

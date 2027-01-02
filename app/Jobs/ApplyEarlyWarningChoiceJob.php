@@ -89,7 +89,7 @@ class ApplyEarlyWarningChoiceJob implements ShouldQueue
     private function refuse(CoOwnerTaggingException $exception, YakTask $root, ?User $coOwner, CoOwnerMessenger $messenger, TaskRequester $requesters): void
     {
         $text = match ($exception->reason) {
-            CoOwnerTaggingException::NOT_REQUESTER => $this->notRequesterText($requesters->for($root)),
+            CoOwnerTaggingException::NOT_REQUESTER => $this->notRequesterText($requesters->decider($root)),
             CoOwnerTaggingException::NOT_LINKED => SlackText::escape($this->pickedName($coOwner))
                 . ' has not linked GitHub in Yak, so Yak cannot check their access. Pick someone else, or ask them to connect GitHub on their profile.',
             CoOwnerTaggingException::NO_WRITE_ACCESS => SlackText::escape($this->pickedName($coOwner))

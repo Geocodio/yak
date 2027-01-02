@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -53,6 +54,20 @@ it('declines for the requester only', function () {
     expect(tasksG6WarningRun('decline')->status)->toBe('failed')->and($this->task->fresh()->early_warning['state'])->toBe('shown');
 
     $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(tasksG6WarningRun('decline')->status)->toBe('done')->and($this->task->fresh()->early_warning['state'])->toBe('declined');
+});
+
+it('asks the new owner once the requester handed the thread on', function () {
+    $owner = User::factory()->create();
+    $this->task->thread->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$this->requester->id]]);
+    $waits = fn (User $viewer): bool => ThreadWaits::for(collect([$this->task->thread->fresh()]), $viewer)[$this->task->thread_id]['isForViewer'];
+
+    expect([$waits($this->requester), $waits($owner)])->toBe([false, true]);
+
+    $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(tasksG6WarningRun('decline')->status)->toBe('failed');
+
+    $this->actingAs($owner)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
     expect(tasksG6WarningRun('decline')->status)->toBe('done')->and($this->task->fresh()->early_warning['state'])->toBe('declined');
 });
 

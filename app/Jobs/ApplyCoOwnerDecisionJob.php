@@ -91,7 +91,7 @@ class ApplyCoOwnerDecisionJob implements ShouldQueue
             ),
             CoOwnerDecisionException::NOT_REQUESTER => $messenger->ephemeral(
                 $this->responseUrl,
-                $this->notRequesterText($requesters->for($request->task)),
+                $this->notRequesterText($requesters->decider($request->task), $requesters->for($request->task)),
             ),
             CoOwnerDecisionException::ACCESS_CHECK_FAILED => $messenger->ephemeral($this->responseUrl, GitHubWriteAccess::ACCESS_CHECK_FAILED_REASON),
             default => $messenger->ephemeral(
@@ -108,13 +108,14 @@ class ApplyCoOwnerDecisionJob implements ShouldQueue
         $messenger->resolved($request->fresh() ?? $request);
     }
 
-    private function notRequesterText(?User $requester): string
+    private function notRequesterText(?User $decider, ?User $requester): string
     {
-        $firstName = $requester === null ? '' : PersonName::first($requester->name);
+        $firstName = $decider === null ? '' : PersonName::first($decider->name);
+        $asked = $decider?->is($requester) === true ? ', who asked for this change,' : '';
 
         return $firstName === ''
             ? 'Only the person who asked for this change can withdraw it.'
-            : 'Only ' . SlackText::escape($firstName) . ', who asked for this change, can withdraw it.';
+            : 'Only ' . SlackText::escape($firstName) . ($asked === '' ? ' can withdraw this change.' : "{$asked} can withdraw it.");
     }
 
     /**

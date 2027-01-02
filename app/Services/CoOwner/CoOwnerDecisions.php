@@ -190,7 +190,7 @@ class CoOwnerDecisions
     {
         $task = YakTask::findOrFail($request->task_id);
 
-        if ($this->requesters->for($task)?->is($requester) !== true) {
+        if ($this->requesters->decider($task)?->is($requester) !== true) {
             throw CoOwnerDecisionException::notRequester();
         }
 
