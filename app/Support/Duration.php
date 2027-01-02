@@ -28,12 +28,14 @@ class Duration
             return rtrim(rtrim(number_format($seconds, 1), '0'), '.') . 's';
         }
 
+        $seconds = (int) round($seconds);
+
         if ($seconds < 60) {
-            return round($seconds) . 's';
+            return "{$seconds}s";
         }
 
-        $minutes = intdiv((int) round($seconds), 60);
-        $remainder = (int) round($seconds) % 60;
+        $minutes = intdiv($seconds, 60);
+        $remainder = $seconds % 60;
 
         if ($minutes >= 60) {
             $hours = intdiv($minutes, 60);
