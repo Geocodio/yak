@@ -144,7 +144,7 @@ class ExtraRepositorySetup
         $destination = escapeshellarg($repository->sandbox_path);
         $default = escapeshellarg($this->defaultBranch($slug));
         $mirror = escapeshellarg(self::MIRROR_DIRECTORY . "/{$slug}.git");
-        $url = escapeshellarg("https://github.com/{$slug}.git");
+        $url = escapeshellarg('https://github.com/' . Repository::githubNameFor($slug) . '.git');
 
         $lines = ["[ -d {$destination}/.git ] || git clone --reference-if-able {$mirror} --dissociate {$url} {$destination} || exit \$?", "cd {$destination} || exit \$?"];
 
