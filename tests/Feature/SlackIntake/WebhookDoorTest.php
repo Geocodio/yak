@@ -29,7 +29,7 @@ function slackDoorPolicy(array $users = []): void
 
 it('refuses a request that Slack did not sign and starts nothing', function (Closure $forge) {
     $body = slackIntakeEvent('fix the login bug');
-    $signed = signSlackPayload($body, SLACK_INTAKE_SECRET, '1700000000');
+    $signed = signSlackPayload($body, SLACK_INTAKE_SECRET);
     [$sent, $timestamp, $signature] = $forge($body, $signed);
 
     $this->call('POST', '/webhooks/slack', content: $sent, server: array_filter([
@@ -41,12 +41,24 @@ it('refuses a request that Slack did not sign and starts nothing', function (Clo
     expect(YakTask::count())->toBe(0);
     Queue::assertNothingPushed();
 })->with([
-    'a made up signature' => [fn (string $body, array $signed) => [$body, '1700000000', 'v0=invalid']],
+    'a made up signature' => [fn (string $body, array $signed) => [$body, $signed['X-Slack-Request-Timestamp'], 'v0=invalid']],
     'no signature' => [fn (string $body, array $signed) => [$body, null, null]],
-    'another secret' => [fn (string $body, array $signed) => [$body, '1700000000', signSlackPayload($body, 'other-secret', '1700000000')['X-Slack-Signature']]],
-    'a changed body' => [fn (string $body, array $signed) => [str_replace('login', 'logout', $body), '1700000000', $signed['X-Slack-Signature']]],
-    'a changed timestamp' => [fn (string $body, array $signed) => [$body, '1700000001', $signed['X-Slack-Signature']]],
+    'another secret' => [fn (string $body, array $signed) => [$body, $signed['X-Slack-Request-Timestamp'], signSlackPayload($body, 'other-secret', $signed['X-Slack-Request-Timestamp'])['X-Slack-Signature']]],
+    'a changed body' => [fn (string $body, array $signed) => [str_replace('login', 'logout', $body), $signed['X-Slack-Request-Timestamp'], $signed['X-Slack-Signature']]],
+    'a changed timestamp' => [fn (string $body, array $signed) => [$body, (string) ($signed['X-Slack-Request-Timestamp'] + 1), $signed['X-Slack-Signature']]],
 ]);
+
+it('checks the timestamp of a request', function (int $offset, int $status) {
+    $this->freezeSecond();
+    $body = (string) json_encode(['type' => 'url_verification', 'challenge' => 'challenge_token']);
+    $signed = signSlackPayload($body, SLACK_INTAKE_SECRET, (string) (now()->getTimestamp() + $offset));
+
+    $this->call('POST', '/webhooks/slack', content: $body, server: [
+        'HTTP_X-Slack-Request-Timestamp' => $signed['X-Slack-Request-Timestamp'],
+        'HTTP_X-Slack-Signature' => $signed['X-Slack-Signature'],
+        'CONTENT_TYPE' => 'application/json',
+    ])->assertStatus($status);
+})->with([[-301, 403], [-300, 200], [300, 200], [301, 403]]);
 
 it('answers the URL verification challenge', function () {
     slackIntakePost((string) json_encode(['type' => 'url_verification', 'challenge' => 'challenge_token']))

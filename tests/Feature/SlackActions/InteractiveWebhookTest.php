@@ -82,8 +82,19 @@ it('refuses a request that Slack did not sign, and does not count it', function 
     'no signature' => fn (string $body, string $secret): array => ['CONTENT_TYPE' => 'application/x-www-form-urlencoded'],
     'another secret' => fn (string $body, string $secret): array => signSlackInteractivePayload($body, 'other-secret'),
     'a changed body' => fn (string $body, string $secret): array => signSlackInteractivePayload($body . 'x', $secret),
-    'a changed timestamp' => fn (string $body, string $secret): array => [...signSlackInteractivePayload($body, $secret), 'HTTP_X-Slack-Request-Timestamp' => '1'],
+    'a changed timestamp' => fn (string $body, string $secret): array => [...signSlackInteractivePayload($body, $secret), 'HTTP_X-Slack-Request-Timestamp' => (string) (now()->getTimestamp() + 60)],
 ]);
+
+it('checks the timestamp of a request', function (): void {
+    $body = slackActionsClickBody('yak_coowner_approve', '1');
+    $server = signSlackInteractivePayload($body, $this->secret);
+    $this->travel(6)->minutes();
+
+    slackActionsPost($body, $server)->assertForbidden();
+
+    expect(InteractivityTracker::receivedCount())->toBe(0);
+    Queue::assertNothingPushed();
+});
 
 it('does nothing for a click from a guest or from another organization', function (array $user, string $actionId): void {
     app()->instance(SenderPolicy::class, new SenderPolicy);
