@@ -98,3 +98,14 @@ test('a tap on a tab whose page already loads ahead shows the bar until that pag
     await page.clock.runFor(1_000);
     await expect(bar(page)).toHaveCount(0);
 });
+
+test('a tap on a tab whose page is already loaded ahead shows no bar', async ({ yak, page }) => {
+    await openChangelog(yak);
+    await finish(page, '/reviews', () => {});
+    await page.getByTestId('mobile-tab-reviews').click();
+    await expect(page).toHaveURL(/\/reviews$/);
+
+    await page.clock.runFor(1_000);
+    await expect(bar(page)).toHaveCount(0);
+    expect(yak.sentTo('GET', '/reviews')).toHaveLength(1);
+});
