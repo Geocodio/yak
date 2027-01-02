@@ -264,12 +264,13 @@ class Teleports
     }
 
     /**
-     * A thread made for an upload holds only repositories that Yak works in. A session that an earlier thread without
-     * limits worked in may hold private work, so no public repository becomes the primary of the new thread.
+     * The primary of a thread made for an upload is never switched off in Yak. It is the workspace only when the upload
+     * asked for that, because its folder has no repository. A session that an earlier thread without limits worked in
+     * may hold private work, so no public repository becomes the primary of the new thread.
      */
     private function assertNewThreadMayHold(?Thread $earlier, Repository $requestedPrimary, Repository $primary): void
     {
-        if ($primary->slug !== $requestedPrimary->slug && (! $primary->is_active || $primary->is_workspace)) {
+        if (! $primary->is_active || ($primary->is_workspace && ! $requestedPrimary->is_workspace)) {
             throw new TeleportError('repo_not_on_yak', "{$primary->slug} is not set up on Yak.", 422, ['repo' => $primary->slug]);
         }
 
