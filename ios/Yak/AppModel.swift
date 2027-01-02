@@ -21,6 +21,8 @@ final class AppModel {
     var over: ShellModel?
     private(set) var yaks: [Instance] = []
     private(set) var removing: Set<UUID> = []
+    /// The Yaks that said since the app started whether they have previews.
+    @ObservationIgnored private var answered: Set<UUID> = []
     /// The Yaks that no longer know this phone.
     private(set) var signedOut: Set<UUID> = []
     /// The Yak that was just paired, while the app offers its notifications.
@@ -185,11 +187,7 @@ final class AppModel {
         let pane = PaneModel(shell: shell)
         shell.onRoute = { [weak self, weak pane] route, url in
             guard let self, let pane else { return }
-            if route == .over {
-                pane.over = makeOver(url, on: yak, pane: pane)
-            } else {
-                follow(route, to: url, from: yak)
-            }
+            follow(route, to: url, from: yak, pane: pane)
         }
         shell.onMessage = { [weak self, weak pane] message in
             if message == .closeWindow { pane?.isClosed = true } else { self?.follow(message, from: yak) }
@@ -209,15 +207,20 @@ final class AppModel {
                 pane.over = nil
                 self?.showMainWindow?()
             }
-            self?.follow(route, to: url, from: yak)
+            self?.follow(route, to: url, from: yak, pane: pane)
         }
         return over
     }
 
-    private func follow(_ route: ShellLinks.Route, to url: URL, from yak: Instance) {
+    private func follow(_ route: ShellLinks.Route, to url: URL, from yak: Instance, pane: PaneModel? = nil) {
         switch route {
         case .stay, .ignore: break
-        case .otherApp: UIApplication.shared.open(url)
+        case .otherApp:
+            guard !answered.contains(yak.id), links(of: yak).previewHostSuffix == nil else {
+                UIApplication.shared.open(url)
+                return
+            }
+            Task { await askAndOpen(url, from: yak, pane: pane) }
         case .yak:
             guard case .yak(let shown) = self.route, shown.id == yak.id else {
                 Task { await open(url: url, on: yak) }
@@ -225,8 +228,33 @@ final class AppModel {
             }
             over = nil
             shell?.open(url)
-        case .over: over = makeOver(url, on: yak)
+        case .over:
+            if let pane {
+                pane.over = makeOver(url, on: yak, pane: pane)
+            } else {
+                over = makeOver(url, on: yak)
+            }
         }
+    }
+
+    /// The page can show before the Yak said where its previews are, and until then a preview looks like another site.
+    private func askAndOpen(_ url: URL, from yak: Instance, pane: PaneModel?) async {
+        await refresh(yak)
+        guard links(of: yak).isPreview(url) else {
+            await UIApplication.shared.open(url)
+            return
+        }
+        if pane == nil {
+            // The person went to another Yak while this one answered.
+            guard case .yak(let shown) = route, shown.id == yak.id else { return }
+        }
+        follow(.over, to: url, from: yak, pane: pane)
+    }
+
+    /// The links of a Yak with what its server said last.
+    private func links(of yak: Instance) -> ShellLinks {
+        let current = yaks.first { $0.id == yak.id } ?? yak
+        return ShellLinks(instanceURL: current.url, previewHostSuffix: current.previewHostSuffix)
     }
 
     private func client(for yak: Instance) async throws -> (client: APIClient, token: String)? {
@@ -275,6 +303,7 @@ final class AppModel {
         do {
             let me = try await client.send(.me())
             try await instances.update(yak.id, from: me)
+            answered.insert(yak.id)
             await updateShareSheet(for: yak, limits: ShareLimits(me.attachments), client: client)
         } catch APIFailure.unauthorized(let code) where Self.isRevoked(code) {
             _ = await revoked(yak, token: token)

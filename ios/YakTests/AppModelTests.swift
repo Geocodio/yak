@@ -37,6 +37,11 @@ struct AppModelTests {
         return model
     }
 
+    private var meWithPreviews: String {
+        PushRig.me.replacingOccurrences(
+            of: #""needsYouCount":0,"#, with: #""needsYouCount":0,"previews":{"hostSuffix":"preview.example.com"},"#)
+    }
+
     private func holdsNote(of yak: Instance) -> Bool {
         (try? files.read("\(InstanceFolders.folder(yak.id))/note")) != nil
     }
@@ -159,6 +164,32 @@ struct AppModelTests {
         model.showsSettings = false
         model.scanAgain()
         #expect(model.showsConnect)
+    }
+
+    @Test func aPreviewTappedBeforeTheYakNamedItsPreviewsOpensOverTheYak() async throws {
+        let rig = try await PushRig()
+        await rig.transport.on("GET me", status: 503, body: "{}")
+        let model = try await start(rig)
+        let shell = try #require(model.shell)
+        #expect(shell.links.previewHostSuffix == nil)
+        await rig.transport.on("GET me", status: 200, body: meWithPreviews)
+        let preview = try #require(URL(string: "https://branch.preview.example.com/"))
+        shell.onRoute(.otherApp, preview)
+        try await wait { model.over != nil }
+        #expect(model.over?.address == preview)
+    }
+
+    @Test func aPreviewTappedEarlyInAPaneWindowOpensThereAlsoWhenAnotherYakShows() async throws {
+        let rig = try await PushRig()
+        await rig.transport.on("GET me", status: 503, body: "{}")
+        let model = try await start(rig)
+        let window = try #require(PaneWindow(yak: rig.home.id, threadID: "abc12345", pane: "files"))
+        let pane = try #require(model.makePane(window))
+        await rig.transport.on("GET me", status: 200, body: meWithPreviews)
+        let preview = try #require(URL(string: "https://branch.preview.example.com/"))
+        pane.shell.onRoute(.otherApp, preview)
+        try await wait { pane.over != nil }
+        #expect(pane.over?.address == preview && model.over == nil)
     }
 
     @Test func aPaneWindowStaysOnItsThreadAndSendsTheRestToTheMainWindow() async throws {
