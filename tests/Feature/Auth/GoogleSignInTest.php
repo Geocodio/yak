@@ -5,9 +5,9 @@ use App\Policies\ClaudeAccountPolicy;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
-function fakeGoogleAccount(string $email, ?string $avatar = null): void
+function fakeGoogleAccount(string $email, ?string $avatar = null, bool $isVerified = true): void
 {
-    $account = new SocialiteUser;
+    $account = (new SocialiteUser)->setRaw(['email_verified' => $isVerified]);
     $account->map(['id' => $email, 'name' => 'Jane Doe', 'email' => $email, 'avatar' => $avatar]);
     Socialite::fake('google', $account);
 }
@@ -71,6 +71,24 @@ it('marks the address as verified at the sign-in, for a new and a known person',
 
     expect(User::query()->sole()->email_verified_at)->not->toBeNull();
 })->with(['new' => [false], 'known' => [true]]);
+
+it('leaves the address unverified when Google does not confirm it', function (): void {
+    fakeGoogleAccount('jane@example.com', isVerified: false);
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
+
+    expect(User::query()->sole()->email_verified_at)->toBeNull();
+});
+
+it('does not verify an address that replaced the one from Google during the sign-in', function (): void {
+    $user = User::factory()->unverified()->create(['email' => 'jane@example.com', 'name' => 'Old Name']);
+    User::updated(fn (User $updated) => User::query()->whereKey($updated->id)->update(['email' => 'boss@example.com']));
+    fakeGoogleAccount('jane@example.com');
+
+    $this->get(route('auth.google.callback'));
+
+    expect($user->fresh()->only(['email', 'email_verified_at']))->toBe(['email' => 'boss@example.com', 'email_verified_at' => null]);
+});
 
 it('does not make a newcomer an admin when someone came before or admins are listed by id', function (int $others, array $listed): void {
     User::factory()->count($others)->create();

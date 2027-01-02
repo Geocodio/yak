@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 
 class GoogleAuthController extends Controller
@@ -40,8 +41,10 @@ class GoogleAuthController extends Controller
             ],
         );
 
-        // Not fillable, so a mass assignment would drop it without an error.
-        $user->forceFill(['email_verified_at' => now()])->save();
+        // Matches the address again: the person can change it on their profile while this sign-in runs.
+        if ($googleUser instanceof AbstractUser && filter_var($googleUser->getRaw()['email_verified'] ?? false, FILTER_VALIDATE_BOOL)) {
+            User::query()->whereKey($user->id)->where('email', $email)->update(['email_verified_at' => now()]);
+        }
 
         if (
             $user->wasRecentlyCreated
