@@ -163,6 +163,7 @@ use App\Http\Controllers\Threads\ThreadAgentController;
 use App\Http\Controllers\Threads\ThreadAllowanceController;
 use App\Http\Controllers\Threads\ThreadApiRequestController;
 use App\Http\Controllers\Threads\ThreadApiResponseController;
+use App\Http\Controllers\Threads\ThreadBranchSyncController;
 use App\Http\Controllers\Threads\ThreadChecklistController;
 use App\Http\Controllers\Threads\ThreadCiRefreshController;
 use App\Http\Controllers\Threads\ThreadCiRerunController;
@@ -624,6 +625,7 @@ Route::middleware(['auth'])->group(function () {
         Route::post('threads/{thread}/continue-work/retry', RetryExistingWorkController::class)->name('threads.continue-work.retry');
         Route::post('threads/{thread}/continue-work/skip', SkipExistingWorkController::class)->name('threads.continue-work.skip');
         Route::post('threads/{thread}/ci/rerun', ThreadCiRerunController::class)->name('threads.ci.rerun');
+        Route::post('threads/{thread}/ci/sync-branch', ThreadBranchSyncController::class)->name('threads.ci.sync-branch');
         Route::post('threads/{thread}/settings/reset', ThreadSettingsResetController::class)->name('threads.settings.reset');
         Route::post('threads/{thread}/settings/accept', ThreadSettingsAcceptController::class)->name('threads.settings.accept');
         Route::post('threads/{thread}/usage-limit/check', ThreadUsageLimitCheckController::class)->name('threads.usage-limit.check');

@@ -19,6 +19,7 @@ import ThreadTaskActionController from './ThreadTaskActionController'
 import RetryExistingWorkController from './RetryExistingWorkController'
 import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadBranchSyncController from './ThreadBranchSyncController'
 import ThreadSettingsResetController from './ThreadSettingsResetController'
 import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadUsageLimitCheckController from './ThreadUsageLimitCheckController'
@@ -100,6 +101,7 @@ const Threads = {
     RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
     SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadBranchSyncController: Object.assign(ThreadBranchSyncController, ThreadBranchSyncController),
     ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
     ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadUsageLimitCheckController: Object.assign(ThreadUsageLimitCheckController, ThreadUsageLimitCheckController),
