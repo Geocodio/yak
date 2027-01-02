@@ -12,6 +12,7 @@ use App\Services\McpServerReader;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -56,7 +57,7 @@ class AutomationInventory
         /** @var Inventory $inventory */
         $inventory = Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($person));
 
-        return $thread === null ? $inventory : $this->openToFormerOwnersOf($thread, $this->openToEveryoneIn($thread, $inventory));
+        return $thread === null ? $inventory : $this->openToReadersOfHandedOver($thread, $this->openToEveryoneIn($thread, $inventory));
     }
 
     /**
@@ -77,16 +78,21 @@ class AutomationInventory
     }
 
     /**
-     * Who handed the conversation on can still read it, so it names only the connections and automations that they may see too.
+     * The new owner of a conversation did not choose who reads it: the earlier one did. So after a handover it names only the
+     * connections and automations that everybody who can read it may see.
      *
      * @param  Inventory  $inventory
      * @return Inventory
      */
-    private function openToFormerOwnersOf(Thread $thread, array $inventory): array
+    private function openToReadersOfHandedOver(Thread $thread, array $inventory): array
     {
         $keyOf = fn (array $automation): array => [$automation['name'], $automation['trigger'], $automation['is_active']];
 
-        foreach (User::query()->whereKey($thread->rootThread()->former_owner_ids ?? [])->get() as $person) {
+        if ($thread->rootThread()->former_owner_ids === null) {
+            return $inventory;
+        }
+
+        foreach (app(ThreadAccess::class)->peopleWhoCanSee($thread)->get() as $person) {
             $theirs = $this->for($person);
             $inventory['connections'] = array_values(array_filter($inventory['connections'], fn (array $connection): bool => in_array($connection['slug'], array_column($theirs['connections'], 'slug'), true)));
             $inventory['automations'] = array_values(array_filter($inventory['automations'], fn (array $automation): bool => in_array($keyOf($automation), array_map($keyOf, $theirs['automations']), true)));
