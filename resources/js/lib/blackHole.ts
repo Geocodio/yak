@@ -1,7 +1,7 @@
 import { ringPath, stretchFactors } from './contour.ts';
 
 /**
- * The black hole a closed thread falls into: the start screen's contour rings,
+ * The black hole a closed thread falls into: contour rings,
  * spiralling into a dark core. It plays once: the page falls in the moment the
  * person confirms and the core collapses behind it (or gives the page back when
  * the close does not start). The close itself carries on in the background.

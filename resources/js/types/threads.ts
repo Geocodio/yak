@@ -54,7 +54,9 @@ export type ThreadData = {
     canShare: boolean;
     /** Yak started the thread and nobody owns it yet; absent on any other thread. */
     canClaim?: true;
-    /** Who took on a thread that Yak started; absent while nobody did, and on a thread that a person started. */
+    /** The person may share the thread but not give it to somebody else; absent on any other thread. */
+    canAssignOwner?: false;
+    /** Who owns a thread that Yak started or that somebody handed on; absent while nobody does, and on a thread that its starter still owns. */
     ownerName?: string;
     isStarred: boolean;
     /** Until when the person snoozed the thread; absent while it is not snoozed. */
@@ -369,6 +371,14 @@ export type ThreadCiChecks = {
     fix: KnownCiFix | null;
     diagnosis: { why: string; next: string } | null;
     canRerun: boolean;
+    /** What a sync merges in: the base of the pull request, else the default branch. */
+    baseBranch: string;
+    /** How many commits of the base branch the branch misses; null when GitHub did not say or nothing failed. */
+    behindBy: number | null;
+    /** The base branch was just merged in, and CI did not start on the merge commit yet. */
+    isSynced: boolean;
+    /** The open pull request whose conflicts Yak can resolve. */
+    conflictFix: { rowId: number; isUnderWay: boolean } | null;
 };
 
 /** What the viewer may do with the thread; mirrors `ThreadCardsData`. Every flag is false for a viewer who cannot drive the thread. */

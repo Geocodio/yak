@@ -76,7 +76,7 @@ All queues use Redis. The workers run inside the container under cbox-init, the 
 | `yak-render` | `yak-render-worker` | 1 | 900s | 2 | Walkthrough video renders, and copies of sandbox templates to runner servers. |
 | `yak-deployments` | `yak-deployments-worker` | 2 | 900s | 3 | Branch deployments: build, wake, rebuild, destroy. Sleep and removal of running copies. Deletes of old template copies on runner servers. |
 | `yak-scripts` | `yak-scripts-worker` | 1 | 900s | 1 | Script steps of automations: a sandbox, the script, its removal. The stop window lets a running script finish. |
-| `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), skill installs, Claude account checks. |
+| `yak-interactive` | `yak-interactive-worker` | 4 | 900s | 1 | Work a person waits on: preparing a message's turn, thread and repository actions (close, delete, open PR, arm approvals), reading what people said on a pull request, skill installs, Claude account checks. |
 | `yak-ask` | `yak-ask-worker` | 6 | 900s | 1 | Private conversations (Ask Yak): handing over questions, and the sandboxes and connection calls they need. Apart from `yak-interactive`, so a long command there never holds up a thread. |
 | `yak-poll` | `yak-poll-worker` | 1 | 600s | 1 | Polling GitHub for PR reactions. |
 | `yak-api-requests` | `yak-api-requests-worker` | 4 | 360s | 1 | API requests sent from a thread. |
@@ -106,7 +106,7 @@ Threads run on a [runner server](setup.md#add-a-sandbox-server) after an admin t
 
 ### Where a thread runs
 
-A new sandbox goes to the least full server that may take it. A runner may take it when all of these hold:
+A new sandbox goes to the least full server that may take it. How full a server is comes from the highest of three values: used places, CPU load and used memory. Admins see each choice and its numbers under **Thread routing** on **System > Servers**. A runner may take it when all of these hold:
 
 - **Threads** is on and the server is not draining.
 - It answers, its Incus is not paused, and its sandbox disk is below the pool watermark.
@@ -194,6 +194,8 @@ UPDATE threads SET blocked_reason = NULL, blocked_at = NULL WHERE blocked_reason
 | `yak:reap-lost-pending` | every 5 minutes | Re-dispatch Pending tasks whose queued job vanished. |
 | `yak:check-stack-usage` | every 5 minutes | Alert the owner of a stack that crossed its turn, hour or sub-thread mark. |
 | `review-copies:sweep` | every minute | Put idle running copies of reviewers to sleep, remove unused ones, start the ones that wait for a place, and fail starts whose job was lost. |
+| `review-builds:sweep` | every minute | Start the saved builds that wait for a place, remove old ones, and fail builds whose job was lost. |
+| `review-builds:nightly` | daily at 03:00 | Build the default branch of every repository that had a review in the last 7 days. See [Saved builds](previews.md#saved-builds). |
 | `deployments:watchdog-stuck` | every 10 minutes | Recover deployments stuck while starting or destroying. |
 | `yak:timeout-ci` | every 15 minutes | Advance or fail tasks stuck awaiting CI past `YAK_CI_TIMEOUT_MINUTES` (30). Look again at branches that wait for the default branch to pass, and end a wait after 24 hours. |
 | `yak:healthcheck --exit-zero` | every 15 minutes | Run the health checks and alert Slack on failure. Exits 0 so a failing check is not also reported as a failed scheduled command. |
@@ -207,7 +209,7 @@ UPDATE threads SET blocked_reason = NULL, blocked_at = NULL WHERE blocked_reason
 | `yak:dataset-updates` | every minute | Queue the next step for each dataset that is due, has an update running, or has a data sandbox left to delete. |
 | `yak:dataset-sweep` | hourly | Release dataset clones of vanished containers, delete unused old snapshots. |
 | `yak:ssh-sweep` | hourly | Refresh cached GitHub keys, drop expired terminal keys. |
-| `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:gc-template-snapshots`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, template snapshot cleanup, open PR backfill. |
+| `poll-pr-reactions`, `deployments:sweep-expired`, `deployments:backfill-open-prs` | hourly | Jobs: PR reactions, expired deployments, open PR backfill. |
 | `yak:prune-session-store` | daily | Delete session files of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-thread-events` | daily | Delete the stored realtime events of threads closed longer than `YAK_THREADS_SESSION_RETENTION_DAYS` ago. |
 | `yak:prune-step-images` | daily | Delete kept images of steps older than `YAK_THREADS_STEP_IMAGE_RETENTION_DAYS`, in open threads too. |

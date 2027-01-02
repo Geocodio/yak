@@ -94,6 +94,30 @@ it('does not show a shared view that filters on a repository the viewer cannot o
         ->and(ThreadListView::listFor(User::factory()->create()))->toBe([]);
 });
 
+it('answers for a view the same way in the list and on its own routes', function () {
+    $repository = Repository::factory()->create(['slug' => 'acme/docs']);
+    askGitHubWhoOpensRepositories();
+    $maker = User::factory()->create();
+    $reader = User::factory()->create();
+    letOpen($repository, RepositoryPermission::Read, $maker, $reader);
+    $view = ThreadListView::factory()->shared()->for($maker)->create(['name' => 'Docs', 'repos' => ['acme/docs']]);
+
+    $this->actingAs(User::factory()->create());
+    $this->patch(route('threads.views.update', $view), ['name' => 'New'])->assertNotFound();
+    $this->post(route('threads.views.hidden', $view))->assertNotFound();
+    $this->delete(route('threads.views.destroy', $view))->assertNotFound();
+    expect($view->fresh()?->name)->toBe('Docs')
+        ->and($view->hiddenBy()->count())->toBe(0);
+
+    $this->actingAs($reader->refresh());
+    $this->patch(route('threads.views.update', $view), ['name' => 'New'])->assertRedirect();
+    $this->post(route('threads.views.hidden', $view))->assertRedirect();
+    expect($view->fresh()->name)->toBe('New')
+        ->and($view->hiddenBy()->count())->toBe(1);
+    $this->delete(route('threads.views.destroy', $view))->assertRedirect();
+    expect($view->fresh())->toBeNull();
+});
+
 it('keeps the shared views of a deleted account and removes its own ones', function () {
     $maker = User::factory()->create(['password' => 'password']);
     $shared = ThreadListView::factory()->shared()->for($maker)->create();

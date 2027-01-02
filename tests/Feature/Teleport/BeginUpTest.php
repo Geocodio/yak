@@ -333,6 +333,16 @@ it('does not put an upload of a public repository into a private primary that Ya
     'the workspace' => [Repository::WORKSPACE_SLUG, []],
 ]);
 
+it('starts no thread in a repository that is switched off', function () {
+    Repository::query()->where('slug', 'acme/widgets')->update(['is_active' => false]);
+
+    $this->postJson('/api/cli/v1/teleports', beginPayload(), cliHeaders($this->token))
+        ->assertStatus(422)->assertJsonPath('error', 'repo_not_on_yak')->assertJsonPath('details.repo', 'acme/widgets');
+
+    expect(Thread::withoutGlobalScopes()->count())->toBe(0)
+        ->and(Teleport::query()->count())->toBe(0);
+});
+
 it('adds to a thread only the repositories that may work in it', function (array $thread, array $repos, string $message) {
     Repository::factory()->create(['slug' => 'acme/lib', 'github_full_name' => 'acme/lib']);
     Repository::factory()->public()->create(['slug' => 'acme/open', 'github_full_name' => 'acme/open']);

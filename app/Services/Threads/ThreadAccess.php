@@ -110,6 +110,18 @@ class ThreadAccess
         return $root->owner_user_id === null && $root->created_by_user_id === null && $this->canShare($user, $root);
     }
 
+    /**
+     * Handing the thread to somebody else: its owner, or its starter while no owner is stored. Anybody who can share a
+     * team thread may do it for one that belongs to nobody.
+     */
+    public function canAssignOwner(?User $user, Thread $thread): bool
+    {
+        $root = $thread->rootThread();
+        $ownerId = $root->owner_user_id ?? $root->created_by_user_id;
+
+        return $ownerId === null ? $this->canShare($user, $root) : $user?->id === $ownerId && $this->canSee($user, $root);
+    }
+
     public function isOwner(?User $user, Thread $thread): bool
     {
         return $user !== null && $thread->effectiveOwnerUserId() === $user->id;

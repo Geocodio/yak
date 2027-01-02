@@ -49,7 +49,10 @@ A message you send goes first: Yak finishes the fix it is on, does what you aske
 | **Paused at the usage limit** | The Claude account reached its limit | **Continue**, after the reset |
 | **N to fix** | Yak cannot start. The status says why, such as *Waits for a Claude account* | Remove the cause; Yak then goes on |
 | **Yak could not finish its check** | The check stopped before it finished | **Retry** |
-| A reply waits for you | Yak wants to tell a teammate that it will not fix something | Post or change the reply |
+| A reply waits for you | A teammate asked a question, or Yak does not want to make a change they asked for | Read the answer, change it if you want, and press **Send as you** |
+| **Two people want different things** | Two teammates ask for the opposite on the same lines | Choose whose way it is and say why |
+| **A comment from outside** | Somebody who may not start Yak wrote on the pull request. Yak does nothing with it | **Let Yak fix it**, **Reply** or **Leave it** |
+| Yak is not sure what a teammate wants | The comment can be a request or only a remark | **Let Yak fix it**, **Reply** or **Don't fix it** |
 | **Ready to merge** | Yak checked it, CI passed, approvals are in | **Merge**. Yak merges only when a person asks |
 
 Yak fixes every new must-fix and should-fix finding by itself, also in a later round. When a fix did not work, the next one starts from what the first one missed. After 8 rounds Yak stops, so the fixing never goes on without end. The rounds count from the last time a person answered or pressed **Keep fixing** or **Try again**, a teammate submitted a new review, or a check found nothing. A message in the thread does not restart them. A check after the first one reads the new commits and the code around them, not the whole pull request again. When you answer some questions, the others stay open. A question closes when Yak fixes its finding. When a sub-thread asks, **Answer** on the main thread opens the sub-thread. Without a thread, Yak checks the pull request when it opens and leaves the fixes to you: start a thread from its review page, or reply to a finding with `/yak`.
@@ -209,23 +212,28 @@ If you customized the check prompt, keep the Risk signals section from the defau
 
 For a pull request a thread holds:
 
-- A review that a teammate submits joins the items Yak fixes. A review or comment that starts with `/yak` acts directly, except `/yak check`, which asks for a check.
+- What teammates write joins the items of the thread: reviews, comments on a line, the text of an approval and comments on the pull request itself. A review or comment that starts with `/yak` acts directly, except `/yak check`, which asks for a check.
 - Yak checks new commits once the thread has been quiet for 10 minutes. For every pull request, no automatic check (quiet period, all threads resolved, GitHub's re-request) retries one whose last run stopped; `/yak check` and **Re-run check** still do.
 - Yak resolves its own review threads once they no longer apply: a fix a later check confirms, a finding it withdraws (after a short retraction), one the deep check refutes, and one answered "won't fix" (after the reply). Threads of findings still outstanding or untouched stay open. A failed resolve is logged and never stops the check.
 - A later check confirms fixes that Yak already replied to without replying again. It replies only when its verdict differs.
+- When GitHub refuses a reply on an earlier finding, the next check sends it, and resolves the thread if the finding is closed.
 - Should-fix findings and nits answered "won't fix" count as closed for approval. A must-fix answered "won't fix" still holds the approval for a person. Findings answered "won't fix" stay out of the prompt until their lines change.
 - Yak approves a pull request a person opened when its own commits there are only review fixes from this loop. A fix that the pull request's own author asked for, and any other commit by Yak, needs a person's approval.
 - A deep check of an older commit that has not started is cancelled when a newer round starts; what it proved reaches the new round as hints.
 
 ### The check in a thread
 
-The header, the bar above the message box and the **Feedback** tab show the same status in the same words. [What Runs By Itself And What Needs You](#what-runs-by-itself-and-what-needs-you) lists when each step starts.
+The header, the bar above the message box and the **Feedback** tab show where the pull request stands. [What Runs By Itself And What Needs You](#what-runs-by-itself-and-what-needs-you) lists when each step starts.
 
 - **Fix turns.** Yak fixes the open items in a turn of its own, which shows in the conversation as a Yak check with its round. A turn fixes every item it can settle from the code, the findings and the thread, pushes, replies and starts the next check. A walkthrough that is due waits until the check is done.
-- **Feedback tab.** It shows one pull request at a time: the status, an open question, then the items. Each item shows its state, its code, the fix and the GitHub discussion. **Fix it**, **Don't fix**, **Try again** and **Revert** act at once, and **Undo** takes back a press that Yak has not started on.
+- **Feedback tab.** One sentence on top says what must still happen before the merge, with at most one button. Below it is a part for each person, the newest review first, and then what Yak found. Each comment says where it stands in words. It opens in place with its code and its discussion. The filters show one person, Yak or CI. With several pull requests, the tab shows one at a time. The tab in the header shows the picture of the person who waits and the number of open comments. For what Yak found, **Fix it**, **Don't fix**, **Try again** and **Revert** act at once, and **Undo** takes back a press that Yak has not started on.
 - **Choices.** When Yak picks between real alternatives, the item shows what it picked, why, and the other options. One click switches.
 - **Questions.** A question shows what Yak found, the options, the one it recommends, and the screenshots, diagrams or sample output that help to answer. Send each answer on its own. The others stay open, and the other fixes go on. An answer in your own words is sent as your message.
-- **Teammates.** Yak replies with the commit that fixed their comment and asks for another look. A reply that says no waits for a person to post it.
+- **Teammates in the conversation.** A review shows in the conversation as one entry with the person's own words and up to three of the comments. A comment on the pull request has an entry too. So do a commit that fixed what somebody asked, and a press on **Ask to look again**.
+- **Requests, questions and remarks.** Yak starts on a clear request by itself and replies with the commit that fixed it. For a question it writes an answer that waits until a person sends it. A remark, such as "Nice test!", needs nothing. When Yak is not sure, it asks you.
+- **Replies as yourself.** A reply that you send from the thread goes out under your own GitHub name. Without a connected GitHub account the tab offers to connect one and keeps your text. Yak never posts your words under its own name instead. When GitHub refuses a reply, your text stays and you can try again or copy it. While a reply is on its way, Yak refuses another one to the same comment and says so.
+- **Another look.** When everything a person asked for is fixed or answered, **Ask to look again** asks them on GitHub. Yak never asks by itself.
+- **People from outside.** What somebody writes who may not start Yak is marked **From outside**. It reaches Claude only after a person who may start Yak presses **Let Yak fix it**, and then only the text they saw.
 - **Who may press.** Anyone who can drive the thread. A guest thread shows it read-only. A main thread covers the pull requests of its sub-threads too.
 - **Several threads.** When more than one thread holds the pull request, Yak fixes it in one of them. The others show the same status, read-only.
 - **Public repositories.** Yak's own replies have a fixed text, such as "Fixed in 1a2b3c4.", so nothing from a private place can reach them.

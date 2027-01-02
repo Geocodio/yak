@@ -38,8 +38,16 @@ class StoreThreadRequest extends FormRequest
             'repositories' => ['nullable', 'array', 'max:10'],
             'repositories.*.repo' => ['required', 'string', 'max:255', 'distinct', 'different:repo'],
             'repositories.*.role' => ['required', Rule::in([RepositoryRole::Changes->value, RepositoryRole::Context->value])],
-            // The ticket says what to do, so the person need not add anything.
-            'description' => [...($this->filled('linear_issue') ? ['nullable'] : ['required', 'min:3']), 'string', 'max:10000'],
+            // A ticket says what to do, and a change on a pull request has a default request, so the person need not add anything.
+            'description' => [
+                ...match (true) {
+                    $this->filled('linear_issue') => ['nullable'],
+                    $this->filled('pull_request') && $this->input('mode') === 'fix' => ['nullable', 'min:3'],
+                    default => ['required', 'min:3'],
+                },
+                'string',
+                'max:10000',
+            ],
             // A ticket of the person's own list. StoreThreadController checks it.
             'linear_issue' => ['nullable', 'string', 'regex:/^[A-Z][A-Z0-9]*-\d+$/'],
             'claude_account_id' => ['nullable', 'integer'],

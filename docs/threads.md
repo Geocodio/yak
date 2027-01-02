@@ -30,6 +30,7 @@ The thread opens as soon as you start it. The first start takes longer with extr
 To work on something that is already open on GitHub, select **New branch** next to the primary repository and pick a pull request or branch. You can also paste the link of a pull request into the description. The start screen lists your own open pull requests below the form, if your GitHub account is linked.
 
 - The pull request belongs to the thread from the start. Yak waits for its CI, fixes what fails and answers its reviews.
+- The description is optional for a **Change** on a pull request. Without one, Yak fixes failed CI and addresses the open feedback. When there is nothing to fix, Yak changes nothing and tells you where the pull request stands.
 - Yak only adds commits to the branch. It never force-pushes to it, renames it or deletes it.
 - A branch without a pull request gets one after the first turn.
 - **Research** reads the branch, changes nothing and does not answer reviews.
@@ -139,9 +140,17 @@ You can also get a push alert for these (see [Notifications](notifications.md)).
 
 A thread that Yak starts by itself, for example from an automation, has no owner. Threads for errors are [in Observations](#errors-yak-works-on) instead. When such a thread waits for a person, everybody on the team sees it in **Mine**, in the group **Without an owner** at the end of the list. It waits for a person when it asks a question, failed, has a pull request to review or is finished. Threads that still work and Yak's own PR checks are not in the group, and a thread where Yak finds nothing to do closes by itself (see [When a thread closes](#when-a-thread-closes)). A thread that is quiet for longer than your "collecting dust" setting leaves the group, unless it asks a question. The group looks at the 100 newest threads without an owner.
 
-Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started names its owner in the header.
+Select **Claim** on the row or in the header of the thread to become its owner. The thread then moves to your own groups, asks you from then on, and leaves the group for everybody else. Your first message in the thread does the same. The number on the Threads icon counts a thread only after you claim it. A thread that Yak started, or that somebody handed on, names its owner in the header.
 
 To find every thread without an owner, also the ones that wait for nobody, open **Everyone** and pick **No owner** under **Filter** in the menu of the title.
+
+### Give a thread to somebody else
+
+The owner of a thread can hand it to a teammate: choose **Change owner** in the **…** menu of the header. Anybody can do it for a team thread without an owner. The list holds who can open the thread's repositories on GitHub.
+
+The thread and its sub-threads move to the new owner's **Mine** and leave yours. From then on Yak asks the new owner and tells them when a turn ends, also for what you asked. The awake sandboxes count for them, and a pull request that opens later is assigned to them on GitHub. An open pull request can keep its assignee, so check that one on GitHub. You stay the person who started the thread, and its Claude account does not change. You keep access to a private thread, as a person it is shared with; the new owner can take that away.
+
+To hand over many threads at once, ask Yak in a thread or Claude Code on your computer, for example "make Jane the owner of the threads I started in the last two hours". Claude finds them with `find_threads` and changes up to 50 in one call of `assign_thread_owner`.
 
 ### Errors Yak works on
 
@@ -282,7 +291,7 @@ The header shows the title, the status and who can see the thread: **Only you**,
 Panels sit in two places.
 
 - The right sidebar has **Environment**, **Stack**, **Changes**, **PRs** and **Details**.
-- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Feedback** with the first check or review. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
+- The dock opens beside the conversation. **Preview** and **Terminal** always have a tab in the header. **Files** gets its tab with the first changed file, and **Feedback** with the first check, the first review or the first comment of a person. **Subagents** and the views without a tab open from the **…** menu, and have a tab until you close them.
 
 Drag the line between the conversation and the open view to share out the room. With the keyboard, move the focus to the line and use the left and right arrow keys. Double-click the line to go back to 380 px. This browser remembers the width, for every thread and idea. `Esc` during a drag puts the line back. The conversation keeps at least 320 px and the view at least 400 px. In a smaller window the conversation gives way first, and your width comes back when there is room. Where even both minimums do not fit, such as at 900 px beside the thread list, the two share the room.
 
@@ -478,7 +487,7 @@ Nothing starts a paused or held merge again by itself. Only a person's choice do
 
 #### Notifications
 
-Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages. A merge sends a push. For a private thread that read a connection with sensitive data, the push and the email name nothing from the thread.
+Each pause, hold, failure and expiry, and "ready to merge", goes to the person who armed the merge as a push, and as a Slack direct message, or an email when they have no Slack direct messages or Slack does not take the message. A merge sends a push. For a private thread that read a connection with sensitive data, the push and the email name nothing from the thread.
 
 #### How Yak notices
 

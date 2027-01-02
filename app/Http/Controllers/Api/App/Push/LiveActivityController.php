@@ -17,24 +17,24 @@ use Throwable;
 class LiveActivityController extends Controller
 {
     /**
-     * Replaces the set of threads this phone shows a Live Activity for. Ids the device's user cannot see are dropped, so every input answers 204.
+     * Replaces the set of threads this phone shows a Live Activity for. Ids the device's user cannot see add nothing, so every input answers 204.
      */
     public function update(UpdateLiveActivitiesRequest $request, ThreadAccess $access): Response
     {
         $device = AuthenticateDevice::device($request);
         $user = $device->user;
 
-        $threadIds = Thread::query()->withoutGlobalScopes()
-            ->whereIn('public_id', $request->validated('threads'))
-            ->get()
+        $reported = Thread::query()->withoutGlobalScopes()->whereIn('public_id', $request->validated('threads'))->get();
+        $threadIds = $reported
             ->filter(fn (Thread $thread): bool => $access->canSee($user, $thread))
             ->pluck('id');
 
-        ShortLockWait::transaction(function () use ($device, $threadIds): void {
+        ShortLockWait::transaction(function () use ($device, $reported, $threadIds): void {
             // The device row serializes concurrent reports from one phone.
             Device::query()->whereKey($device->id)->lockForUpdate()->first();
 
-            DeviceLiveActivity::query()->where('device_id', $device->id)->whereNotIn('thread_id', $threadIds)->delete();
+            // The phone still shows a reported thread that its person can no longer see. That row stays, so the next update ends it.
+            DeviceLiveActivity::query()->where('device_id', $device->id)->whereNotIn('thread_id', $reported->pluck('id'))->delete();
 
             // Rows the server started for the same thread keep their source and started_at: a duplicate is skipped, not an error.
             DeviceLiveActivity::query()->insertOrIgnore($threadIds->map(fn (int $threadId): array => [

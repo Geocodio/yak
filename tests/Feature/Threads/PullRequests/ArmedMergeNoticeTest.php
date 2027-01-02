@@ -9,6 +9,7 @@ use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\PullRequests\ArmedMergeNotice;
 use App\Services\Threads\ThreadNotificationGuard;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
@@ -39,7 +40,8 @@ function sendMergeNotice(ArmedMerge $armed, ?ThreadPush $push = null, ?string $s
 
 beforeEach(function () {
     config(['yak.channels.slack.bot_token' => 'xoxb-test']);
-    Http::fake(['slack.com/*' => Http::response(['ok' => true])]);
+    $this->slackAnswer = fn () => Http::response(['ok' => true]);
+    Http::fake(['slack.com/*' => fn () => ($this->slackAnswer)()]);
     Mail::fake();
 });
 
@@ -108,6 +110,19 @@ it('emails when there is no Slack direct message to send', function (bool $isEna
     'messages off' => [false, 'xoxb-test', 'U1'],
     'no bot token' => [true, '', 'U1'],
     'not found in Slack' => [true, 'xoxb-test', null],
+]);
+
+it('logs a Slack message that does not arrive, and emails instead', function (Closure $answer, ?string $error) {
+    $this->slackAnswer = $answer;
+    Log::shouldReceive('channel')->with('yak')->once()->andReturnSelf();
+    Log::shouldReceive('warning')->once()->with('Armed merge notice Slack message was not delivered', ['armed_merge_id' => 5, 'error' => $error]);
+    expectMergeMail('A merge you asked Yak for needs you.', 'Yak did not merge yet');
+
+    sendMergeNotice(mergeNoticeArmed(), hides: true);
+})->with([
+    'refused' => [fn () => Http::response(['ok' => false, 'error' => 'channel_not_found']), 'channel_not_found'],
+    'no usable answer' => [fn () => Http::response('', 503), null],
+    'not reached' => [fn () => throw new ConnectionException('Slack is down'), 'Slack is down'],
 ]);
 
 it('names nothing from a thread that hides its content, and has its own subject when ready', function (string $state, ?string $reason, bool $hides, string $text, string $subject) {

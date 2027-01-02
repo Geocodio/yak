@@ -44,6 +44,8 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
     const list = useRef<HTMLElement>(null);
     const search = useRef<HTMLInputElement>(null);
     const trailing = trailingFigures(props.operationsPanel);
+    const needsYou = props.automationCount ?? 0;
+    const automations: Trailing | undefined = needsYou > 0 ? { text: `${formatCount(needsYou)} ${needsYou === 1 ? 'needs' : 'need'} you`, className: 'text-warn' } : undefined;
     const suggestions = props.operationsPanel?.tuningSuggestions ?? 0;
     const sections = settingsSectionsFor(props.auth.user?.isAdmin ?? false);
     const isSearching = query.trim() !== '';
@@ -176,7 +178,7 @@ export function SettingsPanel({ touch = false, onNavigate, onCollapse }: { touch
                                     <Link key={page} href={href} onClick={onNavigate} aria-current={railPageForUrl(url) === page ? 'page' : undefined} className={rowClass(true, railPageForUrl(url) === page)}>
                                         <Icon size={18} />
                                         <span className="flex-1">{label}</span>
-                                        <Figure trailing={page === 'observations' ? trailing.observations : undefined} />
+                                        <Figure trailing={page === 'observations' ? trailing.observations : page === 'automations' ? automations : undefined} />
                                     </Link>
                                 ))}
                             </div>

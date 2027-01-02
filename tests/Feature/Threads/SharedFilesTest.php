@@ -22,6 +22,7 @@ use App\Services\PullRequestBodySections;
 use App\Services\PullRequestBodyUpdater;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\ThreadArtifacts;
+use App\Services\Threads\ThreadShowChanged;
 use App\YakPromptBuilder;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
@@ -269,7 +270,10 @@ describe('team share toggle', function () {
     });
 
     it('lets the owner of a private thread share a file with the team and take it back', function () {
+        $before = ThreadShowChanged::key($this->thread->id);
         $this->actingAs($this->owner)->putJson($this->url, ['shared' => true])->assertOk()->assertJson(['sharedWithTeam' => true]);
+        // Another key makes the other open pages read the file again.
+        expect(ThreadShowChanged::key($this->thread->id))->not->toBe($before);
         expect($this->file->fresh()->shared_with_team)->toBeTrue()
             ->and($this->file->fresh()->shared_at)->not->toBeNull();
 

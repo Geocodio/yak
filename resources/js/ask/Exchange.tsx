@@ -11,7 +11,7 @@ import { claudeAccounts } from '@/routes/settings';
 import { renderStreamingMarkdown } from '@/threads/streaming/streamingMarkdown';
 import type { AskMessage, AskPicture, AskSetup, StartedThread } from '@/types/ask';
 import type { AttachmentData, MediaItem } from '@/types/tasks';
-import { Trail } from './AskLandscape';
+import { Trail } from './Trail';
 import { askAgain, closeDraft, dropUnsent, editWork, openDraft, putWorkAway, sendAgain, startThread, stopQuestion, writeAgain, type ThreadDraft, type Unsent } from './askStore';
 import { answerParts } from './askText';
 import { isCalm, SOFT_SPRING } from './motion';

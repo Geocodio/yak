@@ -3,58 +3,44 @@
 use App\Models\Automation;
 use App\Models\AutomationRun;
 use App\Models\DigestPreference;
+use App\Models\TaskRun;
 use App\Models\Thread;
-use App\Models\ThreadEvent;
 use App\Models\User;
+use App\Models\YakTask;
+use App\Services\Automations\AutomationDigest;
 use App\Services\Automations\AutomationNotice;
-use App\Services\Threads\ThreadStarter;
-use App\Services\Threads\ThreadWaits;
-use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\Queue;
 
 require_once __DIR__ . '/../BuiltIns/cases.php';
 
-it('sends each person their digest once a day', function (): void {
+it('sends each person who chose Slack or email their digest once a day', function (): void {
     builtInsAreaCases($this, [
-        'holds the digest of the day in a private thread, sends it once and runs no agent turn' => [function (string $channel): void {
-            Queue::fake();
-            Mail::shouldReceive('raw')->never();
+        'sends it once and makes no thread' => [function (string $channel): void {
             DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => $channel]);
-            $this->mock(ThreadStarter::class)->shouldReceive('start')->never();
+            AutomationRun::factory()->create(['automation_id' => $this->automation->id, 'state' => 'failed']);
+            AutomationRun::factory()->quiet()->count(2)->create(['automation_id' => $this->automation->id]);
             $sent = [];
-            $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->andReturnUsing(function (User $person, string $summary, ?Thread $thread, string $by) use (&$sent): void {
-                $sent = [$person->id, $summary, $thread?->id, $by];
+            $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->once()->andReturnUsing(function (User $person, string $text, string $by) use (&$sent): void {
+                $sent = [$person->id, $text, $by];
             });
 
             $this->artisan('automations:send-digests')->assertSuccessful();
             $this->artisan('automations:send-digests')->assertSuccessful();
 
-            $thread = Thread::query()->sole();
-            expect($sent[0])->toBe($this->person->id)
-                ->and($sent[1])->toStartWith('Your automations: nothing needs you, 1 happened. ')->toContain('automations-digest/open')->toContain('signature=')
-                ->and($sent[2])->toBe($thread->id)
-                ->and($sent[3])->toBe($channel)
+            expect($sent)->toBe([$this->person->id, implode("\n", [
+                'Your automations: nothing needs you, 1 happened. ' . route('automations.index'),
+                '', 'Failed runs', '- Weekly look: 1',
+                '', 'Quiet runs', '- Weekly look: 2',
+            ]), $channel])
                 ->and(DigestPreference::query()->sole()->last_sent_on->toDateString())->toBe(now()->toDateString())
-                ->and($thread->isPrivate())->toBeTrue()
-                ->and($thread->owner_user_id)->toBe($this->person->id)
-                ->and($thread->isWorkspaceOnly())->toBeTrue()
-                ->and(ThreadWaits::for(collect([$thread]), $this->person)[$thread->id])->toBeNull()
-                ->and(ThreadEvent::query()->where('thread_id', $thread->id)->where('type', 'entry')->sole()->payload['blocks'][0]['text'])->toContain('Invites rose by a fifth')->toContain('## What happened');
-            Queue::assertNothingPushed();
-        }, ['email' => ['email'], 'Yak' => ['yak']]],
+                ->and(Thread::query()->count())->toBe(0);
+        }, ['email' => ['email'], 'Slack' => ['slack']]],
 
-        'opens the digest thread for its owner only' => [function (): void {
-            DigestPreference::factory()->create(['user_id' => $this->person->id]);
-            $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest');
-            $this->artisan('automations:send-digests')->assertSuccessful();
-            $thread = Thread::query()->sole();
+        'says how many things need the person' => [function (int $needs, string $words): void {
+            expect(app(AutomationDigest::class)->text(['needsYou' => $needs, 'happened' => 0, 'failed' => [], 'quiet' => [], 'dropped' => []]))->toBe("Your automations: {$words}, 0 happened. " . route('automations.index'));
+        }, ['one' => [1, '1 thing needs you'], 'two' => [2, '2 things need you']]],
 
-            $this->withoutVite()->actingAs($this->person)->get(route('threads.show', $thread))->assertOk();
-            $this->actingAs(User::factory()->create())->get(route('threads.show', $thread))->assertForbidden();
-        }],
-
-        'sends nothing before the time of the person, to a person who turned it off or for a quiet day' => [function (string $sendAt, bool $isEnabled, bool $hasNews): void {
-            DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => $sendAt, 'timezone' => 'UTC', 'is_enabled' => $isEnabled]);
+        'sends nothing before the time, to a person who did not choose a channel or turned it off, or for a quiet day' => [function (array $preference, bool $hasNews): void {
+            DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => '08:00', 'timezone' => 'UTC', 'channel' => 'email', ...$preference]);
 
             if (! $hasNews) {
                 AutomationRun::query()->delete();
@@ -63,16 +49,15 @@ it('sends each person their digest once a day', function (): void {
             $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->never();
 
             $this->artisan('automations:send-digests')->assertSuccessful();
-
-            expect(Thread::query()->count())->toBe(0);
         }, [
-            'one minute early' => ['08:01', true, true],
-            'turned off' => ['08:00', false, true],
-            'a quiet day' => ['08:00', true, false],
+            'one minute early' => [['send_at' => '08:01'], true],
+            'no channel chosen' => [['channel' => 'yak'], true],
+            'turned off' => [['is_enabled' => false], true],
+            'a quiet day' => [[], false],
         ]],
 
         'reads the time in the timezone of the person and sends again the next day' => [function (): void {
-            DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => now('Europe/Paris')->format('H:i'), 'timezone' => 'Europe/Paris']);
+            DigestPreference::factory()->create(['user_id' => $this->person->id, 'send_at' => now('Europe/Paris')->format('H:i'), 'timezone' => 'Europe/Paris', 'channel' => 'email']);
             $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->twice();
 
             $this->artisan('automations:send-digests')->assertSuccessful();
@@ -82,20 +67,39 @@ it('sends each person their digest once a day', function (): void {
             $this->artisan('automations:send-digests')->assertSuccessful();
         }],
 
-        'gives everybody with a say the default preference and goes on when one digest fails' => [function (): void {
+        'sends nothing to a person without a preference and goes on when one digest fails' => [function (): void {
             $other = User::factory()->create();
-            $this->automation->update(['tell_user_ids' => [$this->person->id, $other->id]]);
+            $this->automation->update(['tell_user_ids' => [$this->person->id, $other->id, User::factory()->create()->id]]);
+            DigestPreference::factory()->create(['user_id' => $this->person->id, 'channel' => 'email']);
+            DigestPreference::factory()->create(['user_id' => $other->id, 'channel' => 'slack']);
             $this->mock(AutomationNotice::class)->shouldReceive('deliverDigest')->twice()->andThrow(new RuntimeException('down'));
 
             $this->artisan('automations:send-digests')->assertSuccessful();
-
-            expect(DigestPreference::query()->pluck('user_id')->all())->toEqualCanonicalizing([$this->person->id, $other->id])
-                ->and(DigestPreference::query()->first())->send_at->toBe('08:00')->channel->toBe('yak')->is_enabled->toBeTrue();
         }],
     ], function (): void {
         $this->person = User::factory()->create(['direct_messages_enabled' => false]);
-        $this->automation = Automation::factory()->active()->create(['created_by_user_id' => $this->person->id, 'tell_user_ids' => [$this->person->id]]);
+        $this->automation = Automation::factory()->active()->create(['name' => 'Weekly look', 'created_by_user_id' => $this->person->id, 'tell_user_ids' => [$this->person->id]]);
         AutomationRun::factory()->result()->create(['automation_id' => $this->automation->id]);
         $this->travelTo(now()->setTime(8, 0));
     });
+});
+
+it('closes the threads that held a digest, but not one that a person wrote in', function (): void {
+    $threadWith = function (string $source, int $turns): Thread {
+        $thread = Thread::factory()->create();
+        $task = YakTask::factory()->create(['thread_id' => $thread->id, 'source' => $source]);
+        TaskRun::factory()->count($turns)->sequence(fn ($sequence): array => ['attempt_number' => $sequence->index + 1])->create(['yak_task_id' => $task->id, 'thread_id' => $thread->id]);
+
+        return $thread;
+    };
+    $digest = $threadWith('automation_digest', 1);
+    $answered = $threadWith('automation_digest', 2);
+    $other = $threadWith('dashboard', 1);
+
+    (require database_path('migrations/2027_02_01_000004_close_the_threads_of_automation_digests.php'))->up();
+
+    expect($digest->refresh()->isOpen())->toBeFalse()
+        ->and($digest->closed_at)->not->toBeNull()
+        ->and($answered->refresh()->isOpen())->toBeTrue()
+        ->and($other->refresh()->isOpen())->toBeTrue();
 });

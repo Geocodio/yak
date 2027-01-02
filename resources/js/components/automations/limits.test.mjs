@@ -35,5 +35,5 @@ test('a digest time is a clock time and the channels match the server', () => {
     assert.equal(isClockTime('08:30'), true);
     assert.equal(isClockTime('24:00'), false);
     assert.equal(isClockTime('8:30'), false);
-    assert.deepEqual(DIGEST_CHANNELS.map((channel) => channel.value), ['yak', 'slack', 'email']);
+    assert.deepEqual(DIGEST_CHANNELS.map((channel) => channel.value), ['slack', 'email']);
 });

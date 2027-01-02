@@ -12,6 +12,7 @@ use App\Services\McpServerReader;
 use App\Services\Remote\RemoteAudience;
 use App\Services\Remote\RemoteRead;
 use App\Services\Threads\Repos\RepositoryAccess;
+use App\Services\Threads\ThreadAccess;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -56,7 +57,7 @@ class AutomationInventory
         /** @var Inventory $inventory */
         $inventory = Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($person));
 
-        return $thread === null ? $inventory : $this->openToEveryoneIn($thread, $inventory);
+        return $thread === null ? $inventory : $this->openToReadersOfHandedOver($thread, $this->openToEveryoneIn($thread, $inventory));
     }
 
     /**
@@ -74,6 +75,37 @@ class AutomationInventory
             // An automation that works in a closed repository can say in its name what that one is about.
             'automations' => array_values(array_filter($inventory['automations'], fn (array $automation): bool => array_diff($automation['repositories'], $open) === [])),
         ];
+    }
+
+    /**
+     * The new owner of a conversation did not choose who reads it: the earlier one did. So after a handover it names only the
+     * connections and automations that everybody who can read it may see. The repositories of a team thread are checked only
+     * for the earlier owners: every team setup thread names those of its owner, and one teammate without access to GitHub
+     * would leave none to propose for.
+     *
+     * @param  Inventory  $inventory
+     * @return Inventory
+     */
+    private function openToReadersOfHandedOver(Thread $thread, array $inventory): array
+    {
+        $formerOwnerIds = $thread->rootThread()->former_owner_ids;
+
+        if ($formerOwnerIds === null) {
+            return $inventory;
+        }
+
+        foreach (app(ThreadAccess::class)->peopleWhoCanSee($thread)->get() as $person) {
+            $theirs = $this->for($person);
+            // An entry differs when it names a repository that they cannot open, so it goes as a whole.
+            $inventory['connections'] = array_values(array_filter($inventory['connections'], fn (array $entry): bool => in_array($entry, $theirs['connections'], true)));
+            $inventory['automations'] = array_values(array_filter($inventory['automations'], fn (array $entry): bool => in_array($entry, $theirs['automations'], true)));
+
+            if ($thread->isPrivate() || in_array($person->id, $formerOwnerIds, true)) {
+                $inventory['repositories'] = array_values(array_filter($inventory['repositories'], fn (array $entry): bool => in_array($entry, $theirs['repositories'], true)));
+            }
+        }
+
+        return $inventory;
     }
 
     /**

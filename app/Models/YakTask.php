@@ -334,6 +334,20 @@ class YakTask extends Model
     }
 
     /**
+     * Whom Yak asks and tells in the place of this person: the owner of the thread, once the person handed it on.
+     */
+    public function standInFor(?User $person): ?User
+    {
+        if ($person === null || $this->thread_id === null) {
+            return $person;
+        }
+
+        $thread = Thread::query()->withoutGlobalScopes()->find($this->thread_id);
+
+        return $thread?->isHandedOnBy($person->id) === true ? User::query()->find($thread->standInFor($person->id)) : $person;
+    }
+
+    /**
      * @return BelongsTo<Thread, $this>
      */
     public function thread(): BelongsTo

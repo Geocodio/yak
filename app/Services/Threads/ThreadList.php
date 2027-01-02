@@ -49,6 +49,7 @@ use App\Services\Stacks\SubThreadState;
 use App\Services\Tasks\TaskStopSummary;
 use App\Services\Threads\ExistingWork\OpenWorkList;
 use App\Services\Threads\PullRequests\ConflictFixes;
+use App\Services\Threads\Reviews\FeedbackWaits;
 use App\Services\Threads\Reviews\ReviewWork;
 use App\Services\Walkthroughs\WalkthroughTurn;
 use App\Support\Markdown;
@@ -92,6 +93,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type PullRequestFacts from ThreadStateRule
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewWorkState from ReviewWork
+ * @phpstan-import-type FeedbackWait from FeedbackWaits
  *
  * The facets count the tab's rows; a picked source or starter without rows is appended with count 0.
  */
@@ -801,6 +803,7 @@ class ThreadList
             // A main thread that works says so itself; a sub-thread's work must also reach the row of its main thread.
             ->filter(fn (Thread $thread): bool => $thread->isOpen() && ($thread->isChild() || self::status($thread, $runs->get($thread->getAttribute('latest_run_id'))) !== ThreadListStatus::Running))
             ->flatMap(fn (Thread $thread) => $thread->repositories), $openReviews);
+        $feedback = $withReviewWork ? FeedbackWaits::for($all->filter(fn (Thread $thread): bool => $thread->isOpen())->flatMap(fn (Thread $thread) => $thread->repositories), $user) : [];
         $subThreads = SubThreadState::for($all->filter(fn (Thread $thread): bool => $thread->isChild())->values(), $user, $waits, $reviewWork);
         $researchParentIds = $roots->filter(fn (Thread $root): bool => $root->isResearchChild())->pluck('parent_thread_id')->all();
         $researchParentFlags = $researchParentIds === [] ? collect() : Thread::query()->withoutGlobalScopes()->whereIn('id', $researchParentIds)->pluck('has_public_repo_limits', 'id');
@@ -818,7 +821,7 @@ class ThreadList
                 ...self::subThreadKeys($child, $subThreads[$child->id]),
                 'canClose' => $child->isOpen(),
             ])->all());
-            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $reviewWork, [], $now))->all());
+            $children = array_values($root->children->values()->map(fn (Thread $child, int $index): array => self::withViewerState($children[$index], $child, $user, isset($ownedIds[$child->id]), $waits, $reviewWork, [], $now, feedback: $feedback))->all());
             $row = self::row($root, $runs, $seen, $user, $startOfDay, $startOfWeek, $isPrivate, $isShared, $children, in_array($root->id, $starredIds, true), true, $waits[$root->id]);
 
             if ($root->isChild()) {
@@ -853,7 +856,7 @@ class ThreadList
             $childStates = array_values($root->children->values()->map(fn (Thread $child, int $index): ThreadState => $children[$index]['viewerState'] === ThreadState::WaitingOnOthers->value && $waits[$child->id] === null
                 ? ThreadState::Closed
                 : ThreadState::from($children[$index]['viewerState']))->all());
-            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, $childStates, $now, $isBackFromSnooze);
+            $row = self::withViewerState($row, $root, $user, isset($ownedIds[$root->id]) || (! $root->isChild() && $root->owner_user_id === $user->id), $waits, $reviewWork, $childStates, $now, $isBackFromSnooze, $feedback);
 
             if ($snoozedUntil?->greaterThan($now)) {
                 $row['snoozedUntil'] = $snoozedUntil->toIso8601String();
@@ -1387,6 +1390,7 @@ class ThreadList
             ->merge(YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->whereNotNull('started_by_user_id')->pluck('started_by_user_id'))
             ->push($root->owner_user_id)
             ->merge(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->whereNotNull('brief_by_user_id')->pluck('brief_by_user_id'))
+            ->reject(fn (mixed $id): bool => $root->isHandedOnBy((int) $id))
             ->merge(CoOwnerRequest::query()
                 ->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->select('id'))
                 ->where('status', CoOwnerRequestStatus::Pending)
@@ -1401,7 +1405,7 @@ class ThreadList
      */
     private static function mine(Builder $query, User $user): Builder
     {
-        return $query->where(function (Builder $query) use ($user): void {
+        $takesPart = function (Builder $query) use ($user): void {
             $query->where('created_by_user_id', $user->id)
                 // The owner may not be the person who started the thread: somebody claims a thread that Yak started. A
                 // sub-thread copies the owner of its main thread, but it asks the person who wrote its brief.
@@ -1409,12 +1413,21 @@ class ThreadList
                 ->orWhereHas('runs', fn (Builder $runs) => $runs->where('driver_user_id', $user->id))
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('started_by_user_id', $user->id))
                 // A sub-thread asks the person who wrote its brief anew, also in the thread of somebody else.
-                ->orWhereHas('children', fn (Builder $children) => $children->withoutGlobalScopes()->where('brief_by_user_id', $user->id))
-                ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
-                    ->select('task_id')
-                    ->where('status', CoOwnerRequestStatus::Pending)
-                    ->whereJsonContains('asked_user_ids', $user->id)));
-        });
+                ->orWhereHas('children', fn (Builder $children) => $children->withoutGlobalScopes()->where('brief_by_user_id', $user->id));
+        };
+
+        return $query->where(fn (Builder $query) => $query
+            // Who handed the thread to somebody else did their part; the same rule as Thread::isHandedOnBy().
+            ->where(fn (Builder $query) => $query->where($takesPart)->whereNotExists(fn ($handedOn) => $handedOn
+                ->selectRaw('1')
+                ->from('threads as owner_root')
+                ->whereRaw('owner_root.id = coalesce(threads.root_thread_id, threads.id)')
+                ->where('owner_root.owner_user_id', '!=', $user->id)
+                ->whereJsonContains('owner_root.former_owner_ids', $user->id)))
+            ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
+                ->select('task_id')
+                ->where('status', CoOwnerRequestStatus::Pending)
+                ->whereJsonContains('asked_user_ids', $user->id))));
     }
 
     /**
@@ -1521,7 +1534,7 @@ class ThreadList
     {
         $run = $runs->get($thread->getAttribute('latest_run_id'));
         [$reason, $label] = $thread->isOpen() ? self::needsYou($thread, $wait, $run, $viewer) : [null, null];
-        $isUnread = $thread->isOpen() && self::isUnread($run, $seen->get($thread->id), $thread->created_by_user_id === $viewer->id);
+        $isUnread = $thread->isOpen() && self::isUnread($run, $seen->get($thread->id), $thread->standInFor($thread->created_by_user_id) === $viewer->id);
         $status = self::status($thread, $run)->value;
 
         return [
@@ -1573,9 +1586,10 @@ class ThreadList
      * @param  array<int, ?Wait>  $waits
      * @param  array<int, ReviewWorkState>  $reviewWork  what is left of the review, by id of the pull request row
      * @param  list<ThreadState>  $childStates
+     * @param  array<string, FeedbackWait>  $feedback  who waits for an answer, by address of the pull request
      * @return array<string, mixed>
      */
-    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now, bool $isBackFromSnooze = false): array
+    private static function withViewerState(array $row, Thread $thread, User $viewer, bool $isOwner, array $waits, array $reviewWork, array $childStates, CarbonInterface $now, bool $isBackFromSnooze = false, array $feedback = []): array
     {
         $login = $viewer->github_login === null ? null : strtolower($viewer->github_login);
         $wait = $waits[$thread->id] ?? null;
@@ -1614,6 +1628,8 @@ class ThreadList
         // The first job of a thread makes the sandbox and the branch ready, and only then writes the first turn.
         $head = $thread->tasks->last();
         $isBeforeFirstTurn = $row['lastTurnState'] === null && $thread->blocked_reason === null && $head?->dispatched_at !== null && in_array($head->status, ThreadRequestStatus::TURN_TASK_STATUSES, true);
+
+        $feedbackWait = $pullRequestRows->map(fn (ThreadRepository $repository): ?array => $feedback[(string) $repository->pull_request_url] ?? null)->filter()->first();
 
         $decision = ThreadStateRule::decide([
             'isOpen' => $thread->isOpen(),
@@ -1656,8 +1672,9 @@ class ThreadList
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             // A thread that nobody started has an owner once somebody claimed it. A sub-thread only copies that owner.
-            'ownerName' => ($thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
+            'ownerName' => ($thread->isHandedOnBy($thread->created_by_user_id) ? $thread->owner : $thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
+            'feedbackLine' => $feedbackWait['line'] ?? null,
             'lastActivityAt' => $lastActivityAt,
             'dustAfterDays' => (int) ($viewer->dust_after_days ?? 7),
             'pullRequests' => $pullRequests,
@@ -1670,6 +1687,8 @@ class ThreadList
             'isDusty' => $decision['isDusty'],
             'idleDays' => $decision['idleDays'],
             'stateLine' => $decision['subline'],
+            // Whose picture stands beside the line; only on a row whose line is about a person.
+            ...($feedbackWait !== null && $decision['subline'] === $feedbackWait['line'] ? ['statePerson' => ['name' => $feedbackWait['person']['name'], 'avatarUrl' => $feedbackWait['person']['avatarUrl']]] : []),
         ];
     }
 

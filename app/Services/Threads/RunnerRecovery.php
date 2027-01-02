@@ -229,6 +229,22 @@ class RunnerRecovery
     }
 
     /**
+     * The turn is open, but its runner says nothing and works on nothing, so nothing would ever end it. It counts as
+     * lost: the runner is restarted, and past the restart cap the turn fails.
+     *
+     * @param  list<object>  $events
+     */
+    public function recoverSilent(Thread $thread, TaskRun $run, array &$events): void
+    {
+        $this->commands->kill($thread);
+        // The silence counts from here, also for `yak:reap-orphaned-tasks`, so the new runner gets its time.
+        $thread->forceFill(['last_activity_at' => now()]);
+        $run->task?->touch();
+        $events[] = fn () => report(new TurnStuck("Turn {$run->id} of thread {$thread->id} went silent with nothing at work, so Yak treats its runner as lost."));
+        $this->recover($thread, $events);
+    }
+
+    /**
      * Whether Claude has not worked yet on this account since the thread left another one, so its session may belong to
      * another organization. A turn that Claude only refused also counts messages, so only a turn that ended well shows
      * that the account can open the session. An earlier turn without an account ran on one that was deleted.
@@ -539,8 +555,12 @@ class RunnerRecovery
         $isServerReachable = app(SandboxServers::class)->isReachable($thread->sandboxServer());
         $thread->forceFill(['fresh_session_pending' => $startsOver && ! $isServerReachable]);
 
+        // A continuation that the lost runner never read is not sent again: this restart writes its own.
+        $unreadContinuations = $messages->filter(fn (ThreadTurnMessage $message): bool => $message->intent === self::INTENT && in_array($message->state, [TurnMessageState::Sent, TurnMessageState::Queued], true));
+
         $messages
             ->filter(fn (ThreadTurnMessage $message): bool => $message->state === TurnMessageState::Started)
+            ->merge($unreadContinuations)
             ->each(fn (ThreadTurnMessage $message): bool => $message->forceFill(['state' => TurnMessageState::Cancelled])->save());
 
         foreach ($messages as $message) {
@@ -551,12 +571,24 @@ class RunnerRecovery
             }
         }
 
-        ThreadTurns::abandonStarted($run);
+        ThreadTurns::abandonStarted($run, array_values($unreadContinuations->pluck('uuid')->all()));
 
-        if ($promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true)) {
-            $this->commands->turn($thread, $promptUuid, $startsOver ? ConversationCopy::before($run) : (string) $run->getAttribute('prompt'));
+        $resendsPrompt = $promptNeverStarted && in_array($note, [null, self::SANDBOX_STOPPED_TEXT], true);
+        $text = match (true) {
+            $startsOver => ConversationCopy::before($run),
+            $resendsPrompt => (string) $run->getAttribute('prompt'),
+            default => $note ?? self::CONTINUATION_TEXT,
+        };
+
+        // Claude has not seen the files of a request that it reads for the first time in this session.
+        if ($isServerReachable && ($startsOver || $resendsPrompt)) {
+            $text = app(ThreadTurns::class)->withAttachments($thread, $run, $text);
+        }
+
+        if ($resendsPrompt) {
+            $this->commands->turn($thread, $promptUuid, $text);
         } else {
-            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $startsOver ? ConversationCopy::before($run) : ($note ?? self::CONTINUATION_TEXT)));
+            ThreadTurns::trackUuid($run, $this->sendContinuation($thread, $run, $text));
         }
 
         $this->backOff($thread, $run, $countsTowardCap);

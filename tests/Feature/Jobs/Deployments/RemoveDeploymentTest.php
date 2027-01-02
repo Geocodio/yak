@@ -3,40 +3,16 @@
 use App\Channels\GitHub\AppService;
 use App\Enums\DeploymentStatus;
 use App\Jobs\Deployments\DestroyDeploymentJob;
-use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Jobs\Deployments\SweepExpiredDeploymentsJob;
 use App\Models\BranchDeployment;
 use App\Models\Repository;
 use App\Services\DeploymentContainerManager;
 use App\Services\DeploymentGitHubSync;
 use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Facades\Process;
 
 function infraDestroy(BranchDeployment $deployment): void
 {
     (new DestroyDeploymentJob($deployment->id))->handle(app(DeploymentContainerManager::class), app(DeploymentGitHubSync::class));
-}
-
-/**
- * Runs the collection over the snapshots Incus lists and returns those it deleted, as "template/snapshot" however the
- * command spells them.
- *
- * @return list<string>
- */
-function infraCollectSnapshots(string ...$listed): array
-{
-    $deleted = [];
-    Process::fake(function ($process) use ($listed, &$deleted) {
-        if (preg_match('#snapshot delete (\S+?)[ /](ready-v\d+)#', $process->command, $match) === 1) {
-            $deleted[] = "{$match[1]}/{$match[2]}";
-        }
-
-        return Process::result(str_contains($process->command, 'snapshot list') ? implode("\n", $listed) : '');
-    });
-
-    (new GarbageCollectTemplateSnapshotsJob)->handle();
-
-    return $deleted;
 }
 
 it('destroys the container of a preview, even one that is still starting', function (string $state) {
@@ -68,28 +44,6 @@ it('retires the GitHub deployment of a destroyed preview', function () {
     infraDestroy($deployment);
 
     expect($deployment->fresh()->github_deployment_id)->toBeNull();
-});
-
-it('deletes the template snapshots that no repository and no preview uses', function () {
-    $repository = Repository::factory()->create(['slug' => 'example-repo', 'current_template_version' => 4]);
-    BranchDeployment::factory()->for($repository)->running()->create(['template_version' => 2]);
-    Repository::factory()->create(['slug' => 'acme/new-name', 'current_template_version' => 0, 'sandbox_snapshot' => 'yak-tpl-acme-old-name/ready-v3']);
-
-    $deleted = infraCollectSnapshots(
-        'yak-tpl-example-repo/ready-v1',
-        'yak-tpl-example-repo/ready-v2',
-        'yak-tpl-example-repo/ready-v3',
-        'yak-tpl-example-repo/ready-v4',
-        'yak-tpl-acme-old-name/ready-v3',
-    );
-
-    expect($deleted)->toBe(['yak-tpl-example-repo/ready-v1', 'yak-tpl-example-repo/ready-v3']);
-});
-
-it('keeps the current template of a repository without previews', function () {
-    Repository::factory()->create(['slug' => 'foo', 'current_template_version' => 5, 'sandbox_snapshot' => null]);
-
-    expect(infraCollectSnapshots('yak-tpl-foo/ready-v4', 'yak-tpl-foo/ready-v5'))->toBe(['yak-tpl-foo/ready-v4']);
 });
 
 it('destroys previews that nobody opened for the set number of days', function () {

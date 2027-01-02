@@ -13,6 +13,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Automations\AutomationInventory;
 use App\Services\McpServerReader;
@@ -120,6 +121,33 @@ it('starts a setup run that only reads, from what the person may use', function 
                 ->and($facts['mcp_servers_state'])->toStartWith('Yak is still reading them.')
                 ->and($plain->isError)->toBeTrue()
                 ->and($plain->content)->toBe('automation_inventory is only for a conversation that sets up an automation.');
+        },
+        'names nothing in a handed over setup thread that somebody who reads it may not see' => function (): void {
+            [$earlier, $reader] = User::factory()->count(2)->create();
+            Connection::factory()->create(['slug' => 'secret', 'name' => 'Secret', 'access' => ConnectionAccess::Chosen])->users()->attach([$this->person->id, $earlier->id]);
+            Automation::factory()->active()->create(['name' => 'Shared', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app']);
+            Automation::factory()->active()->create(['name' => 'Private', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'is_private' => true]);
+            $thread = ($this->setup)();
+            $thread->update(['visibility' => ThreadVisibility::Private]);
+            $named = function () use ($thread): array {
+                $facts = json_decode(($this->call)($thread->refresh(), 'automation_inventory')->content, true);
+
+                return [array_column($facts['connections'], 'slug'), array_column($facts['automations'], 'name')];
+            };
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Private', 'Shared']]);
+
+            $thread->update(['former_owner_ids' => [$earlier->id]]);
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Private', 'Shared']]);
+
+            ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $earlier->id]);
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Shared']]);
+
+            ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $reader->id]);
+
+            expect($named())->toBe([['tracker'], ['Shared']]);
         },
         'refuses writes and new threads in a setup thread, and only those' => function (): void {
             $thread = ($this->setup)();
@@ -262,6 +290,56 @@ it('turns a proposal on only after checking it again', function (): void {
 
             $draft->forceFill(['is_draft' => false])->save();
             ($this->turnOn)($draft)->assertSessionHasErrors(['proposal' => 'This automation is on already. Change it on its page.']);
+        },
+        'dismisses the card and the older drafts behind it, for who may open the thread' => function (): void {
+            $thread = ($this->setup)();
+            $thread->forceFill(['visibility' => ThreadVisibility::Private])->save();
+            ($this->propose)($thread);
+            ($this->propose)($thread, ['name' => 'Slow CI, again']);
+            ($this->propose)(($this->setup)(), ['name' => 'Of another thread']);
+            $draft = Automation::query()->firstWhere('name', 'Slow CI, again');
+            $revision = $thread->fresh()->page_revision;
+
+            $this->actingAs(User::factory()->create())->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])->assertForbidden();
+            expect(Automation::query()->count())->toBe(3);
+
+            $this->actingAs($this->person)->from(route('threads.show', $thread))->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])
+                ->assertRedirect(route('threads.show', $thread))->assertSessionHas('success');
+
+            expect(Automation::query()->pluck('name')->all())->toBe(['Of another thread'])
+                ->and($thread->fresh()->page_revision)->toBe($revision + 1);
+        },
+        'does not dismiss a draft that Yak drew again since the person looked' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread);
+            $draft = Automation::query()->sole();
+            $seen = $draft->revision();
+            ($this->propose)($thread, ['what' => 'Find the slowest test.']);
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $seen])->assertSessionHasErrors(['revision' => 'This draft changed. Look at it again.']);
+
+            expect($draft->fresh()->prompt)->toBe('Find the slowest test.');
+        },
+        'does not dismiss or turn on a draft when only what it proposes was drawn again' => function (): void {
+            $thread = ($this->setup)();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 1, 'reason' => 'One at a time.']]);
+            $draft = Automation::query()->sole();
+            $seen = $draft->revision();
+            ($this->propose)($thread, ['guardrails' => ['threads_per_run' => 2, 'reason' => 'Two at a time.']]);
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $seen])->assertSessionHasErrors('revision');
+            ($this->turnOn)($draft, ['revision' => $seen])->assertSessionHasErrors('revision');
+
+            expect($draft->fresh()->is_draft)->toBeTrue();
+        },
+        'does not dismiss an automation that somebody turned on' => function (): void {
+            ($this->propose)(($this->setup)());
+            $draft = Automation::query()->sole();
+            $draft->forceFill(['is_draft' => false, 'is_active' => true, 'created_by_user_id' => $this->person->id])->save();
+
+            $this->actingAs($this->person)->delete(route('automations.proposal.dismiss', $draft), ['revision' => $draft->revision()])->assertSessionHasErrors('proposal');
+
+            expect($draft->fresh())->not->toBeNull();
         },
         'refuses to turn on a stored proposal with a kind of work the card cannot hold' => function (): void {
             ($this->propose)(($this->setup)(), ['outcomes' => [['level' => 'inside_yak', 'kind' => 'threads', 'mode' => 'draft', 'reason' => 'Reviewed.']]]);

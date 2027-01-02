@@ -5,6 +5,7 @@ namespace App\Services\Threads\PullRequests;
 use App\Channels\Slack\UserLookup;
 use App\Models\ArmedMerge;
 use App\Models\Repository;
+use App\Models\User;
 use App\Services\Push\PushEvent;
 use App\Services\Push\ThreadPush;
 use App\Services\Threads\ThreadNotificationGuard;
@@ -15,8 +16,8 @@ use Throwable;
 
 /**
  * Tells the person who armed a merge what happened to it: a push, and a Slack direct message (an email when they have
- * no Slack direct messages). The email of a thread that read a sensitive connection names nothing from it. A failed delivery never stops
- * the merge flow.
+ * no Slack direct messages, or when Slack does not take the message). The email of a thread that read a sensitive
+ * connection names nothing from it. A failed delivery never stops the merge flow.
  */
 class ArmedMergeNotice
 {
@@ -44,22 +45,44 @@ class ArmedMergeNotice
             return;
         }
 
+        if ($this->sendSlack($armed, $person, "{$text} {$link}")) {
+            return;
+        }
+
         try {
-            $token = (string) config('yak.channels.slack.bot_token');
-            $slackUserId = $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
-
-            if ($slackUserId !== null) {
-                Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => "{$text} {$link}"]);
-
-                return;
-            }
-
             $emailText = $this->guard->hidesContent($thread) ? ($armed->reason === 'ready' ? 'A pull request you asked Yak to merge is ready.' : 'A merge you asked Yak for needs you.') : $text;
 
             Mail::raw("{$emailText} {$link}", fn ($mail) => $mail->to($person->email)->subject($armed->reason === 'ready' ? 'Ready to merge' : 'Yak did not merge yet'));
         } catch (Throwable $exception) {
             Log::channel('yak')->warning('Armed merge notice failed', ['armed_merge_id' => $armed->id, 'error' => $exception->getMessage()]);
         }
+    }
+
+    /** Whether Slack took the message. Slack refuses one with status 200 and `ok: false`. */
+    private function sendSlack(ArmedMerge $armed, User $person, string $text): bool
+    {
+        try {
+            $token = (string) config('yak.channels.slack.bot_token');
+            $slackUserId = $person->direct_messages_enabled && $token !== '' ? $this->slack->slackUserIdFor($person) : null;
+
+            if ($slackUserId === null) {
+                return false;
+            }
+
+            $response = Http::withToken($token)->post('https://slack.com/api/chat.postMessage', ['channel' => $slackUserId, 'text' => $text]);
+
+            if ($response->json('ok') === true) {
+                return true;
+            }
+
+            $error = $response->json('error');
+        } catch (Throwable $exception) {
+            $error = $exception->getMessage();
+        }
+
+        Log::channel('yak')->warning('Armed merge notice Slack message was not delivered', ['armed_merge_id' => $armed->id, 'error' => $error]);
+
+        return false;
     }
 
     /** One line about the state of an armed merge, for a push, a message or a tool answer. */

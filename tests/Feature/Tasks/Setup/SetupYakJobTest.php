@@ -42,7 +42,7 @@ function tasksG4SetupSandbox(): FakeSandboxManager
     {
         public ?string $hostWhenDestroyed = null;
 
-        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL): string
+        public function create(YakTask $task, Repository $repository, ?bool $isLimited = null, string $server = SandboxReference::LOCAL, ?string $source = null): string
         {
             Carbon::setTestNow(now()->addSeconds(600));
             CarbonImmutable::setTestNow(Carbon::now());
@@ -292,7 +292,7 @@ function tasksG4FakeConfigPullRequests(int $pullRequestStatus = 201): void
     fakeGithubConfigPullRequestApi($pullRequestStatus, [
         'api.github.com/repos/*/installation' => Http::response(['id' => 99999]),
         'api.github.com/repos/acme/api/compare/*' => Http::response([], 404),
-        'api.github.com/repos/acme-app' => Http::response([], 404),
+        'api.github.com/repos/acme/api' => Http::response([], 404),
     ]);
 }
 

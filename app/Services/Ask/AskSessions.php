@@ -16,9 +16,11 @@ use App\Models\TaskAttachment;
 use App\Models\User;
 use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\ClaudeAccounts\ClaudeModelCatalog;
+use App\Services\Repositories\RepositoryPeople;
 use App\Services\Reviews\ReviewQuestionContext;
 use App\Services\Threads\AuthProxyPlaceholders;
 use App\Services\Threads\Contracts\BrokerStreams;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Number;
@@ -129,7 +131,8 @@ class AskSessions
             }
         }
 
-        if ($session !== null && ! $this->fits($session, $account, $model, $review['key'] ?? null)) {
+        // Claude remembers what it read, so a session ends when the person can no longer open one of its repositories.
+        if ($session !== null && (! $this->fits($session, $account, $model, $review['key'] ?? null) || $this->repositoriesIn($person, $session)->diff($this->openRepositoryIds($person))->isNotEmpty())) {
             $this->end($session);
             $session = null;
         }
@@ -165,6 +168,11 @@ class AskSessions
         // Claude remembers the earlier answers, so this one can hold what they read.
         if ($isClaimed && $review === null) {
             $message->addSensitiveConnections($person->askMessages()->where('id', '<', $message->id)->whereNotNull('sensitive_connection_ids')->get(['id', 'sensitive_connection_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->sensitive_connection_ids ?? []));
+        }
+
+        // A new session knows only the earlier text it gets, which records its own repositories.
+        if ($isClaimed && ! $isNew) {
+            $message->addRepositories($this->repositoriesIn($person, $session));
         }
 
         if (! $isClaimed) {
@@ -494,8 +502,33 @@ class AskSessions
         return $thread !== null && Gate::forUser($person)->allows('view', $thread) ? '[' . strtr(ThreadText::oneLine($thread->title), '[]<>', '()()') . "](/threads/{$thread->public_id})" : null;
     }
 
+    /**
+     * The repositories that Claude read in this session. A question that did not end yet can have those of the one it
+     * replaced, which is deleted, whatever its place in the line.
+     *
+     * @return Collection<int, int>
+     */
+    private function repositoriesIn(User $person, AskSession $session): Collection
+    {
+        return $person->askMessages()->whereNotNull('repository_ids')->where(fn ($known) => $known->whereNull('finished_at')->orWhere('finished_at', '>=', $session->created_at))
+            ->get(['id', 'repository_ids'])->flatMap(fn (AskMessage $earlier): array => $earlier->repository_ids ?? []);
+    }
+
+    /** @return list<int> */
+    private function openRepositoryIds(User $person): array
+    {
+        return array_values(Repository::query()->withoutVisibilityScope()->tap(fn ($query) => app(RepositoryPeople::class)->scopeRepositories($query, $person))->pluck('id')->map(intval(...))->all());
+    }
+
+    /**
+     * The earlier questions and answers for a new session. An answer that can hold something of a repository the person
+     * can no longer open is left out. The question gets the repositories of the answers that are carried on.
+     */
     private function earlierText(User $person, AskMessage $before): string
     {
+        $people = app(RepositoryPeople::class);
+        $open = $this->openRepositoryIds($person);
+        $repositoryIds = [];
         $parts = [];
         $length = 0;
 
@@ -508,8 +541,14 @@ class AskSessions
             $became = $thread === null ? null : "(This became the thread {$thread}.)";
             $draft = $message->thread_draft;
             $prepared = $draft === null ? null : "(You prepared a thread that the person did not start: {$draft['title']}\n{$draft['description']})";
+            // The name in a draft can be out of date, so it counts only where no repository was recorded.
+            // An answer without a record is carried on by choice: it read no repository, or it is older than the record and expires with `yak.ask.keep_days`.
+            $isOpen = $message->repository_ids === null
+                ? $draft === null || $people->canSeeSlug($person, (string) $draft['repo'])
+                : array_diff($message->repository_ids, $open) === [];
+            $answer = $isOpen ? array_filter([$message->answer, $prepared, $became]) : ['(Left out: the person can no longer open a repository that this answer is about.)'];
             $files = $message->attachments->isEmpty() ? '' : "\n(With files, for " . AskTools::OPEN_ATTACHMENT . ":\n{$this->filesOf($message)})";
-            $part = "Person: {$message->question}{$files}\nYak: " . (implode("\n", array_filter([$message->answer, $prepared, $became])) ?: '(no answer)');
+            $part = "Person: {$message->question}{$files}\nYak: " . (implode("\n", $answer) ?: '(no answer)');
             $length += mb_strlen($part);
 
             if ($length > self::CARRIED_CHARACTERS) {
@@ -517,7 +556,10 @@ class AskSessions
             }
 
             array_unshift($parts, $part);
+            $repositoryIds = [...$repositoryIds, ...($isOpen ? $message->repository_ids ?? [] : [])];
         }
+
+        $before->addRepositories($repositoryIds);
 
         return implode("\n\n", $parts);
     }

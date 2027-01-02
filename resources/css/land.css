@@ -1,0 +1,239 @@
+/* The mountains behind a page (resources/js/land/Land.tsx). Decoration: they take no clicks and never move the layout. */
+.land {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    pointer-events: none;
+    animation: land-in 0.9s ease-out backwards;
+    transition: opacity 0.6s ease-out;
+}
+
+.land > canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+/* While somebody shaves it, the yak stands in front of the page. The land is no stacking context, so this counts for the whole page. */
+.land-yak {
+    position: absolute;
+    aspect-ratio: 1;
+    transform-origin: 50% 100%;
+    transition: scale 0.45s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+
+/* It perks up under the pointer. */
+.land-yak[data-near] {
+    scale: 1.07 1.1;
+}
+
+.land-yak.is-close {
+    z-index: 3;
+    cursor: none;
+    touch-action: none;
+    pointer-events: auto;
+}
+
+.land-yak.is-close.is-shaved {
+    cursor: auto;
+}
+
+.land-yak.is-close ~ :is(.land-shavings, .land-razor) {
+    z-index: 3;
+}
+
+.land-yak-pose,
+.land-yak-pose > svg:not(.land-yak-hat) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.land-yak-pose {
+    transform-origin: 50% 100%;
+}
+
+/* The same drawing twice: once without its hair, and above it only the hair, which the razor cuts holes in. */
+.land-yak-skin :is(path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0'], g[clip-path]),
+.land-yak-hair svg :is(path, rect, ellipse):not(defs *, g[clip-path] *, path[fill='#ecdfc1'], path[fill$='-c)'], path[stroke='#d6c6a0'], path[stroke='#fffaf0']) {
+    display: none;
+}
+
+.land-yak-hair {
+    transition:
+        transform 0.3s ease-in,
+        opacity 0.2s,
+        visibility 0s 0.3s;
+}
+
+.is-shaved .land-yak-hair {
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(10%);
+}
+
+/* Nothing peeks out between the tufts of a full coat. */
+.land-yak:not([data-shaved], .is-shaved) .land-yak-face {
+    visibility: hidden;
+}
+
+.land-yak-brows {
+    transition: transform 0.3s;
+}
+
+.is-shaved .land-yak-brows {
+    transform: translateY(-1.4px);
+}
+
+.land-yak-cheeks {
+    opacity: 0;
+    transition: opacity 0.7s 0.5s;
+}
+
+.is-shaved .land-yak-cheeks {
+    opacity: 0.75;
+}
+
+.land-razor {
+    position: absolute;
+    top: 0;
+    left: 0;
+    overflow: visible;
+    opacity: 0;
+    /* The blade is at the pointer. */
+    transform: translateX(-50%) rotate(var(--tilt, 0deg));
+    transform-origin: 50% 0;
+    transition: opacity 0.15s;
+}
+
+.land-yak:is([data-near], [data-held]):not(.is-shaved) ~ .land-razor {
+    opacity: 1;
+}
+
+.land-yak-hat {
+    position: absolute;
+}
+
+/* It cannot believe it: a few blinks, and then the land stands still again. */
+.land-yak-eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+}
+
+.is-shaved .land-yak-eyes {
+    animation: land-yak-blink 2.2s 0.7s 3;
+}
+
+.land-yak-hat {
+    top: -8%;
+    left: 32%;
+    width: 36%;
+    animation: land-yak-hat-in 0.6s 0.9s cubic-bezier(0.3, 1.5, 0.5, 1) backwards;
+}
+
+@keyframes land-yak-blink {
+    0%,
+    8%,
+    16%,
+    100% {
+        transform: none;
+    }
+
+    4%,
+    12% {
+        transform: scaleY(0.1);
+    }
+}
+
+@keyframes land-yak-hat-in {
+    from {
+        opacity: 0;
+        translate: 0 -24px;
+        rotate: -25deg;
+    }
+}
+
+/* Cuts off the yeti below the ridge when it ducks. */
+.land-yeti {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 34px;
+    height: 34px;
+    overflow: hidden;
+}
+
+.land-yeti > svg {
+    display: block;
+    transition: transform 0.45s cubic-bezier(0.5, -0.4, 0.8, 0.5);
+    animation: land-yeti-rise 0.6s 0.9s cubic-bezier(0.3, 1.4, 0.5, 1) backwards;
+}
+
+.land-yeti-leg {
+    animation: land-yeti-step 0.33s 1.7s infinite alternate ease-in-out;
+}
+
+.land-yeti-leg + .land-yeti-leg {
+    animation-delay: 1.37s;
+}
+
+.land-yeti:not([data-state='walking']) .land-yeti-leg {
+    animation: none;
+}
+
+.land-yeti[data-state='hiding'] > svg {
+    transform: translateY(110%);
+}
+
+.land-yeti-arm {
+    transform-origin: 25px 19px;
+}
+
+.land-yeti[data-state='waving'] .land-yeti-arm {
+    transform: rotate(-120deg);
+    animation: land-yeti-wave 0.28s 4 alternate;
+}
+
+@keyframes land-yeti-rise {
+    from {
+        transform: translateY(110%);
+    }
+}
+
+@keyframes land-yeti-step {
+    to {
+        transform: translateY(-2.5px);
+    }
+}
+
+@keyframes land-yeti-wave {
+    to {
+        transform: rotate(-165deg);
+    }
+}
+
+.land.is-leaving {
+    opacity: 0;
+}
+
+@keyframes land-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .land {
+        animation-duration: 0.15s;
+        transition-duration: 0.15s;
+    }
+
+    .land-yak,
+    .land-razor,
+    .land :is(.land-yak, .land-yeti) :is(svg, svg *) {
+        animation: none !important;
+        transition: none !important;
+    }
+}

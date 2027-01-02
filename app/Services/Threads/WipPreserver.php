@@ -180,7 +180,7 @@ class WipPreserver
             $row->forceFill(['branch' => ThreadRepositoryBranches::extraBranchFor($thread)])->save();
         }
 
-        return $this->repositoryWip->preserve($thread, $row);
+        return $this->repositoryWip->preserve($thread, $row, self::SUBJECT);
     }
 
     /**

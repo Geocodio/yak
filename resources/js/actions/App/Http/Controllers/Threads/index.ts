@@ -19,6 +19,7 @@ import ThreadTaskActionController from './ThreadTaskActionController'
 import RetryExistingWorkController from './RetryExistingWorkController'
 import SkipExistingWorkController from './SkipExistingWorkController'
 import ThreadCiRerunController from './ThreadCiRerunController'
+import ThreadBranchSyncController from './ThreadBranchSyncController'
 import ThreadSettingsResetController from './ThreadSettingsResetController'
 import ThreadSettingsAcceptController from './ThreadSettingsAcceptController'
 import ThreadUsageLimitCheckController from './ThreadUsageLimitCheckController'
@@ -46,6 +47,7 @@ import ThreadSeenController from './ThreadSeenController'
 import ThreadStarController from './ThreadStarController'
 import ThreadSnoozeController from './ThreadSnoozeController'
 import ThreadClaimController from './ThreadClaimController'
+import ThreadOwnerController from './ThreadOwnerController'
 import ThreadDraftController from './ThreadDraftController'
 import ThreadTitleController from './ThreadTitleController'
 import ThreadCloseController from './ThreadCloseController'
@@ -55,6 +57,7 @@ import ThreadSharedFileController from './ThreadSharedFileController'
 import ThreadDiffController from './ThreadDiffController'
 import ThreadReviewCodeController from './ThreadReviewCodeController'
 import ThreadReviewAddressController from './ThreadReviewAddressController'
+import ThreadFeedbackController from './ThreadFeedbackController'
 import ThreadRunLogController from './ThreadRunLogController'
 import LocalTurnsController from './LocalTurnsController'
 import ThreadEnvironmentController from './ThreadEnvironmentController'
@@ -99,6 +102,7 @@ const Threads = {
     RetryExistingWorkController: Object.assign(RetryExistingWorkController, RetryExistingWorkController),
     SkipExistingWorkController: Object.assign(SkipExistingWorkController, SkipExistingWorkController),
     ThreadCiRerunController: Object.assign(ThreadCiRerunController, ThreadCiRerunController),
+    ThreadBranchSyncController: Object.assign(ThreadBranchSyncController, ThreadBranchSyncController),
     ThreadSettingsResetController: Object.assign(ThreadSettingsResetController, ThreadSettingsResetController),
     ThreadSettingsAcceptController: Object.assign(ThreadSettingsAcceptController, ThreadSettingsAcceptController),
     ThreadUsageLimitCheckController: Object.assign(ThreadUsageLimitCheckController, ThreadUsageLimitCheckController),
@@ -126,6 +130,7 @@ const Threads = {
     ThreadStarController: Object.assign(ThreadStarController, ThreadStarController),
     ThreadSnoozeController: Object.assign(ThreadSnoozeController, ThreadSnoozeController),
     ThreadClaimController: Object.assign(ThreadClaimController, ThreadClaimController),
+    ThreadOwnerController: Object.assign(ThreadOwnerController, ThreadOwnerController),
     ThreadDraftController: Object.assign(ThreadDraftController, ThreadDraftController),
     ThreadTitleController: Object.assign(ThreadTitleController, ThreadTitleController),
     ThreadCloseController: Object.assign(ThreadCloseController, ThreadCloseController),
@@ -135,6 +140,7 @@ const Threads = {
     ThreadDiffController: Object.assign(ThreadDiffController, ThreadDiffController),
     ThreadReviewCodeController: Object.assign(ThreadReviewCodeController, ThreadReviewCodeController),
     ThreadReviewAddressController: Object.assign(ThreadReviewAddressController, ThreadReviewAddressController),
+    ThreadFeedbackController: Object.assign(ThreadFeedbackController, ThreadFeedbackController),
     ThreadRunLogController: Object.assign(ThreadRunLogController, ThreadRunLogController),
     LocalTurnsController: Object.assign(LocalTurnsController, LocalTurnsController),
     ThreadEnvironmentController: Object.assign(ThreadEnvironmentController, ThreadEnvironmentController),

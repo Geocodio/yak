@@ -33,6 +33,7 @@ class BuildScanner implements CIBuildScanner
         /** @var array<int, array{number: int, status: string, source?: string|null, started: int, link: string, after?: string|null}> $builds */
         $builds = Http::withToken($droneToken)
             ->get("{$droneUrl}/api/repos/{$repository->github_full_name}/builds")
+            ->throw()
             ->json();
 
         $failures = collect();
@@ -88,6 +89,7 @@ class BuildScanner implements CIBuildScanner
         /** @var array<int, array{number: int, status: string, started: int, link: string, after?: string|null}> $builds */
         $builds = Http::withToken($droneToken)
             ->get("{$droneUrl}/api/repos/{$repository->github_full_name}/builds", ['branch' => $branch])
+            ->throw()
             ->json() ?? [];
 
         // 60s grace: Drone can lag a few seconds behind the git push.

@@ -2,11 +2,8 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Automation;
 use App\Models\DigestPreference;
-use App\Models\User;
 use App\Services\Automations\AutomationDigest;
-use App\Services\Automations\AutomationDigestThread;
 use App\Services\Automations\AutomationNotice;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Attributes\Description;
@@ -17,20 +14,19 @@ use Throwable;
 #[Signature('automations:send-digests')]
 #[Description('Send each person the digest of their automations at their chosen time')]
 /**
- * Runs every 15 minutes. A person gets one digest a day, in the first run after their time, as a private Yak thread and a push, then by Slack or email as they chose with a signed link to it. No agent turn runs for it: what runs wrote
- * is shown as text, never given to an agent as instructions. A day with nothing to say sends nothing.
+ * Runs every 15 minutes. A person who chose Slack or email gets one digest a day, in the first run after their time. No agent
+ * turn runs for it, and a day with nothing to say sends nothing. Inside Yak the Automations page says what waits.
  *
  * Owner: ledger
  */
 class SendAutomationDigestsCommand extends Command
 {
-    public function handle(AutomationDigest $digest, AutomationNotice $notice, AutomationDigestThread $threads): int
+    public function handle(AutomationDigest $digest, AutomationNotice $notice): int
     {
-        foreach ($this->people() as $person) {
-            $preference = DigestPreference::query()->firstOrCreate(['user_id' => $person->id]);
+        foreach (DigestPreference::query()->with('user')->where('is_enabled', true)->whereIn('channel', DigestPreference::CHANNELS)->get() as $preference) {
             $local = CarbonImmutable::now($preference->timezone ?? config('app.timezone'));
 
-            if (! $preference->is_enabled || $local->format('H:i') < $preference->send_at || $preference->last_sent_on?->toDateString() === $local->toDateString()) {
+            if ($local->format('H:i') < $preference->send_at || $preference->last_sent_on?->toDateString() === $local->toDateString()) {
                 continue;
             }
 
@@ -42,13 +38,10 @@ class SendAutomationDigestsCommand extends Command
             }
 
             try {
-                $content = $digest->build($person, now()->subDay());
+                $content = $digest->build($preference->user, now()->subDay());
 
                 if (! $digest->isEmpty($content)) {
-                    $thread = $threads->create($person, $digest->markdown($content));
-                    $summary = $digest->summary($content) . ' ' . $digest->openUrl(null, $thread);
-
-                    $notice->deliverDigest($person, $summary, $thread, $preference->channel);
+                    $notice->deliverDigest($preference->user, $digest->text($content), $preference->channel);
                 }
             } catch (Throwable $exception) {
                 report($exception);
@@ -56,20 +49,5 @@ class SendAutomationDigestsCommand extends Command
         }
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Everybody who has a say in an automation, and everybody who set a preference.
-     *
-     * @return iterable<User>
-     */
-    private function people(): iterable
-    {
-        $ids = Automation::query()->where('is_draft', false)->get(['created_by_user_id', 'tell_user_ids'])
-            ->flatMap(fn (Automation $automation): array => [$automation->created_by_user_id, ...$automation->tell_user_ids])
-            ->merge(DigestPreference::query()->pluck('user_id'))
-            ->filter()->unique()->values();
-
-        return User::query()->whereIn('id', $ids)->get();
     }
 }

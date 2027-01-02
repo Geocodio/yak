@@ -8,6 +8,7 @@ use App\DataTransferObjects\DeepReviewResult;
 use App\Services\ReviewGraphics\ReviewBodyParts;
 use App\Support\ModelText;
 use App\Support\ReviewWording;
+use Illuminate\Support\Str;
 
 /**
  * Every piece of text the deep review puts on GitHub, so the look of a
@@ -222,7 +223,7 @@ final class DeepReviewBody
             $findingCount = count($postedFindings) + count($bodyFindings);
             $parts[] = 'Checked ' . count($result->candidates) . ' candidates: '
                 . "{$counts['reproduced']} reproduced, {$counts['traced']} traced, {$counts['refuted']} refuted, {$counts['unproven']} unproven. "
-                . "{$findingCount} findings, " . count($postedFindings) . ' as line comments.';
+                . $findingCount . ' ' . Str::plural('finding', $findingCount) . ', ' . count($postedFindings) . ' as line comments.';
         }
 
         if ($bodyFindings !== []) {

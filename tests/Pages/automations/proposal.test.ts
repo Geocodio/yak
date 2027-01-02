@@ -62,6 +62,24 @@ test.describe('the automation that a setup run proposed', () => {
         expect((await yak.waitForSent('POST', `/automations/${card.id}/proposal/turn-on`)).body).toMatchObject({ allowedWrites: [], isPrivate: card.isPrivate });
     });
 
+    test('Dismiss takes the card away', async ({ yak, page }) => {
+        await yak.open('thread/automation-proposed-v2');
+        const { id, revision } = yak.props.automationCard!;
+        let release = () => {};
+        const held = new Promise<void>((resolve) => { release = resolve; });
+        yak.answer('DELETE', `/automations/${id}/proposal`, async () => {
+            await held;
+            yak.props.automationCard = null;
+        });
+        await page.getByTestId('thread-automation-dismiss').click();
+
+        await expect(page.getByTestId('thread-automation-turn-on')).toBeDisabled();
+        await expect(page.getByTestId('thread-automation-ask')).toBeDisabled();
+        release();
+        await expect(page.getByTestId('thread-automation-card')).toHaveCount(0);
+        expect((await yak.waitForSent('DELETE', `/automations/${id}/proposal`)).body).toEqual({ revision });
+    });
+
     test('shows an old draft as it always did, and turns it on the old way', async ({ yak, page }) => {
         await yak.open('thread/automation-proposed');
         const card = yak.props.automationCard;
@@ -145,6 +163,17 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(page.getByTestId('thread-automation-error')).toHaveText('Yak could not turn it on. Try again.');
     });
 
+    test('keeps the card when it is not dismissed, and the line does not speak of turning on', async ({ yak, page }) => {
+        await openLong(yak);
+        yak.answer('DELETE', `/automations/${yak.props.automationCard!.id}/proposal`, { status: 500, body: 'error' });
+        await page.getByTestId('thread-automation-dismiss').click();
+
+        await expect(page.getByTestId('thread-automation-error')).toHaveText('Yak could not dismiss it. Try again.');
+        await expect(page.getByTestId('thread-automation-dismiss')).toBeEnabled();
+        await scrollUp(page);
+        await expect(line(page)).toContainText('Automation ready to check · Trim CI run-time');
+    });
+
     /** Yak draws the draft again, and the open page reloads. */
     const redraw = async (yak: Yak, page: Page, change: (automation: NonNullable<Yak['props']['automationCard']>) => void) => {
         Object.assign(yak.props.automationCard!, { revision: 'redrawn', name: 'Trim CI again' });
@@ -184,7 +213,7 @@ test.describe('the proposed automation in a long thread', () => {
         await expect(card(page)).toContainText('You and Priya');
         await expect(page.getByTestId('thread-automation-error')).toBeVisible();
 
-        // The revision leaves the proposal out, so it stays the same here.
+        yak.props.automationCard!.revision = 'other-steps';
         yak.props.automationCard!.proposal!.steps = { value: [{ step: 'read_the_logs', settings: {}, reason: null }], reason: null };
         yak.append('thread', { status: 'open', sandboxState: 'none', runnerState: 'idle', blockedReason: null, showKey: 'other-steps' });
         await expect(card(page)).toContainText('Read the logs');
@@ -220,6 +249,7 @@ test.describe('the proposed automation in a long thread', () => {
 
         await expect(card(page).getByRole('link', { name: 'Change it first' })).toBeVisible();
         await expect(page.getByTestId('thread-automation-ask')).toHaveCount(0);
+        await expect(page.getByTestId('thread-automation-dismiss')).toHaveCount(0);
     });
 
     test('a paused automation shows its rules of now, and turns on again with the write tools it had', async ({ yak, page }) => {

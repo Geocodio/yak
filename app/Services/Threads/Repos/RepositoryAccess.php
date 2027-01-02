@@ -86,16 +86,18 @@ class RepositoryAccess
     {
         $known = $this->known($slug);
         $isInYak = (bool) $known?->is_active;
+        // GitHub does not know the short name that a repository can have in Yak.
+        $githubName = $known->github_full_name ?? $slug;
 
         try {
-            $covering = $this->github->installationCovering($slug);
+            $covering = $this->github->installationCovering($githubName);
 
             // A repository on Yak is reached through the installation stored for it, and through no other.
             if ($covering !== null && $known !== null && Repository::installationIdFor($known->slug) !== $covering['id']) {
                 $covering = null;
             }
 
-            $facts = $covering === null ? null : $this->github->getRepository($covering['id'], $slug, isTimeBounded: true);
+            $facts = $covering === null ? null : $this->github->getRepository($covering['id'], $githubName, isTimeBounded: true);
 
             // Nobody checked yet who can open a repository that is not on Yak, so a private personal one stays a secret of its owner.
             if ($facts !== null && $known === null && $facts['private'] && $covering['id'] !== (int) config('yak.channels.github.installation_id') && ! $this->isAskedOnlyBy($covering['accountId'], $thread)) {
@@ -194,6 +196,6 @@ class RepositoryAccess
     {
         $lowered = mb_strtolower(trim($slug));
 
-        return Repository::selectable()->withoutVisibilityScope()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'is_active']);
+        return Repository::selectable()->withoutVisibilityScope()->where(fn ($match) => $match->whereRaw('lower(slug) = ?', [$lowered])->orWhereRaw('lower(github_full_name) = ?', [$lowered]))->orderByDesc('is_active')->first(['slug', 'github_full_name', 'is_active']);
     }
 }

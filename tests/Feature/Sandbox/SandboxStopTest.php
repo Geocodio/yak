@@ -1,6 +1,5 @@
 <?php
 
-use App\Jobs\Deployments\GarbageCollectTemplateSnapshotsJob;
 use App\Models\BranchDeployment;
 use App\Services\DeploymentContainerManager;
 use Illuminate\Support\Facades\Process;
@@ -22,15 +21,4 @@ it('raises the failure when even a forced stop will not take', function () {
 
     expect(fn () => app(DeploymentContainerManager::class)->stop($deployment))
         ->toThrow(RuntimeException::class, 'container is wedged');
-});
-
-it('gives snapshot garbage collection room to unwind ZFS datasets', function () {
-    Process::fake([
-        'incus snapshot list --format plain' => Process::result("yak-tpl-orphan/ready-v1\n"),
-        'incus snapshot delete *' => Process::result(),
-    ]);
-
-    (new GarbageCollectTemplateSnapshotsJob)->handle();
-
-    Process::assertRan(fn ($process): bool => str_contains($process->command, 'incus snapshot delete yak-tpl-orphan/ready-v1') && $process->timeout > 60);
 });

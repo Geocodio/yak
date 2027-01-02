@@ -8,6 +8,7 @@ use App\Mcp\Tools\AnswerDecision;
 use App\Mcp\Tools\AnswerQuestion;
 use App\Mcp\Tools\ApprovePlan;
 use App\Mcp\Tools\AskReviewQuestions;
+use App\Mcp\Tools\AssignThreadOwner;
 use App\Mcp\Tools\AutomationInventory;
 use App\Mcp\Tools\AutomationRuns;
 use App\Mcp\Tools\CloseThread;
@@ -81,7 +82,7 @@ class YakToolCatalog
         ListAutomations::class, AutomationRuns::class, RunAutomation::class, WaitForThread::class,
         SendApiRequest::class, LinkLinearIssue::class, RequestGitHubLink::class, MergePullRequest::class,
         StartThread::class, ScheduleFollowUp::class, RecordReading::class, SuggestChange::class, AutomationInventory::class, CreateThread::class,
-        AddToProject::class,
+        AddToProject::class, AssignThreadOwner::class,
     ];
 
     /**

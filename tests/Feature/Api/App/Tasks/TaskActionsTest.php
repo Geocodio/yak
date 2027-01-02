@@ -15,6 +15,7 @@ use App\Models\Artifact;
 use App\Models\GitHubInstallationToken;
 use App\Models\Repository;
 use App\Models\TaskLog;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
@@ -104,6 +105,23 @@ it('retries a failed task once, in the background', function () {
     Queue::assertPushed(RunYakJob::class, 1);
     ContractFixture::assertMatches('app', 'task-retry', $first->json(), ['run.id', 'run.startedAt', 'run.finishedAt']);
 });
+
+it('runs the action on each of two tasks of a thread, and joins a repeat on the same task', function (string $route) {
+    $thread = Thread::factory()->create(['created_by_user_id' => $this->user->id]);
+    $earlier = appDetailActionTask(['thread_id' => $thread->id]);
+    $head = appDetailActionTask(['public_id' => 'q2w3e4rt', 'thread_id' => $thread->id]);
+    $press = fn (YakTask $task): array => $this->postJson(appTaskPath($task, "/{$route}"), [], $this->headers)->assertStatus(202)->json('run');
+
+    $earlierRun = $press($earlier);
+    $headRun = $press($head);
+
+    expect($press($earlier)['id'])->toBe($earlierRun['id'])
+        ->and($press($head)['id'])->toBe($headRun['id'])
+        ->and($earlierRun['kind'])->toBe("task.{$route}:t{$earlier->id}")
+        // The thread page finds the run of its head task by the plain kind.
+        ->and($headRun['kind'])->toBe("task.{$route}");
+    expect(Queue::pushed(RunThreadTaskActionJob::class)->pluck('taskId')->all())->toBe([$earlier->id, $head->id]);
+})->with(['retry', 'rerun-review']);
 
 it('refuses to retry or cancel a finished task', function () {
     $task = appDetailActionTask(['status' => TaskStatus::Success]);

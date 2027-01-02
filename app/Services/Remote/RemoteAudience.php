@@ -61,7 +61,7 @@ final readonly class RemoteAudience
     }
 
     /**
-     * A failure to tell anyone is reported, never thrown: the page still catches up by polling.
+     * A failure to tell anyone is reported, never thrown: a thread page catches up with its next event, and a page that waits polls.
      */
     public function notify(): void
     {

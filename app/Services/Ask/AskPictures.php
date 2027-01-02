@@ -190,6 +190,7 @@ class AskPictures
         }
 
         $message->addSensitiveConnections($this->sensitivity->sensitiveUsesOf($thread)->map(fn (Connection $connection): int => $connection->id));
+        $message->addRepositoriesOf($thread);
 
         return (string) $disk->get((string) $artifact->disk_path);
     }

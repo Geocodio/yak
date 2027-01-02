@@ -62,9 +62,9 @@ The review page shows each step of the start and its output, during the start an
 - **Yak stopped waiting.** A command reached the limit that `.yak/preview.yml` sets for it, or the whole start reached its limit. The limit of a start is `cold_start_timeout_seconds`, `checkout_refresh_timeout_seconds` and `health_probe_timeout_seconds` together, plus 5 minutes for the copy and the case. Yak waits 48 minutes at most. Raise the limit in the recipe, or make the build faster.
 - **The copy ran out of memory.** A process in the sandbox was killed. Raise `YAK_REVIEW_APP_MEMORY_MB`, or make the build use less memory.
 - **The app did not answer.** The health probe starts after the refresh and has 60 seconds by default. A heavy app can need more after a rebuild: set `health_probe_timeout_seconds`.
-- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long builds leave workers for turns and reviews.
+- **Every place for a running copy is taken.** Besides `YAK_REVIEW_APP_RUNNING_CAP`, only 4 copies start at once, so that long starts leave workers for turns and reviews. At most 3 builds run next to them, 2 when nobody waits for them.
 
-A copy is a clone of the repository's sandbox template, with its Docker images and build cache. A build that starts from nothing means that setup did not build the same image. Run the setup of the repository again.
+A copy is a clone of a [saved build](previews.md#saved-builds). Each finished step shows its time, so you can see which command is slow. The build starts from a nightly build or the sandbox template, with its Docker images and build cache. When it still builds every image from nothing, look at the recipe: `--no-cache`, `--pull` or a build argument that changes each time turns the cache off. Otherwise setup did not build the same image: run the setup of the repository again.
 
 ## A thread stays on "Waiting for the account" or "Waiting for a sandbox"
 
@@ -159,6 +159,10 @@ Run the full playbook first: its message names the runner and the step. Setup is
 | Symptom | Cause and fix |
 |---|---|
 | `... does not answer over wg-yak` | UDP 51820 does not get through. Open it in every firewall between the two servers. `wg show wg-yak` shows the last handshake. |
+| `The headers of the running kernel ... are not installed` | Debian no longer offers them. Run `apt update && apt install linux-image-amd64 linux-headers-amd64` on the server, [drain](operations.md#drain-a-server) it first when it is a runner, reboot and run again. |
+| `apt offers no zfs-dkms on ...` | Enable the `contrib` section of the Debian package sources on that server and run again. |
+| `... did not come back from its reboot` | Open the console of the runner at your provider. When it answers over SSH again, run again. |
+| `... still runs ... after the reboot` | The runner boots an older kernel than the one installed, for example a cloud kernel. Make it boot the `-amd64` kernel and run again. |
 | `The clock of ... is not synchronised` | Run `timedatectl set-ntp true` on that server. |
 | `... has the WireGuard key of ...` | The server comes from a cloned image. Delete `/etc/wireguard/wg-yak.key` on it and run again. |
 | The broker `writes no reading` or does not stay up | `journalctl -u yak-broker` on the runner. Check the link and `yak_runner_redis_passwords`. |
@@ -297,7 +301,7 @@ Likely causes:
 
 1. **The broker or the thread drivers were down.** Restart them as described in [Nothing happens after a message](#nothing-happens-after-a-message). Running turns are recovered.
 2. **The turn is waiting on an account or sandbox.** See the two waiting sections above.
-3. **A long background task or a hung tool call.** `TurnTracker` will not end a turn while a tool call is open or a background task runs. The runaway guard stops it at `YAK_THREADS_TURN_WALL_CLOCK_MINUTES`.
+3. **A long background task or a hung tool call.** `TurnTracker` will not end a turn while a tool call is open or a background task runs. The runaway guard stops it at `YAK_THREADS_TURN_WALL_CLOCK_MINUTES`. A turn with nothing open that is silent for 15 minutes is restarted, and reported as `TurnStuck`.
 4. **Orphaned task.** `yak:reap-orphaned-tasks` runs every 5 minutes and fails a `running` or `retrying` task silent for 15 minutes (`--minutes`). `yak:reap-lost-pending` re-dispatches a `pending` task whose job was lost (10 minutes). After a deploy, `yak:resume-interrupted-tasks` resumes tasks that were cut off, up to 3 times each.
 
 The thread's **Run details** show the session id, cost and turns, and **Full log** on a run shows the full output. To fail a task by hand:
@@ -508,10 +512,6 @@ Check in order:
 - Open the deployment's detail page for the failure reason and the phase that stalled.
 - On the host, `incus list` shows whether the container is `RUNNING` or `STOPPED`.
 - Read the container's logs: `incus exec <container> -- journalctl -xe`, or `docker compose logs` inside it.
-
-### Template snapshots accumulate on disk
-
-Check that the hourly `deployments:gc-template-snapshots` job runs (`docker exec yak php artisan schedule:list`) and look for warnings in `storage/logs/laravel.log`. To delete a version by hand: `incus snapshot delete yak-tpl-<repo>/ready-v<n>`, only if no `branch_deployments` row has `template_version = n`.
 
 ### "At capacity" on a wake
 

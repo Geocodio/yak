@@ -13,6 +13,8 @@ export type WelcomeData = {
     hasChannel: boolean;
     addRepositoryUrl: string;
     channelsUrl: string;
+    /** The day the first person signed up, as YYYY-MM-DD. */
+    installedOn: string | null;
 };
 
 export type StartScreenPageData = {

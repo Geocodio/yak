@@ -88,7 +88,7 @@ class ThreadOpenQuestions
             return ['isSent' => false, 'message' => 'No question is open here.'];
         }
 
-        $questions = $entry['questions'] ?? $this->endOf($id)['questions'] ?? [];
+        $questions = $entry['questions'] ?? $this->endOf($thread, $id)['questions'] ?? [];
         $text = self::textOf($questions, $answers, isWithQuestion: count($questions) > 1);
 
         if ($text === '') {
@@ -100,7 +100,7 @@ class ThreadOpenQuestions
             try {
                 $this->send($thread, $user, $text, self::cardOf($questions, $answers));
             } catch (Throwable $exception) {
-                Cache::forget(self::endKey($entry['id']));
+                Cache::forget(self::endKey($thread, $entry['id']));
                 $this->change($thread, fn (array $entries): array => [...$entries, $entry]);
 
                 throw $exception;
@@ -111,7 +111,7 @@ class ThreadOpenQuestions
             return ['isSent' => true, 'message' => 'Sent.'];
         }
 
-        $end = $this->endOf($id);
+        $end = $this->endOf($thread, $id);
 
         // The same words of the same person are a second press of the button.
         if ($end !== null && $end['userId'] === $user->id && $end['textHash'] === md5($text)) {
@@ -255,7 +255,7 @@ class ThreadOpenQuestions
     {
         $isClaimed = false;
 
-        $this->change($thread, function (array $entries) use ($id, $user, $how, $text, &$isClaimed): array {
+        $this->change($thread, function (array $entries) use ($thread, $id, $user, $how, $text, &$isClaimed): array {
             $entry = collect($entries)->firstWhere('id', $id);
 
             if ($entry === null) {
@@ -263,7 +263,7 @@ class ThreadOpenQuestions
             }
 
             $isClaimed = true;
-            Cache::put(self::endKey($id), ['userId' => $user->id, 'how' => $how, 'textHash' => md5($text), 'questions' => $entry['questions']], now()->addDays(self::END_KEPT_DAYS));
+            Cache::put(self::endKey($thread, $id), ['userId' => $user->id, 'how' => $how, 'textHash' => md5($text), 'questions' => $entry['questions']], now()->addDays(self::END_KEPT_DAYS));
 
             return array_values(array_filter($entries, fn (array $entry): bool => $entry['id'] !== $id));
         });
@@ -274,30 +274,43 @@ class ThreadOpenQuestions
     /**
      * @return ?End
      */
-    private function endOf(string $id): ?array
+    private function endOf(Thread $thread, string $id): ?array
     {
-        return Cache::get(self::endKey($id));
+        return Cache::get(self::endKey($thread, $id));
     }
 
-    private static function endKey(string $id): string
+    private static function endKey(Thread $thread, string $id): string
     {
-        return "open-question-end:{$id}";
+        return "open-question-end:{$thread->id}:{$id}";
     }
 
     /**
+     * The owner gets the questions of a person who handed the thread on. The owner now is read under the row lock, because
+     * a handover can come while the model reads the reply. A new question replaces only what the same person's turns asked, so
+     * a card from a turn of the owner stays. A turn without a question ends only the cards of its own person.
+     *
      * @param  list<Question>  $questions
      */
     private function replace(Thread $thread, ?int $userId, ?int $runId, array $questions): void
     {
-        $this->change($thread, function (array $entries) use ($userId, $runId, $questions): array {
-            $entries = array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $userId));
+        $this->change($thread, function (array $entries, Thread $locked) use ($userId, $runId, $questions): array {
+            $askedUserId = $locked->standInFor($userId);
+            $entries = array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $userId
+                && ($questions === [] || $askedUserId === $userId || ($entry['userId'] ?? null) !== $askedUserId || self::requesterIdOf($entry['runId'] ?? null) !== $userId)));
 
-            return $questions === [] ? $entries : [...$entries, ['id' => (string) Str::ulid(), 'userId' => $userId, 'runId' => $runId, 'questions' => $questions]];
+            return $questions === [] ? $entries : [...$entries, ['id' => (string) Str::ulid(), 'userId' => $askedUserId, 'runId' => $runId, 'questions' => $questions]];
         });
     }
 
+    private static function requesterIdOf(?int $runId): ?int
+    {
+        $run = $runId === null ? null : TaskRun::query()->find($runId);
+
+        return $run === null ? null : TurnRequester::of($run)->user?->id;
+    }
+
     /**
-     * @param  callable(list<Entry>): list<Entry>  $change
+     * @param  callable(list<Entry>, Thread): list<Entry>  $change
      */
     private function change(Thread $thread, callable $change): void
     {
@@ -309,7 +322,7 @@ class ThreadOpenQuestions
             }
 
             $before = $locked->open_questions ?? [];
-            $after = $change($before);
+            $after = $change($before, $locked);
 
             if ($after === $before) {
                 return false;

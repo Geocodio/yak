@@ -70,7 +70,7 @@ class GitOperations
         $name = $externalId;
 
         // Replace characters invalid in git branch names with hyphens
-        $name = (string) preg_replace('/[\s~^:?*\[\]\\\\@{}<>|!"\'`#$%&()+=,;]/', '-', $name);
+        $name = (string) preg_replace('/[\s\x00-\x1f\x7f~^:?*\[\]\\\\@{}<>|!"\'`#$%&()+=,;]/', '-', $name);
 
         // Collapse consecutive dots (git disallows "..")
         $name = (string) preg_replace('/\.{2,}/', '.', $name);
@@ -78,16 +78,12 @@ class GitOperations
         // Collapse consecutive hyphens
         $name = (string) preg_replace('/-{2,}/', '-', $name);
 
-        // Collapse consecutive slashes
-        $name = (string) preg_replace('/\/{2,}/', '/', $name);
-
-        // Remove leading/trailing hyphens, dots, and slashes
-        $name = trim($name, '-./');
-
-        // Remove ".lock" suffix (git disallows branch names ending in .lock)
-        if (str_ends_with($name, '.lock')) {
-            $name = substr($name, 0, -5);
-        }
+        // Git checks each part between slashes: none may be empty, start with a dot or end in ".lock"
+        $parts = array_map(
+            fn (string $part): string => (string) preg_replace('/^[-.]+|(?:\.lock|[-.])+$/', '', $part),
+            explode('/', $name),
+        );
+        $name = implode('/', array_filter($parts, fn (string $part): bool => $part !== ''));
 
         // Fallback for empty result
         if ($name === '') {

@@ -11,11 +11,11 @@ test.describe('the Reviews group of the Overview', () => {
         await expect(page.getByTestId('review-teammate-priya-shah')).toContainText('changes requested');
         await expect(page.getByTestId('overview-reviews').getByRole('button', { name: /Address|Retry/ })).toHaveCount(0);
         await expect(page.getByTestId('thread-header-pr-review')).toHaveText('Checking');
-        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, ready for your review');
+        await expect(page.getByTestId('thread-state-line-thread01')).toHaveText('#214, Yak checks the fixes');
 
         await line.click();
         await expect(page.getByTestId('review-tab')).toBeVisible();
-        await expect(page.getByTestId('review-status-title')).toHaveText('Yak is checking it');
+        await expect(page.getByTestId('review-voice-yak')).toHaveText('Checking');
     });
 
     test('shows one line for each of several pull requests', async ({ yak, page }) => {

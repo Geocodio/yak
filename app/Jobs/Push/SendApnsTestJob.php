@@ -30,7 +30,7 @@ class SendApnsTestJob implements ShouldQueue
 
     public function handle(ApnsClient $client, ApnsPayloads $payloads, ApnsTokenFailures $failures): void
     {
-        $token = DevicePushToken::query()->find($this->pushTokenId);
+        $token = DevicePushToken::query()->deliverable()->find($this->pushTokenId);
 
         $user = $token?->device?->user;
 

@@ -19,7 +19,7 @@ Yak is a Laravel app, a Go broker and a Node runner. The app takes work from cha
 | Redis | Docker container `yak-redis` | Queues, broker streams, telemetry |
 | MariaDB | Docker container `yak-mariadb` | All durable state |
 | Incus | Host | Sandboxes, template snapshots, ZFS volumes, the sandbox network ACL |
-| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal |
+| SSH jump host | systemd units `yak-jump-sshd`, `yak-wake`, `yak-termbridge` | `yak ssh` and the browser terminal, for threads and for the running copies of a review |
 
 The wire protocol between app and broker is in `broker/PROTOCOL.md`. Operator tasks for each component are in [Operations](operations.md).
 
@@ -71,7 +71,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 | `yak-render` | 1 | 900 s | walkthrough renders, template copies to runner servers |
 | `yak-deployments` | 2 | 900 s | branch deployments |
 | `yak-scripts` | 1 | 900 s | script steps of automations |
-| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, skill installs, Claude account checks |
+| `yak-interactive` | 4 | 900 s | work a person waits on: preparing a message's turn, thread and repository actions, reading what people said on a pull request, skill installs, Claude account checks |
 | `yak-ask` | 6 | 900 s | private conversations: handing over questions, their sandboxes and connection calls |
 | `yak-poll` | 1 | 600 s | polling |
 
@@ -79,7 +79,7 @@ A thread also has a runner state (`RunnerState`: none, starting, idle, busy, sto
 
 **Steering.** A message sent while a turn runs is stored as a `pending_steering_messages` row with a uuid. `ThreadTurns::steer` calls `SteeringDelivery::deliver`, which writes a `steer` command to `:in` when the runner is idle or busy; the runner hands it to the SDK mid-turn. `ThreadTurnMessage` tracks the uuid through the runner's lifecycle lines (sent, queued, started, completed, cancelled), and `TurnTracker` will not end the turn until every uuid has settled. If no turn is running the message stays queued and becomes the next prompt.
 
-**Runner loss.** If the runner exits or the broker restarts mid-turn, `RunnerRecovery` restarts it with the session resumed and re-sends messages that never started. Restarts are capped per turn (`YAK_THREADS_RUNNER_RESTART_CAP`, default 3) and back off; past the cap the turn fails.
+**Runner loss.** If the runner exits or the broker restarts mid-turn, `RunnerRecovery` restarts it with the session resumed and re-sends messages that never started. Restarts are capped per turn (`YAK_THREADS_RUNNER_RESTART_CAP`, default 3) and back off; past the cap the turn fails. A running turn that is silent for 15 minutes, with no tool call, background command, agent or question open, counts as a lost runner too, and Yak reports it as `TurnStuck`.
 
 **Claude's API is down.** When Claude Code gives up on an overloaded or unreachable API, the turn stays open. `RunnerRecovery::waitForClaude` ends the runner and starts it again after 5, 10 and 20 minutes with the session resumed. These starts do not count toward the restart cap. The turn keeps its place on the account meanwhile, so the turns that go on together never exceed the limit. After the third wait the turn fails with the reason. One-shot runs do not wait: they fail at once with the same reason.
 
@@ -144,7 +144,7 @@ Teleport uses the same store. Moving a thread to the user's computer commits the
 
 ## Realtime
 
-`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
+`ThreadEventProjector` stores thread events and `ThreadEventPublisher` broadcasts them on the private channel `thread.{id}` through Reverb. Caddy routes `/app/*` and `/apps/*` to Reverb on 127.0.0.1:8080, and `REVERB_SCALING_ENABLED=true` publishes through Redis. The browser connects on port 443. After a reconnect it fetches the events it missed over HTTP. A thread page reads its props, its stack and its pull requests again when an event says that they changed (`ThreadShowChanged`), not on a timer, so whatever changes what the page shows must publish one. Only open pull requests are also read once a minute, because GitHub can miss a webhook. The page takes the app key from the `yak-reverb-key` meta tag, which the server writes from `REVERB_APP_KEY` when `BROADCAST_CONNECTION=reverb`, and otherwise from `VITE_REVERB_APP_KEY` in the build. With neither there is no socket and the thread page polls every 3 seconds while the tab is visible.
 
 ## Channels and drivers
 

@@ -302,7 +302,7 @@ final class ApprovalSettingsPageData
      */
     public static function concernsPullRequestOrFail(Repository $repository): ?array
     {
-        $pullRequest = app(AppService::class)->findOpenPullRequestForBranch(
+        $pullRequest = app(AppService::class)->findOpenPullRequestForBranchOrFail(
             (int) config('yak.channels.github.installation_id'),
             $repository->github_full_name,
             self::CONCERNS_BRANCH,

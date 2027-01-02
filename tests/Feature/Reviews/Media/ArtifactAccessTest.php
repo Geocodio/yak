@@ -50,6 +50,13 @@ it('opens a file without a session only through its own unexpired signature', fu
     $this->get($url)->assertForbidden();
 });
 
+it('does not tell a guest whether a file exists', function (): void {
+    reviewsG4Artifact('walk.mp4');
+
+    $this->get(reviewsG4ShowUrl('walk.mp4'))->assertForbidden();
+    $this->get(reviewsG4ShowUrl('absent.mp4'))->assertForbidden();
+});
+
 it('shows the viewer to a signed-in person only, and frames the file', function (): void {
     $artifact = reviewsG4Artifact('report.html');
 

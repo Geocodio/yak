@@ -178,7 +178,7 @@ it('keeps the poster as the first tile when a follow-up refreshes the media rows
 
     mediaRunFollowUp($task);
 
-    expect($github->body)->toContain('<!-- yak:screenshots -->' . "\n" . '<a href="' . route('walkthroughs.show', $root) . '"><img src="' . $thumbnail->publicUrl() . '" alt="Walkthrough, 0:00" width="480" align="top"></a>&emsp;<img', 'title="After the fix"')
+    expect($github->body)->toContain('<!-- yak:screenshots -->' . "\n" . '<a href="' . route('walkthroughs.show', $root) . '"><img src="' . $thumbnail->publicUrl() . '" alt="Walkthrough" width="480" align="top"></a>&emsp;<img', 'title="After the fix"')
         ->not->toContain('old rows')
         ->and(trim(Str::between($github->body, '<!-- yak:walkthrough -->', '<!-- /yak:walkthrough -->')))->toBe('');
 });

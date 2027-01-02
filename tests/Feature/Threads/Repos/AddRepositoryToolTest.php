@@ -89,7 +89,7 @@ it('adds a changes repository and returns its path', function () {
 
 it('stores the Yak slug of a repository named by its GitHub name', function () {
     Repository::factory()->create(['slug' => 'acme/docs', 'github_full_name' => 'acme/Docs-Renamed']);
-    fakeReachableRepositories();
+    fakeReachableRepositories(['acme/Docs-Renamed']);
     queueSetup();
 
     app(YakToolRouter::class)->handle($this->thread, addRepositoryCall(['repo' => 'ACME/docs-renamed', 'reason' => 'Needs the docs']));

@@ -58,15 +58,13 @@ it('is null when nothing blocks', function (): void {
         ->and(ThreadNoticeData::for(threadWithLatestRun(['turn_state' => TurnState::Completed])))->toBeNull();
 });
 
-it('words each block', function (ThreadBlockReason $reason, ?string $title, string $body, bool $offersNewThread, bool $isRepositoryBlock): void {
+it('words each block', function (ThreadBlockReason $reason, string $title, string $body, bool $offersNewThread, bool $isRepositoryBlock): void {
     config(['yak.threads.awake_cap' => 8, 'yak.threads.eviction_grace_minutes' => 10]);
     $thread = Thread::factory()->create(['blocked_reason' => $reason]);
 
     $notice = ThreadNoticeData::for($thread);
     $waiting = $notice['waiting'];
     $notice['waiting'] = null;
-    // The title of an account problem has a test of its own, with a person's account.
-    $title ??= $notice['title'];
 
     expect($notice)->toEqual(expectedThreadNotice($reason->value, $title, $body, [
         'startOnOwnAccountUrl' => $offersNewThread ? route('threads.new') : null,
@@ -77,8 +75,8 @@ it('words each block', function (ThreadBlockReason $reason, ?string $title, stri
         'ownSlotsUsed' => null, 'ownSlotsCap' => null, 'stoppableThreadId' => null, 'awakeCap' => 8, 'idleGraceMinutes' => 10, 'reason' => null,
     ] : null);
 })->with([
-    'invalid account' => [ThreadBlockReason::AccountInvalid, null, 'The account, the account this thread runs on, was rejected by Claude. Only the account owner can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.', true, false],
-    'expired account' => [ThreadBlockReason::AccountExpired, null, 'The account, the account this thread runs on, has expired. Only the account owner can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.', true, false],
+    'invalid account' => [ThreadBlockReason::AccountInvalid, "The account owner's token stopped working", 'The account, the account this thread runs on, was rejected by Claude. Only the account owner can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.', true, false],
+    'expired account' => [ThreadBlockReason::AccountExpired, "The account owner's token has expired", 'The account, the account this thread runs on, has expired. Only the account owner can replace it, and Yak already told them. This thread continues once they do. To keep going now, start a new thread on your own account.', true, false],
     'usage limit' => [ThreadBlockReason::UsageLimit, 'Usage limit reached', 'The account has used its Claude limit for now. Messages you send now start when the limit resets.', true, false],
     'waiting for an account' => [ThreadBlockReason::WaitingForAccount, 'Waiting for the account', 'The account is running its maximum number of turns. Yak starts this one as soon as a slot frees up. Your message is saved and nothing needs doing.', false, false],
     'waiting for a sandbox, with no time estimate' => [ThreadBlockReason::WaitingForSandbox, 'Waiting for a free sandbox', 'All 8 thread sandboxes are in use. Yak stops a paused one after 10 idle minutes and starts this one soon. Your message is saved and nothing needs doing.', false, false],

@@ -116,7 +116,7 @@ class ConnectionSensitivity
             return true;
         });
 
-        ThreadPageRevision::bump($request->thread_id);
+        ThreadPageRevision::bumpFamily($request->thread->root_thread_id ?? $request->thread_id);
 
         return $isAnswered;
     }
@@ -337,7 +337,7 @@ class ConnectionSensitivity
         }
 
         app(ThreadSharing::class)->syncSandboxKeys($root);
-        ThreadPageRevision::bump($root->id);
+        ThreadPageRevision::bumpFamily($root->id);
 
         return true;
     }

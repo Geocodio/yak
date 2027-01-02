@@ -1,12 +1,21 @@
 <?php
 
 use App\Enums\RepositoryPermission;
+use App\Http\Resources\UserActionRunsData;
+use App\Jobs\Reviews\MergeReviewedPullRequestJob;
 use App\Models\ActionRun;
+use App\Models\AutomationEffect;
+use App\Models\AutomationRun;
+use App\Models\PrReviewFinding;
+use App\Models\PrReviewRating;
 use App\Models\Repository;
+use App\Models\SandboxTemplateCopy;
 use App\Models\Thread;
 use App\Models\User;
+use App\Models\YakTask;
+use Illuminate\Database\Eloquent\Model;
 
-function appRunFor(Thread|User $subject, User $starter, array $attributes = []): ActionRun
+function appRunFor(Model $subject, User $starter, array $attributes = []): ActionRun
 {
     return ActionRun::factory()->create($attributes + ['subject_type' => $subject->getMorphClass(), 'subject_id' => $subject->id, 'kind' => 'thread.close', 'started_by_user_id' => $starter->id]);
 }
@@ -39,4 +48,46 @@ it('hides the run of a thread whose repository the person cannot open', function
     askGitHubWhoOpensRepositories();
 
     $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($other))->assertNotFound();
+});
+
+it('follows the repository access of the person who started the run', function () {
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    $starter = User::factory()->create();
+    $runs = [
+        appRunFor(YakTask::factory()->create(['repo' => 'example/api']), $starter),
+        appRunFor(PrReviewRating::factory()->create(['pr_review_finding_id' => PrReviewFinding::factory()->create(['repo' => 'example/api'])->id]), $starter),
+        appRunFor(AutomationEffect::factory()->create(['automation_run_id' => AutomationRun::factory()->create(['repository' => 'example/api'])->id]), $starter),
+        appRunFor(SandboxTemplateCopy::factory()->create(['repository_id' => $repository->id]), $starter),
+        appRunFor(Thread::factory()->create(['repo' => 'example/api']), $starter), appRunFor($repository, $starter), appRunFor($starter, $starter, ['kind' => MergeReviewedPullRequestJob::kindFor($repository->id, 7)])];
+    $headers = phoneHeadersFor($starter);
+    letOpen($repository, RepositoryPermission::Write, $starter);
+    askGitHubWhoOpensRepositories();
+
+    foreach ($runs as $run) {
+        $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertOk();
+    }
+
+    expect(UserActionRunsData::for($starter))->toHaveCount(1);
+    $repository->people()->delete();
+    askGitHubWhoOpensRepositories();
+
+    foreach ($runs as $run) {
+        $this->getJson("/api/app/v1/action-runs/{$run->id}", $headers)->assertNotFound();
+    }
+
+    expect(UserActionRunsData::for($starter))->toBe([]);
+});
+
+it('shows the run of a task without a thread to whoever can open its repository', function () {
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    [$starter, $teammate, $outsider] = User::factory()->count(3)->create()->all();
+    $run = appRunFor(YakTask::factory()->create(['repo' => 'example/api', 'thread_id' => null]), $starter, ['kind' => 'task.retry']);
+    letOpen($repository, RepositoryPermission::Write, $starter, $teammate);
+    askGitHubWhoOpensRepositories();
+
+    $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($teammate))->assertOk()->assertJsonPath('kind', 'task.retry');
+    $this->getJson("/api/app/v1/action-runs/{$run->id}", phoneHeadersFor($outsider))->assertNotFound();
+
+    $private = appRunFor(YakTask::factory()->create(['repo' => 'example/api', 'thread_id' => privateThreadOf($starter, ['repo' => 'example/api'])->id]), $starter);
+    $this->getJson("/api/app/v1/action-runs/{$private->id}", phoneHeadersFor($teammate))->assertNotFound();
 });

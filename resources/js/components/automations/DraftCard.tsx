@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DESKTOP_SESSION_NOTICE } from '@/lib/desktopSession';
 import type { AutomationCard } from '@/types/redesign';
-import { turnOnFromCard } from './automationActions';
+import { dismissProposal, turnOnFromCard } from './automationActions';
 import { evidenceRef, proposalRows, wantedWrites, type ProposalItem } from './proposalRows';
 import { TriggerTile } from './TriggerTile';
 import { WhoIsItFor } from './WhoIsItFor';
@@ -37,7 +37,11 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
     const wanted = wantedWrites(proposal, card.writeTools);
     const [allowed, setAllowed] = useState<string[]>(() => card.writeTools.filter((tool) => tool.isAllowed).map((tool) => tool.name));
     const [isTurningOn, setIsTurningOn] = useState(false);
+    const [isDismissing, setIsDismissing] = useState(false);
+    const isBusy = isTurningOn || isDismissing;
     const [failure, setFailure] = useState<string | null>(null);
+    const [dismissFailure, setDismissFailure] = useState<string | null>(null);
+    const shownFailure = failure ?? dismissFailure;
     const [isPrivate, setIsPrivate] = useState(card.isPrivate);
     const [isEvidenceOpen, setIsEvidenceOpen] = useState(false);
     const evidence = proposal?.evidence?.value ?? [];
@@ -50,6 +54,7 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
         const shownWrites = (proposal === null ? card.writeTools : wanted).map((tool) => tool.name);
         setIsTurningOn(true);
         setFailure(null);
+        setDismissFailure(null);
         turnOnFromCard(
             { id: card.id, hasProposal: proposal !== null },
             { revision: card.revision, allowedWrites: allowed.filter((name) => shownWrites.includes(name)), ...(proposal !== null || card.isDraft ? { isPrivate } : {}) },
@@ -57,10 +62,18 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
         );
     };
 
+    const dismiss = () => {
+        setIsDismissing(true);
+        setFailure(null);
+        setDismissFailure(null);
+        dismissProposal(card.id, card.revision, { onDone: () => setIsDismissing(false), onFailed: setDismissFailure });
+    };
+
     // The reason was about the draft before. One that arrives together with a new draft is set after this, so it stays.
-    // The revision leaves out what the setup run proposed. Text, because every reload makes new objects of the same draft.
-    const draftText = JSON.stringify([card.revision, proposal]);
-    useEffect(() => setFailure(null), [draftText]);
+    useEffect(() => {
+        setFailure(null);
+        setDismissFailure(null);
+    }, [card.revision]);
 
     const hasFailed = failure !== null;
     useEffect(() => onFailedChange(hasFailed), [hasFailed, onFailedChange]);
@@ -113,7 +126,7 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
                                 <Checkbox
                                     label={`${tool.label} in ${tool.connection}`}
                                     checked={allowed.includes(tool.name)}
-                                    disabled={isTurningOn}
+                                    disabled={isBusy}
                                     onCheckedChange={(isOn) => setAllowed((current) => (isOn ? [...current, tool.name] : current.filter((name) => name !== tool.name)))}
                                     className="text-[13px]"
                                 />
@@ -128,7 +141,7 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
             {proposal === null && card.writeTools.length > 0 && (
                 <div className="mx-3.5 mt-3 min-w-0">
                     <p className="mb-1 text-[12.5px] font-semibold text-body">What it may change without asking</p>
-                    <WritePicker tools={card.writeTools} allowed={allowed} onChange={setAllowed} disabled={isTurningOn} />
+                    <WritePicker tools={card.writeTools} allowed={allowed} onChange={setAllowed} disabled={isBusy} />
                 </div>
             )}
 
@@ -136,23 +149,24 @@ export function DraftCard({ card, onAskForChanges, onFailedChange, onCallUrl }: 
                 <div className="mx-3.5 mt-3" data-testid="thread-automation-who">
                     <p className="mb-1 text-[12.5px] font-semibold text-body">Who is it for?</p>
                     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
-                        <WhoIsItFor isPrivate={isPrivate} onChange={setIsPrivate} canBeTeam={card.hasTeamAccount} disabled={isTurningOn} />
+                        <WhoIsItFor isPrivate={isPrivate} onChange={setIsPrivate} canBeTeam={card.hasTeamAccount} disabled={isBusy} />
                     </div>
                     {card.tellsOthers.length > 0 && <p className="mt-1 text-[12.5px] text-muted">{isPrivate ? `Only you get its messages. Pick Team to tell ${card.tellsOthers.join(', ')} too.` : `It also tells ${card.tellsOthers.join(', ')}.`}</p>}
                 </div>
             )}
 
-            {failure !== null && <p role="alert" className="mt-3.5 -mb-3.5 border-t border-hair bg-fail-soft px-3.5 py-2 text-[12.5px] text-fail" data-testid="thread-automation-error">{failure}</p>}
+            {shownFailure !== null && <p role="alert" className="mt-3.5 -mb-3.5 border-t border-hair bg-fail-soft px-3.5 py-2 text-[12.5px] text-fail" data-testid="thread-automation-error">{shownFailure}</p>}
 
             <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-hair bg-panel-2/40 px-3.5 py-2.5">
                 {isRefusedHere ? (
                     <p className="text-[12.5px] text-muted" data-testid="desktop-notice">{DESKTOP_SESSION_NOTICE}</p>
                 ) : (
-                    <Button variant="primary" pending={isTurningOn} pendingLabel="Turning on" onClick={turnOn} data-testid="thread-automation-turn-on">Turn on</Button>
+                    <Button variant="primary" pending={isTurningOn} pendingLabel="Turning on" disabled={isBusy} onClick={turnOn} data-testid="thread-automation-turn-on">Turn on</Button>
                 )}
                 {/* A draft has no page yet: it belongs to nobody until it is on. Yak draws it again when asked in the thread. */}
                 {!card.isDraft && <Link href={card.url} className="text-[13px] text-muted hover:text-body hover:underline">Change it first</Link>}
-                {card.isDraft && onAskForChanges !== null && <Button variant="tertiary" onClick={onAskForChanges} data-testid="thread-automation-ask">Ask for changes</Button>}
+                {card.isDraft && onAskForChanges !== null && <Button variant="tertiary" disabled={isBusy} onClick={onAskForChanges} data-testid="thread-automation-ask">Ask for changes</Button>}
+                {card.isDraft && <Button variant="tertiary" className="ml-auto" pending={isDismissing} pendingLabel="Dismissing" disabled={isBusy} onClick={dismiss} data-testid="thread-automation-dismiss">Dismiss</Button>}
             </div>
         </section>
     );

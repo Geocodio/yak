@@ -176,6 +176,7 @@ test.describe('the thread page on a desktop', () => {
     test('an open panel stays in the address when a refresh that started before it ends', async ({ yak, page }) => {
         await yak.open('thread/phone/changes');
         await expect(page.getByTestId('thread-dock-toggle-files')).toBeVisible();
+        await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
         let release = (): void => {};
         const held = new Promise<void>((resolve) => {
             release = resolve;
@@ -183,8 +184,9 @@ test.describe('the thread page on a desktop', () => {
         yak.answer('GET', '/threads/thread01', async () => {
             await held;
         });
-        await page.clock.fastForward(8000);
-        await yak.waitForSent('GET', '/threads/thread01', 2);
+        const before = yak.sentTo('GET', '/threads/thread01').length;
+        await yak.announceChange();
+        await yak.waitForSent('GET', '/threads/thread01', before + 1);
 
         await page.getByTestId('thread-dock-toggle-files').click();
         await expect.poll(() => page.evaluate(() => location.hash)).toBe('#panel=files');

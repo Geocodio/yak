@@ -11,6 +11,7 @@ use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\ReviewFinding;
 use App\DataTransferObjects\SandboxReference;
 use App\Enums\TaskMode;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
 use App\Jobs\RunYakReviewJob;
@@ -69,6 +70,8 @@ class ReviewJobWorld
     public array $liveHeads = ['abc123'];
 
     public bool $rejectLineComments = false;
+
+    public ?Throwable $reviewPostFails = null;
 
     public bool $commentFails = false;
 
@@ -377,8 +380,11 @@ class ReviewJobWorld
         });
         $github->shouldReceive('createPullRequestReview')->andReturnUsing(function (mixed ...$arguments): array {
             $this->reviews[] = $arguments;
+            if ($this->reviewPostFails !== null) {
+                throw $this->reviewPostFails;
+            }
             if ($this->rejectLineComments && $arguments[5] !== []) {
-                throw new RuntimeException('GitHub rejected line comments (422)');
+                throw new PullRequestReviewRejected('GitHub rejected line comments (422)');
             }
 
             return ['id' => 7000 + count($this->reviews)];

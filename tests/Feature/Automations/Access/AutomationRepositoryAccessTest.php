@@ -139,14 +139,12 @@ it('shows, saves and runs an automation only for the repositories that its peopl
             expect(array_map(fn (AutomationRun $run): ?string => $run->repository, $own))->toBe(['acme/open'])
                 ->and(app(AutomationAccess::class)->actorCanOpen($builtIn, 'acme/secret'))->toBeTrue();
         },
-        'names only the repositories and runs that the person of the digest can open' => function (): void {
+        'counts only the runs that the person of the digest can open' => function (): void {
             $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All, 'tell_user_ids' => [$this->priya->id]]);
             AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/open', 'state' => AutomationRunState::Failed, 'headline' => 'open failed', 'created_at' => now()]);
             AutomationRun::factory()->create(['automation_id' => $automation->id, 'repository' => 'acme/secret', 'state' => AutomationRunState::Failed, 'headline' => 'secret failed', 'created_at' => now()]);
 
-            $digest = json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay()));
-
-            expect($digest)->toContain('open failed')->not->toContain('secret');
+            expect(app(AutomationDigest::class)->build($this->priya, now()->subDay())['failed'])->toBe([$automation->name => 1]);
         },
         'keeps closed repositories out of the versions of an automation' => function (): void {
             $this->jane->forceFill(['is_admin' => true])->save();
@@ -221,12 +219,14 @@ it('hides what a run in a closed repository left behind, and keeps closed reposi
                 $this->post(route('automations.drafts.skip', [$automation, $hidden]))->assertNotFound();
             }
         },
-        'leaves a draft for a closed repository out of the digest' => function (): void {
+        'leaves a draft for a closed repository out of the count of what needs a person' => function (): void {
             $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::All, 'tell_user_ids' => [$this->priya->id]]);
             AutomationDraft::factory()->create(['automation_id' => $automation->id, 'title' => 'Closed target', 'payload' => ['what' => 'Closed work', 'repo' => 'acme/secret']]);
+            expect(app(AutomationDigest::class)->needsYouCount($this->priya))->toBe(0);
+
             AutomationDraft::factory()->create(['automation_id' => $automation->id, 'title' => 'Open target', 'payload' => ['what' => 'Open work', 'repo' => 'acme/open']]);
 
-            expect(json_encode(app(AutomationDigest::class)->build($this->priya, now()->subDay())))->toContain('Open target')->not->toContain('Closed target');
+            expect(app(AutomationDigest::class)->needsYouCount($this->priya))->toBe(1);
         },
         'keeps a listed repository that its maker cannot open now when they change the list' => function (): void {
             $automation = ($this->automation)($this->priya, ['repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret', 'acme/open']]);
@@ -504,6 +504,26 @@ it('keeps private threads, events and conversations from the people who cannot o
             app(AutomationEventDrain::class)->drain();
 
             expect(AutomationEvent::query()->count())->toBe(0)->and(AutomationRun::query()->sole()->repository)->toBe('acme/unread');
+        },
+        'names in a handed over conversation only the repositories that everybody who reads it can open' => function (): void {
+            ($this->automation)($this->jane, ['name' => 'Watch the closed one', 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);
+            $thread = Thread::factory()->create(['repo' => 'acme/open', 'owner_user_id' => $this->jane->id, 'created_by_user_id' => $this->jane->id, 'is_automation_setup' => true]);
+            $run = TaskRun::factory()->create(['yak_task_id' => YakTask::factory()->create(['thread_id' => $thread->id, 'repo' => 'acme/open', 'author_user_id' => $this->jane->id])->id, 'thread_id' => $thread->id]);
+            ThreadTurnMessage::query()->create(['task_run_id' => $run->id, 'uuid' => (string) Str::uuid(), 'kind' => 'prompt', 'state' => 'sent', 'text' => 'Go on.', 'source' => 'thread', 'author_user_id' => $this->jane->id]);
+            $answer = fn (): string => app(AutomationInventoryHandler::class)->handle($thread->refresh(), [])->content;
+
+            expect($answer())->toContain('acme/secret')->toContain('Watch the closed one');
+
+            // A teammate who never owned the thread and can open no repository takes none away.
+            User::factory()->create();
+            $thread->update(['former_owner_ids' => []]);
+
+            expect(array_column(json_decode($answer(), true)['repositories'], 'slug'))->toContain('acme/secret')
+                ->and(app(ProposeAutomationHandler::class)->handle($thread, ['name' => 'Weekly', 'what' => 'Look.', 'trigger' => 'call', 'repos' => ['mode' => 'list', 'slugs' => ['acme/secret']]])->isError)->toBeFalse();
+
+            $thread->update(['former_owner_ids' => [$this->priya->id]]);
+
+            expect($answer())->toContain('acme/open')->not->toContain('acme/secret')->not->toContain('Watch the closed one');
         },
         'names in a conversation only the repositories that everyone who asked there can open' => function (): void {
             ($this->automation)($this->jane, ['name' => 'Watch the closed one', 'repository_mode' => RepositoryMode::List, 'repositories' => ['acme/secret']]);

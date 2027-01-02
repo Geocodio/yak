@@ -3,6 +3,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { Check, ExternalLink, GitBranch, Link2, Lock, RefreshCw, Send, ShieldCheck, X } from 'lucide-react';
 import { clockTime, formatAgoLong } from '@/lib/format';
+import { personInitials } from '@/lib/personInitials';
 import repos from '@/routes/repos';
 import type { SharedProps } from '@/types/shared';
 import type { RepositoryCardData } from '@/types/thread-events';
@@ -50,11 +51,7 @@ function Avatars({ admins }: { admins: { id: number; name: string }[] }) {
             <span className="inline-flex">
                 {admins.slice(0, 3).map((admin, index) => (
                     <span key={admin.id} title={admin.name} className={cn('flex size-[22px] items-center justify-center rounded-pill border-2 border-panel bg-accent-soft text-[9.5px] font-semibold text-accent-text', index > 0 && '-ml-1.5')}>
-                        {admin.name
-                            .split(' ')
-                            .slice(0, 2)
-                            .map((part) => part.charAt(0).toUpperCase())
-                            .join('')}
+                        {personInitials(admin.name)}
                     </span>
                 ))}
             </span>

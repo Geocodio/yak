@@ -110,9 +110,15 @@ class ThreadFactory
             $thread->forceFill([
                 'visibility' => $previous->effectiveVisibility(),
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
+                'former_owner_ids' => $previous->rootThread()->former_owner_ids,
             ])->save();
             $this->carryOver($previous, $thread);
+            $takesRequest = ! YakTask::query()->withoutGlobalScopes()->where('thread_id', $previous->id)->where('id', '<', $task->id)->exists();
             $task->forceFill(['thread_id' => $thread->id])->save();
+
+            if ($takesRequest) {
+                $this->linkRequest($previous->id, $thread->id);
+            }
 
             return $thread;
         });
@@ -134,6 +140,7 @@ class ThreadFactory
             $thread->forceFill([
                 'visibility' => $lockedFrom->effectiveVisibility(),
                 'owner_user_id' => $lockedFrom->effectiveOwnerUserId(),
+                'former_owner_ids' => $lockedFrom->rootThread()->former_owner_ids,
             ])->save();
 
             $this->carryOver($lockedFrom, $thread);
@@ -142,6 +149,7 @@ class ThreadFactory
                 ->each(fn (YakTask $member) => $member->withoutTimestamps(fn () => $member->forceFill(['thread_id' => $thread->id])->save()));
 
             $lockedFrom->forceFill(['close_reason' => 'moved'])->save();
+            $this->linkRequest($lockedFrom->id, $thread->id);
 
             return $thread;
         });
@@ -220,6 +228,7 @@ class ThreadFactory
                 $thread->forceFill([
                     'visibility' => $current->effectiveVisibility(),
                     'owner_user_id' => $current->effectiveOwnerUserId(),
+                    'former_owner_ids' => $current->rootThread()->former_owner_ids,
                 ])->save();
                 $this->carryOver($current, $thread);
             }
@@ -239,8 +248,22 @@ class ThreadFactory
 
             $locked->withoutTimestamps(fn () => $locked->forceFill(['thread_id' => $thread->id])->save());
 
+            if ($current !== null) {
+                $this->linkRequest($current->id, $thread->id);
+            }
+
             return $thread->id;
         });
+    }
+
+    /**
+     * Says where the request of a thread went when the task that holds it left. The first link stays: it took the
+     * oldest request along.
+     */
+    private function linkRequest(int $fromId, int $toId): void
+    {
+        Thread::query()->withoutGlobalScopes()->whereKey($fromId)->whereNull('moved_to_thread_id')
+            ->toBase()->update(['moved_to_thread_id' => $toId]);
     }
 
     private function resolve(?YakTask $root, ?User $starter, string $repo): ResolvedAccount

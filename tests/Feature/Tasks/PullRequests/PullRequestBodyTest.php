@@ -131,7 +131,7 @@ test('the walkthrough block shows the cut, a placeholder while it renders, or th
     $body = tasksG1Body($task);
 
     expect($body)->toContain(match ($expected) {
-        'cut' => '[Watch the walkthrough (0:00)](',
+        'cut' => '[Watch the walkthrough](',
         'pending' => '_The walkthrough is rendering and will appear here._',
         'none' => WalkthroughPrSection::unavailable(),
     })

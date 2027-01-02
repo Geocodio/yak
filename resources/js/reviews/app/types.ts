@@ -36,8 +36,8 @@ export type ShownCase = {
 
 export type ReviewCopy = {
     state: 'asleep' | 'failed' | 'running' | 'starting' | 'waiting';
-    /** The steps of the current start, and the busy one. A failed start keeps the step that it failed in. */
-    steps: { key: string; label: string }[];
+    /** The steps of the current start, and the busy one. A failed start keeps the step that it failed in. `seconds` is what a finished step took. */
+    steps: { key: string; label: string; seconds: number | null }[];
     step: string;
     stepSince: number | null;
     /** Yak's own sentence about a failure. */
@@ -50,6 +50,10 @@ export type ReviewCopy = {
     host: string;
     sha: string | null;
     hasNewCommits: boolean;
+    /** The next case that the person picks replaces the sandbox, and with it every open shell. */
+    startsOver: boolean;
+    /** The person opened a terminal in it, so its data can be changed. */
+    hadShell: boolean;
     shown: ShownCase | null;
 };
 

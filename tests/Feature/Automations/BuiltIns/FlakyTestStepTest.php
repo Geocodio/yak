@@ -87,6 +87,19 @@ it('finds the flaky tests to fix and leaves out the ones that are handled', func
                 ->and($runs->pluck('state')->unique()->all())->toBe([AutomationRunState::Running]);
         }],
 
+        'counts a cut test name only for a test that it can only be' => [function (): void {
+            builtInsAreaScanner(GitHubActionsBuildScanner::class,
+                builtInsAreaFailure('Tests\\AlphaTest > it adds a row', 'main', 'sha-1', '1'),
+                builtInsAreaFailure('Tests\\AlphaTest > it keeps a row', 'main', 'sha-1', '1'),
+                builtInsAreaFailure('Tests\\AlphaTest > it ad…', 'main', 'sha-2', '2'),
+                builtInsAreaFailure('Tests\\AlphaTest > …', 'main', 'sha-3', '3'),
+            );
+
+            $tests = collect(builtInsAreaFlakyItems(builtInsAreaRepository()))->flatMap(fn (WorkItem $item): array => $item->facts['tests']);
+
+            expect($tests->pluck('failure_count', 'test_name')->all())->toEqual(['Tests\\AlphaTest > it adds a row' => 2, 'Tests\\AlphaTest > it keeps a row' => 1]);
+        }],
+
         'reads the failures from the scanner of the CI system of the repository' => [function (string $ci, ?string $scannerClass, int $count): void {
             $repository = builtInsAreaRepository($ci);
             builtInsAreaScanner($scannerClass ?? GitHubActionsBuildScanner::class, builtInsAreaFailure('Tests\\ATest > it a', 'main', 'sha-1', '1'));

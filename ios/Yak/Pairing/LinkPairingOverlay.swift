@@ -15,6 +15,8 @@ extension View {
         ) {
             LinkPairingOverlay(model: model)
         }
+        // The card of the question moves in by itself.
+        .transaction(value: model.linkPairing == nil) { $0.disablesAnimations = true }
     }
 
     /// Counts this view as an open sheet while it is on screen.
@@ -26,40 +28,45 @@ extension View {
 private struct LinkPairingOverlay: View {
     let model: AppModel
     @State private var showsChecking = false
+    @State private var isShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         // The container stays when there is nothing to show, so the timer below keeps running.
-        ZStack {
-            if let pairingModel = model.linkPairing { content(pairingModel.state) }
+        ZStack(alignment: .bottom) {
+            Color.black.opacity(isShown ? 0.45 : 0).ignoresSafeArea().accessibilityHidden(true)
+            if let pairingModel = model.linkPairing, isShown { content(pairingModel.state) }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.yakBackground.ignoresSafeArea())
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        .accessibilityAddTraits(.isModal)
+        .presentationBackground(.clear)
+        .onAppear {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.35)) { isShown = true }
+        }
+        .animation(reduceMotion ? .easeOut(duration: 0.15) : .snappy(duration: 0.35), value: model.linkPairing?.state)
         .task(id: model.linkPairing?.state) {
             showsChecking = false
             guard model.linkPairing?.state == .checking else { return }
             // Nothing for the first 300 ms, then the progress state.
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
-            showsChecking = true
+            withAnimation(.snappy(duration: 0.35)) { showsChecking = true }
         }
-        .sensoryFeedback(.error, trigger: model.linkPairing?.state) { _, new in
+        .sensoryFeedback(.warning, trigger: model.linkPairing?.state) { _, new in
             if case .problem = new { return true }
             return false
         }
     }
 
-    /// A full-screen page that scrolls when the text is larger than the screen.
-    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        ScrollView {
-            content()
-                .frame(maxWidth: 560, alignment: .leading)
-                .padding(24)
-                .padding(.top, 40)
-                .frame(maxWidth: .infinity)
+    /// A card at the bottom, over the camera or the page. It scrolls when the text is larger than the screen.
+    private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        ViewThatFits(in: .vertical) {
+            VStack(alignment: .leading, spacing: 14, content: content).padding(24)
+            ScrollView { VStack(alignment: .leading, spacing: 14, content: content).padding(24) }
         }
-        .scrollBounceBehavior(.basedOnSize)
-        .background(Color.yakBackground.ignoresSafeArea())
-        .accessibilityAddTraits(.isModal)
-        .transition(.opacity)
+        .frame(maxWidth: 520, alignment: .leading)
+        .background(Color.yakBackground, in: .rect(cornerRadius: 34, style: .continuous))
+        .padding(10)
+        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
     }
 
     /// The code in a link works once and for two minutes, so sending it again cannot succeed.
@@ -71,87 +78,92 @@ private struct LinkPairingOverlay: View {
     private func content(_ state: PairingModel.State) -> some View {
         switch state {
         case .problem(let problem):
-            page {
-                VStack(spacing: 16) {
-                    PairingProblemView(
-                        problem: problem, address: model.linkHost ?? "",
-                        retry: oneTimeCodeIsSpent(problem) ? nil : { Task { await model.retryLinkPairing() } })
-                    if problem == .codeMayBeUsed {
-                        Button("pairLink.scanAgain") { model.scanAgain() }.buttonStyle(PrimaryButtonStyle())
-                    } else {
-                        Button("common.close") { model.dismissLinkPairing() }.buttonStyle(SecondaryButtonStyle())
-                    }
+            PairingProblemView(problem: problem, address: model.linkHost ?? "") {
+                if oneTimeCodeIsSpent(problem) {
+                    Button("pairLink.scanAgain") { model.scanAgain() }.buttonStyle(PrimaryButtonStyle())
+                } else {
+                    Button("problem.tryAgain") { Task { await model.retryLinkPairing() } }
+                        .buttonStyle(PrimaryButtonStyle())
                 }
+                Button("common.close") { model.dismissLinkPairing() }.buttonStyle(LandButtonStyle())
             }
+            .transition(.opacity)
         case .confirming(let link, let instance, let replaces):
-            confirmation(link: link, instance: instance, replaces: replaces, isRedeeming: false)
+            question(link: link, instance: instance, replaces: replaces, isRedeeming: false)
         case .redeeming(let link, let instance, let replaces):
-            confirmation(link: link, instance: instance, replaces: replaces, isRedeeming: true)
+            question(link: link, instance: instance, replaces: replaces, isRedeeming: true)
         case .checking where showsChecking:
-            page {
-                VStack(alignment: .leading, spacing: 16) {
-                    HStack(spacing: 10) {
-                        ProgressView().accessibilityHidden(true)
-                        Text("pairLink.checking").font(.yak(.body)).foregroundStyle(Color.yakMuted)
-                    }
-                    SlowHint { Task { await model.retryLinkPairing() } }
-                    Button("common.close") { model.dismissLinkPairing() }.buttonStyle(SecondaryButtonStyle())
+            card {
+                HStack(spacing: 10) {
+                    ProgressView().accessibilityHidden(true)
+                    Text("pairLink.checking").font(.yak(.headline))
                 }
+                SlowHint { Task { await model.retryLinkPairing() } }
+                Button("common.close") { model.dismissLinkPairing() }.buttonStyle(SecondaryButtonStyle())
             }
         default:
             EmptyView()
         }
     }
 
-    /// The confirmation, which stays as it is while the code is redeemed: "Pair" shows its progress
-    /// and ignores taps, "Cancel" is disabled, and a slow connection offers to stop
-    /// waiting. Nothing behind it shows through or can be tapped.
-    private func confirmation(link: PairingLink, instance: InstanceInfo, replaces: Instance?, isRedeeming: Bool)
+    /// The question, which stays as it is while the code is redeemed: "Pair" shows its progress and ignores taps,
+    /// "Cancel" is disabled, and a slow connection offers to stop waiting.
+    private func question(link: PairingLink, instance: InstanceInfo, replaces: Instance?, isRedeeming: Bool)
         -> some View
     {
         let host = link.instance.host() ?? link.instance.absoluteString
-        return page {
-            VStack(alignment: .leading, spacing: 16) {
-                Image(systemName: "link")
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(Color.yakMuted)
-                    .accessibilityHidden(true)
-                Text("pairLink.confirm.title").font(.yak(.title2, .bold))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(instance.name).font(.yak(.headline))
-                    Text(host).font(.yak(.subheadline, isMonospaced: true)).foregroundStyle(Color.yakMuted)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: .rect(cornerRadius: 10))
-                .accessibilityElement(children: .combine)
-                Text("pairLink.confirm.warning").font(.yak(.body))
-                if replaces != nil {
-                    Text("pairLink.confirm.replaces").font(.yak(.body)).foregroundStyle(Color.yakMuted)
-                }
-                Button {
-                    Task { await model.confirmLinkPairing() }
-                } label: {
-                    if isRedeeming {
-                        HStack(spacing: 10) {
-                            ProgressView().tint(Color.yakOnRust).accessibilityHidden(true)
-                            Text("pairLink.confirm.pairing")
-                        }
-                    } else {
-                        Text("pairLink.confirm.pair")
-                    }
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityLabel(
-                    Text(isRedeeming ? "pairLink.confirm.pairing" : "pairLink.confirm.pairLabel \(host)"))
-                Button("pairLink.confirm.cancel") { model.dismissLinkPairing() }
-                    .buttonStyle(SecondaryButtonStyle())
-                    .disabled(isRedeeming)
-                    .accessibilityLabel(Text("pairLink.confirm.cancelLabel"))
+        return card {
+            Text("pairLink.confirm.title").font(.yak(.title2, .bold)).accessibilityAddTraits(.isHeader)
+            YakCard(name: instance.name, url: link.instance, detail: host) {}
+            Text("pairLink.confirm.warning").foregroundStyle(Color.yakMuted)
+            if replaces != nil { Text("pairLink.confirm.replaces").foregroundStyle(Color.yakMuted) }
+            Button {
+                Task { await model.confirmLinkPairing() }
+            } label: {
                 if isRedeeming {
-                    SlowHint(actionTitle: "pairLink.giveUp") { model.abandonLinkRedeem() }
+                    HStack(spacing: 10) {
+                        ProgressView().tint(Color.yakOnRust).accessibilityHidden(true)
+                        Text("pairLink.confirm.pairing")
+                    }
+                } else {
+                    Text("pairLink.confirm.pair")
+                }
+            }
+            .buttonStyle(PrimaryButtonStyle())
+            .accessibilityLabel(Text(isRedeeming ? "pairLink.confirm.pairing" : "pairLink.confirm.pairLabel \(host)"))
+            Button("pairLink.confirm.cancel") { model.dismissLinkPairing() }
+                .buttonStyle(SecondaryButtonStyle())
+                .disabled(isRedeeming)
+                .accessibilityLabel(Text("pairLink.confirm.cancelLabel"))
+            if isRedeeming { SlowHint(actionTitle: "pairLink.giveUp") { model.abandonLinkRedeem() } }
+        }
+    }
+}
+
+/// After a pairing with a Yak that can push, on a phone that iOS has not asked yet.
+struct PairedOffer: View {
+    let model: AppModel
+    let yak: Instance
+    @State private var isAsking = false
+
+    var body: some View {
+        LandPage {
+            VStack(spacing: 22) {
+                LandMessage(title: "paired.title \(yak.name)", detail: "paired.detail")
+                VStack(spacing: 10) {
+                    Button {
+                        isAsking = true
+                        Task { await model.acceptNotificationOffer() }
+                    } label: {
+                        Label("settings.notify.turnOn", systemImage: "bell")
+                    }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(isAsking)
+                    Button("paired.later") { model.declineNotificationOffer() }.buttonStyle(LandButtonStyle())
                 }
             }
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
     }
 }

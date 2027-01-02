@@ -2,6 +2,7 @@
 
 use App\DataTransferObjects\ClarificationQuestion;
 use App\Enums\LiveActivityState;
+use App\Enums\RepositoryPermission;
 use App\Enums\TaskStatus;
 use App\Enums\ThreadBlockReason;
 use App\Events\ThreadActivity;
@@ -11,6 +12,7 @@ use App\Jobs\Push\BroadcastLiveActivityJob;
 use App\Jobs\Push\SendPendingStepUpdateJob;
 use App\Models\Device;
 use App\Models\DeviceLiveActivity;
+use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
@@ -257,3 +259,43 @@ it('sends nothing when the label or the channel is gone before the job runs', fu
 
     expect(apnsRequests('/4/broadcasts/'))->toBeEmpty();
 });
+
+it('ends when the people who can see the thread change', function (string $moment) {
+    fakeApns();
+    $repository = Repository::factory()->create(['slug' => 'example/api']);
+    $this->thread->update(['repo' => 'example/api']);
+    [$leaving, $headers] = phoneWithHeaders(['user_id' => User::factory()->create()->id]);
+    $staying = Device::factory()->phone()->forUser(User::factory()->create())->create();
+    letOpen($repository, RepositoryPermission::Write, $leaving->user, $staying->user);
+    askGitHubWhoOpensRepositories();
+    foreach ([$leaving, $staying] as $device) {
+        DeviceLiveActivity::factory()->create(['thread_id' => $this->thread->id, 'device_id' => $device->id]);
+    }
+
+    useToolIn($this->thread, 'Bash');
+    expect(stepBroadcasts())->toHaveCount(1)->and(stepBroadcasts()[0]['event'])->toBe('update');
+
+    $repository->people()->where('github_id', $leaving->user->fresh()->github_id)->delete();
+    askGitHubWhoOpensRepositories();
+    $this->putJson('/api/app/v1/live-activities', ['threads' => [$this->thread->public_id]], $headers)->assertNoContent();
+    $this->travel(16)->seconds();
+    $moment === 'step' ? useToolIn($this->thread, 'Read') : app(LiveActivities::class)->end($this->thread, LiveActivityState::Finished);
+
+    expect(stepBroadcasts())->toHaveCount(2)
+        ->and(stepBroadcasts()[1]['event'])->toBe('end')
+        ->and(stepBroadcasts()[1]['content-state'])->toMatchArray(['state' => $moment === 'step' ? 'stopped' : 'finished', 'step' => '', 'isPrivate' => true])
+        ->and(DeviceLiveActivity::query()->count())->toBe(0)
+        ->and($this->thread->fresh()->live_activity_channel)->toBeNull();
+})->with(['step', 'end']);
+
+it('ends with the visibility that the thread has now, whatever the model at hand says', function (string $method) {
+    fakeApns();
+    phoneShowing($this->thread);
+    Thread::withoutGlobalScopes()->whereKey($this->thread->id)->update(['visibility' => 'private']);
+
+    app(LiveActivities::class)->{$method}($this->thread, ...($method === 'end' ? [LiveActivityState::Finished] : []));
+
+    expect(stepBroadcasts())->toHaveCount(1)
+        ->and(stepBroadcasts()[0]['content-state']['isPrivate'])->toBeTrue()
+        ->and($this->thread->fresh()->live_activity_channel)->toBeNull();
+})->with(['end', 'threadClosed']);

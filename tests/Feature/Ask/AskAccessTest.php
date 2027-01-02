@@ -25,7 +25,9 @@ use App\Models\Repository;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\User;
+use App\Services\Ask\AskConversation;
 use App\Services\Ask\AskSandboxes;
+use App\Services\Ask\AskSessions;
 use App\Services\Ask\AskTools;
 use App\Services\Connections\ConnectionCaller;
 use App\Services\PaletteSearch;
@@ -287,10 +289,10 @@ test('the conversation gets only the tools of a connection that read, and only c
 test('a connection call runs only a tool that reads, of a connection of the person, and logs neither person nor words', function (): void {
     $tools = [['name' => 'read_report', 'description' => '', 'inputSchema' => [], 'annotations' => ['readOnlyHint' => true]], ['name' => 'delete_report', 'description' => '', 'inputSchema' => []]];
     Connection::factory()->create(['slug' => 'reports', 'tools' => $tools, 'auth' => 'token', 'account_mode' => 'personal']);
-    Connection::factory()->create(['slug' => 'closed', 'name' => 'Closed', 'tools' => $tools, 'access' => 'chosen']);
+    Connection::factory()->create(['slug' => 'closed', 'name' => 'Closed', 'tools' => $tools, 'access' => 'chosen', 'is_sensitive' => true]);
     Http::fake();
     $this->person->forceFill(['name' => 'Jane Cooper'])->save();
-    askYak($this->person, 'What is in the report?');
+    $message = askYak($this->person, 'What is in the report?');
     $session = askSessionOf($this->person);
 
     foreach (['read' => ['reports', 'read_report'], 'write' => ['reports', 'delete_report'], 'chosen' => ['closed', 'read_report'], 'none' => ['nothing', 'read_report']] as $id => [$connection, $tool]) {
@@ -302,6 +304,7 @@ test('a connection call runs only a tool that reads, of a connection of the pers
     expect($results['write'])->is_error->toBeTrue()->content->toContain('only use tools that read')
         ->and($results['none'])->is_error->toBeTrue()->content->toContain('only use tools that read')
         ->and($results['chosen'])->is_error->toBeTrue()->content->toContain('You may not use Closed')
+        ->and($message->refresh()->sensitive_connection_ids)->toBeNull()
         ->and(ConnectionCall::query()->where('tool', 'delete_report')->count())->toBe(0);
     $logged = ConnectionCall::query()->oldest('id')->first();
     expect($logged)->tool->toBe('read_report')->user_id->toBeNull()->input->not->toContain('zanzibar')->error->toBe('The call failed.');
@@ -365,4 +368,74 @@ test('usage counts questions as their own work and lists only your own', functio
     $this->get('/costs?source=ask')->assertInertia(fn ($page) => $page->where('summary.claudeCode.amount', 2.75));
     $this->get('/costs?repo=acme/app')->assertInertia(fn ($page) => $page->where('summary.claudeCode.amount', 0)->has('breakdown', 0));
     $this->get('/costs?source=slack')->assertInertia(fn ($page) => $page->where('summary.claudeCode.amount', 0)->has('breakdown', 0));
+});
+
+test('the next question knows the earlier answers that the person can still open', function (bool $canOpen, bool $isSessionOver): void {
+    [$open, $changing] = askTwoRepositories($this->person);
+    letOpen($changing, RepositoryPermission::Read, $this->person);
+    $thread = Thread::factory()->create(['repo' => $changing->slug, 'title' => 'Some work']);
+    AskMessage::factory()->answered('Answer of the open one.')->create(['user_id' => $this->person->id, 'repository_ids' => [$open->id]]);
+    AskMessage::factory()->answered('Draft answer.')->create(['user_id' => $this->person->id, 'thread_draft' => ['title' => 'Draft title', 'description' => 'B', 'repo' => $changing->slug, 'kind' => 'fix']]);
+
+    $read = askYak($this->person, 'What does the thread say?');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $thread->public_id]], askClaudeAnswers('Answer of the thread.'));
+    $follow = askYak($this->person, 'And shorter?');
+    askClaudeSays($session, askClaudeAnswers('Short answer.'));
+    expect($read->refresh()->repository_ids)->toBe([$open->id, $changing->id])->and($follow->refresh()->repository_ids)->toBe([$open->id, $changing->id]);
+
+    if (! $canOpen) {
+        $changing->people()->where('github_id', $this->person->refresh()->github_id)->delete();
+    }
+
+    askGitHubWhoOpensRepositories();
+    $isSessionOver && app(AskSessions::class)->end($session->refresh());
+    $next = askYak($this->person, 'What else?');
+
+    // While everything stays open, the session goes on and needs no earlier text.
+    expect(askSessionOf($this->person)->id === $session->id)->toBe($canOpen && ! $isSessionOver);
+    if ($canOpen && ! $isSessionOver) {
+        return;
+    }
+
+    $text = askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'];
+    expect($text)->toContain('Answer of the open one.')->toContain('Person: And shorter?');
+    foreach (['Draft answer.', 'Draft title', 'Answer of the thread.', 'Short answer.'] as $words) {
+        expect(str_contains($text, $words))->toBe($canOpen);
+    }
+    expect($next->refresh()->repository_ids)->toBe($canOpen ? [$open->id, $changing->id] : [$open->id]);
+})->with([true, false])->with([true, false]);
+
+test('a question that is asked again keeps to the repositories that the person can open', function (bool $isAnotherFirst): void {
+    [, $changing] = askTwoRepositories($this->person);
+    letOpen($changing, RepositoryPermission::Read, $this->person);
+    $thread = Thread::factory()->create(['repo' => $changing->slug]);
+    $asked = askYak($this->person, 'What does the thread say?');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'read_thread', 'input' => ['thread' => $thread->public_id]]);
+    app(AskConversation::class)->stop($asked);
+    $isAnotherFirst && app(AskConversation::class)->ask($this->person, 'Something else?');
+    askClaudeSays($session, askClaudeAnswers('Stopped.'));
+
+    $changing->people()->where('github_id', $this->person->refresh()->github_id)->delete();
+    askGitHubWhoOpensRepositories();
+    app(AskConversation::class)->ask($this->person, 'What does the thread say?', insteadOf: $asked->id);
+    askHandOver($this->person);
+
+    expect($session->refresh()->ended_at)->not->toBeNull()->and(askSessionOf($this->person)->id)->not->toBe($session->id);
+})->with([false, true]);
+
+test('a prepared thread is carried on after its repository got another name', function (): void {
+    [$open] = askTwoRepositories($this->person);
+    $message = askYak($this->person, 'Prepare it');
+    $session = askSessionOf($this->person);
+    askClaudeSays($session, ['type' => 'yak.tool_call', 'call_id' => 'c1', 'tool' => 'prepare_thread', 'input' => ['title' => 'Draft title', 'description' => 'B', 'kind' => 'fix', 'repository' => 'acme/open']], askClaudeAnswers('It is ready.'));
+    expect($message->refresh()->repository_ids)->toBe([$open->id]);
+
+    $open->update(['slug' => 'acme/renamed']);
+    askGitHubWhoOpensRepositories();
+    app(AskSessions::class)->end($session->refresh());
+    askYak($this->person, 'What did you prepare?');
+
+    expect(askCommandsTo(askSessionOf($this->person), 'turn')[0]['text'])->toContain('It is ready.')->toContain('Draft title');
 });

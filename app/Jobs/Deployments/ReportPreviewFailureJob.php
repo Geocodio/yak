@@ -31,7 +31,7 @@ class ReportPreviewFailureJob implements ShouldQueue
         $deployment = BranchDeployment::with('repository')->find($this->deploymentId);
 
         if ($deployment !== null) {
-            app(ThreadEventSource::class)->previewFailed($deployment);
+            app(ThreadEventSource::class)->previewFailed($deployment, $this->commitSha);
             $reporter->report($deployment, $this->exceptionMessage, $this->commitSha);
         }
     }

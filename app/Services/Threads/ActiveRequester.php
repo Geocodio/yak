@@ -71,13 +71,13 @@ class ActiveRequester
     /**
      * Whom a thread asks, and who hears that it failed, when the question or the failure names nobody itself: the author
      * of the brief of a sub-thread, else the person who asked for the latest task, else the person who took on a thread
-     * that Yak started, also for the sub-threads it had by then.
+     * that Yak started, also for the sub-threads it had by then. Somebody who handed the thread on is replaced by its owner.
      *
      * @param  Collection<int, YakTask>  $tasks  the tasks of the thread, oldest first
      */
     public static function personIdFor(Thread $thread, Collection $tasks): ?int
     {
-        return ($thread->isChild() ? self::briefAuthorId($thread, $tasks) : $tasks->last()?->started_by_user_id) ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId();
+        return $thread->standInFor(($thread->isChild() ? self::briefAuthorId($thread, $tasks) : $tasks->last()?->started_by_user_id) ?? $thread->created_by_user_id ?? $thread->effectiveOwnerUserId());
     }
 
     /**
@@ -106,7 +106,7 @@ class ActiveRequester
             ? ThreadAgent::query()->where('follow_up_run_id', $turn->id)->distinct()->pluck('task_run_id')
             : collect();
         $writers = $originIds->isEmpty() ? collect([$workFor]) : $originIds
-            ->map(fn (?int $id): ?User => ($origin = TaskRun::query()->whereKey($id)->first()) === null ? null : self::writerOf($origin, $workFor))
+            ->map(fn (?int $id): ?User => ($origin = TaskRun::query()->withoutGlobalScopes()->whereKey($id)->first()) === null ? null : self::writerOf($origin, $workFor))
             ->unique(fn (?User $writer): ?int => $writer?->id);
         $person = $writers->count() === 1 ? $writers->first() : null;
 

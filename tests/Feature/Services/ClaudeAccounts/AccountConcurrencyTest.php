@@ -175,6 +175,16 @@ it('limits deep reviews on their own, without putting them in the queue', functi
     expect($this->queue->acquire($this->account, $second))->toBeTrue();
 });
 
+it('counts the deep reviews of threads that the signed-in person cannot see', function () {
+    $this->account->update(['max_concurrent_deep_reviews' => 1]);
+    $holder = accountWaiter($this->account, ['visibility' => 'private', 'owner_user_id' => User::factory()->create()->id], TurnState::Running);
+    $holder->forceFill(['kind' => TaskRunKind::ReviewDeep, 'account_slot_held_at' => now()])->save();
+
+    $this->actingAs(User::factory()->create());
+
+    expect($this->queue->hasRoomForDeepReview($this->account))->toBeFalse();
+});
+
 /**
  * The real queue; only the sandbox and runner commands are faked.
  *

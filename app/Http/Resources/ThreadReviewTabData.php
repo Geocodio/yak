@@ -37,6 +37,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type FindingRating from FindingRatingData
  * @phpstan-import-type ReviewRow from ThreadReviews
  * @phpstan-import-type ReviewItem from ReviewAddressItems
+ * @phpstan-import-type ThreadFeedback from ThreadFeedbackData
  *
  * @phpstan-type ReviewTabItem array{
  *     key: string,
@@ -89,6 +90,7 @@ use Illuminate\Support\Str;
  *     rounds: list<ReviewTabRound>,
  *     commits: list<ReviewTabCommit>,
  *     checks: array{state: 'passed'|'failed'|'running'|'none', passed: int, total: int},
+ *     feedback?: ThreadFeedback,
  * }
  */
 final class ThreadReviewTabData
@@ -113,7 +115,7 @@ final class ThreadReviewTabData
         $threads = $holders->whereNotIn('id', [$thread->id])->pluck('public_id', 'id')->all();
         // The last one of a thread wins, as in ThreadTurns::activeTurn().
         $activeRunIds = TaskRun::query()->whereIn('thread_id', $holders->modelKeys())->whereIn('turn_state', ThreadTurns::ACTIVE_STATES)->orderBy('id')->pluck('id', 'thread_id');
-        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($thread, $rows))->groupBy(fn (array $item): string => $item['pr']['url']);
+        $openTeammateItems = collect(app(ReviewAddressItems::class)->openTeammateItems($rows))->groupBy(fn (array $item): string => $item['pr']['url']);
         $repositoryRows = ThreadRepository::query()->whereIn('pull_request_url', $urls)->orderBy('id')->get()->keyBy(fn (ThreadRepository $held): string => $held->pull_request_url . '|' . $held->thread_id);
 
         return array_map(fn (array $row): array => self::tab(
@@ -366,10 +368,13 @@ final class ThreadReviewTabData
      */
     private static function stepsByItem(array $threadIds): array
     {
+        $threadIds = array_values(array_unique($threadIds));
+        $waiting = ReviewQuestionCards::waitingItemKeysOfEach($threadIds);
+        $cards = ReviewQuestionCard::query()->whereIn('thread_id', $threadIds)->whereIn('state', ['open', 'sent'])->orderBy('id')->get()->groupBy('thread_id');
         $byItem = [];
 
-        foreach (array_reverse(array_values(array_unique($threadIds))) as $threadId) {
-            foreach (self::stepsOf($threadId) as $key => $step) {
+        foreach (array_reverse($threadIds) as $threadId) {
+            foreach (self::stepsOf($threadId, $cards->get($threadId, new Collection), $waiting[$threadId]) as $key => $step) {
                 if (! ($byItem[$key]['isOpen'] ?? false) || $step['isOpen']) {
                     $byItem[$key] = $step;
                 }
@@ -380,14 +385,15 @@ final class ThreadReviewTabData
     }
 
     /**
+     * @param  Collection<int, ReviewQuestionCard>  $cards  the open and sent ones of the thread, oldest first
+     * @param  list<string>  $waiting  the items its open questions wait for an answer on
      * @return array<string, array{step: array<string, mixed>, isOpen: bool, threadId: int}>
      */
-    private static function stepsOf(int $threadId): array
+    private static function stepsOf(int $threadId, Collection $cards, array $waiting): array
     {
-        $waiting = ReviewQuestionCards::waitingItemKeys($threadId);
         $byItem = [];
 
-        foreach (ReviewQuestionCard::query()->where('thread_id', $threadId)->whereIn('state', ['open', 'sent'])->orderBy('id')->get() as $card) {
+        foreach ($cards as $card) {
             foreach ($card->currentSteps() as $step) {
                 $key = ReviewQuestionCards::itemKeyOf($step);
 

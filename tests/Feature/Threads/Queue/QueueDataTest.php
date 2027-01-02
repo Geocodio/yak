@@ -16,6 +16,7 @@ use App\Models\ThreadAgent;
 use App\Models\ThreadTurnMessage;
 use App\Models\User;
 use App\Services\Threads\QueuedMessageRunner;
+use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadTurns;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -255,3 +256,17 @@ it('keeps the channel and sender of a reply that was steered into the turn, and 
         ->and($message['authorName'])->toBe('Sam')
         ->and(queueRewriteBuild($thread, $jonas)[1])->toBe([]);
 });
+
+it('drops a message that a turn took, whether the turn names it by id or by uuid', function (bool $isById) {
+    ['thread' => $thread, 'run' => $run, 'task' => $task, 'jonas' => $jonas] = queueRewriteWorkingForJonas();
+    $emptyKey = ThreadShowChanged::key($thread->id);
+    $message = PendingSteeringMessage::query()->create(['root_task_id' => $task->id, 'text' => 'Use blue', 'source' => 'thread', 'mode' => SteeringMode::Queue, 'uuid' => (string) Str::uuid(), 'author_user_id' => $jonas->id]);
+
+    expect(queueRewriteBuild($thread, $jonas)[1])->toHaveCount(1)
+        ->and(ThreadShowChanged::key($thread->id))->not->toBe($emptyKey);
+
+    ThreadTurnMessage::factory()->create(['task_run_id' => $run->id, 'uuid' => $isById ? (string) Str::uuid() : $message->uuid, 'pending_steering_message_id' => $isById ? $message->id : null]);
+
+    expect(queueRewriteBuild($thread, $jonas)[1])->toBe([])
+        ->and(ThreadShowChanged::key($thread->id))->toBe($emptyKey);
+})->with(['by id' => true, 'by uuid' => false]);

@@ -96,7 +96,7 @@ class PromptDefinitions
                 'description' => 'Sent for repository environment-setup tasks (TaskMode::Setup). Asks Claude to install dependencies, start the dev environment without making code changes, and emit a preview manifest if the repo supports branch previews.',
                 'category' => 'advanced',
                 'type' => 'task',
-                'variables' => ['repoName', 'currentManifest'],
+                'variables' => ['repoName', 'previousSetup', 'currentManifest'],
             ],
             'tasks-risk-profile' => [
                 'view' => 'prompts.tasks.risk-profile',
@@ -284,6 +284,14 @@ class PromptDefinitions
                 'view' => 'prompts.agents.review-feedback-triage',
                 'label' => 'Review Feedback Triage',
                 'description' => 'Instructions for the ReviewFeedbackTriage agent, which decides whether a submitted GitHub review on a Yak PR needs a follow-up run (`act`) or is praise and acknowledgement only (`none`).',
+                'category' => 'advanced',
+                'type' => 'agent',
+                'variables' => [],
+            ],
+            'agents-feedback-reading' => [
+                'view' => 'prompts.agents.feedback-reading',
+                'label' => 'Feedback Reading',
+                'description' => 'Instructions for the FeedbackReading agent, which reads what people wrote on a pull request of a thread: a request that Yak fixes, a question that Yak answers, a note that starts nothing, or something a person has to decide. It also finds comments of two people that cannot both be done.',
                 'category' => 'advanced',
                 'type' => 'agent',
                 'variables' => [],

@@ -2,7 +2,7 @@ import { Badge, Button, Menu, Spinner, cn } from '@geocodio/console-ui';
 import { router, usePage } from '@inertiajs/react';
 import { Download, Ellipsis, File as FileIcon, FileSpreadsheet, FileText, FileVideo, Map as MapIcon, Plus, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { dayOf } from '@/components/projects/projectThreads';
+import { dayOf } from '@/components/projects/threadsOfProject';
 import { formatBytes } from '@/lib/format';
 import { refreshThreadList } from '@/lib/threadStar';
 import { useRouterAction } from '@/lib/useRouterAction';

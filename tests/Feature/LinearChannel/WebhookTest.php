@@ -390,6 +390,17 @@ it('cancels work in progress when Yak is unassigned from the issue', function (T
         && ($request['variables']['input']['content']['type'] ?? null) === 'response');
 })->with([TaskStatus::Pending, TaskStatus::Running, TaskStatus::AwaitingCi, TaskStatus::AwaitingClarification, TaskStatus::Retrying]);
 
+it('leaves a task alone that only quotes the unassigned issue', function () {
+    Http::fake();
+    $task = linearchannelRunningTask();
+    $task->update(['context' => json_encode(['linear_issue_id' => 'issue-other', 'description' => 'Same cause as issue-abc'])]);
+
+    linearchannelInbox(['type' => 'issueUnassignedFromYou', 'issue' => ['id' => 'issue-abc']]);
+
+    expect($task->fresh()->status)->toBe(TaskStatus::Running);
+    Http::assertNothingSent();
+});
+
 it('changes nothing for an inbox notification that is no unassignment of this work', function (array $notification, string $workspace, TaskStatus $status) {
     Http::fake();
     $task = linearchannelRunningTask($status);

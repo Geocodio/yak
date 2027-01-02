@@ -3,9 +3,11 @@
 use App\Enums\TeleportState;
 use App\Enums\ThreadOwnerSide;
 use App\Enums\ThreadVisibility;
+use App\Events\ThreadEventBroadcast;
 use App\Models\Teleport;
 use App\Models\Thread;
 use App\Services\Threads\ThreadSandbox;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Testing\TestResponse;
 
 const DOWN_COMPLETE_SESSION = 'c7c7c7c7-0000-4000-8000-000000000008';
@@ -80,8 +82,13 @@ it('rejects a missing or wrong session download', function () {
 
 it('makes the thread private to the device user when asked', function () {
     $this->teleport->update(['visibility_choice' => 'private']);
+    $child = Thread::factory()->child($this->thread)->create();
+    Event::fake([ThreadEventBroadcast::class]);
 
     completeDown($this)->assertOk()->assertJsonPath('visibility', 'private');
+
+    // The open page of a sub-thread closes for the people who lost access.
+    Event::assertDispatched(ThreadEventBroadcast::class, fn (ThreadEventBroadcast $event): bool => $event->threadId === $child->id && isset($event->data['showKey']));
 
     expect($this->thread->refresh())->visibility->toBe(ThreadVisibility::Private)->owner_user_id->toBe($this->device->user_id);
 });

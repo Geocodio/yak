@@ -180,6 +180,18 @@ it('tells the parent at once why a sub-thread failed', function (TurnState $stat
     'runner gave up' => [TurnState::Failed, null, ['category' => 'claude_unavailable', 'summary' => "Claude's API was overloaded for 35 minutes.", 'detail' => 'API Error: 529 Overloaded'], "failed before finishing: Claude's API was overloaded for 35 minutes. Last progress"],
 ]);
 
+it('says how often a failed sub-thread was started again', function (int $tries, string $expected): void {
+    config(['yak.threads.failure_retries' => $tries]);
+    $child = stackNewsWorker(['failure_retries' => $tries]);
+
+    app(ChildOutcomeRecorder::class)->recordFailed($child, stackNewsResult($child, state: TurnState::Failed));
+
+    expect(StackThreadMessage::query()->sole()->text)->toContain($expected);
+})->with([
+    'once' => [1, 'Yak started it again 1 time, so a person decides what happens next.'],
+    'twice' => [2, 'Yak started it again 2 times, so a person decides what happens next.'],
+]);
+
 it('records nothing for an interrupted turn, a sub-thread a person took over or a stopped stack', function (): void {
     $recorder = app(ChildOutcomeRecorder::class);
     $child = stackNewsWorker();
@@ -249,6 +261,16 @@ it('reports work that stopped after its turn once, and leaves a failed turn to i
     app(ChildOutcomeRecorder::class)->recordStopped($failed, $stop);
 
     expect(StackThreadMessage::query()->where('from_thread_id', $failed->id)->count())->toBe(0);
+});
+
+it('tells the new owner about a failed sub-thread once its asker handed the thread on', function (): void {
+    [$asker, $owner] = User::factory()->count(2)->create();
+    $child = stackNewsWorker();
+    $child->rootThread()->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$asker->id]]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => stackNewsResult($child)->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $asker->id]);
+    $this->mock(ThreadPush::class)->shouldReceive('send')->once()->withArgs(fn (PushEvent $event, Thread $root, array $people): bool => array_column($people, 'id') === [$owner->id]);
+
+    app(ChildOutcomeRecorder::class)->recordStopped(Thread::query()->findOrFail($child->id), TaskStop::ciStillFailing(3, ['tests'], 'ReportTest failed'));
 });
 
 it('tells the parent that a sub-thread could not start, and that a held one was published', function (): void {

@@ -4,6 +4,7 @@ import { FONT_MONO, FONT_SANS, POSTER, tokensFor } from '../../lib/pr/theme';
 export type PrPosterProps = {
   theme?: 'light' | 'dark';
   frame: string;
+  /** Empty when the length is unknown: the pill then holds the word only. */
   duration: string;
 };
 
@@ -47,7 +48,7 @@ export const PrPoster = ({ frame, duration }: PrPosterProps) => (
       }}
     >
       <span>Walkthrough</span>
-      <span style={{ fontFamily: FONT_MONO, fontWeight: 500, color: POSTER.pillMuted }}>{duration}</span>
+      {duration !== '' && <span style={{ fontFamily: FONT_MONO, fontWeight: 500, color: POSTER.pillMuted }}>{duration}</span>}
     </div>
   </div>
 );

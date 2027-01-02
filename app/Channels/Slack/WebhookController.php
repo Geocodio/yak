@@ -9,7 +9,6 @@ use App\Enums\SlackReplyVerdict;
 use App\Enums\TaskMode;
 use App\Facades\Telemetry;
 use App\Http\Concerns\RecordsWebhookTelemetry;
-use App\Http\Concerns\VerifiesWebhookSignature;
 use App\Http\Controllers\Controller;
 use App\Jobs\ResearchYakJob;
 use App\Jobs\RunYakJob;
@@ -36,6 +35,7 @@ use App\Support\ChannelCard;
 use App\Support\Docs;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -45,7 +45,7 @@ use Illuminate\Support\Facades\Log;
 class WebhookController extends Controller
 {
     use RecordsWebhookTelemetry;
-    use VerifiesWebhookSignature;
+    use VerifiesSlackSignature;
 
     public function __invoke(Request $request): JsonResponse
     {
@@ -127,23 +127,6 @@ class WebhookController extends Controller
             'app_home_opened' => $this->handleAppHomeOpened($event),
             default => response()->json(['ok' => true]),
         };
-    }
-
-    /**
-     * Verify Slack's signature format: v0=hmac(secret, "v0:{timestamp}:{body}").
-     */
-    private function verifySlackSignature(Request $request): void
-    {
-        $timestamp = $request->header('X-Slack-Request-Timestamp', '');
-        $basestring = "v0:{$timestamp}:{$request->getContent()}";
-
-        $this->verifyWebhookSignature(
-            $request,
-            (string) config('yak.channels.slack.signing_secret'),
-            'X-Slack-Signature',
-            prefix: 'v0=',
-            payload: $basestring,
-        );
     }
 
     /**
@@ -487,7 +470,8 @@ class WebhookController extends Controller
 
     /**
      * Mark a message with a reaction (:eyes: for a queued steering reply) so the
-     * person who wrote it can see Yak picked it up. Best-effort, like the status reactions.
+     * person who wrote it can see Yak picked it up. Best-effort: the reply is already saved, so a Slack outage
+     * must not fail the delivery. The timeout keeps a slow Slack below the time limit of the job.
      */
     private function reactToReply(string $channel, string $messageTs, string $emoji = 'eyes'): void
     {
@@ -497,12 +481,17 @@ class WebhookController extends Controller
             return;
         }
 
-        Http::withToken($token)
-            ->post('https://slack.com/api/reactions.add', [
-                'channel' => $channel,
-                'timestamp' => $messageTs,
-                'name' => $emoji,
-            ]);
+        try {
+            Http::withToken($token)
+                ->timeout(5)
+                ->post('https://slack.com/api/reactions.add', [
+                    'channel' => $channel,
+                    'timestamp' => $messageTs,
+                    'name' => $emoji,
+                ]);
+        } catch (ConnectionException $exception) {
+            Log::channel('yak')->warning('Slack reaction could not be added', ['channel' => $channel, 'error' => $exception->getMessage()]);
+        }
     }
 
     /**

@@ -6,6 +6,7 @@ use App\DataTransferObjects\DeepReviewCandidate;
 use App\DataTransferObjects\DeepReviewPlan;
 use App\DataTransferObjects\DeepReviewResult;
 use App\Enums\TaskMode;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Facades\Telemetry;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
@@ -202,7 +203,7 @@ function reviewsG2RejectLineComments(): void
     test()->github->shouldReceive('createPullRequestReview')->twice()->andReturnUsing(function (...$arguments) {
         test()->posted = [...test()->posted, $arguments];
         if (count(test()->posted) === 1) {
-            throw new RuntimeException('Unprocessable');
+            throw new PullRequestReviewRejected('Unprocessable');
         }
 
         return ['id' => 9002];
@@ -490,6 +491,15 @@ it('replies on the first review\'s threads: proof on a confirmed finding, withdr
         ->and($review->findings()->where('source', 'deep')->count())->toBe(0);
 });
 
+it('keeps a withdrawal that GitHub refused for the next review', function () {
+    $this->github->shouldReceive('replyToReviewComment')->andThrow(new RuntimeException('GitHub is down'));
+
+    ($this->publish)(reviewsG2WithFast([['must_fix', 900]]), reviewsG2PublisherResult([reviewsG2Refuted()]));
+
+    expect(PrReviewComment::where('github_comment_id', 900)->sole())->resolution_status->toBe('withdrawn')->resolution_reply_github_id->toBeNull()
+        ->pending_reply->toStartWith('**Withdrawn.**');
+});
+
 it('keeps the review done when a step after the post fails', function (string $step) {
     $review = reviewsG2WithFast();
 
@@ -516,7 +526,7 @@ it('keeps the review done when a step after the post fails', function (string $s
 it('leaves the first review as it was when it cannot post, and does not double rows on a retry', function () {
     $review = reviewsG2WithFast();
     $result = reviewsG2PublisherResult([reviewsG2Refuted(), reviewsG2PublisherCandidate(['severity' => 'must_fix'])]);
-    $this->github->shouldReceive('createPullRequestReview')->andThrow(new RuntimeException('GitHub is down'));
+    $this->github->shouldReceive('createPullRequestReview')->twice()->andThrow(new RuntimeException('GitHub is down'));
 
     expect(fn () => ($this->publish)($review, $result))->toThrow(RuntimeException::class);
     expect(fn () => ($this->publish)($review->fresh(), $result))->toThrow(RuntimeException::class);

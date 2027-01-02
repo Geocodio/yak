@@ -242,7 +242,7 @@ class ChildOutcomeRecorder
     {
         $tries = (int) $child->fresh()?->failure_retries;
 
-        return $tries === 0 ? 'A person decides what happens next.' : "Yak started it again {$tries} times, so a person decides what happens next.";
+        return $tries === 0 ? 'A person decides what happens next.' : "Yak started it again {$tries} " . Str::plural('time', $tries) . ', so a person decides what happens next.';
     }
 
     private function errorTextOf(Thread $child, TaskRun $run): string
@@ -262,9 +262,8 @@ class ChildOutcomeRecorder
     {
         rescue(function () use ($child, $run): void {
             $root = $child->rootThread();
-            $asker = TurnRequester::of($run)->user;
 
-            app(ThreadPush::class)->send(PushEvent::NeedsYou, $root, $asker === null ? app(PushRecipients::class)->forChildEscalation($child) : [$asker], "Sub-thread {$child->name} failed and needs you.", "child-failed-{$child->id}-{$run->id}");
+            app(ThreadPush::class)->send(PushEvent::NeedsYou, $root, app(PushRecipients::class)->forChildEscalation($child, TurnRequester::of($run)->user), "Sub-thread {$child->name} failed and needs you.", "child-failed-{$child->id}-{$run->id}");
         });
     }
 

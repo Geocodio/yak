@@ -186,13 +186,13 @@ class SendNotificationJob implements ShouldQueue
     }
 
     /**
-     * The person who started a task gets no notice about their own cancel.
+     * The person who started a task, or the owner they handed the thread to, gets no notice about their own cancel.
      */
     private function isCancelledByStarter(): bool
     {
         return $this->type === NotificationType::Cancelled
             && $this->actingUser !== null
-            && $this->actingUser->id === $this->task->started_by_user_id;
+            && $this->actingUser->is($this->task->standInFor($this->task->startedBy));
     }
 
     /**

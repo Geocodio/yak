@@ -258,6 +258,19 @@ it('drops a server variable that has no usable default', function (string $varia
     expect(($this->endpoints)()['endpoints'][0]['path'])->toBe('/v1/a');
 })->with(['not a map' => ['"x"'], 'a string' => ['{"x":"y"}']]);
 
+it('keeps the base path when a server variable has no default', function (string $url, string $expected) {
+    ($this->write)('openapi.json', "{\"servers\":[{\"url\":\"{$url}\"}],\"paths\":{\"/a\":{\"get\":{}}}}");
+
+    expect(($this->endpoints)()['endpoints'][0]['path'])->toBe($expected);
+})->with([
+    'at the start of a path' => ['/{x}/v1', '/v1/a'],
+    'the host' => ['https://{host}/v1', '/v1/a'],
+    'the host before a port' => ['https://{host}:8080/v1', '/v1/a'],
+    'the scheme' => ['{scheme}://example.com/v1', '/v1/a'],
+    'the whole server' => ['{server}/v1', '/v1/a'],
+    'none, in an address without a scheme' => ['//example.com/v1', '/v1/a'],
+]);
+
 it('looks in the root, then docs, then resources, and takes yml before yaml before json', function () {
     foreach (['resources/openapi.yml', 'docs/openapi.json', 'docs/openapi.yaml', 'docs/openapi.yml', 'openapi.json'] as $file) {
         ($this->write)($file, '{"paths":{}}');

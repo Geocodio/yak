@@ -4,6 +4,7 @@ namespace App\Jobs\Deployments;
 
 use App\Enums\DeploymentStatus;
 use App\Models\BranchDeployment;
+use App\Observers\BranchDeploymentObserver;
 use App\Services\DeploymentContainerManager;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -37,8 +38,7 @@ class HibernateIdleDeploymentsJob implements ShouldQueue
             ->each(function (BranchDeployment $deployment) use ($manager): void {
                 try {
                     $manager->stop($deployment);
-                    $deployment->status = DeploymentStatus::Hibernated;
-                    $deployment->save();
+                    $this->markHibernated($deployment);
                 } catch (\Throwable $e) {
                     Log::warning('Idle hibernation failed', [
                         'deployment_id' => $deployment->id,
@@ -46,5 +46,25 @@ class HibernateIdleDeploymentsJob implements ShouldQueue
                     ]);
                 }
             });
+    }
+
+    /**
+     * The stop is slow, so a destroy or rebuild may have moved the row meanwhile. One update that only matches a
+     * running row never writes over that, and the change is reported like the observer does for a saved one.
+     */
+    private function markHibernated(BranchDeployment $deployment): void
+    {
+        $previousChange = $deployment->updated_at;
+
+        $written = BranchDeployment::query()->whereKey($deployment->id)
+            ->where('status', DeploymentStatus::Running->value)
+            ->update(['status' => DeploymentStatus::Hibernated->value]);
+
+        if ($written === 0) {
+            return;
+        }
+
+        $deployment->refresh();
+        app(BranchDeploymentObserver::class)->statusChanged($deployment, DeploymentStatus::Running, $previousChange);
     }
 }

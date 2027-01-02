@@ -1,9 +1,8 @@
 import { Popover } from '@base-ui/react/popover';
 import { Button, cn } from '@geocodio/console-ui';
-import { Loader2, Lock, MessageSquarePlus, WifiOff } from 'lucide-react';
+import { Loader2, Lock, MessageSquarePlus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Segmented } from '@/components/connections/Segmented';
-import { SandboxWait } from '@/components/terrain/SandboxWait';
 import { SpotEditor } from '@/reviews/CommentEditor';
 import { useReview } from '@/reviews/ReviewContext';
 import { frame as frameRoute } from '@/routes/reviews/app';
@@ -15,7 +14,7 @@ import { AppNotes } from './AppNotes';
 import { placeOf, shownCase } from './appRules';
 import { CaseBar } from './CaseBar';
 import { CaseAnswers } from './CaseOutput';
-import { CannotRun, CopyState } from './CopyState';
+import { AppNotOpen, CopyState, Line, NewCommits, OfflineLine } from './CopyState';
 import type { ReviewCase, ReviewCopy, Side } from './types';
 import { useCaseWalk } from './useCaseWalk';
 import type { ReviewApp } from './useReviewApp';
@@ -35,22 +34,8 @@ export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode }: Props)
     const [lastPick, setLastPick] = useState<{ place: string } | null>(null);
     const { state, side, setSide } = app;
 
-    if (app.load === 'failed') {
-        return (
-            <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center" role="alert" data-testid="review-app-failed">
-                <p className="text-[13.5px] text-body">Yak could not open your copy.</p>
-                <p className="max-w-sm text-[12.5px] text-muted">{app.isOnline ? app.error : 'You are offline.'}</p>
-                <Button variant="secondary" disabled={!app.isOnline} onClick={app.openCopy}>Try again</Button>
-            </div>
-        );
-    }
-
-    if (state === null) {
-        return <SandboxWait testId="review-app-loading" title="Opening your copy" subtitle="You can read the issue and the code now." />;
-    }
-
-    if (!state.canRun) {
-        return <CannotRun />;
+    if (app.load === 'failed' || state === null || !state.canRun) {
+        return <AppNotOpen app={app} />;
     }
 
     const head = state.copies.head;
@@ -82,14 +67,9 @@ export function ReviewAppPanel({ app, isShown, onOpenPlace, onReadCode }: Props)
 
     return (
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col" data-testid="review-app">
-            {!app.isOnline && <Line icon={<WifiOff size={13} aria-hidden />}>You are offline. The app does not answer until you are back.</Line>}
+            {!app.isOnline && <OfflineLine>You are offline. The app does not answer until you are back.</OfflineLine>}
             {app.error !== null && <Line>{app.error}</Line>}
-            {head?.hasNewCommits === true && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hair bg-info-soft px-3 py-2 text-[12.5px] text-body" role="status" data-testid="review-copy-new-commits">
-                    <span className="min-w-48 flex-1">This pull request has new commits. Your copy still runs the old ones.</span>
-                    <Button variant="secondary" className="h-7" pending={app.pending === 'restart'} disabled={!app.isOnline} onClick={() => { setSide('head'); app.restart(); }}>Update my copy</Button>
-                </div>
-            )}
+            <NewCommits app={app} onUpdate={() => setSide('head')} />
             {head !== null && (head.state !== 'failed' || others.length > 0) && head.code !== 'refused' && head.code !== 'closed' && head.code !== 'no_recipe' && (
                 <CaseBar app={app} selected={selected} side={side} hasTrouble={trouble !== null || copy?.shown?.status === 'failed'} onChoose={(row) => choose(row, side)} onOpenPlace={onOpenPlace} />
             )}
@@ -117,10 +97,6 @@ function SideSwitch({ side, hasCase, isBusy, onSide }: { side: Side; hasCase: bo
             <Segmented label="Before or after this change" value={side} options={[{ value: 'base', label: 'Before', disabled: !hasCase }, { value: 'head', label: 'After' }]} onChange={onSide} disabled={isBusy} />
         </span>
     );
-}
-
-function Line({ icon, children }: { icon?: React.ReactNode; children: React.ReactNode }) {
-    return <p className="flex shrink-0 items-center gap-2 border-b border-hair bg-panel px-3 py-2 text-[12.5px] text-body" role="alert">{icon}{children}</p>;
 }
 
 function Setting({ name }: { name: string | null }) {

@@ -45,6 +45,7 @@ use Illuminate\Support\Str;
  * @phpstan-import-type ReviewItem from ReviewAddressItems
  * @phpstan-import-type KnownCiFixShape from KnownCiFixData
  *
+ * @phpstan-type ReviewStatusReads array{owner: ?ThreadRepository, words: Collection<int, ReviewAddressItem>, askedKeys: list<string>, openItems: list<ReviewItem>|null}
  * @phpstan-type ReviewStatusCounts array{done: int, total: int, questions: int, stuck: int, replies: int, toFix: int, newCommits: int, round: int, retries: int, asked: int}
  * @phpstan-type ReviewBlocker array{kind: 'checks'|'conflict'|'draft'|'teammate'|'approval'|'behind'|'github'|'findings'|'checks_running', name: ?string, url?: string, fix?: KnownCiFixShape}
  * @phpstan-type ReviewPeople array{approvedBy: list<string>, isAsked: bool, askedAt: ?string, approvalsNeeded: ?int, canAssign: bool, replyTo: list<string>, isDecline: bool}
@@ -85,11 +86,16 @@ final class ReviewStatusData
      * A pull request has one status, also when several threads hold it: that of the thread the review loop works in.
      *
      * @param  ReviewRow|null  $review  the row of the pull request when the caller has it already
+     * @param  ReviewStatusReads|null  $reads  what {@see forEach()} read for all pull requests at once
      * @return ReviewStatus
      */
-    public static function for(ThreadRepository $row, ?array $review = null): array
+    public static function for(ThreadRepository $row, ?array $review = null, ?array $reads = null): array
     {
-        $owner = $row->pull_request_state === 'open' ? app(ReviewLoop::class)->rowOf((string) $row->pull_request_url) : null;
+        $owner = match (true) {
+            $row->pull_request_state !== 'open' => null,
+            $reads !== null => $reads['owner'],
+            default => app(ReviewLoop::class)->rowOf((string) $row->pull_request_url),
+        };
 
         if ($owner !== null && $owner->id !== $row->id) {
             $status = self::ofRow($owner);
@@ -101,29 +107,55 @@ final class ReviewStatusData
             return in_array($status['tone'], ['work', 'you'], true) && $status['key'] !== 'reviewed' && $roots->count() > 1 ? [...$status, 'reason' => self::ELSEWHERE] : $status;
         }
 
-        return self::ofRow($row, $review);
+        return self::ofRow($row, $review, $reads);
+    }
+
+    /**
+     * {@see for()} of several pull requests. The plans, the questions, the owners and the open items are read for all of
+     * them at once; what the review loop asks about the thread of a reviewed one is still read for each.
+     *
+     * @param  array<string, array{row: ThreadRepository, review: ReviewRow}>  $pullRequests  by pull request URL
+     * @return array<string, ReviewStatus> by pull request URL
+     */
+    public static function forEach(array $pullRequests): array
+    {
+        $urls = array_keys($pullRequests);
+        $owners = app(ReviewLoop::class)->rowOfEach($urls);
+        $words = ReviewAddressItem::query()->whereIn('pr_url', $urls)->lastWordLast()->get()->groupBy('pr_url');
+        $askedKeys = ReviewQuestionCards::waitingItemKeysOfEach(array_values(array_unique(array_map(fn (array $pullRequest): int => $pullRequest['row']->thread_id, array_values($pullRequests)))));
+        // Only these get as far as the open items.
+        $reviewed = array_filter($pullRequests, fn (array $pullRequest): bool => ! in_array($pullRequest['row']->pull_request_state, ['merged', 'closed'], true) && ! in_array($pullRequest['review']['state'], ['off', 'skipped'], true));
+        $openItems = app(ReviewAddressItems::class)->openItemsOfEach(array_column($reviewed, 'review'));
+        $statuses = [];
+
+        foreach ($pullRequests as $url => ['row' => $row, 'review' => $review]) {
+            $statuses[$url] = self::for($row, $review, ['owner' => $owners[$url], 'words' => $words->get($url, new Collection), 'askedKeys' => $askedKeys[$row->thread_id], 'openItems' => $openItems[$url] ?? null]);
+        }
+
+        return $statuses;
     }
 
     /**
      * @param  ReviewRow|null  $review
+     * @param  ReviewStatusReads|null  $reads
      * @return ReviewStatus
      */
-    private static function ofRow(ThreadRepository $row, ?array $review = null): array
+    private static function ofRow(ThreadRepository $row, ?array $review = null, ?array $reads = null): array
     {
         $review ??= app(ThreadReviews::class)->forPullRequestRows(new Collection([$row]))[0] ?? null;
         if ($row->pull_request_state === 'merged' || $row->pull_request_state === 'closed') {
-            return self::make((string) $row->pull_request_state, self::counts($row));
+            return self::make((string) $row->pull_request_state, self::counts($row, reads: $reads));
         }
 
         if ($review === null || in_array($review['state'], ['off', 'skipped'], true)) {
-            return self::make($review['state'] ?? 'off', self::counts($row), reason: $review['skip']['reason'] ?? null);
+            return self::make($review['state'] ?? 'off', self::counts($row, reads: $reads), reason: $review['skip']['reason'] ?? null);
         }
 
         $loop = app(ReviewLoop::class);
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
-        $items = $loop->itemsToFix($row);
+        $items = $loop->itemsToFix($row, $reads['openItems'] ?? null);
         $next = $loop->nextStep($row, $review, $items);
-        $counts = self::counts($row, $review, $items);
+        $counts = self::counts($row, $review, $items, $reads);
         $hasOpenQuestion = $counts['questions'] > 0;
         $resetsAt = $review['failure']['resetsAt'] ?? null;
         $reason = $next['reason'];
@@ -140,7 +172,7 @@ final class ReviewStatusData
             }
 
             $returned = $reason === 'returned' ? count($loop->returnedItems($stopped)) : 0;
-            $counts = in_array($reason, ['usage_limit', 'person'], true) ? $counts : self::counts($row, $review, $stopped);
+            $counts = in_array($reason, ['usage_limit', 'person'], true) ? $counts : self::counts($row, $review, $stopped, $reads);
 
             return match (true) {
                 $reason === 'usage_limit' => $make('paused', $resetsAt),
@@ -329,7 +361,7 @@ final class ReviewStatusData
 
         // An empty Eloquent collection stays one after map(), and its diff() takes models only.
         $open = app(ThreadReviews::class)->openFindings((string) $row->pull_request_url)->toBase()->reject(fn (PrReviewFinding $finding): bool => $finding->isNit())->map(fn (PrReviewFinding $finding): string => "finding:{$finding->id}");
-        $settled = self::latestItems((string) $row->pull_request_url)
+        $settled = ReviewAddressItem::lastWords((string) $row->pull_request_url)->values()
             ->filter(fn (ReviewAddressItem $item): bool => $item->taken_off_by_user_id !== null || in_array($item->status, array_diff(self::SETTLED, ['fixed']), true))
             ->pluck('item_key');
         $repeats = $settled->isEmpty() ? [] : PrReviewFinding::repeatsOf((string) $row->pull_request_url);
@@ -374,23 +406,14 @@ final class ReviewStatusData
     }
 
     /**
-     * The last word on every item of the pull request.
-     *
-     * @return Collection<int, ReviewAddressItem>
-     */
-    private static function latestItems(string $url): Collection
-    {
-        return ReviewAddressItem::lastWords($url)->values();
-    }
-
-    /**
      * Replies that a person can post: those to a teammate. A reply on Yak's own finding posts by itself.
      *
+     * @param  Collection<string, ReviewAddressItem>  $latest  the last word on every item
      * @return Collection<int, ReviewAddressItem>
      */
-    private static function waitingReplies(string $url): Collection
+    private static function waitingReplies(Collection $latest): Collection
     {
-        return self::latestItems($url)->filter(fn (ReviewAddressItem $item): bool => $item->isFromTeammate() && $item->taken_off_by_user_id === null && in_array($item->reply_status, ['ready', 'failed'], true))->values();
+        return $latest->filter(fn (ReviewAddressItem $item): bool => $item->isFromTeammate() && $item->taken_off_by_user_id === null && in_array($item->reply_status, ['ready', 'failed'], true))->values();
     }
 
     /**
@@ -398,7 +421,7 @@ final class ReviewStatusData
      */
     private static function replyPeople(string $url): array
     {
-        $replies = self::waitingReplies($url);
+        $replies = self::waitingReplies(ReviewAddressItem::lastWords($url));
         $names = self::names(array_values($replies->pluck('author_login')->filter()->map(fn (mixed $login): string => (string) $login)->all()));
 
         return [...self::NO_PEOPLE, 'replyTo' => array_values(array_unique($names)), 'isDecline' => $replies->every(fn (ReviewAddressItem $item): bool => $item->status === 'wont_fix' && $item->reply_status === 'ready')];
@@ -427,13 +450,16 @@ final class ReviewStatusData
      *
      * @param  ReviewRow|null  $review
      * @param  list<array<string, mixed>>  $items  what a fix turn would take now
+     * @param  ReviewStatusReads|null  $reads
      * @return ReviewStatusCounts
      */
-    private static function counts(ThreadRepository $row, ?array $review = null, array $items = []): array
+    private static function counts(ThreadRepository $row, ?array $review = null, array $items = [], ?array $reads = null): array
     {
         $url = (string) $row->pull_request_url;
-        $plan = ReviewAddressItem::query()->where('pr_url', $url)->whereNull('taken_off_by_user_id')->get();
-        $questions = self::openQuestions($row, $url);
+        $words = $reads['words'] ?? ReviewAddressItem::query()->where('pr_url', $url)->lastWordLast()->get();
+        $latest = $words->keyBy('item_key');
+        $plan = $words->whereNull('taken_off_by_user_id');
+        $questions = self::openQuestions($url, $reads['askedKeys'] ?? ReviewQuestionCards::waitingItemKeys($row->thread_id));
         $runId = $row->review_fix_run_id ?? $plan->whereNotNull('task_run_id')->max('task_run_id');
         $own = $plan->where('task_run_id', $runId)->where('status', '!=', 'asking');
         $isStopped = $row->review_stopped_for !== null && $row->review_stopped_for !== 'person';
@@ -442,8 +468,8 @@ final class ReviewStatusData
             'done' => $own->whereIn('status', self::SETTLED)->count(),
             'total' => $own->count() ?: count($items),
             'questions' => $questions,
-            'stuck' => self::heldItems($url) + ($isStopped ? count($items) : 0),
-            'replies' => self::waitingReplies($url)->count(),
+            'stuck' => self::heldItems($latest) + ($isStopped ? count($items) : 0),
+            'replies' => self::waitingReplies($latest)->count(),
             'toFix' => count($items),
             'newCommits' => $review !== null && $review['isBehindHead'] ? 1 : 0,
             'round' => $review['round'] ?? 0,
@@ -494,10 +520,12 @@ final class ReviewStatusData
     /**
      * Items whose last word is that the fix did not work: not settled or taken off since, and not of a finding that a
      * later review found fixed.
+     *
+     * @param  Collection<string, ReviewAddressItem>  $latest  the last word on every item
      */
-    private static function heldItems(string $url): int
+    private static function heldItems(Collection $latest): int
     {
-        $held = self::latestItems($url)->where('status', 'held')->whereNull('taken_off_by_user_id')
+        $held = $latest->where('status', 'held')->whereNull('taken_off_by_user_id')
             ->reject(fn (ReviewAddressItem $item): bool => $item->kind === ReviewAddressItem::KIND_FINDING && $item->severity === 'consider' && ! $item->is_question);
         $findingIds = $held->where('kind', ReviewAddressItem::KIND_FINDING)->map(fn (ReviewAddressItem $item): int => $item->subjectId());
         $resolved = $findingIds->isEmpty() ? 0 : PrReviewFinding::query()->whereIn('id', $findingIds)->whereIn('resolution_status', PrReviewFinding::CLOSED_STATUSES)->count();
@@ -507,10 +535,11 @@ final class ReviewStatusData
 
     /**
      * Items of this pull request that a question of the thread waits for an answer on.
+     *
+     * @param  list<string>  $keys  {@see ReviewQuestionCards::waitingItemKeys()} of the thread
      */
-    private static function openQuestions(ThreadRepository $row, string $url): int
+    private static function openQuestions(string $url, array $keys): int
     {
-        $keys = ReviewQuestionCards::waitingItemKeys($row->thread_id);
         $findings = array_filter($keys, fn (string $key): bool => str_starts_with($key, 'finding:'));
         $others = array_diff($keys, $findings);
 

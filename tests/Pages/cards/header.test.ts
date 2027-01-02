@@ -136,7 +136,7 @@ test.describe('what the header offers', () => {
         await expect(page.getByTestId('thread-header-diff')).toHaveCount(0);
     });
 
-    test('Files comes with the first changed file and Review with the first review', async ({ yak, page }) => {
+    test('Files comes with the first changed file and Feedback with the first review', async ({ yak, page }) => {
         await yak.open('thread/reviews/state-reviewed', (props) => {
             props.diffTotals = { additions: 12, deletions: 3, filesCount: 22 };
         });

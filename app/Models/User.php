@@ -83,6 +83,16 @@ class User extends Authenticatable
         return $email !== null && in_array(mb_strtolower($email), [mb_strtolower($this->linearEmail()), mb_strtolower((string) $this->email)], true);
     }
 
+    protected static function booted(): void
+    {
+        // A teleport goes with its user, so the thread can no longer say who brought work into it.
+        static::deleting(function (User $user): void {
+            Thread::query()->withoutGlobalScopes()
+                ->whereIn('id', Teleport::query()->where('user_id', $user->id)->select('thread_id'))
+                ->toBase()->update(['has_known_history' => false]);
+        });
+    }
+
     /**
      * Get the attributes that should be cast.
      *
@@ -196,11 +206,19 @@ class User extends Authenticatable
      */
     public function initials(): string
     {
-        return Str::of($this->name)
-            ->explode(' ')
-            ->take(2)
-            ->map(fn ($word) => Str::substr($word, 0, 1))
-            ->implode('');
+        return self::initialsOf($this->name);
+    }
+
+    /** The first letters of the first and the last word of a name; `?` without a name. */
+    public static function initialsOf(?string $name): string
+    {
+        $words = preg_split('/\s+/', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+
+        if ($words === []) {
+            return '?';
+        }
+
+        return Str::upper(mb_substr($words[0], 0, 1) . (count($words) > 1 ? mb_substr(end($words), 0, 1) : ''));
     }
 
     /**

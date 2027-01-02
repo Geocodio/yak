@@ -31,6 +31,8 @@ return new class extends Migration
         });
 
         Schema::table('thread_linear_issues', function (Blueprint $table) {
+            // SQLite cannot drop a column that an index still uses.
+            $table->dropIndex(['linear_project_id']);
             $table->dropColumn(['linear_project_id', 'linear_project_name', 'is_linear_project_offered', 'linear_project_seen_at', 'is_project_unread']);
         });
     }

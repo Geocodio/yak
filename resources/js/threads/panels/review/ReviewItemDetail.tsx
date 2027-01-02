@@ -19,7 +19,7 @@ function ReplyReady({ reply, name, canPost, isDecline, onChangeInstead }: { repl
     const [text, setText] = useState(reply.body);
     const [isCopied, setIsCopied] = useState(false);
 
-    const post = (asComment: boolean) => router.post(postReply.url([reply.threadId, reply.id]), asComment ? { as_comment: true } : {}, { preserveScroll: true });
+    const post = (asComment: boolean) => router.post(postReply.url([reply.threadId, reply.id]), { body: text, ...(asComment ? { as_comment: true } : {}) }, { preserveScroll: true });
 
     return (
         <div className="mt-4 rounded-card border border-hair-strong p-3" data-testid={`review-reply-${reply.id}`} data-status={reply.status}>

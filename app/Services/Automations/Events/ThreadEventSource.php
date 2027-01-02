@@ -37,16 +37,20 @@ class ThreadEventSource
         $this->thread(AutomationEventKind::ThreadFailed, $thread, "failed:{$turnId}");
     }
 
-    public function previewFailed(BranchDeployment $deployment): void
+    /**
+     * @param  string|null  $commitSha  the commit that failed; defaults to the deployment's current commit
+     */
+    public function previewFailed(BranchDeployment $deployment, ?string $commitSha = null): void
     {
+        $commitSha ??= $deployment->current_commit_sha;
         $repository = $deployment->repository;
         [$originId, $depth, $chain] = $this->origin->forPullRequestNumber($repository->slug, $deployment->pr_number);
 
         $this->events->record(AutomationEventKind::PreviewFailed, $repository->slug, [
             'branch' => $deployment->branch_name,
             'number' => $deployment->pr_number,
-            'sha' => $deployment->current_commit_sha,
-        ], "preview:{$deployment->id}:{$deployment->current_commit_sha}", $originId, $depth, originChain: $chain);
+            'sha' => $commitSha,
+        ], "preview:{$deployment->id}:{$commitSha}", $originId, $depth, originChain: $chain);
     }
 
     /**

@@ -10,6 +10,7 @@ use App\DataTransferObjects\ParsedPriorFinding;
 use App\DataTransferObjects\ParsedReview;
 use App\DataTransferObjects\PlacedReviewComments;
 use App\DataTransferObjects\ReviewFinding;
+use App\Exceptions\PullRequestReviewRejected;
 use App\Facades\Telemetry;
 use App\Jobs\AddReviewGraphicsJob;
 use App\Jobs\DismissYakApprovalJob;
@@ -161,7 +162,7 @@ class DeepReviewPublisher
                     $installationId, $repositoryName, $prNumber,
                     $parts->text(), $decision['event'], $placed->lineComments, $commitId,
                 );
-            } catch (\RuntimeException $exception) {
+            } catch (PullRequestReviewRejected $exception) {
                 TaskLogger::warning($task, 'GitHub rejected line comments, falling back to a body-only deep check', [
                     'error' => $exception->getMessage(),
                     'line_comment_count' => count($placed->lineComments),
@@ -821,6 +822,10 @@ class DeepReviewPublisher
                     'error' => $exception->getMessage(),
                 ]);
                 $placements[$index] = 'none';
+                if ($candidate->outcome === 'refuted') {
+                    // The next review sends it and resolves the thread.
+                    $row->update(['pending_reply' => $replyBody]);
+                }
 
                 continue;
             }

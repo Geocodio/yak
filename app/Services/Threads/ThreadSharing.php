@@ -2,19 +2,23 @@
 
 namespace App\Services\Threads;
 
+use App\Enums\CoOwnerRequestStatus;
 use App\Enums\ThreadAccessRequestStatus;
 use App\Enums\ThreadSandboxState;
 use App\Enums\ThreadShareMode;
 use App\Enums\ThreadVisibility;
 use App\Jobs\SyncSandboxKeysJob;
 use App\Mail\ThreadAccessGivenMail;
+use App\Models\CoOwnerRequest;
 use App\Models\Thread;
 use App\Models\ThreadAccessRequest;
 use App\Models\ThreadShare;
 use App\Models\User;
+use App\Models\YakTask;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Repositories\RepositoryPeople;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
@@ -71,6 +75,7 @@ class ThreadSharing
 
         $this->syncSandboxKeys($root);
         $this->settleAccessRequests($root, $actor);
+        ThreadPageRevision::bumpFamily($root->id);
     }
 
     /**
@@ -143,13 +148,107 @@ class ThreadSharing
                 $root->update(['owner_user_id' => $actor->id]);
 
                 // The open pages of the thread and its sub-threads still offer it to everybody.
-                foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
-                    ThreadPageRevision::bump($threadId);
-                }
+                ThreadPageRevision::bumpFamily($root->id);
             }
 
             return $root->owner_user_id ?? $root->created_by_user_id;
         });
+    }
+
+    /**
+     * Makes another person the owner of a thread family. Yak asks and tells the new owner in the place of the earlier one
+     * from then on. Who started the thread and whose accounts a turn uses stay as they were. The earlier owner of a
+     * private thread keeps access, as a person it is shared with.
+     *
+     * @return bool false when the person owned it already
+     *
+     * @throws AuthorizationException
+     * @throws ValidationException
+     */
+    public function assignOwner(Thread $thread, User $actor, User $owner): bool
+    {
+        $root = DB::transaction(function () use ($thread, $actor, $owner): ?Thread {
+            $root = $this->lockedRoot($thread);
+
+            if (! app(ThreadAccess::class)->canAssignOwner($actor, $root)) {
+                throw new AuthorizationException('Only the owner can hand over a thread.');
+            }
+
+            if ($root->owner_user_id === $owner->id) {
+                return null;
+            }
+
+            if ($this->withoutAccess($root, [$owner->id]) !== []) {
+                throw ValidationException::withMessages(['user_id' => "{$owner->name} cannot open the repository of this thread on GitHub, so they cannot own it."]);
+            }
+
+            if ($root->isPrivate()) {
+                app(ConnectionSensitivity::class)->assertMayShare($root, [$owner->id]);
+            }
+
+            $earlierOwnerId = $root->owner_user_id ?? $root->created_by_user_id;
+            $formerOwnerIds = array_values(array_diff(array_unique(array_filter([...$root->former_owner_ids ?? [], $earlierOwnerId])), [$owner->id]));
+            $family = Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->lockForUpdate()->get();
+
+            foreach ($family as $member) {
+                $member->update([
+                    'owner_user_id' => $owner->id,
+                    'open_questions' => $member->open_questions === null ? null : array_map(
+                        fn (array $entry): array => in_array($entry['userId'] ?? null, $formerOwnerIds, true) ? [...$entry, 'userId' => $owner->id] : $entry,
+                        $member->open_questions,
+                    ),
+                    ...$member->is($root) ? ['former_owner_ids' => $formerOwnerIds] : [],
+                ]);
+            }
+
+            // The pull request names and assigns the responsible person. A co-owner who took that on stays. On a thread that
+            // nobody started, anybody else is only the default person of the repository.
+            $taskIds = YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $family->modelKeys())->pluck('id');
+            $coOwnerIds = CoOwnerRequest::query()->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', [...$family->modelKeys(), ...$this->earlierThreadIds($root)])->select('id'))->where('status', CoOwnerRequestStatus::Approved)->whereNotNull('decided_by_user_id')->pluck('decided_by_user_id');
+            YakTask::query()->withoutGlobalScopes()->whereKey($taskIds)
+                ->where(fn (Builder $tasks) => $tasks->whereNull('responsible_user_id')->orWhereIn('responsible_user_id', $formerOwnerIds)
+                    ->when($root->created_by_user_id === null, fn (Builder $tasks) => $tasks->orWhereNotIn('responsible_user_id', $coOwnerIds)))
+                ->update(['responsible_user_id' => $owner->id, 'responsible_name' => $owner->name]);
+
+            if ($root->isPrivate()) {
+                ThreadShare::query()->where('thread_id', $root->id)->where('user_id', $owner->id)->get()->each->delete();
+
+                if ($earlierOwnerId !== null) {
+                    ThreadShare::query()->firstOrCreate(['thread_id' => $root->id, 'user_id' => $earlierOwnerId]);
+                }
+            }
+
+            return $root->refresh();
+        });
+
+        if ($root === null) {
+            return false;
+        }
+
+        $this->syncSandboxKeys($root);
+        $this->settleAccessRequests($root, $actor);
+        ThreadPageRevision::bumpFamily($root->id);
+        app(ThreadActions::class)->record($root, 'thread.owner_changed', $actor, ['forUser' => $owner, 'isAlwaysShown' => true]);
+
+        return true;
+    }
+
+    /**
+     * The threads that this one continues after a clear or a move, with their sub-threads: an approval stays on the task there.
+     *
+     * @return list<int>
+     */
+    private function earlierThreadIds(Thread $root): array
+    {
+        $ids = [];
+        $id = $root->continued_from_thread_id;
+
+        while ($id !== null && ! in_array($id, $ids, true)) {
+            $ids[] = $id;
+            $id = Thread::query()->withoutGlobalScopes()->whereKey($id)->value('continued_from_thread_id');
+        }
+
+        return $ids === [] ? [] : array_values(Thread::query()->withoutGlobalScopes()->whereKey($ids)->orWhereIn('root_thread_id', $ids)->pluck('id')->all());
     }
 
     /**

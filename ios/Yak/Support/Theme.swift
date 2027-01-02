@@ -9,6 +9,8 @@ extension Color {
     static let yakDanger = Color("Danger")
     /// The page color of the web app, so nothing flashes between the app and its page.
     static let yakBackground = token(dark: 0x0F1011, light: 0xFBFBFC)
+    /// A card on the page color.
+    static let yakCard = token(dark: 0x1A1B1E, light: 0xFFFFFF)
     static let yakMuted = token(dark: 0xB0B4BB, light: 0x50545B, contrastDark: 0xE6E7EA, contrastLight: 0x282A30)
     static let yakFill = token(dark: 0x303137, light: 0xE0E1E6, contrastDark: 0x4A4B4E, contrastLight: 0xCBCBCD)
 
@@ -90,6 +92,13 @@ struct SecondaryButtonStyle: ButtonStyle {
     }
 }
 
+/// A quiet control on the land.
+struct LandButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        FilledLabel(configuration: configuration, text: .onLand, fill: .onLandFill)
+    }
+}
+
 private struct FilledLabel: View {
     let configuration: ButtonStyleConfiguration
     let text: Color
@@ -101,9 +110,11 @@ private struct FilledLabel: View {
         configuration.label
             .font(.yak(.headline))
             .foregroundStyle(text)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .padding(.vertical, 3)
-            .background(fill, in: .rect(cornerRadius: 6))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .background(fill, in: .rect(cornerRadius: 14))
             .opacity(isEnabled ? (configuration.isPressed ? 0.85 : 1) : 0.5)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
             .animation(.snappy(duration: 0.15), value: configuration.isPressed)
@@ -134,9 +145,10 @@ struct ActionPage<Content: View, Actions: View>: View {
                     .padding(.horizontal, 24)
                     .padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
-                    .background(.bar)
+                    .background(Color.yakBackground)
             }
         }
+        .background(Color.yakBackground.ignoresSafeArea())
     }
 
     private var actionStack: some View { VStack(spacing: 12) { actions } }

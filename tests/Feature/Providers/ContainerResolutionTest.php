@@ -1,6 +1,8 @@
 <?php
 
 use App\Agents\BrokerAgentRunner;
+use App\Channels\Linear\DemoLinearIssueClient;
+use App\Channels\Linear\LinearIssueClient;
 use App\Contracts\AgentRunner;
 use App\Providers\AppServiceProvider;
 use App\Services\IncusSandboxManager;
@@ -46,3 +48,16 @@ it('names the laravel/ai provider in the telemetry AI instrumentation without a 
 
     expect($providerName->invoke($instrumentation, $provider))->toBe('anthropic');
 });
+
+it('uses the sample Linear tickets only in a local app that asks for them', function (string $environment, bool $isDemo, string $client) {
+    $this->app->detectEnvironment(fn (): string => $environment);
+    config(['yak.channels.linear.demo' => $isDemo]);
+
+    (new AppServiceProvider(app()))->register();
+
+    expect(get_class(app(LinearIssueClient::class)))->toBe($client);
+})->with([
+    'a preview' => ['local', true, DemoLinearIssueClient::class],
+    'a local app' => ['local', false, LinearIssueClient::class],
+    'production with the setting' => ['production', true, LinearIssueClient::class],
+]);

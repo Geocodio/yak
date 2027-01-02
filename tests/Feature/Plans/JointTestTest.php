@@ -261,6 +261,16 @@ it('tests again once a part that was sent back has pushed something new', functi
         ->and(jointTestCount($parent))->toBe(2);
 });
 
+it('asks the new owner once the person who asked for the plan handed the thread on', function () {
+    ['parent' => $parent, 'plan' => $plan, 'priya' => $priya] = testablePlan(plan: ['joint_test_state' => JointTestState::Running, 'joint_test_tries' => 2]);
+    $parent->update(['owner_user_id' => User::factory()->create(['name' => 'Sam Lee'])->id, 'former_owner_ids' => [$priya->id]]);
+    $told = recordJointTestPushes();
+
+    checkJointTest($plan);
+
+    expect($told->getArrayCopy())->toBe(['NeedsYou: Sam Lee: The test of all parts ended twice without a result.']);
+});
+
 it('asks the person when a part that was sent back pushes nothing new for two minutes, and goes on if it pushes later', function () {
     ['parent' => $parent, 'plan' => $plan, 'children' => $children] = testablePlan();
     jointTestTurn($parent);

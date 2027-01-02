@@ -40,7 +40,7 @@ it('shows and saves the limits for an admin, and only the own digest to a member
                 ->where('guardrails.ceilings', Guardrails::CEILINGS)
                 ->where('guardrails.shipped', ['defaults' => Guardrails::DEFAULTS, 'ceilings' => Guardrails::CEILINGS])
                 ->where('repositories', [['slug' => 'acme/app', 'prBudget' => 3]])
-                ->where('digest', ['isEnabled' => true, 'sendAt' => '08:00', 'channel' => 'yak', 'timezone' => null]));
+                ->where('digest', ['isEnabled' => false, 'sendAt' => '08:00', 'channel' => 'slack', 'timezone' => null]));
     })->call($this);
 
     ($this->nextScenario)();

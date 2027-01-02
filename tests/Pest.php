@@ -577,7 +577,7 @@ YAML;
  */
 function signSlackInteractivePayload(string $body, string $secret): array
 {
-    $timestamp = (string) time();
+    $timestamp = (string) now()->getTimestamp();
     $basestring = "v0:{$timestamp}:{$body}";
     $signature = 'v0=' . hash_hmac('sha256', $basestring, $secret);
 
@@ -759,6 +759,13 @@ TestResponse::macro('assertWebhookJsonPath', function (string $path, mixed $valu
 
     return $this->assertWebhookJson([$path => $value]);
 });
+
+// No release records a thread's whole history yet, so the Mac tests say that it is known.
+pest()->beforeEach(function (): void {
+    Thread::creating(function (Thread $thread): void {
+        $thread->has_known_history ??= true;
+    });
+})->in('Feature/Macs');
 
 pest()->group('browser')->in('Browser');
 pest()->group('contract')->in('Contract');

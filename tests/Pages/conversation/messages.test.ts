@@ -22,6 +22,17 @@ test.describe('the first setup of a thread', () => {
         await expect(page.getByTestId('thread-setup-band-done')).toHaveText(['Sandbox ready', 'On yak/fix-login-redirect']);
     });
 
+    test('raises a mountain for each finished step', async ({ yak, page }) => {
+        await yak.open('thread/conversation/setup');
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-raised', '1');
+
+        yak.append('setup', { step: 'agent', branch: 'yak/fix-login-redirect' });
+
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-raised', '2');
+        // It rises, and then the land stands still again.
+        await expect(page.getByTestId('terrain-field')).toHaveAttribute('data-moving', 'false');
+    });
+
     test('spreads its terrain over the whole conversation, then folds it away once Claude answers', async ({ yak, page }) => {
         await yak.open('thread/conversation/setup');
 
@@ -55,12 +66,10 @@ test.describe('the first setup of a thread', () => {
         expect(Math.abs(host!.y - scroller!.y)).toBeLessThan(2);
         expect(drawn!.y).toBeGreaterThan(host!.y);
         expect(drawn!.y).toBeLessThan(host!.y + host!.height);
-        // The rings stay centred on the band's mark as it scrolls into view.
-        await expect.poll(async () => {
-            const field = await page.getByTestId('terrain-field').boundingBox();
-
-            return field === null ? Infinity : Math.abs(field.y + field.height / 2 - (drawn!.y + 70));
-        }).toBeLessThan(4);
+        // The land stays in the visible part of the pane while the words scroll over it.
+        const field = await page.getByTestId('terrain-field').boundingBox();
+        expect(Math.abs(field!.y - scroller!.y)).toBeLessThan(2);
+        expect(Math.abs(field!.height - scroller!.height)).toBeLessThan(2);
     });
 
     test('draws no terrain once it is ready on arrival', async ({ yak, page }) => {
@@ -108,14 +117,14 @@ test.describe('a reply that Claude has not read', () => {
         const waking = page.getByTestId('thread-waking');
         await expect(waking).toContainText('Waking the sandbox');
         await expect(page.getByTestId('thread-queued')).toHaveCount(0);
-        await expect(page.getByTestId('waiting-ripple')).toHaveCount(0);
+        await expect(waking).toHaveAttribute('data-asleep', 'true');
         const place = await waking.boundingBox();
 
         yak.append('thread', { status: 'open', sandboxState: 'running', runnerState: 'none', blockedReason: null });
 
         const thinking = page.getByTestId('thread-thinking');
         await expect(thinking).toContainText('Thinking…');
-        await expect(page.getByTestId('waiting-ripple')).toHaveCount(1);
+        await expect(page.getByTestId('thread-thinking')).not.toHaveAttribute('data-asleep');
         await expect(waking).toHaveCount(0);
         expect(await thinking.boundingBox()).toEqual(place);
     });

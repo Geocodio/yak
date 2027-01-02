@@ -53,6 +53,7 @@ use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\Repositories\RepositoryVisibility;
 use App\Services\RepositoryConfig;
 use App\Services\RepositoryConfigCheck;
+use App\Services\Reviews\App\ReviewBuilds;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use App\Services\TaskLogger;
@@ -347,7 +348,7 @@ class WebhookController extends Controller
             app(ThreadPullRequestSync::class)->recordReopened((string) $request->input('pull_request.html_url', ''));
         }
 
-        if (in_array($action, ['closed', 'synchronize'], true)) {
+        if (in_array($action, ['closed', 'opened', 'ready_for_review', 'reopened', 'synchronize'], true)) {
             $this->updateReviewCopies($request, $action);
         }
 
@@ -409,25 +410,27 @@ class WebhookController extends Controller
     }
 
     /**
-     * A review, review comment or review thread event on a pull request a thread holds queues a fetch of the
-     * pull request's review threads. The fetch calls GitHub, so only the queued job makes it. Yak's own events
-     * are left out, and the other handlers run as before.
+     * A review, a review comment, a review thread or a comment on a pull request a thread holds queues a fetch of what
+     * people said there. The fetch calls GitHub, so only the queued job makes it. Yak's own events
+     * and pull requests of context repos are left out, and the other handlers run as before.
      */
     private function queueReviewThreadSync(Request $request, string $event): void
     {
-        if (! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
+        $isComment = $event === 'issue_comment' && isset(((array) $request->input('issue', []))['pull_request']);
+
+        if (! $isComment && ! in_array($event, ['pull_request_review', 'pull_request_review_comment', 'pull_request_review_thread'], true)) {
             return;
         }
 
         $repoFullName = (string) $request->input('repository.full_name');
-        $number = (int) $request->input('pull_request.number');
+        $number = (int) $request->input($isComment ? 'issue.number' : 'pull_request.number');
 
         try {
             $sender = strtolower((string) $request->input('sender.login', ''));
             $botLogin = strtolower(app(AppService::class)->knownAppBotLogin());
             $isYak = $sender !== '' && ($sender === $botLogin || $sender . '[bot]' === $botLogin);
 
-            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->isNotEmpty()) {
+            if ($number > 0 && $repoFullName !== '' && ! $isYak && app(PullRequestFacts::class)->rowsFor($repoFullName, $number)->contains(fn (ThreadRepository $row): bool => $row->isChangesRepo())) {
                 SyncPullRequestReviewThreadsJob::dispatch($repoFullName, $number);
             }
         } catch (\Throwable $exception) {
@@ -1263,7 +1266,10 @@ class WebhookController extends Controller
         }
     }
 
-    /** New commits get new cases and a notice in the copies of the reviewers; the end of a pull request removes both. */
+    /**
+     * A pull request that is ready for review gets its build. New commits get new cases and a notice in the copies of the
+     * reviewers. The end of a pull request removes all of it.
+     */
     private function updateReviewCopies(Request $request, string $action): void
     {
         $repository = $this->resolveRepositoryFromPayload($request);
@@ -1275,11 +1281,21 @@ class WebhookController extends Controller
 
         if ($action === 'closed') {
             app(ReviewCopies::class)->removeForPullRequest($repository, $number);
+            app(ReviewBuilds::class)->removeForPullRequest($repository, $number);
 
             return;
         }
 
         $headSha = (string) $request->input('pull_request.head.sha');
+
+        if (! $request->boolean('pull_request.draft')) {
+            app(ReviewBuilds::class)->requestAhead($repository, $number, $headSha, isPush: $action === 'synchronize');
+        }
+
+        if ($action !== 'synchronize') {
+            return;
+        }
+
         app(ReviewCopies::class)->recordNewCommits($repository, $number, $headSha);
         app(ReviewCasePicking::class)->request($repository, $number, pushedSha: $headSha);
     }
@@ -1336,6 +1352,7 @@ class WebhookController extends Controller
                 'pr_number' => $prNumber,
                 'pr_state' => 'open',
                 'current_commit_sha' => $sha,
+                'pushed_commit_sha' => null,
             ]);
             DeployBranchJob::dispatch($deployment->id);
 

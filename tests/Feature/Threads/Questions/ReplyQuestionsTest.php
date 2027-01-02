@@ -60,6 +60,44 @@ it('makes a card for the asker after a turn whose reply ends in a question, with
     expect($thread->fresh()->open_questions)->toBeNull();
 });
 
+it('asks the owner what the turn of a person who handed the thread on asks, and keeps their card after a turn that asks nothing', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [$starter, $owner] = User::factory()->count(2)->create();
+    [$thread, $task] = replyingThread(Thread::factory()->create(['created_by_user_id' => $starter->id, 'owner_user_id' => $starter->id]));
+    $run = finishedReply($thread, $task, $starter);
+    $run->load('thread');
+    // The handover comes after the turn was read, as it can while the model reads the reply.
+    Thread::query()->whereKey($thread->id)->update(['owner_user_id' => $owner->id, 'former_owner_ids' => json_encode([$starter->id])]);
+
+    app(ThreadOpenQuestions::class)->refresh($run);
+
+    expect(array_column($thread->fresh()->open_questions, 'userId'))->toBe([$owner->id]);
+
+    app(ThreadOpenQuestions::class)->refresh(finishedReply($thread, $task, $starter, 'All done.'));
+    expect($thread->fresh()->open_questions)->toHaveCount(1);
+
+    app(ThreadOpenQuestions::class)->refresh(finishedReply($thread, $task, $owner, 'All done.'));
+    expect($thread->fresh()->open_questions)->toBeNull();
+});
+
+it('keeps the card from a turn of the owner when a turn of a former owner asks something, and replaces the former owner\'s own', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [$starter, $owner] = User::factory()->count(2)->create();
+    [$thread, $task] = replyingThread(Thread::factory()->create(['created_by_user_id' => $starter->id, 'owner_user_id' => $owner->id, 'former_owner_ids' => [$starter->id]]));
+    $ask = function (User $person) use ($thread, $task): int {
+        $run = finishedReply($thread, $task, $person);
+        app(ThreadOpenQuestions::class)->refresh($run);
+
+        return $run->id;
+    };
+
+    $ofOwner = $ask($owner);
+    $ask($starter);
+    $latest = $ask($starter);
+
+    expect(array_map(fn (array $entry): array => [$entry['userId'], $entry['runId']], $thread->fresh()->open_questions))->toBe([[$owner->id, $ofOwner], [$owner->id, $latest]]);
+});
+
 it('makes no card without a question mark, a found question or with a live question in the turn', function () {
     modelFindsQuestions(REPLY_QUESTION);
     [$thread, $task] = replyingThread();
@@ -184,6 +222,19 @@ it('sends an answer that comes after Not now and names who put the question away
         ->assertOk()->assertJsonPath('message', 'Priya put this question away. Yak got your answer as a message.');
 
     expect($sent->getArrayCopy())->toBe([[$child->id, 'Jane Cooper', "**Use the new endpoint?**\nNew endpoint"]]);
+});
+
+it('keeps the end of a question with the thread that asked it', function () {
+    modelFindsQuestions(REPLY_QUESTION);
+    [, $child, $jane, $priya, $sent] = askedSubThread();
+    $id = $child->fresh()->open_questions[0]['id'];
+    app(ThreadOpenQuestions::class)->dismiss($child, $priya, $id);
+    $other = Thread::factory()->create();
+
+    $this->actingAs($jane)->postJson(route('threads.open-questions.answer', $other), ['id' => $id, 'answers' => ['New endpoint']])
+        ->assertOk()->assertJsonPath('message', 'This question was closed already. Yak got your answer as a message.');
+
+    expect($sent->getArrayCopy())->toBe([[$other->id, 'Jane Cooper', 'New endpoint']]);
 });
 
 it('keeps one card for each person: a new turn replaces it and other turns leave it', function () {

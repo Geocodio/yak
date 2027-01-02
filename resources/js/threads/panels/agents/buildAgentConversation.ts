@@ -4,6 +4,7 @@ import type { ThreadMessage } from '@/types/threads';
 import { foldConversation } from '../../../components/threads/conversation/foldConversation.ts';
 import { mergeConversation, type ConversationEntry } from '../../../components/threads/conversation/mergeConversation.ts';
 import { projectConversation } from '../../../components/threads/conversation/projectConversation.ts';
+import { personInitials } from '../../../lib/personInitials.ts';
 import { renderMarkdown } from '../../streaming/streamingMarkdown.ts';
 import type { AgentRowData } from './agentsState';
 
@@ -38,7 +39,7 @@ function asThreadMessage(id: string, message: Pick<ThreadAgentMessage, 'text' | 
         uuid: id,
         text: message.text,
         authorName: message.authorName ?? 'You',
-        authorInitials: (message.authorName ?? 'You').split(/\s+/).slice(0, 2).map((part) => part.charAt(0).toUpperCase()).join(''),
+        authorInitials: personInitials(message.authorName ?? 'You'),
         via: null,
         isReply: false,
         isRetry: false,

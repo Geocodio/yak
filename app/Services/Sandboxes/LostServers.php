@@ -134,12 +134,13 @@ class LostServers
             foreach ($locked->sandboxUsers() as $user) {
                 $run = ThreadTurns::activeTurn($user);
 
-                // The time without the server does not count towards the wall clock of the turn, nor as silence of its task.
+                // The time without the server does not count towards the wall clock of the turn, nor as silence of the turn or its task.
                 if ($run?->turn_state === TurnState::Running && $locked->blocked_at !== null) {
                     $clock = $run->agent_started_at === null ? 'started_at' : 'agent_started_at';
                     $startedAt = $run->getAttribute($clock);
                     // A turn that began after the last answer did not wait before that.
                     $run->forceFill([$clock => $startedAt?->addSeconds((int) $startedAt->max($locked->blocked_at)->diffInSeconds(now(), true))])->save();
+                    Thread::query()->withoutGlobalScopes()->whereKey($user->id)->update(['last_activity_at' => now()]);
                 }
 
                 if ($run?->task !== null) {

@@ -163,8 +163,8 @@ function reviewWithFixTurn(Thread $thread, array $statuses = [], bool $isRunning
     }
 
     $header = $statuses['header'] ?? 'fixed';
-    $thread1 = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'is_resolved' => $header === 'fixed' && $isChecked, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'body' => 'Use the shared header list here.', 'url' => null, 'createdAt' => now()->subMinutes(18)->toIso8601String()]]]);
-    PrTeammateReview::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'state' => 'changes_requested', 'body' => null]);
+    $thread1 = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'author_github_id' => 4243, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'is_resolved' => $header === 'fixed' && $isChecked, 'comments' => [['id' => 9001, 'author' => 'priya-shah', 'authorId' => 4243, 'body' => 'Use the shared header list here.', 'url' => null, 'createdAt' => now()->subMinutes(18)->toIso8601String()]]]);
+    PrTeammateReview::factory()->create(['pr_url' => $url, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'priya-shah', 'author_github_id' => 4243, 'state' => 'changes_requested', 'body' => null]);
     addressPlanItem($run, "thread:{$thread1->id}", ['kind' => ReviewAddressItem::KIND_TEAMMATE_THREAD, 'source' => 'teammate', 'author_login' => 'priya-shah', 'severity' => null, 'file_path' => 'app/Exports/UsageCsv.php', 'line_number' => 12, 'summary' => 'Use the shared header list here.', 'status' => $header, 'sha' => $header === 'fixed' ? $sha : null, ...($header === 'fixed' && $isChecked ? ['reply_body' => 'Fixed in b72d4f1: it uses the shared header list.', 'reply_status' => 'posted'] : [])]);
 
     if ($isChecked) {
