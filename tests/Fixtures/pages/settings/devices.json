@@ -182,7 +182,8 @@
                 "is_stale": true,
                 "stale_days": 91,
                 "last_teleport": null,
-                "owned_threads": []
+                "owned_threads": [],
+                "hidden_thread_count": 0
             },
             {
                 "id": 2,
@@ -198,7 +199,8 @@
                 "is_stale": true,
                 "stale_days": 91,
                 "last_teleport": null,
-                "owned_threads": []
+                "owned_threads": [],
+                "hidden_thread_count": 0
             },
             {
                 "id": 1,
@@ -219,7 +221,8 @@
                         "id": "zajwjawz",
                         "title": "Fix the billing export"
                     }
-                ]
+                ],
+                "hidden_thread_count": 0
             }
         ]
     },

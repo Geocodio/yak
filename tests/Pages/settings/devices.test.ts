@@ -24,6 +24,16 @@ test.describe('the devices of a person', () => {
         await expect(page.getByTestId('no-devices')).toBeVisible();
     });
 
+    test('says before a revoke that a thread returns, also one that the person cannot open', async ({ yak, page }) => {
+        await yak.open('settings/devices', (props) => {
+            props.devices = props.devices.filter((device: Device) => device.name === 'work-mac').map((device: Device) => ({ ...device, owned_threads: [], hidden_thread_count: 1 }));
+        });
+
+        await page.getByTestId('device-revoke').click();
+
+        await expect(page.getByRole('alertdialog')).toContainText('This computer has a thread that you can no longer open right now. It returns to Yak as it was when it left.');
+    });
+
     test('lists computers and a phone, and hints only at a computer that is not used', async ({ yak, page }) => {
         await yak.open('settings/devices');
 

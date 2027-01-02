@@ -27,6 +27,7 @@ final class DeviceData
      *     stale_days: ?int,
      *     last_teleport: ?array{thread_id: string, title: string, at: string},
      *     owned_threads: list<array{id: string, title: string}>,
+     *     hidden_thread_count: int,
      * }
      */
     public static function from(Device $device, ?User $viewer): array
@@ -34,6 +35,7 @@ final class DeviceData
         $isStale = $device->isStale();
         $lastActive = $device->last_seen_at ?? $device->created_at;
         $thread = $device->lastTeleportThread;
+        $ownedThreads = $device->ownedThreads->filter(fn ($owned): bool => app(ThreadAccess::class)->canSee($viewer, $owned));
         $canSeeThread = $thread !== null && $device->last_teleport_at !== null && app(ThreadAccess::class)->canSee($viewer, $thread);
 
         return [
@@ -54,7 +56,9 @@ final class DeviceData
                 'title' => $thread->title,
                 'at' => $device->last_teleport_at->toIso8601String(),
             ] : null,
-            'owned_threads' => array_values($device->ownedThreads->filter(fn ($owned): bool => app(ThreadAccess::class)->canSee($viewer, $owned))->map(fn ($owned): array => ['id' => $owned->public_id, 'title' => $owned->title])->all()),
+            'owned_threads' => array_values($ownedThreads->map(fn ($owned): array => ['id' => $owned->public_id, 'title' => $owned->title])->all()),
+            // Revoking returns these too, so the dialog counts what it cannot name.
+            'hidden_thread_count' => $device->ownedThreads->count() - $ownedThreads->count(),
         ];
     }
 }

@@ -33,6 +33,7 @@ export type Device = {
     stale_days: number | null;
     last_teleport: { thread_id: string; title: string; at: string } | null;
     owned_threads: { id: string; title: string }[];
+    hidden_thread_count: number;
 };
 
 /** Mirrors the JSON returned by DevicePairingCodeController::store. */

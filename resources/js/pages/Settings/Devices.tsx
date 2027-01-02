@@ -144,10 +144,12 @@ function revokeBody(device: Device | null): ReactNode {
         return <>This Mac can no longer use Yak. Its token stops working at once. You can sign in again from the Yak app.</>;
     }
 
-    const [owned, ...others] = device.owned_threads;
+    const hidden = device.hidden_thread_count;
+    const hiddenThreads = hidden === 0 ? [] : [hidden === 1 ? 'a thread that you can no longer open' : `${hidden} threads that you can no longer open`];
+    const [first, ...others] = [...device.owned_threads.map((thread) => `the thread \u201c${thread.title}\u201d`), ...hiddenThreads];
 
-    if (owned) {
-        return <>The thread &ldquo;{owned.title}&rdquo; is on this computer right now.{others.length > 0 && <> Also: {others.map((other) => `\u201c${other.title}\u201d`).join(', ')}.</>} It returns to Yak as it was when it left. Work done on the computer since then stays in that Claude Code session, which becomes a normal local session again, and the thread cannot be teleported from it. To bring that work to Yak, pair the computer again and run <code className="font-mono">yak teleport</code> to start a new thread from the branch. The token stops working at once.</>;
+    if (first) {
+        return <>This computer has {first} right now.{others.length > 0 && <> Also: {others.join(', ')}.</>} {device.owned_threads.length + hidden > 1 ? 'Each one returns' : 'It returns'} to Yak as it was when it left. Work done on the computer since then stays in that Claude Code session, which becomes a normal local session again, and the thread cannot be teleported from it. To bring that work to Yak, pair the computer again and run <code className="font-mono">yak teleport</code> to start a new thread from the branch. The token stops working at once.</>;
     }
 
     return <>This computer can no longer teleport. Its token stops working at once, and a teleport in progress there stops with a message that says so. You can pair it again with <code className="font-mono">yak login</code>.</>;

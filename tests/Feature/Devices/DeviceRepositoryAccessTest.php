@@ -29,6 +29,6 @@ it('shows a device nothing of a thread in a repository its person cannot open on
     $this->getJson("/api/cli/v1/threads/{$thread->id}/ssh", $headers)->assertStatus($canOpen ? 200 : 404);
     $this->actingAs($device->user->fresh())->get(route('settings.devices'))
         ->assertInertia(fn (AssertableInertia $page) => $page->loadDeferredProps(fn (AssertableInertia $loaded) => $canOpen
-            ? $loaded->where('devices.0.last_teleport.title', 'Team thread')->where('devices.0.owned_threads.0.title', 'On the computer')
-            : $loaded->where('devices.0.last_teleport', null)->where('devices.0.owned_threads', [])));
+            ? $loaded->where('devices.0.last_teleport.title', 'Team thread')->where('devices.0.owned_threads.0.title', 'On the computer')->where('devices.0.hidden_thread_count', 0)
+            : $loaded->where('devices.0.last_teleport', null)->where('devices.0.owned_threads', [])->where('devices.0.hidden_thread_count', 1)));
 })->with([true, false]);

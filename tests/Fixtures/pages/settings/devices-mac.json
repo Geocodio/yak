@@ -182,7 +182,8 @@
                 "is_stale": false,
                 "stale_days": null,
                 "last_teleport": null,
-                "owned_threads": []
+                "owned_threads": [],
+                "hidden_thread_count": 0
             }
         ]
     },
