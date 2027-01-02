@@ -71,6 +71,8 @@ class ThreadSharing
 
         $this->syncSandboxKeys($root);
         $this->settleAccessRequests($root, $actor);
+        // The open page of a person who lost access must read again, so that it closes the thread.
+        $this->refreshOpenPages($root);
     }
 
     /**
@@ -143,13 +145,18 @@ class ThreadSharing
                 $root->update(['owner_user_id' => $actor->id]);
 
                 // The open pages of the thread and its sub-threads still offer it to everybody.
-                foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
-                    ThreadPageRevision::bump($threadId);
-                }
+                $this->refreshOpenPages($root);
             }
 
             return $root->owner_user_id ?? $root->created_by_user_id;
         });
+    }
+
+    private function refreshOpenPages(Thread $root): void
+    {
+        foreach (Thread::query()->withoutGlobalScopes()->whereKey($root->id)->orWhere('root_thread_id', $root->id)->pluck('id') as $threadId) {
+            ThreadPageRevision::bump($threadId);
+        }
     }
 
     /**

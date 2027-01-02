@@ -57,11 +57,16 @@ export function useRefreshThreadProps(signature: string): void {
                 return false;
             };
 
-            router.reload({ showProgress: false, onNetworkError: retry, onHttpException: (response) => {
+            router.reload({
+                showProgress: false,
+                onNetworkError: retry,
+                onHttpException: (response) => {
                     reportAuthIfExpired(response.status);
 
-                    return false;
-                } });
+                    // A person who lost access gets a Yak page that says so, and it takes the place of the thread.
+                    return response.headers['x-inertia'] !== undefined;
+                },
+            });
         }
 
         return () => window.clearTimeout(timer);

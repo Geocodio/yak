@@ -1,4 +1,4 @@
-import { expect, test } from '../support/yak.ts';
+import { expect, savedPage, test } from '../support/yak.ts';
 
 /* A thread page reads its data again when an event says that it changed, and not on a timer. */
 
@@ -56,4 +56,16 @@ test('the page of a sub-thread reads the stack again for a change of its main th
     await expect.poll(() => yak.live.hasSubscriber(parent)).toBe(false);
     await page.clock.runFor(10_000);
     await yak.waitForSent('GET', own, quiet + 3);
+});
+
+test('a person who loses access gets the page that says so, in place of the thread', async ({ yak, page }) => {
+    await yak.open('thread/families/stack');
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(true);
+    await expect(page.getByTestId('thread-board')).toBeVisible();
+    yak.answer('GET', thread, { status: 403, headers: { 'X-Inertia': 'true' }, json: { ...savedPage('thread/cards/unavailable-private'), url: thread } });
+
+    await yak.announceChange();
+
+    await expect(page.getByText('This thread is private')).toBeVisible();
+    await expect.poll(() => yak.live.hasSubscriber('private-thread.thread01')).toBe(false);
 });
