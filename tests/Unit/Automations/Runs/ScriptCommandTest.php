@@ -21,7 +21,7 @@ it('marks the time limit only when timeout stopped the script, in real bash', fu
     foreach ($cases as $name => [$body, $limit]) {
         $file = "{$directory}/" . str_replace(' ', '-', $name);
         file_put_contents("{$file}.sh", $body);
-        $running[$name] = new Process(['bash', '-c', ScriptStep::command($directory, $file, limit: $limit, killAfter: 1)]);
+        $running[$name] = new Process(['bash', '-c', ScriptStep::command($directory, $file, keepBytes: 100, limit: $limit, killAfter: 1)]);
         $running[$name]->start();
     }
 
@@ -37,7 +37,7 @@ it('marks the time limit only when timeout stopped the script, in real bash', fu
 });
 
 it('gives the script two minutes unless a test says otherwise', function (): void {
-    expect(ScriptStep::command('/w', '/tmp/step'))->toContain("timeout -k 5 120 bash '/tmp/step.sh'")->toContain("tail -c 16385 '/tmp/step.out'");
+    expect(ScriptStep::command('/w', '/tmp/step', 16385))->toContain("timeout -k 5 120 bash '/tmp/step.sh'")->toContain("tail -c 16385 '/tmp/step.out'");
 });
 
 it('takes the last line that holds text, cut at 200 characters', function (string $output, string $line): void {
