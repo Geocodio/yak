@@ -2,6 +2,7 @@
 
 use App\Enums\RepositoryRole;
 use App\Enums\ThreadSessionKind;
+use App\Enums\ThreadStatus;
 use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Thread;
@@ -109,3 +110,24 @@ it('continues a cleared thread on the same branch without a session', function (
         ->and($root->refresh()->thread_id)->toBe($next->id)
         ->and(readSensitiveData($next, $connection))->toBeTrue();
 });
+
+it('remembers who handed the thread on when it goes on in a new one', function (Closure $goOn) {
+    [$starter, $owner] = User::factory()->count(2)->create();
+    $root = YakTask::factory()->create(['repo' => 'acme/web', 'thread_id' => null, 'session_id' => null, 'started_by_user_id' => $starter->id]);
+    $previous = $this->factory->forTask($root);
+    $previous->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$starter->id]]);
+
+    $next = $goOn($this->factory, $previous, $root->refresh())->refresh();
+
+    expect($next->id)->not->toBe($previous->id)
+        ->and($next->owner_user_id)->toBe($owner->id)
+        ->and($next->standInFor($starter->id))->toBe($owner->id);
+})->with([
+    'cleared' => [fn (ThreadFactory $factory, Thread $previous, YakTask $root): Thread => $factory->continuing($previous, $root)],
+    'moved to another repository' => [fn (ThreadFactory $factory, Thread $previous, YakTask $root): Thread => $factory->moved($previous, $root, 'acme/api')],
+    'closed and asked again' => [function (ThreadFactory $factory, Thread $previous, YakTask $root): Thread {
+        $previous->update(['status' => ThreadStatus::Closed, 'closed_at' => now()]);
+
+        return $factory->forTask($root);
+    }],
+]);

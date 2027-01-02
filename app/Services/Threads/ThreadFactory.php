@@ -110,6 +110,7 @@ class ThreadFactory
             $thread->forceFill([
                 'visibility' => $previous->effectiveVisibility(),
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
+                'former_owner_ids' => $previous->rootThread()->former_owner_ids,
             ])->save();
             $this->carryOver($previous, $thread);
             $takesRequest = ! YakTask::query()->withoutGlobalScopes()->where('thread_id', $previous->id)->where('id', '<', $task->id)->exists();
