@@ -25,6 +25,7 @@ use App\Services\ClaudeAccounts\ClaudeAccountResolver;
 use App\Services\Connections\ConnectionSensitivity;
 use App\Services\Threads\ThreadAccountUnavailable;
 use App\Services\Threads\ThreadStarter;
+use Closure;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -72,10 +73,8 @@ class AutomationHandOff
         $runRepository = $this->repositoryOf($run);
         $repository = trim((string) ($input['repo'] ?? '')) ?: $runRepository;
 
-        // The limits are read and the thread starts under one lock, so two calls at once cannot both pass the same limit;
-        // the pull request budget counts every automation of a repository, so the lock is one for all of them.
         try {
-            return Cache::lock('automation-start-thread', 60)->block(15, function () use ($run, $runThread, $automation, $runRepository, $repository, $kind, $key, $title, $what): YakToolResult {
+            return $this->underStartLock(function () use ($run, $runThread, $automation, $runRepository, $repository, $kind, $key, $title, $what): YakToolResult {
                 $refusal = $this->refuseRepository($automation, $runThread, $runRepository, $repository)
                     ?? $this->refuseLimits($run, $automation, $kind, $repository, $key);
 
@@ -118,6 +117,34 @@ class AutomationHandOff
      * @throws ValidationException when the draft is not waiting any more or the thread cannot start
      */
     public function startDraft(AutomationDraft $draft, User $by): Thread
+    {
+        try {
+            return $this->underStartLock(fn (): Thread => $this->startWaitingDraft($draft, $by));
+        } catch (LockTimeoutException) {
+            throw ValidationException::withMessages(['draft' => 'Another automation thread is starting. Try again in a moment.']);
+        }
+    }
+
+    /**
+     * The limits are read and the thread starts under one lock, so two starts at once cannot both pass the same limit;
+     * the pull request budget counts every automation of a repository, so the lock is one for all of them.
+     *
+     * @template TResult
+     *
+     * @param  Closure(): TResult  $start
+     * @return TResult
+     *
+     * @throws LockTimeoutException
+     */
+    private function underStartLock(Closure $start): mixed
+    {
+        return Cache::lock('automation-start-thread', 60)->block(15, $start);
+    }
+
+    /**
+     * @throws ValidationException
+     */
+    private function startWaitingDraft(AutomationDraft $draft, User $by): Thread
     {
         $claimed = AutomationDraft::query()->whereKey($draft->id)->where('state', AutomationDraftState::Waiting)->where('expires_at', '>', now())
             ->update(['state' => AutomationDraftState::Started, 'decided_by_user_id' => $by->id, 'decided_at' => now()]);
