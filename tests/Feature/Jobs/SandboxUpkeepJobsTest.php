@@ -4,6 +4,7 @@ use App\DataTransferObjects\TerminalSessionResult;
 use App\Enums\ThreadBlockReason;
 use App\Enums\ThreadSandboxState;
 use App\Exceptions\PushRightNotTaken;
+use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxServerUnreachable;
 use App\Jobs\InstallThreadGhTokenJob;
 use App\Jobs\PrepareShellUserJob;
@@ -20,10 +21,12 @@ use App\Services\Ssh\SshWake;
 use App\Services\Ssh\TerminalSessions;
 use App\Services\Threads\Contracts\SandboxManager;
 use App\Services\Threads\FakeSandboxManager;
+use App\Services\Threads\IncusThreadSandboxManager;
 use App\Services\Threads\Repos\ThreadGitHubCredentials;
 use App\Services\Threads\ThreadSandbox;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 
 it('prepares a running sandbox for shells and heals its workspace', function () {
@@ -52,6 +55,23 @@ it('runs nothing in a sandbox that is not running', function () {
     (new PrepareShellUserJob($thread->id))->handle($sandboxes);
 
     expect($sandboxes->calls)->toBe([]);
+});
+
+it('ends quietly when the sandbox was deleted before its thread says so', function () {
+    Process::fake(['*' => Process::result('', 'Error: Failed to fetch instance "box" in project "default": Instance not found', 1)]);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+
+    (new PrepareShellUserJob($thread->id))->handle(app(IncusThreadSandboxManager::class));
+
+    Process::assertRanTimes(fn ($process): bool => in_array('exec', $process->command, true), 1);
+    expect(Cache::has(SandboxShellUser::readyCacheKey($thread)))->toBeFalse();
+});
+
+it('still fails when Incus cannot reach a sandbox that exists', function () {
+    Process::fake(['*' => Process::result('', 'Error: websocket: close 1006 (abnormal closure)', 1)]);
+    $thread = Thread::factory()->create(['sandbox_state' => ThreadSandboxState::Running, 'sandbox_container' => 'box']);
+
+    expect(fn () => (new PrepareShellUserJob($thread->id))->handle(app(IncusThreadSandboxManager::class)))->toThrow(SandboxCommandFailed::class);
 });
 
 it('queues a token renewal only for open threads whose sandbox runs', function () {

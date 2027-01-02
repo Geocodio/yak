@@ -7,6 +7,7 @@ use App\Enums\ThreadSandboxState;
 use App\Exceptions\DeploymentStartTimeoutException;
 use App\Exceptions\SandboxCommandFailed;
 use App\Exceptions\SandboxFrozen;
+use App\Exceptions\SandboxGone;
 use App\Exceptions\SandboxNotCreated;
 use App\Exceptions\SandboxNotReady;
 use App\Exceptions\SandboxServerUnreachable;
@@ -379,6 +380,10 @@ class IncusThreadSandboxManager implements SandboxManager
 
         if ($result->failed() && preg_match('/^Error: .*frozen/mi', $result->errorOutput())) {
             throw SandboxFrozen::in('exec', $result);
+        }
+
+        if ($result->failed() && preg_match('/^Error: Failed to fetch instance .*Instance not found/mi', $result->errorOutput())) {
+            throw SandboxGone::in('exec', $result);
         }
 
         if ($isAttachFailure
