@@ -57,7 +57,7 @@ it('hides exactly these tools from each kind of thread', function () {
 
     $child = Thread::factory()->create(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id]);
 
-    expect(YakToolCatalog::hiddenFor($child))->toBe(['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread'], 'sub-thread');
+    expect(YakToolCatalog::hiddenFor($child))->toBe(['spawn_thread', 'propose_plan', 'set_checklist', 'set_remaining_work', 'report_joint_test', 'finish_run', 'request_details', 'start_thread', 'schedule_follow_up', 'record_reading', 'suggest_change', 'automation_inventory', 'create_thread', 'assign_thread_owner'], 'sub-thread');
 
     Thread::query()->whereKey($main->id)->update(['has_public_repo_limits' => true]);
 

@@ -6,6 +6,7 @@ use App\Models\Repository;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Remote\RemoteRead;
+use App\Services\Threads\ThreadWaits;
 use Illuminate\Support\Facades\Http;
 
 beforeEach(function () {
@@ -55,6 +56,26 @@ it('declines for the requester only', function () {
     $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
     expect(tasksG6WarningRun('decline')->status)->toBe('done')->and($this->task->fresh()->early_warning['state'])->toBe('declined');
 });
+
+it('asks the new owner once the requester handed the thread on', function (bool $isFromSlack) {
+    $owner = User::factory()->create();
+
+    if ($isFromSlack) {
+        $this->requester->update(['slack_user_id' => 'U1']);
+        $this->task->update(['started_by_user_id' => null, 'slack_user_id' => 'U1']);
+    }
+
+    $this->task->thread->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$this->requester->id]]);
+    $waits = fn (User $viewer): bool => ThreadWaits::for(collect([$this->task->thread->fresh()]), $viewer)[$this->task->thread_id]['isForViewer'];
+
+    expect([$waits($this->requester), $waits($owner)])->toBe([false, true]);
+
+    $this->actingAs($this->requester)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(tasksG6WarningRun('decline')->status)->toBe('failed');
+
+    $this->actingAs($owner)->post(route('threads.co-owner.decline', $this->task->thread))->assertRedirect();
+    expect(tasksG6WarningRun('decline')->status)->toBe('done')->and($this->task->fresh()->early_warning['state'])->toBe('declined');
+})->with(['started in Yak' => [false], 'asked in Slack' => [true]]);
 
 it('offers the requester the other people with write access, and nobody else anything', function () {
     $writer = tasksG6Colleague($this->repository, 1, 'Wanda Writer');

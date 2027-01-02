@@ -29,6 +29,7 @@ use App\Services\Threads\ThreadList;
 use App\Services\Threads\ThreadLiveQuestions;
 use App\Services\Threads\ThreadShowChanged;
 use App\Services\Threads\ThreadWaits;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 require_once __DIR__ . '/../../../Support/LiveQuestionHelpers.php';
@@ -158,6 +159,29 @@ it('answers many threads in the same queries, keyed by thread id', function () {
         ->and($waits[$warned->id]['reason'])->toBe(NeedsYouReason::EarlyWarning)
         ->and($waits[$quiet->id])->toBeNull()
         ->and($waits)->toHaveCount(9);
+});
+
+it('answers many handed over requests from Slack in the same queries, for their new owner', function () {
+    $this->requester->update(['slack_user_id' => 'U1']);
+    $threads = collect(range(1, 4))->map(function (int $number): Thread {
+        $asked = ['started_by_user_id' => null, 'slack_user_id' => 'U1'];
+        $thread = $number % 2 === 0 ? listsUnknownRepositoryThread($this->requester) : listsWaitThread($this->requester, ['early_warning' => ['areas' => [['name' => 'Billing', 'risk' => 'high']], 'state' => 'shown']]);
+        $thread->tasks()->update($asked);
+        $thread->forceFill(['created_by_user_id' => null, 'owner_user_id' => $this->other->id, 'former_owner_ids' => [$this->requester->id]])->save();
+
+        return $thread->fresh();
+    });
+    $count = function (Collection $some): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        ThreadWaits::for($some, $this->other);
+
+        return count(DB::getQueryLog());
+    };
+
+    expect(array_column(ThreadWaits::for($threads, $this->other), 'isForViewer'))->toBe([true, true, true, true])
+        ->and(array_column(ThreadWaits::for($threads, $this->requester), 'isForViewer'))->toBe([false, false, false, false])
+        ->and($count($threads))->toBe($count($threads->take(2)));
 });
 
 it('says connection to the person who has to sign in, and names that person to the others', function () {

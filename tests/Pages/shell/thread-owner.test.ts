@@ -165,3 +165,45 @@ test('the composer of a main thread says that the first message makes you the ow
     await expect(hint).toBeVisible();
     await expect(hint).not.toContainText('makes you the owner');
 });
+
+test('the owner hands the thread to a teammate from the menu, after a try that the server refuses', async ({ yak, page }) => {
+    const saved = await yak.open('thread/cards/private-owner', (props) => Object.assign(props.thread, { canShare: true }));
+    const id = yak.props.thread.id;
+    const teammate = saved.answers![`/threads/${id}/share`].people.find((person: { role: string | null }) => person.role === null);
+    let tries = 0;
+    yak.answer('PUT', `/threads/${id}/owner`, () => {
+        tries += 1;
+
+        if (tries === 1) {
+            return { status: 500, body: 'Server error' };
+        }
+
+        Object.assign(yak.props.thread, { canShare: false, ownerName: teammate.name });
+
+        return undefined;
+    });
+
+    await page.getByTestId('thread-menu').click();
+    await page.getByTestId('thread-menu-owner').click();
+    await expect(page.getByTestId('change-owner-submit')).toBeDisabled();
+    await page.getByTestId('change-owner-person').click();
+    await page.getByRole('option', { name: teammate.name }).click();
+    await page.getByTestId('change-owner-submit').click();
+    await expect(page.getByTestId('change-owner-error')).toHaveText('Could not change the owner. Try again.');
+    await page.getByTestId('change-owner-submit').click();
+
+    await expect(page.getByTestId('change-owner-dialog')).toBeHidden();
+    await expect(page.getByTestId('thread-owner')).toHaveText(`Owned by ${teammate.name}`);
+    expect(yak.sentTo('PUT', `/threads/${id}/owner`).at(-1)?.body).toEqual({ user_id: teammate.id });
+    await page.getByTestId('thread-menu').click();
+    await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+    await expect(page.getByTestId('thread-menu-owner')).toHaveCount(0);
+});
+
+test('a teammate who may share a thread but not give it away gets no Change owner', async ({ yak, page }) => {
+    await yak.open('thread/cards/private-owner', (props) => Object.assign(props.thread, { canShare: true, canAssignOwner: false }));
+    await page.getByTestId('thread-menu').click();
+
+    await expect(page.getByTestId('thread-menu-copy-link')).toBeVisible();
+    await expect(page.getByTestId('thread-menu-owner')).toHaveCount(0);
+});

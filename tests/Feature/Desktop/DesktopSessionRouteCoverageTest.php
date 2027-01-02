@@ -259,6 +259,7 @@ function desktopCoverageAllowed(): array
             'threads.snooze.destroy',
             'threads.star',
             'threads.claim',
+            'threads.owner.update',
             'threads.step-limit.store',
             'threads.stop',
             'threads.store',

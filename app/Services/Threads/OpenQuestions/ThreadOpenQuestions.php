@@ -285,19 +285,32 @@ class ThreadOpenQuestions
     }
 
     /**
+     * The owner gets the questions of a person who handed the thread on. The owner now is read under the row lock, because
+     * a handover can come while the model reads the reply. A new question replaces only what the same person's turns asked, so
+     * a card from a turn of the owner stays. A turn without a question ends only the cards of its own person.
+     *
      * @param  list<Question>  $questions
      */
     private function replace(Thread $thread, ?int $userId, ?int $runId, array $questions): void
     {
-        $this->change($thread, function (array $entries) use ($userId, $runId, $questions): array {
-            $entries = array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $userId));
+        $this->change($thread, function (array $entries, Thread $locked) use ($userId, $runId, $questions): array {
+            $askedUserId = $locked->standInFor($userId);
+            $entries = array_values(array_filter($entries, fn (array $entry): bool => ($entry['userId'] ?? null) !== $userId
+                && ($questions === [] || $askedUserId === $userId || ($entry['userId'] ?? null) !== $askedUserId || self::requesterIdOf($entry['runId'] ?? null) !== $userId)));
 
-            return $questions === [] ? $entries : [...$entries, ['id' => (string) Str::ulid(), 'userId' => $userId, 'runId' => $runId, 'questions' => $questions]];
+            return $questions === [] ? $entries : [...$entries, ['id' => (string) Str::ulid(), 'userId' => $askedUserId, 'runId' => $runId, 'questions' => $questions]];
         });
     }
 
+    private static function requesterIdOf(?int $runId): ?int
+    {
+        $run = $runId === null ? null : TaskRun::query()->find($runId);
+
+        return $run === null ? null : TurnRequester::of($run)->user?->id;
+    }
+
     /**
-     * @param  callable(list<Entry>): list<Entry>  $change
+     * @param  callable(list<Entry>, Thread): list<Entry>  $change
      */
     private function change(Thread $thread, callable $change): void
     {
@@ -309,7 +322,7 @@ class ThreadOpenQuestions
             }
 
             $before = $locked->open_questions ?? [];
-            $after = $change($before);
+            $after = $change($before, $locked);
 
             if ($after === $before) {
                 return false;

@@ -173,6 +173,7 @@
             "pullRequestCount": 0,
             "isOwner": false,
             "canShare": true,
+            "canAssignOwner": false,
             "isStarred": false,
             "sharedWithCount": 0,
             "startedOnDevice": true,

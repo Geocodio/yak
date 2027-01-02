@@ -95,7 +95,8 @@ Claude gets one extra tool server named `yak`, running inside the runner. Each c
 | `offer_choice` | Puts two shared pages side by side, so a person can pick one. See [Choose between two pages](threads.md#choose-between-two-pages) |
 | `request_walkthrough` | Asks for a walkthrough video once the PR is open. See [Visual capture](#visual-capture) |
 | `propose_automation`, `finish_run` | Drafts or changes an automation, and ends one of its runs. See [Automations](automations.md) |
-| `find_threads`, `read_thread` | Finds earlier threads by words of the title, pull request or issue key, or with `in_project` those of the same project, and reads one. See [Yak's own tools](connections.md#yaks-own-tools) |
+| `assign_thread_owner` | Makes another person the owner of up to 50 threads, when a person asked for it in their own message. See [Give a thread to somebody else](threads.md#give-a-thread-to-somebody-else) |
+| `find_threads`, `read_thread` | Finds earlier threads by words of the title, pull request or issue key, with `in_project` those of the same project, or with `started_by_me_since` those the person started since a time, and reads one. See [Yak's own tools](connections.md#yaks-own-tools) |
 
 Which of these a thread can use depends on the thread. Yak answers `spawn_thread`, `send_message` and `list_threads` for threads in a stack, `add_repository` and `set_merge_order` for multi-repo threads, `request_refresh` for threads that can be refreshed, `report_note_outcome` for a running turn that reads a note set, `link_linear_issue` for every thread outside public repos, `add_to_project` for a thread in a project, and the plan tools for a thread with a turn that runs. Claude does not see the tools that its kind of thread cannot use: a sub-thread has no `spawn_thread`, `propose_plan`, `set_checklist`, `set_remaining_work` or `report_joint_test`, only a thread of an automation has `finish_run`, and a one-shot run has no Yak tools.
 

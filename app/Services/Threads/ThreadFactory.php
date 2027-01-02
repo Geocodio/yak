@@ -110,6 +110,7 @@ class ThreadFactory
             $thread->forceFill([
                 'visibility' => $previous->effectiveVisibility(),
                 'owner_user_id' => $previous->effectiveOwnerUserId(),
+                'former_owner_ids' => $previous->rootThread()->former_owner_ids,
             ])->save();
             $this->carryOver($previous, $thread);
             $takesRequest = ! YakTask::query()->withoutGlobalScopes()->where('thread_id', $previous->id)->where('id', '<', $task->id)->exists();
@@ -139,6 +140,7 @@ class ThreadFactory
             $thread->forceFill([
                 'visibility' => $lockedFrom->effectiveVisibility(),
                 'owner_user_id' => $lockedFrom->effectiveOwnerUserId(),
+                'former_owner_ids' => $lockedFrom->rootThread()->former_owner_ids,
             ])->save();
 
             $this->carryOver($lockedFrom, $thread);
@@ -226,6 +228,7 @@ class ThreadFactory
                 $thread->forceFill([
                     'visibility' => $current->effectiveVisibility(),
                     'owner_user_id' => $current->effectiveOwnerUserId(),
+                    'former_owner_ids' => $current->rootThread()->former_owner_ids,
                 ])->save();
                 $this->carryOver($current, $thread);
             }

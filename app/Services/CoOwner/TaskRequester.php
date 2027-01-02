@@ -42,20 +42,30 @@ class TaskRequester
         return YakTask::query()->withoutGlobalScopes()->where('thread_id', $thread->root_thread_id)->oldest('id')->first();
     }
 
+    /** Who decides for the request now: the requester, or the owner once the requester handed the thread on. */
+    public function decider(YakTask $task): ?User
+    {
+        return $task->standInFor($this->for($task));
+    }
+
     /**
      * Whether a viewer is the root's requester: the user who started it, else
-     * the Slack user who asked, else the user the requester maps to.
+     * the Slack user who asked, else the user the requester maps to. The owner
+     * of the thread takes the place of a requester who handed it on.
      */
     public function isRequester(YakTask $root, ?User $user, ?string $slackUserId): bool
     {
         if ($root->startedBy !== null) {
-            return $root->startedBy->is($user);
+            return $root->standInFor($root->startedBy)?->is($user) === true;
         }
+
+        $requester = $this->for($root);
+        $decider = $root->standInFor($requester);
 
         if ($slackUserId !== null && $slackUserId !== '' && $slackUserId === $root->slack_user_id) {
-            return true;
+            return $requester === null || $requester->is($decider);
         }
 
-        return $this->for($root)?->is($user) === true;
+        return $decider?->is($user) === true;
     }
 }

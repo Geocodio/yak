@@ -23,6 +23,10 @@ for (const [kind, [none, jonas, lars]] of Object.entries(expected)) {
     });
 }
 
+test('a change of owner names the new one', () => {
+    assert.equal(line('thread.owner_changed', person('Jonas')), 'Priya made Jonas the owner of this thread');
+});
+
 test('plan and checklist sentences name the part or the line', () => {
     const planLine = (kind, text) => `${actor.firstName} ${actionSentence({ kind, actor, forPerson: null, text })}`;
 

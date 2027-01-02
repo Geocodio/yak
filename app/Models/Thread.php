@@ -79,6 +79,7 @@ use Illuminate\Support\Str;
  * @property array{memory_limit: ?string, note: string, occurrence: int, stopped?: bool}|null $oom_restart
  * @property string|null $sandbox_ip
  * @property int|null $owner_user_id
+ * @property list<int>|null $former_owner_ids on a main thread: who handed the family to somebody else, see standInFor()
  * @property int|null $project_id the project of a main thread; a sub-thread is in the project of its main thread
  * @property string|null $runner_project_fingerprint what the live runner knows of the project, see ProjectRules::fingerprint()
  * @property int|null $parent_thread_id
@@ -287,6 +288,7 @@ class Thread extends Model
             'publish_acknowledged_at' => 'immutable_datetime',
             'asked_by_user_ids' => 'array',
             'brief_files' => 'array',
+            'former_owner_ids' => 'array',
             'title_source' => ThreadTitleSource::class,
             'opens_pull_request' => 'boolean',
             'steps' => 'array',
@@ -1152,6 +1154,26 @@ class Thread extends Model
     public function effectiveOwnerUserId(): ?int
     {
         return $this->rootThread()->owner_user_id;
+    }
+
+    /**
+     * Whom Yak asks and tells in the place of this person: the owner, once the person handed the thread on. The person
+     * stays its starter, and the requests they made stay theirs.
+     */
+    public function standInFor(?int $userId): ?int
+    {
+        return $this->isHandedOnBy($userId) ? $this->rootThread()->owner_user_id : $userId;
+    }
+
+    /**
+     * Whether this person gave the thread to somebody who owns it now. Not true any more once the person owns it again,
+     * or once the account of the new owner is gone.
+     */
+    public function isHandedOnBy(?int $userId): bool
+    {
+        $root = $this->rootThread();
+
+        return $userId !== null && ! in_array($root->owner_user_id, [null, $userId], true) && in_array($userId, $root->former_owner_ids ?? [], true);
     }
 
     public function isPrivate(): bool

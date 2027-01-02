@@ -13,6 +13,7 @@ use App\Models\ClaudeAccount;
 use App\Models\Connection;
 use App\Models\Repository;
 use App\Models\Thread;
+use App\Models\ThreadShare;
 use App\Models\User;
 use App\Services\Automations\AutomationInventory;
 use App\Services\McpServerReader;
@@ -120,6 +121,33 @@ it('starts a setup run that only reads, from what the person may use', function 
                 ->and($facts['mcp_servers_state'])->toStartWith('Yak is still reading them.')
                 ->and($plain->isError)->toBeTrue()
                 ->and($plain->content)->toBe('automation_inventory is only for a conversation that sets up an automation.');
+        },
+        'names nothing in a handed over setup thread that somebody who reads it may not see' => function (): void {
+            [$earlier, $reader] = User::factory()->count(2)->create();
+            Connection::factory()->create(['slug' => 'secret', 'name' => 'Secret', 'access' => ConnectionAccess::Chosen])->users()->attach([$this->person->id, $earlier->id]);
+            Automation::factory()->active()->create(['name' => 'Shared', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app']);
+            Automation::factory()->active()->create(['name' => 'Private', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'is_private' => true]);
+            $thread = ($this->setup)();
+            $thread->update(['visibility' => ThreadVisibility::Private]);
+            $named = function () use ($thread): array {
+                $facts = json_decode(($this->call)($thread->refresh(), 'automation_inventory')->content, true);
+
+                return [array_column($facts['connections'], 'slug'), array_column($facts['automations'], 'name')];
+            };
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Private', 'Shared']]);
+
+            $thread->update(['former_owner_ids' => [$earlier->id]]);
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Private', 'Shared']]);
+
+            ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $earlier->id]);
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Shared']]);
+
+            ThreadShare::factory()->create(['thread_id' => $thread->id, 'user_id' => $reader->id]);
+
+            expect($named())->toBe([['tracker'], ['Shared']]);
         },
         'refuses writes and new threads in a setup thread, and only those' => function (): void {
             $thread = ($this->setup)();

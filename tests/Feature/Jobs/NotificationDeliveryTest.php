@@ -9,6 +9,7 @@ use App\Enums\TaskStatus;
 use App\Jobs\SendNotificationJob;
 use App\Models\LinearOauthConnection;
 use App\Models\TelemetryEvent;
+use App\Models\Thread;
 use App\Models\User;
 use App\Models\YakTask;
 use App\Services\Tasks\StopMessage;
@@ -199,4 +200,17 @@ it('queues one notification that carries the stop', function () {
 
     Queue::assertPushed(SendNotificationJob::class, 1);
     Queue::assertPushed(SendNotificationJob::class, fn (SendNotificationJob $job): bool => $job->stop === $stop && $job->personalize === false);
+});
+
+it('tells the new owner of a handed over thread about a cancel, unless they cancelled it', function () {
+    $task = infraStartedTask(['status' => TaskStatus::Cancelled]);
+    $starter = $task->startedBy;
+    $owner = User::factory()->create(['slack_user_id' => 'UOWNER']);
+    Thread::query()->findOrFail($task->thread_id)->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$starter->id]]);
+
+    infraSend($task, NotificationType::Cancelled, actingUser: $owner);
+    expect(infraDirectMessages())->toBeEmpty();
+
+    infraSend($task, NotificationType::Cancelled, actingUser: $starter);
+    expect(infraDirectMessages())->toHaveCount(1);
 });

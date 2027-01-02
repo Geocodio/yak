@@ -262,9 +262,8 @@ class ChildOutcomeRecorder
     {
         rescue(function () use ($child, $run): void {
             $root = $child->rootThread();
-            $asker = TurnRequester::of($run)->user;
 
-            app(ThreadPush::class)->send(PushEvent::NeedsYou, $root, $asker === null ? app(PushRecipients::class)->forChildEscalation($child) : [$asker], "Sub-thread {$child->name} failed and needs you.", "child-failed-{$child->id}-{$run->id}");
+            app(ThreadPush::class)->send(PushEvent::NeedsYou, $root, app(PushRecipients::class)->forChildEscalation($child, TurnRequester::of($run)->user), "Sub-thread {$child->name} failed and needs you.", "child-failed-{$child->id}-{$run->id}");
         });
     }
 

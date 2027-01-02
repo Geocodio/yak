@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Log;
  * Decides who gets a Slack direct message about a task event. Slack tasks
  * reach people through thread mentions and GitHub tasks through the pull
  * request, so only Linear, dashboard, email and automated tasks send direct
- * messages. The starter hears about every event that needs a person,
+ * messages. The starter, or the owner they handed the thread to, hears about every event that needs a person,
  * including the result of a follow-up on their task. A different responsible
  * user hears only once, when the pull request is first ready, or, for a
  * ci-failure task, when it fails or ends without a pull request.
@@ -49,7 +49,7 @@ class DirectMessageRecipients
 
         $recipients = [];
 
-        $starter = in_array($task->source, self::STARTER_SOURCES, true) ? $task->startedBy : null;
+        $starter = in_array($task->source, self::STARTER_SOURCES, true) ? $task->standInFor($task->startedBy) : null;
 
         if ($starter !== null) {
             $recipients[] = $starter;

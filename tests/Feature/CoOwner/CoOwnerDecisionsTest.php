@@ -323,6 +323,23 @@ it('lets only the requester withdraw', function () {
     assertNoBranchDeleted();
 });
 
+it('lets the new owner withdraw once the requester handed the thread on, and the requester no longer', function (bool $isFromSlack) {
+    $requester = User::factory()->create(['slack_user_id' => 'U1']);
+    $owner = User::factory()->create();
+    $this->task->update($isFromSlack ? ['started_by_user_id' => null, 'slack_user_id' => 'U1'] : ['started_by_user_id' => $requester->id]);
+    $thread = Thread::factory()->create(['owner_user_id' => $owner->id, 'former_owner_ids' => [$requester->id], 'branch' => 'yak/x']);
+    $this->task->update(['thread_id' => $thread->id]);
+    decisionGitHub();
+
+    expect(decisionRefusal(fn () => decisions()->withdraw($this->request, $requester))->reason)->toBe('not_requester')
+        ->and(decisionRefusal(fn () => decisions()->withdrawFromSlack($this->request, 'U1'))->reason)->toBe('not_requester')
+        ->and($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Pending);
+
+    decisions()->withdraw($this->request, $owner);
+
+    expect($this->request->fresh()->status)->toBe(CoOwnerRequestStatus::Withdrawn);
+})->with(['started in Yak' => [false], 'asked in Slack' => [true]]);
+
 it('lets a requester without a Yak account withdraw from the Slack identity that asked', function () {
     $this->task->update(['started_by_user_id' => null, 'slack_user_id' => 'U1']);
     decisionGitHub();

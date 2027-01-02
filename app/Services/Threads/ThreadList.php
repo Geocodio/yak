@@ -1390,6 +1390,7 @@ class ThreadList
             ->merge(YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->whereNotNull('started_by_user_id')->pluck('started_by_user_id'))
             ->push($root->owner_user_id)
             ->merge(Thread::query()->withoutGlobalScopes()->where('parent_thread_id', $root->id)->whereNotNull('brief_by_user_id')->pluck('brief_by_user_id'))
+            ->reject(fn (mixed $id): bool => $root->isHandedOnBy((int) $id))
             ->merge(CoOwnerRequest::query()
                 ->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->where('thread_id', $root->id)->select('id'))
                 ->where('status', CoOwnerRequestStatus::Pending)
@@ -1404,7 +1405,7 @@ class ThreadList
      */
     private static function mine(Builder $query, User $user): Builder
     {
-        return $query->where(function (Builder $query) use ($user): void {
+        $takesPart = function (Builder $query) use ($user): void {
             $query->where('created_by_user_id', $user->id)
                 // The owner may not be the person who started the thread: somebody claims a thread that Yak started. A
                 // sub-thread copies the owner of its main thread, but it asks the person who wrote its brief.
@@ -1412,12 +1413,21 @@ class ThreadList
                 ->orWhereHas('runs', fn (Builder $runs) => $runs->where('driver_user_id', $user->id))
                 ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->where('started_by_user_id', $user->id))
                 // A sub-thread asks the person who wrote its brief anew, also in the thread of somebody else.
-                ->orWhereHas('children', fn (Builder $children) => $children->withoutGlobalScopes()->where('brief_by_user_id', $user->id))
-                ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
-                    ->select('task_id')
-                    ->where('status', CoOwnerRequestStatus::Pending)
-                    ->whereJsonContains('asked_user_ids', $user->id)));
-        });
+                ->orWhereHas('children', fn (Builder $children) => $children->withoutGlobalScopes()->where('brief_by_user_id', $user->id));
+        };
+
+        return $query->where(fn (Builder $query) => $query
+            // Who handed the thread to somebody else did their part; the same rule as Thread::isHandedOnBy().
+            ->where(fn (Builder $query) => $query->where($takesPart)->whereNotExists(fn ($handedOn) => $handedOn
+                ->selectRaw('1')
+                ->from('threads as owner_root')
+                ->whereRaw('owner_root.id = coalesce(threads.root_thread_id, threads.id)')
+                ->where('owner_root.owner_user_id', '!=', $user->id)
+                ->whereJsonContains('owner_root.former_owner_ids', $user->id)))
+            ->orWhereHas('tasks', fn (Builder $tasks) => $tasks->whereIn('tasks.id', CoOwnerRequest::query()
+                ->select('task_id')
+                ->where('status', CoOwnerRequestStatus::Pending)
+                ->whereJsonContains('asked_user_ids', $user->id))));
     }
 
     /**
@@ -1524,7 +1534,7 @@ class ThreadList
     {
         $run = $runs->get($thread->getAttribute('latest_run_id'));
         [$reason, $label] = $thread->isOpen() ? self::needsYou($thread, $wait, $run, $viewer) : [null, null];
-        $isUnread = $thread->isOpen() && self::isUnread($run, $seen->get($thread->id), $thread->created_by_user_id === $viewer->id);
+        $isUnread = $thread->isOpen() && self::isUnread($run, $seen->get($thread->id), $thread->standInFor($thread->created_by_user_id) === $viewer->id);
         $status = self::status($thread, $run)->value;
 
         return [
@@ -1662,7 +1672,7 @@ class ThreadList
             'isOnOwnComputer' => $isOnOwnComputer,
             'isOwner' => $isOwner,
             // A thread that nobody started has an owner once somebody claimed it. A sub-thread only copies that owner.
-            'ownerName' => ($thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
+            'ownerName' => ($thread->isHandedOnBy($thread->created_by_user_id) ? $thread->owner : $thread->creator ?? ($thread->isChild() ? null : $thread->owner))?->name,
             'waitForOthersText' => $wait !== null && ! $wait['isForViewer'] ? $wait['text'] : null,
             'feedbackLine' => $feedbackWait['line'] ?? null,
             'lastActivityAt' => $lastActivityAt,
