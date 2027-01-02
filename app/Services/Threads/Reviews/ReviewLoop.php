@@ -182,17 +182,33 @@ class ReviewLoop
      */
     public function rowOf(string $prUrl): ?ThreadRepository
     {
-        $rows = ThreadRepository::query()->with(['thread' => fn ($threads) => $threads->withoutGlobalScopes()])
-            ->where('pull_request_url', $prUrl)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
-            ->orderBy('id')->get()->sortBy(fn (ThreadRepository $row): int => $row->thread?->isOpen() === true ? 0 : 1)->values();
+        return $this->rowOfEach([$prUrl])[$prUrl];
+    }
 
-        if ($rows->count() < 2) {
-            return $rows->first();
+    /**
+     * {@see rowOf()} of several pull requests, read with the same few queries as one.
+     *
+     * @param  list<string>  $prUrls
+     * @return array<string, ThreadRepository|null> by pull request URL
+     */
+    public function rowOfEach(array $prUrls): array
+    {
+        // MariaDB compares addresses without their case, so the rows are grouped the same way.
+        $holders = ThreadRepository::query()->with(['thread' => fn ($threads) => $threads->withoutGlobalScopes()])
+            ->whereIn('pull_request_url', $prUrls)->where('role', '!=', RepositoryRole::Context->value)->where('pull_request_state', 'open')
+            ->orderBy('id')->get()->sortBy(fn (ThreadRepository $row): int => $row->thread?->isOpen() === true ? 0 : 1)
+            ->groupBy(fn (ThreadRepository $row): string => strtolower((string) $row->pull_request_url));
+        $shared = array_values(array_filter($prUrls, fn (string $prUrl): bool => $holders->get(strtolower($prUrl))?->count() > 1));
+        $owners = $shared === [] ? [] : $this->reviews->ownerRootThreads($shared);
+        $rowOfEach = [];
+
+        foreach ($prUrls as $prUrl) {
+            $rows = $holders->get(strtolower($prUrl), new Collection);
+            $ownerId = $owners[$prUrl] ?? null;
+            $rowOfEach[$prUrl] = ($ownerId === null ? null : $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null && ($row->thread->root_thread_id ?? $row->thread->id) === $ownerId)) ?? $rows->first();
         }
 
-        $ownerId = $this->reviews->ownerRootThreads([$prUrl])[$prUrl] ?? null;
-
-        return $rows->first(fn (ThreadRepository $row): bool => $row->thread !== null && ($row->thread->root_thread_id ?? $row->thread->id) === $ownerId) ?? $rows->first();
+        return $rowOfEach;
     }
 
     /** {@see rowOf()} by repository and number, which find the row also after a rename left the old name in its stored address. */
@@ -312,13 +328,14 @@ class ReviewLoop
      * The open items of the pull request, also the ones that wait for a person because their fixes did not work. Reads
      * stored data only.
      *
+     * @param  list<ReviewItem>|null  $openItems  {@see ReviewAddressItems::openItemsOfEach()} when the caller has it already
      * @return list<ReviewItem>
      */
-    public function itemsToFix(ThreadRepository $row): array
+    public function itemsToFix(ThreadRepository $row, ?array $openItems = null): array
     {
         $thread = Thread::query()->withoutGlobalScopes()->find($row->thread_id);
 
-        return $thread === null ? [] : $this->openItems($thread, $row);
+        return $thread === null ? [] : $this->openItems($thread, $row, openItems: $openItems);
     }
 
     /**
@@ -760,12 +777,13 @@ class ReviewLoop
      * answered with "don't fix", waiting on an open question, or fixed by a push no review has looked at yet.
      *
      * @param  bool  $mayLookUp  whether GitHub may be asked if a teammate may still start Yak; a page never may
+     * @param  list<ReviewItem>|null  $openItems  the open items of the pull request when the caller has them already
      * @return list<ReviewItem>
      */
-    private function openItems(Thread $thread, ThreadRepository $row, bool $mayLookUp = false): array
+    private function openItems(Thread $thread, ThreadRepository $row, bool $mayLookUp = false, ?array $openItems = null): array
     {
         $url = (string) $row->pull_request_url;
-        $items = array_values(array_filter($this->items->openItems($thread, (int) $row->pull_request_number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
+        $items = $openItems ?? array_values(array_filter($this->items->openItems($thread, (int) $row->pull_request_number, $mayLookUp), fn (array $item): bool => $item['pr']['url'] === $url));
 
         if ($items === []) {
             return [];

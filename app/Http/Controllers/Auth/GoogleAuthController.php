@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
+use Laravel\Socialite\AbstractUser;
 use Laravel\Socialite\Facades\Socialite;
 
 class GoogleAuthController extends Controller
@@ -39,8 +40,11 @@ class GoogleAuthController extends Controller
                 'avatar_url' => $googleUser->getAvatar(),
             ],
         );
-        // Not fillable, so that no form can set it.
-        $user->forceFill(['email_verified_at' => now()])->save();
+
+        // Matches the address again: the person can change it on their profile while this sign-in runs.
+        if ($googleUser instanceof AbstractUser && filter_var($googleUser->getRaw()['email_verified'] ?? false, FILTER_VALIDATE_BOOL)) {
+            User::query()->whereKey($user->id)->where('email', $email)->update(['email_verified_at' => now()]);
+        }
 
         if (
             $user->wasRecentlyCreated
@@ -60,12 +64,11 @@ class GoogleAuthController extends Controller
      */
     private function allowedDomains(): array
     {
-        $domains = config('services.google.allowed_domains');
+        $domains = array_map('trim', explode(',', (string) config('services.google.allowed_domains')));
+        $domains = array_values(array_filter($domains, fn (string $domain): bool => $domain !== ''));
 
-        if (! is_string($domains) || $domains === '') {
-            abort(500, 'GOOGLE_OAUTH_ALLOWED_DOMAINS must be configured.');
-        }
+        abort_if($domains === [], 500, 'GOOGLE_OAUTH_ALLOWED_DOMAINS must be configured.');
 
-        return array_map('trim', explode(',', $domains));
+        return $domains;
     }
 }

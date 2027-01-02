@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Resources\ReviewStatusData;
 use App\Http\Resources\ThreadReviewsData;
 use App\Models\PrReviewComment;
 use App\Models\PrReviewRating;
@@ -219,4 +220,40 @@ it('sends the note a person wrote with the answer, picked option or not', functi
 
     expect($cards->textForClaude($card->steps))->toContain('File name: What name? → Team; and they added: "Add the month too" (answered by Jane Cooper)')
         ->toContain('Volume: Big teams? → no option picked, they wrote: "Ask finance first" (answered by Jane Cooper)');
+});
+
+it('keeps what it reads for several pull requests at once apart, with the status each has on its own', function (): void {
+    $pullRequests = [LOOP_CASE_URL => ['thread' => $this->thread, 'review' => $this->review]];
+
+    foreach ([215, 216] as $number) {
+        $child = Thread::factory()->child($this->thread)->create();
+        $pullRequests[addressPullRequest($child, $number)->pull_request_url] = ['thread' => $child, 'review' => addressReview($number)];
+    }
+
+    $expected = [];
+
+    foreach ($pullRequests as $url => ['thread' => $thread, 'review' => $review]) {
+        $finding = addressFinding($review);
+        $comment = PrTeammateReviewThread::factory()->create(['pr_url' => $url, 'pr_number' => $review->pr_number, 'repo' => 'acme/app']);
+        $expected[$url] = ["finding:{$finding->id}", "thread:{$comment->id}"];
+    }
+
+    // Each has a state of its own: one is open, one waits for an answer, one has a fix that did not work.
+    [, $asked, $held] = array_values($pullRequests);
+    ReviewQuestionCard::factory()->create(['thread_id' => $asked['thread']->id, 'state' => 'open', 'steps' => [reviewStep($expected[$asked['review']->pr_url][0])]]);
+    loopCasePlan($held['thread'], $expected[$held['review']->pr_url][0], 'held', ['pr_url' => $held['review']->pr_url, 'pr_number' => 216]);
+
+    $tabs = collect(ThreadReviewsData::for($this->thread, $this->jane)['tabs'])->keyBy('url');
+
+    expect($tabs->keys()->all())->toBe(array_keys($expected))
+        ->and($tabs->pluck('status.key')->unique())->toHaveCount(2)
+        ->and($tabs->pluck('status.counts')->map(fn (array $counts): array => [$counts['questions'], $counts['stuck']])->all())->toBe([[0, 0], [1, 0], [0, 1]]);
+
+    foreach ($expected as $url => $keys) {
+        $row = ThreadRepository::query()->where('pull_request_url', $url)->sole();
+
+        expect(array_column($tabs[$url]['items'], 'key'))->toBe([$keys[0]])
+            ->and(array_column($tabs[$url]['feedback']['items'], 'key'))->toBe([$keys[1]])
+            ->and($tabs[$url]['status'])->toBe(ReviewStatusData::for($row));
+    }
 });

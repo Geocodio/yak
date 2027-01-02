@@ -5,9 +5,9 @@ use App\Policies\ClaudeAccountPolicy;
 use Laravel\Socialite\Facades\Socialite;
 use Laravel\Socialite\Two\User as SocialiteUser;
 
-function fakeGoogleAccount(string $email, ?string $avatar = null): void
+function fakeGoogleAccount(string $email, ?string $avatar = null, bool $isVerified = true): void
 {
-    $account = new SocialiteUser;
+    $account = (new SocialiteUser)->setRaw(['email_verified' => $isVerified]);
     $account->map(['id' => $email, 'name' => 'Jane Doe', 'email' => $email, 'avatar' => $avatar]);
     Socialite::fake('google', $account);
 }
@@ -47,19 +47,47 @@ it('creates the first person as a signed-in admin and returns them to the page t
         'avatar_url' => 'https://lh3.googleusercontent.com/a/picture',
         'is_admin' => true,
         'password' => null,
-    ])->and($user->email_verified_at)->not->toBeNull();
+    ]);
 });
 
 it('updates a known person, clears a picture Google no longer sends and does not promote them', function (): void {
-    $user = User::factory()->create(['email' => 'jane@acme.org', 'name' => 'Old Name', 'avatar_url' => 'https://lh3.googleusercontent.com/a/old', 'email_verified_at' => null]);
+    $user = User::factory()->create(['email' => 'jane@acme.org', 'name' => 'Old Name', 'avatar_url' => 'https://lh3.googleusercontent.com/a/old']);
     fakeGoogleAccount('jane@acme.org');
 
     $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
 
     $this->assertAuthenticatedAs($user);
     expect(User::query()->count())->toBe(1)
-        ->and($user->fresh()->only(['name', 'avatar_url', 'is_admin']))->toBe(['name' => 'Jane Doe', 'avatar_url' => null, 'is_admin' => false])
-        ->and($user->fresh()->email_verified_at)->not->toBeNull();
+        ->and($user->fresh()->only(['name', 'avatar_url', 'is_admin']))->toBe(['name' => 'Jane Doe', 'avatar_url' => null, 'is_admin' => false]);
+});
+
+it('marks the address as verified at the sign-in, for a new and a known person', function (bool $isKnown): void {
+    if ($isKnown) {
+        User::factory()->unverified()->create(['email' => 'jane@example.com']);
+    }
+    fakeGoogleAccount('jane@example.com');
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
+
+    expect(User::query()->sole()->email_verified_at)->not->toBeNull();
+})->with(['new' => [false], 'known' => [true]]);
+
+it('leaves the address unverified when Google does not confirm it', function (): void {
+    fakeGoogleAccount('jane@example.com', isVerified: false);
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route('home'));
+
+    expect(User::query()->sole()->email_verified_at)->toBeNull();
+});
+
+it('does not verify an address that replaced the one from Google during the sign-in', function (): void {
+    $user = User::factory()->unverified()->create(['email' => 'jane@example.com', 'name' => 'Old Name']);
+    User::updated(fn (User $updated) => User::query()->whereKey($updated->id)->update(['email' => 'boss@example.com']));
+    fakeGoogleAccount('jane@example.com');
+
+    $this->get(route('auth.google.callback'));
+
+    expect($user->fresh()->only(['email', 'email_verified_at']))->toBe(['email' => 'boss@example.com', 'email_verified_at' => null]);
 });
 
 it('does not make a newcomer an admin when someone came before or admins are listed by id', function (int $others, array $listed): void {
@@ -111,11 +139,28 @@ it('lets nobody in while no domain is configured', function (?string $domains): 
 
     $this->assertGuest();
     expect(User::query()->count())->toBe(0);
-})->with([null, '']);
+})->with([null, '', ' , ']);
 
-it('offers no way to register, reset a password, use a second factor or verify an email', function (string $route): void {
+it('ignores an empty entry in the list of allowed domains', function (string $email, bool $isAllowed): void {
+    config(['services.google.allowed_domains' => 'example.com, ,acme.org,']);
+    fakeGoogleAccount($email);
+
+    $this->get(route('auth.google.callback'))->assertRedirect(route($isAllowed ? 'home' : 'login'));
+
+    expect(auth()->check())->toBe($isAllowed);
+})->with([
+    'no at sign' => ['example.com', false],
+    'nothing after the at sign' => ['jane@', false],
+    'the domain after the empty entry' => ['jane@acme.org', true],
+]);
+
+it('answers a password sign-in as an unknown address', function (): void {
+    $this->post('/login', ['email' => 'jane@example.com', 'password' => 'secret'])->assertNotFound();
+});
+
+it('offers no way to sign in with a password, register, reset a password, use a second factor or verify an email', function (string $route): void {
     expect(Route::has($route))->toBeFalse();
-})->with(['register.store', 'password.email', 'password.update', 'two-factor.login.store', 'verification.verify']);
+})->with(['login.store', 'password.confirm.store', 'register.store', 'password.email', 'password.update', 'two-factor.login.store', 'verification.verify']);
 
 it('counts a person as admin by the stored flag or the config list, and only admins create system accounts', function (): void {
     $flagged = User::factory()->admin()->create();
