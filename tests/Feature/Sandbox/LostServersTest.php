@@ -405,14 +405,15 @@ describe('when the server answers again', function (): void {
         [$thread, $run] = busyThreadOn();
         $this->travel(1)->hours();
         $thread->fresh()->forceFill(['last_activity_at' => now()])->save();
-        goesSilent(seconds: 3 * 3600);
+        goesSilent(seconds: 3600);
         app(LostServers::class)->sweep();
         returns();
 
         app(ThreadDriver::class)->tick();
         app(ThreadDriver::class)->tick();
 
-        expect($run->fresh()->restart_count)->toBe(0)
+        expect($run->fresh()->only('turn_state', 'restart_count'))->toBe(['turn_state' => TurnState::Running, 'restart_count' => 0])
+            ->and($thread->fresh()->runner_state)->toBe(RunnerState::Busy)
             ->and(saidToRunners($thread, 'start_runner'))->toBe([]);
     });
 
