@@ -218,9 +218,11 @@ it('restarts and reports a turn that says nothing and works on nothing', functio
     expect(array_filter(Exceptions::reported(), fn (Throwable $exception): bool => $exception instanceof TurnStuck))->toHaveCount(1);
 });
 
-it('fails a silent turn that has no restarts left', function () {
-    [, $run] = silentTurn();
+it('fails a silent turn that has no restarts left and ends its runner', function () {
+    [, $run, $commands] = silentTurn();
     $run->forceFill(['restart_count' => 3])->save();
+    $commands->shouldReceive('kill')->once();
+    $commands->shouldNotReceive('startRunner');
 
     app(ThreadDriver::class)->tick();
 
