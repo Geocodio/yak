@@ -1,10 +1,12 @@
 <?php
 
+use App\DataTransferObjects\ClarificationQuestion;
 use App\DataTransferObjects\StreamEntry;
 use App\Enums\RunnerState;
 use App\Enums\TurnMessageState;
 use App\Enums\TurnState;
 use App\Exceptions\TurnStuck;
+use App\Models\StepHold;
 use App\Models\TaskRun;
 use App\Models\Thread;
 use App\Models\ThreadAgent;
@@ -248,6 +250,8 @@ it('leaves a silent turn alone while something is still at work or the wait is m
     'a background command' => [[['type' => 'system', 'subtype' => 'background_tasks_changed', 'tasks' => [['task_id' => 'b1', 'task_type' => 'local_bash']]]]],
     'an agent' => [[], fn (Thread $thread) => ThreadAgent::factory()->create(['thread_id' => $thread->id])],
     'a wait for Claude' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['claude_wait' => ['cause' => 'overloaded', 'since' => now()->toIso8601String(), 'waits' => 1, 'retryAt' => now()->addMinutes(20)->toIso8601String()]])->save()],
+    'an open question' => [[], fn (Thread $thread, TaskRun $run) => $run->task->recordClarificationRound([new ClarificationQuestion('rows', 'Rows', 'Include archived rows?', [['label' => 'Yes', 'description' => ''], ['label' => 'No', 'description' => '']])], '', ['live' => true, 'runner_question_id' => 'rq-1'])],
+    'a held step' => [[], fn (Thread $thread) => StepHold::factory()->create(['thread_id' => $thread->id])],
     'a turn Claude only just began' => [[], fn (Thread $thread, TaskRun $run) => $run->forceFill(['agent_started_at' => now()])->save()],
 ]);
 
