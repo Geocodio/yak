@@ -39,6 +39,8 @@ function turnStartingAfterBrokerRestart(): array
     $commands->shouldReceive('startRunner')->andReturnUsing(fn (Thread $started) => $started->forceFill(['runner_state' => RunnerState::Starting, 'runner_started_at' => now()])->save())->byDefault();
     $commands->shouldReceive('kill', 'turn', 'revokePlaceholder')->byDefault();
     app()->instance(ThreadCommands::class, $commands);
+    // One driver lives through the test, like the process that runs it.
+    app()->instance(ThreadDriver::class, app(ThreadDriver::class));
 
     return [$thread, $run, $commands];
 }
@@ -261,4 +263,15 @@ it('gives the runner that starts after a wait for Claude its time', function () 
 
     expect($thread->refresh()->runner_state)->toBe(RunnerState::Starting)
         ->and($run->refresh()->restart_count)->toBe(1);
+});
+
+it('does not take the time that no driver was running for silence', function () {
+    [$thread, $run, $commands] = silentTurn();
+    app()->forgetInstance(ThreadDriver::class);
+    $commands->shouldNotReceive('startRunner');
+
+    app(ThreadDriver::class)->tick();
+
+    expect($run->refresh()->restart_count)->toBe(1)
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Busy);
 });

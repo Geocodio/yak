@@ -72,6 +72,9 @@ class ThreadDriver
 
     private const int SILENT_AFTER_MINUTES = 15;
 
+    /** When this driver began to read. What was said before can still wait in the streams, so it is not silence yet. */
+    private readonly CarbonImmutable $listeningSince;
+
     private int $tickedAtMs = 0;
 
     /** @var array<int, int> thread id => when a stream line last wrote its activity time */
@@ -88,7 +91,9 @@ class ThreadDriver
         private readonly RunawayGuard $guard,
         private readonly TurnFinisher $finisher,
         private readonly RunnerRecovery $recovery,
-    ) {}
+    ) {
+        $this->listeningSince = CarbonImmutable::now();
+    }
 
     public function handle(StreamEntry $entry): void
     {
@@ -304,7 +309,8 @@ class ThreadDriver
     {
         $cutoff = CarbonImmutable::now()->subMinutes(self::SILENT_AFTER_MINUTES);
 
-        return $run->agent_started_at !== null
+        return $this->listeningSince->lessThanOrEqualTo($cutoff)
+            && $run->agent_started_at !== null
             && $run->agent_started_at->lessThanOrEqualTo($cutoff)
             && ($thread->last_activity_at === null || $thread->last_activity_at->lessThanOrEqualTo($cutoff))
             // The silence before a start, such as a wait for Claude, is not the silence of the runner it started.

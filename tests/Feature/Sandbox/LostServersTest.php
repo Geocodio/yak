@@ -403,6 +403,7 @@ describe('when the server answers again', function (): void {
 
     test('a turn that worked before the silence is not taken for a stuck one', function (): void {
         [$thread, $run] = busyThreadOn();
+        app()->instance(ThreadDriver::class, app(ThreadDriver::class));
         $this->travel(1)->hours();
         $thread->fresh()->forceFill(['last_activity_at' => now()])->save();
         goesSilent(seconds: 3600);
