@@ -15,13 +15,13 @@ class ArtifactController extends Controller
 {
     public function show(Request $request, YakTask $task, string $filename): BinaryFileResponse|StreamedResponse
     {
-        $artifact = $task->artifacts()
-            ->where('filename', $filename)
-            ->firstOrFail();
-
         if (! $request->hasValidSignature() && ! $request->user()) {
             abort(403, 'Invalid or expired signed URL.');
         }
+
+        $artifact = $task->artifacts()
+            ->where('filename', $filename)
+            ->firstOrFail();
 
         abort_unless(Storage::disk('artifacts')->exists($artifact->disk_path), 404, 'Artifact file not found.');
 
@@ -65,11 +65,11 @@ class ArtifactController extends Controller
 
     public function viewer(Request $request, YakTask $task, string $filename): Response
     {
+        abort_unless((bool) $request->user(), 403);
+
         $artifact = $task->artifacts()
             ->where('filename', $filename)
             ->firstOrFail();
-
-        abort_unless((bool) $request->user(), 403);
 
         return response()->view('artifacts.viewer', [
             'task' => $task,
