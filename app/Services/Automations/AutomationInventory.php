@@ -56,7 +56,7 @@ class AutomationInventory
         /** @var Inventory $inventory */
         $inventory = Cache::remember($key, self::CACHE_SECONDS, fn (): array => $this->build($person));
 
-        return $thread === null ? $inventory : $this->openToEveryoneIn($thread, $inventory);
+        return $thread === null ? $inventory : $this->openToFormerOwnersOf($thread, $this->openToEveryoneIn($thread, $inventory));
     }
 
     /**
@@ -74,6 +74,25 @@ class AutomationInventory
             // An automation that works in a closed repository can say in its name what that one is about.
             'automations' => array_values(array_filter($inventory['automations'], fn (array $automation): bool => array_diff($automation['repositories'], $open) === [])),
         ];
+    }
+
+    /**
+     * Who handed the conversation on can still read it, so it names only the connections and automations that they may see too.
+     *
+     * @param  Inventory  $inventory
+     * @return Inventory
+     */
+    private function openToFormerOwnersOf(Thread $thread, array $inventory): array
+    {
+        $keyOf = fn (array $automation): array => [$automation['name'], $automation['trigger'], $automation['is_active']];
+
+        foreach (User::query()->whereKey($thread->rootThread()->former_owner_ids ?? [])->get() as $person) {
+            $theirs = $this->for($person);
+            $inventory['connections'] = array_values(array_filter($inventory['connections'], fn (array $connection): bool => in_array($connection['slug'], array_column($theirs['connections'], 'slug'), true)));
+            $inventory['automations'] = array_values(array_filter($inventory['automations'], fn (array $automation): bool => in_array($keyOf($automation), array_map($keyOf, $theirs['automations']), true)));
+        }
+
+        return $inventory;
     }
 
     /**

@@ -121,6 +121,24 @@ it('starts a setup run that only reads, from what the person may use', function 
                 ->and($plain->isError)->toBeTrue()
                 ->and($plain->content)->toBe('automation_inventory is only for a conversation that sets up an automation.');
         },
+        'names nothing in a handed over setup thread that the earlier owner may not see' => function (): void {
+            $earlier = User::factory()->create();
+            Connection::factory()->create(['slug' => 'secret', 'access' => ConnectionAccess::Chosen])->users()->attach($this->person);
+            Automation::factory()->active()->create(['name' => 'Shared', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app']);
+            Automation::factory()->active()->create(['name' => 'Private', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'is_private' => true]);
+            $thread = ($this->setup)();
+            $named = function () use ($thread): array {
+                $facts = json_decode(($this->call)($thread->refresh(), 'automation_inventory')->content, true);
+
+                return [array_column($facts['connections'], 'slug'), array_column($facts['automations'], 'name')];
+            };
+
+            expect($named())->toEqualCanonicalizing([['secret', 'tracker'], ['Private', 'Shared']]);
+
+            $thread->update(['former_owner_ids' => [$earlier->id]]);
+
+            expect($named())->toBe([['tracker'], ['Shared']]);
+        },
         'refuses writes and new threads in a setup thread, and only those' => function (): void {
             $thread = ($this->setup)();
 
