@@ -7,6 +7,7 @@ use App\Mcp\ThreadTarget;
 use App\Mcp\ToolAttribution;
 use App\Mcp\ToolCaller;
 use App\Mcp\ToolRefused;
+use App\Models\Thread;
 use App\Models\User;
 use App\Services\Threads\ThreadSharing;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -36,6 +37,14 @@ class AssignThreadOwner extends YakTool
         ];
     }
 
+    /**
+     * Yak wrote the brief of a sub-thread, also where its first turn carries the name of a person.
+     */
+    public function hiddenIn(Thread $thread): bool
+    {
+        return $thread->isChild();
+    }
+
     public function __construct(private readonly ThreadSharing $sharing) {}
 
     protected function run(Request $request, ToolCaller $caller): Response
@@ -44,6 +53,10 @@ class AssignThreadOwner extends YakTool
 
         // What a turn reads, such as an issue or a web page, must never give a thread away. Claude Code runs for its own person.
         if ($caller->thread !== null) {
+            if ($this->hiddenIn($caller->thread)) {
+                throw new ToolRefused('A sub-thread cannot give a thread to somebody else. Ask the person to do it in the main thread.');
+            }
+
             $caller->requirePersonsWords('Only a person can give a thread to somebody else, in their own message. Ask them to write here which threads go to whom.');
         }
 

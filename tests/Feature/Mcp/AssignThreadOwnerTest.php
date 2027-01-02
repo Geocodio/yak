@@ -65,6 +65,14 @@ it('hands nothing over in a turn that the person did not write, but does from th
     expect(($this->call)(AssignThreadOwner::class, $arguments, $this->jane)[1])->toStartWith('Only a person can give a thread to somebody else')
         ->and($thread->refresh()->owner_user_id)->toBe($this->jane->id);
 
+    // The first turn of a sub-thread carries the person, but Yak wrote its brief.
+    $this->message->update(['source' => 'thread', 'text' => '']);
+    $main = Thread::factory()->create();
+    $this->caller->forceFill(['parent_thread_id' => $main->id, 'root_thread_id' => $main->id])->save();
+
+    expect(($this->call)(AssignThreadOwner::class, $arguments, $this->jane)[1])->toStartWith('A sub-thread cannot give a thread')
+        ->and($thread->refresh()->owner_user_id)->toBe($this->jane->id);
+
     $response = app(AssignThreadOwner::class)->handle(new Request($arguments), new ToolCaller($this->jane, null, ToolSource::Device));
 
     expect($response->isError())->toBeFalse()->and($thread->refresh()->owner_user_id)->toBe($this->priya->id);
