@@ -350,6 +350,8 @@ describe('while the server does not answer', function (): void {
     test('nothing ends the turn or lets go of the sandbox, however long it takes', function (RunnerState $runnerState): void {
         [$thread, $run] = busyThreadOn(attributes: ['runner_state' => $runnerState, 'runner_started_at' => now()]);
         $run->update(['account_slot_held_at' => now()]);
+        // One driver lives through the outage, so its check for silent turns is reached.
+        app()->instance(ThreadDriver::class, app(ThreadDriver::class));
         goesSilent();
 
         foreach (range(1, 6) as $ignored) {
