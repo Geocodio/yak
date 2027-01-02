@@ -81,7 +81,7 @@ test('it defines exactly the Yak tools of the schema fixture on a server named y
   const { createServer } = setup();
   assert.equal(createServer().name, 'yak');
   assert.deepEqual(createServer().instance.tools.map((entry) => entry.name).sort(),
-    ['add_repository', 'add_to_project', 'answer_decision', 'answer_question', 'approve_plan', 'ask_review_questions', 'automation_inventory', 'automation_runs', 'close_thread', 'create_thread', 'describe_held_step', 'find_threads', 'finish_run', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'list_threads', 'mark_review_item', 'merge_pull_request', 'offer_choice', 'propose_automation', 'propose_plan', 'queue_review_reply', 'raise_decision', 'read_thread', 'record_reading', 'report_joint_test', 'report_note_outcome', 'request_access', 'request_details', 'request_follow_up_review', 'request_github_link', 'request_preview', 'request_refresh', 'request_review', 'request_walkthrough', 'review_items', 'run_automation', 'schedule_follow_up', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'set_remaining_work', 'spawn_thread', 'start_thread', 'suggest_change', 'thread_pull_request', 'thread_status', 'update_review_questions', 'update_steps', 'wait_for_thread']);
+    ['add_repository', 'add_to_project', 'answer_decision', 'answer_question', 'approve_plan', 'ask_review_questions', 'assign_thread_owner', 'automation_inventory', 'automation_runs', 'close_thread', 'create_thread', 'describe_held_step', 'find_threads', 'finish_run', 'fix_ci', 'interrupt_thread', 'link_linear_issue', 'list_automations', 'list_decisions', 'list_threads', 'mark_review_item', 'merge_pull_request', 'offer_choice', 'propose_automation', 'propose_plan', 'queue_review_reply', 'raise_decision', 'read_thread', 'record_reading', 'report_joint_test', 'report_note_outcome', 'request_access', 'request_details', 'request_follow_up_review', 'request_github_link', 'request_preview', 'request_refresh', 'request_review', 'request_walkthrough', 'review_items', 'run_automation', 'schedule_follow_up', 'send_api_request', 'send_message', 'set_checklist', 'set_merge_order', 'set_remaining_work', 'spawn_thread', 'start_thread', 'suggest_change', 'thread_pull_request', 'thread_status', 'update_review_questions', 'update_steps', 'wait_for_thread']);
 });
 
 test('spawn_thread says to use the Agent tool for work in this checkout', () => {
@@ -175,7 +175,7 @@ test('the other new tools validate their limits', () => {
   const { byName } = setup();
   assert.throws(() => byName('update_steps').schema.parse({ steps: Array.from({ length: 31 }, () => ({ title: 't', state: 'done' })) }));
   assert.throws(() => byName('update_steps').schema.parse({ steps: [{ title: 't', state: 'later' }] }));
-  assert.throws(() => byName('find_threads').schema.parse({ limit: 21 }));
+  assert.throws(() => byName('find_threads').schema.parse({ limit: 51 }));
   assert.throws(() => byName('find_threads').schema.parse({ limit: 0 }));
   assert.throws(() => byName('find_threads').schema.parse({ state: 'stuck' }));
   assert.throws(() => byName('set_checklist').schema.parse({ items: [{ text: 't', target: 'nowhere' }] }));
