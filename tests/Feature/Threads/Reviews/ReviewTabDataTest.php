@@ -107,7 +107,7 @@ it('lists each round and deep review, the confirmed fixes, a teammate item and t
     addressFinding($this->review, 'consider');
     addressFinding($this->review, 'should_fix', ['is_question' => true]);
     loopCaseTabPlan("finding:{$confirmed->id}", 'fixed', ['sha' => str_repeat('d', 40)]);
-    loopCaseTabPlan('thread:9', 'fixed', ['kind' => 'teammate_thread', 'source' => 'teammate', 'author_login' => 'priya-shah', 'summary' => 'Please add a header row.', 'sha' => str_repeat('e', 40), 'updated_at' => now()->subHour()]);
+    loopCaseTabPlan('thread:0', 'fixed', ['kind' => 'teammate_thread', 'source' => 'teammate', 'author_login' => 'priya-shah', 'summary' => 'Please add a header row.', 'sha' => str_repeat('e', 40), 'updated_at' => now()->subHour()]);
     $open = PrTeammateReviewThread::factory()->create(['pr_url' => LOOP_CASE_URL, 'repo' => 'acme/app', 'pr_number' => 214, 'author_login' => 'sam', 'author_github_id' => 7001, 'author_permitted' => true, 'body' => 'Rename it.']);
     $second = addressReview(214, ['review_scope' => 'incremental', 'verdict' => 'Approve', 'deep_review' => ['status' => 'running']]);
     $confirmed->update(['resolution_status' => 'fixed']);
@@ -127,7 +127,7 @@ it('lists each round and deep review, the confirmed fixes, a teammate item and t
         ->and($next['counts']['confirmed'])->toBe(1)
         ->and($running['state'])->toBe('running')
         ->and($items->firstWhere('findingId', $confirmed->id))->toMatchArray(['state' => 'confirmed', 'confirmedInRound' => 2, 'foundIn' => ['kind' => 'round', 'round' => 1]])
-        ->and($items->firstWhere('key', 'thread:9'))->toMatchArray(['state' => 'fixed', 'authorLogin' => 'priya-shah', 'sentence' => 'Please add a header row.', 'foundIn' => ['kind' => 'github', 'round' => null]])
+        ->and($items->firstWhere('key', 'thread:0'))->toMatchArray(['state' => 'fixed', 'authorLogin' => 'priya-shah', 'sentence' => 'Please add a header row.', 'foundIn' => ['kind' => 'github', 'round' => null]])
         ->and($items->firstWhere('key', "thread:{$open->id}"))->toMatchArray(['state' => 'open', 'authorLogin' => 'sam', 'sentence' => 'Rename it.', 'source' => 'teammate'])
         ->and($items->pluck('source')->slice(-2)->values()->all())->toBe(['teammate', 'teammate'])
         ->and(array_column($tab['commits'], 'sha'))->toBe(['eeeeeee', 'ddddddd'])
