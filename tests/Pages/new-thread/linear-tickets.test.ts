@@ -10,7 +10,11 @@ const panel = (page: Page) => page.getByRole('complementary', { name: 'Your Line
 const ticket = (page: Page, identifier: string) => page.getByTestId(`linear-ticket-${identifier}`);
 const text = { identifier: 'WEB-91', bodyHtml: '<p>The last column is gone.</p>', assigneeName: null as string | null, parent: null, children: [], relations: [], takenBy: null as string | null, comments: [] };
 const group = (page: Page, key: string) => page.getByTestId(`linear-group-status:${key}`);
-const openTicket = (page: Page) => ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ }).click();
+/** Opens the ticket and waits until the panel has its full width: the text wraps anew as it grows, so a button in it can move away from a click. */
+const openTicket = async (page: Page) => {
+    await ticket(page, 'ENG-244').getByRole('button', { name: /^Password reset/ }).click();
+    await panel(page).evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+};
 const answered = (data: object | null, state = 'ready') => ({ json: { state, data, updatedAt: null, error: null } });
 
 async function open(yak: Yak, page: Page, change?: (data: LinearTicketsData, props: Props) => void): Promise<void> {
