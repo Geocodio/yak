@@ -301,7 +301,7 @@ Likely causes:
 
 1. **The broker or the thread drivers were down.** Restart them as described in [Nothing happens after a message](#nothing-happens-after-a-message). Running turns are recovered.
 2. **The turn is waiting on an account or sandbox.** See the two waiting sections above.
-3. **A long background task or a hung tool call.** `TurnTracker` will not end a turn while a tool call is open or a background task runs. The runaway guard stops it at `YAK_THREADS_TURN_WALL_CLOCK_MINUTES`.
+3. **A long background task or a hung tool call.** `TurnTracker` will not end a turn while a tool call is open or a background task runs. The runaway guard stops it at `YAK_THREADS_TURN_WALL_CLOCK_MINUTES`. A turn with nothing open that is silent for 15 minutes is restarted, and reported as `TurnStuck`.
 4. **Orphaned task.** `yak:reap-orphaned-tasks` runs every 5 minutes and fails a `running` or `retrying` task silent for 15 minutes (`--minutes`). `yak:reap-lost-pending` re-dispatches a `pending` task whose job was lost (10 minutes). After a deploy, `yak:resume-interrupted-tasks` resumes tasks that were cut off, up to 3 times each.
 
 The thread's **Run details** show the session id, cost and turns, and **Full log** on a run shows the full output. To fail a task by hand:
