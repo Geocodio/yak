@@ -22,6 +22,7 @@ use App\Services\Stacks\StackResultBatcher;
 use App\Services\Threads\ThreadEventPublisher;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Exceptions;
 
 require_once __DIR__ . '/../../Support/ThreadTurnsHelpers.php';
 require_once __DIR__ . '/../../Support/MessagesStackHelpers.php';
@@ -90,6 +91,41 @@ it('delivers a failure at once and only once', function (): void {
     expect(app(StackResultBatcher::class)->deliverImmediate($row))->toBeTrue()
         ->and(StackMessage::query()->where('thread_id', $parent->id)->sole()->kind)->toBe(StackMessageKind::Failure)
         ->and(app(StackResultBatcher::class)->deliverImmediate($row))->toBeFalse();
+});
+
+it('keeps a report delivered when its line on the main thread fails', function (): void {
+    Exceptions::fake();
+    $parent = Thread::factory()->ownedByDevice()->create();
+    $row = stackNewsReport(stackNewsBatchChild($parent, 'done'), 'Result');
+    $this->mock(StackEvents::class)->shouldReceive('recordBetween')->andThrow(new RuntimeException('line failed'));
+
+    expect(stackNewsDeliverDue())->toBe(1)
+        ->and(stackNewsDeliverDue())->toBe(0)
+        ->and($row->fresh()->delivered_at)->not->toBeNull()
+        ->and(StackMessage::query()->where('thread_id', $parent->id)->count())->toBe(1);
+    Exceptions::assertReported(fn (RuntimeException $exception): bool => $exception->getMessage() === 'line failed');
+});
+
+it('sends only the report that failed again when the report of another person went out', function (): void {
+    [$parent] = threadWithTask();
+    [$first, $second] = User::factory()->count(2)->create()->all();
+    stackNewsReport(stackNewsBatchChild($parent, 'api', asker: $first), 'API done');
+    stackNewsReport(stackNewsBatchChild($parent, 'ui', asker: $second), 'UI done');
+    $sent = [];
+    $isDown = true;
+    $this->mock(StackMessenger::class)->shouldReceive('deliver')->andReturnUsing(function (Thread $to, string $text) use (&$sent, &$isDown): void {
+        if ($isDown && str_contains($text, 'UI done')) {
+            throw new RuntimeException('down');
+        }
+        $sent[] = str_contains($text, 'API done') ? 'api' : 'ui';
+    });
+
+    expect(fn () => stackNewsDeliverDue())->toThrow(RuntimeException::class, 'down');
+    $isDown = false;
+
+    expect(stackNewsDeliverDue())->toBe(1)
+        ->and($sent)->toBe(['api', 'ui'])
+        ->and(stackNewsEvents($parent, 'child.result'))->toHaveCount(2);
 });
 
 it('marks rows delivered and sends nothing to a closed parent', function (): void {

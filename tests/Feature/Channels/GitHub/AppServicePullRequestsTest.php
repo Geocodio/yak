@@ -188,3 +188,15 @@ it('leaves a pull request with exactly the wanted risk label', function (array $
     'already right' => [['risk: low'], 'low', 201, []],
     'no level' => [['yak', 'risk: low'], null, 201, [['DELETE', 'issues/9/labels/risk%3A%20low', []]]],
 ]);
+
+it('throws and adds no second risk label when the old one cannot be read or removed', function (int $readStatus, int $removeStatus, string $message) {
+    Http::fake([
+        'api.github.com/repos/acme/web/issues/9/labels' => Http::response($readStatus === 200 ? [['name' => 'risk: low']] : ['message' => 'Server Error'], $readStatus),
+        'api.github.com/repos/acme/web/issues/9/labels/*' => Http::response([], $removeStatus),
+        'api.github.com/repos/acme/web/labels' => Http::response([], 201),
+    ]);
+
+    expect(fn () => app(AppService::class)->replaceRiskLabel(42, 'acme/web', 9, 'high'))->toThrow($message);
+
+    Http::assertNotSent(fn (Request $request): bool => $request->method() === 'POST' && str_ends_with($request->url(), '/issues/9/labels'));
+})->with(['not read' => [502, 200, 'status code 502'], 'not removed' => [200, 502, 'GitHub rejected label removal (status 502)']]);
