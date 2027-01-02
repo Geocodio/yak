@@ -207,3 +207,19 @@ it('queues nothing for a turn without a key', function () {
     Queue::assertNotPushed(BroadcastLiveActivityJob::class);
     expect(DeviceLiveActivity::query()->count())->toBe(0);
 });
+
+it('starts on a new channel when the people who can see the thread changed', function () {
+    fakeApns();
+    $this->thread->update(['live_activity_channel' => 'old-channel', 'visibility' => 'private']);
+    activityHoursAgo(startTokenFor(User::factory()->create(), 'c3')->device_id, $this->thread, 1);
+
+    event(new TurnStarted($this->run));
+
+    $broadcasts = apnsRequests('/4/broadcasts/');
+    expect($broadcasts)->toHaveCount(1)
+        ->and(json_decode($broadcasts[0]->body(), true)['aps']['event'])->toBe('end')
+        ->and($broadcasts[0]->header('apns-channel-id'))->toBe(['old-channel'])
+        ->and(startPushBodies())->toHaveCount(1)
+        ->and(startPushBodies()[0]['aps']['input-push-channel'])->toBe('dGVzdC1jaGFubmVs')
+        ->and(DeviceLiveActivity::query()->sole()->device_id)->toBe($this->phone->device_id);
+});
