@@ -204,7 +204,7 @@ class ThreadSharing
             // The pull request names and assigns the responsible person. A co-owner who took that on stays. On a thread that
             // nobody started, anybody else is only the default person of the repository.
             $taskIds = YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', $family->modelKeys())->pluck('id');
-            $coOwnerIds = CoOwnerRequest::query()->whereIn('task_id', $taskIds)->where('status', CoOwnerRequestStatus::Approved)->whereNotNull('decided_by_user_id')->pluck('decided_by_user_id');
+            $coOwnerIds = CoOwnerRequest::query()->whereIn('task_id', YakTask::query()->withoutGlobalScopes()->whereIn('thread_id', [...$family->modelKeys(), ...$this->earlierThreadIds($root)])->select('id'))->where('status', CoOwnerRequestStatus::Approved)->whereNotNull('decided_by_user_id')->pluck('decided_by_user_id');
             YakTask::query()->withoutGlobalScopes()->whereKey($taskIds)
                 ->where(fn (Builder $tasks) => $tasks->whereNull('responsible_user_id')->orWhereIn('responsible_user_id', $formerOwnerIds)
                     ->when($root->created_by_user_id === null, fn (Builder $tasks) => $tasks->orWhereNotIn('responsible_user_id', $coOwnerIds)))
@@ -231,6 +231,24 @@ class ThreadSharing
         app(ThreadActions::class)->record($root, 'thread.owner_changed', $actor, ['forUser' => $owner, 'isAlwaysShown' => true]);
 
         return true;
+    }
+
+    /**
+     * The threads that this one continues after a clear or a move, with their sub-threads: an approval stays on the task there.
+     *
+     * @return list<int>
+     */
+    private function earlierThreadIds(Thread $root): array
+    {
+        $ids = [];
+        $id = $root->continued_from_thread_id;
+
+        while ($id !== null && ! in_array($id, $ids, true)) {
+            $ids[] = $id;
+            $id = Thread::query()->withoutGlobalScopes()->whereKey($id)->value('continued_from_thread_id');
+        }
+
+        return $ids === [] ? [] : array_values(Thread::query()->withoutGlobalScopes()->whereKey($ids)->orWhereIn('root_thread_id', $ids)->pluck('id')->all());
     }
 
     /**

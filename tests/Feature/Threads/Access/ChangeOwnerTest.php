@@ -166,14 +166,18 @@ it('makes the new owner responsible for a thread that Yak started, unless a co-o
 
         return $thread;
     };
-    [$alert, $approved] = [$start($defaultPerson), $start($this->sam)];
+    [$alert, $approved, $continued] = [$start($defaultPerson), $start($this->sam), $start($this->sam)];
+    // A cleared thread goes on in a new one, and the approval stays on the task of the old one.
+    $continued->update(['continued_from_thread_id' => $approved->id]);
     CoOwnerRequest::factory()->create(['task_id' => $approved->tasks()->firstOrFail()->id, 'status' => CoOwnerRequestStatus::Approved, 'decided_by_user_id' => $this->sam->id]);
 
     ($this->handOver)($alert, $this->jane, $this->priya);
     ($this->handOver)($approved, $this->jane, $this->priya);
+    ($this->handOver)($continued, $this->jane, $this->priya);
 
     expect($alert->tasks()->firstOrFail()->responsible_user_id)->toBe($this->priya->id)
-        ->and($approved->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id);
+        ->and($approved->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id)
+        ->and($continued->tasks()->firstOrFail()->responsible_user_id)->toBe($this->sam->id);
 });
 
 it('refuses a person who may not use the sensitive connection that a private thread read', function () {
