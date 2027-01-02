@@ -17,8 +17,11 @@ use App\Models\TaskLog;
 use App\Models\YakTask;
 use App\Services\IncusSandboxManager;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
 use Tests\Support\FakeAgentRunner;
 use Tests\Support\FakeSandboxManager;
 
@@ -68,6 +71,17 @@ it('tells the source when the finisher of a turn fails the task', function () {
         ->and(errorNotices()[0]->personalize)->toBeFalse()
         ->and(errorNotices()[0]->stop->kind)->toBe(StopKind::YakStopped)
         ->and(errorNotices()[0]->stop->detail)->toContain('without sending a result');
+});
+
+it('logs a failed turn as one error that names its reason', function () {
+    [, $run] = endedTurn(false, ['source' => 'linear']);
+    $handler = new TestHandler(Level::Error);
+    Log::channel('yak')->getLogger()->pushHandler($handler);
+
+    runFinisher($run);
+
+    expect($handler->getRecords())->toHaveCount(1)
+        ->and($handler->getRecords()[0]->message)->toStartWith('Task failed: ')->toContain('without sending a result');
 });
 
 it('tells the source when an exception fails the turn', function () {
