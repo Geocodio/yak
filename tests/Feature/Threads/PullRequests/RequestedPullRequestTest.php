@@ -3,6 +3,7 @@
 use App\Channels\GitHub\AppService as GitHubAppService;
 use App\Enums\CoOwnerRequestStatus;
 use App\Events\ThreadEventBroadcast;
+use App\Exceptions\PullRequestHasNoChanges;
 use App\Exceptions\ThreadActionRefused;
 use App\Jobs\CreatePullRequestJob;
 use App\Jobs\Threads\OpenRepositoryPullRequestJob;
@@ -21,6 +22,7 @@ use App\Services\Threads\PullRequests\PullRequestOpening;
 use App\Services\Threads\PullRequests\ThreadRepositoryPullRequests;
 use Illuminate\Bus\Batch;
 use Illuminate\Bus\PendingBatch;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
@@ -196,6 +198,17 @@ it('keeps the reason when the opening fails, and tells every open tab', function
     'GitHub refused' => ['GitHub PR creation failed: Validation Failed', 'GitHub said: Validation Failed'],
     'anything else stays private' => ['cURL error 28: timed out', 'Yak could not reach GitHub. Try again in a moment.'],
 ]);
+
+it('says that the branch has no changes and keeps that out of the error tracker', function () {
+    [$thread, $task] = threadWithWork();
+    app(PullRequestOpening::class)->claim($thread);
+    $exception = PullRequestHasNoChanges::for('yak/work', 'main');
+
+    (new CreatePullRequestJob($task))->failed($exception);
+
+    expect(app(PullRequestOpening::class)->stateFor($thread))->toMatchArray(['state' => 'failed', 'error' => 'The branch yak/work has no changes against main, so there is nothing to open a pull request for.'])
+        ->and(app(ExceptionHandler::class)->shouldReport($exception))->toBeFalse();
+});
 
 it('clears a finished or released opening, and tells every open tab', function (bool $isRelease) {
     Event::fake([ThreadEventBroadcast::class]);
