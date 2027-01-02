@@ -251,6 +251,16 @@ it('reports work that stopped after its turn once, and leaves a failed turn to i
     expect(StackThreadMessage::query()->where('from_thread_id', $failed->id)->count())->toBe(0);
 });
 
+it('tells the new owner about a failed sub-thread once its asker handed the thread on', function (): void {
+    [$asker, $owner] = User::factory()->count(2)->create();
+    $child = stackNewsWorker();
+    $child->rootThread()->update(['owner_user_id' => $owner->id, 'former_owner_ids' => [$asker->id]]);
+    ThreadTurnMessage::factory()->create(['task_run_id' => stackNewsResult($child)->id, 'kind' => TurnMessageKind::Prompt, 'author_user_id' => $asker->id]);
+    $this->mock(ThreadPush::class)->shouldReceive('send')->once()->withArgs(fn (PushEvent $event, Thread $root, array $people): bool => array_column($people, 'id') === [$owner->id]);
+
+    app(ChildOutcomeRecorder::class)->recordStopped(Thread::query()->findOrFail($child->id), TaskStop::ciStillFailing(3, ['tests'], 'ReportTest failed'));
+});
+
 it('tells the parent that a sub-thread could not start, and that a held one was published', function (): void {
     $child = stackNewsWorker();
 
