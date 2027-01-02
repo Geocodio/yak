@@ -10,8 +10,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 /**
- * Saved views of the sidebar thread list. A view is its maker's until shared; anyone can change or delete a
- * shared view, and only its maker can stop sharing it.
+ * Saved views of the sidebar thread list. A view is its maker's until shared; anyone it shows to can change or
+ * delete a shared view, and only its maker can stop sharing it.
  */
 class ThreadListViewController extends Controller
 {
@@ -57,7 +57,7 @@ class ThreadListViewController extends Controller
     public function toggleHidden(Request $request, ThreadListView $view): RedirectResponse
     {
         $viewer = $this->viewer($request);
-        abort_unless($view->is_shared && $view->user_id !== $viewer->id, 404);
+        abort_unless($view->is_shared && $view->user_id !== $viewer->id && $view->isVisibleTo($viewer), 404);
 
         $view->hiddenBy()->toggle([$viewer->id]);
 
