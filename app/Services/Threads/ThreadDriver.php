@@ -394,6 +394,10 @@ class ThreadDriver
         $run = ThreadTurns::activeTurn($thread);
 
         if ($isStarted && $this->isReplacedStart($thread, $run)) {
+            // Ended now and known by its generation, so its exit is not taken for that of the runner the restart starts.
+            $this->commands->kill($thread);
+            $thread->forceFill(['runner_generation' => $entry->generation]);
+
             return;
         }
 

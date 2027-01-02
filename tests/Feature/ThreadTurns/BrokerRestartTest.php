@@ -125,6 +125,22 @@ it('still restarts a refused turn when an older start comes up during the backof
     expect($run->refresh()->turn_state)->toBe(TurnState::Failed);
 });
 
+it('does not take the exit of an older start for that of the last restart', function () {
+    [$thread, $run, $commands] = turnStartingAfterBrokerRestart();
+    $run->forceFill(['restart_count' => 2])->save();
+    afterBrokerRestart($thread, 5, ['type' => 'runner', 'event' => 'started']);
+    afterBrokerRestart($thread, 5, refusedByProxy());
+    $commands->shouldReceive('kill')->twice();
+    afterBrokerRestart($thread, 6, ['type' => 'runner', 'event' => 'started']);
+
+    $this->travel(3)->seconds();
+    app(ThreadDriver::class)->tick();
+    afterBrokerRestart($thread, 6, ['type' => 'broker.runner_exited', 'generation' => 6, 'exit_code' => 143], fromBroker: true);
+
+    expect($run->refresh()->only('turn_state', 'restart_count'))->toBe(['turn_state' => TurnState::Running, 'restart_count' => 3])
+        ->and($thread->refresh()->runner_state)->toBe(RunnerState::Starting);
+});
+
 it('does not wait for a continuation that a later restart replaced', function () {
     [$thread, $run] = turnStartingAfterBrokerRestart();
     ThreadTurnMessage::query()->where('uuid', BROKER_RESTART_PROMPT)->update(['state' => TurnMessageState::Cancelled]);
