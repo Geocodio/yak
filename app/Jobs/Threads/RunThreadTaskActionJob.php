@@ -15,8 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * The task actions that read GitHub before they act: Retry (which looks at CI after a timeout) and Request review
- * (which reads the pull request). The run's result carries the sentence the web used to flash and, for a new
- * review, the thread that shows it.
+ * (which reads the pull request). The run's result carries the sentence the web used to flash.
  */
 class RunThreadTaskActionJob extends ThreadActionJob
 {
@@ -82,8 +81,6 @@ class RunThreadTaskActionJob extends ThreadActionJob
         }
 
         $outcome = $actions->requestReview($thread);
-        $reviewThread = $outcome->isNewReview ? $outcome->task->thread : null;
-        $target = $reviewThread !== null && app(ThreadAccess::class)->canSee($user, $reviewThread) ? $reviewThread : null;
 
         if ($outcome->isError) {
             $run->fail($outcome->sentence);
@@ -91,7 +88,7 @@ class RunThreadTaskActionJob extends ThreadActionJob
             return;
         }
 
-        $run->succeed(['sentence' => $outcome->sentence, 'threadId' => $target?->public_id]);
+        $run->succeed(['sentence' => $outcome->sentence]);
     }
 
     private function performOnTask(ActionRun $run): void

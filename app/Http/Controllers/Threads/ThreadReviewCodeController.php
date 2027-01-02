@@ -39,6 +39,9 @@ class ThreadReviewCodeController extends Controller
         // A hidden thread answers exactly like a missing one, and so does a pull request the thread does not hold.
         abort_unless(Gate::allows('view', $thread), 404);
 
-        return $reviews->rowFor($thread, $number, $request->query('repo') === null ? null : (string) $request->query('repo')) ?? abort(404);
+        $repo = $request->query('repo');
+        abort_unless($repo === null || is_string($repo), 404);
+
+        return $reviews->rowFor($thread, $number, $repo) ?? abort(404);
     }
 }

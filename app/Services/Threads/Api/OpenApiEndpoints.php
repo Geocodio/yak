@@ -813,11 +813,15 @@ BASH;
             return '';
         }
 
+        // A variable without a default leaves a gap that parse_url() misreads: `//v1` as a host, `https:///v1` as no address.
+        // Only the path counts, so a fixed host stands in for a missing or empty one.
+        $url = (string) preg_replace('#^/(?!/)#', 'http://host/', $url);
         $url = (string) preg_replace_callback('/\{([^}]+)\}/', function (array $match) use ($variables): string {
             $default = is_array($variables[$match[1]] ?? null) ? ($variables[$match[1]]['default'] ?? '') : '';
 
             return is_scalar($default) ? (string) $default : '';
         }, $url);
+        $url = (string) preg_replace('#^[^/?\#]*://[^/?\#]*#', 'http://host', $url);
 
         return (string) parse_url($url, PHP_URL_PATH);
     }
