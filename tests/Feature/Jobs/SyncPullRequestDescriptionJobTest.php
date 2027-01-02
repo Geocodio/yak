@@ -15,6 +15,10 @@ use App\Models\YakTask;
 use App\Services\PullRequestDescription\ImageRenderer;
 use App\Services\PullRequestDescription\OwnedPullRequest;
 use App\Services\PullRequestDescription\RiskReporter;
+use Illuminate\Queue\Middleware\WithoutOverlapping;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -218,6 +222,33 @@ it('throws and writes nothing when it cannot confirm its bot login or the classi
     'classifier' => ['yak-bot[bot]', fn () => PullRequestRiskReport::withoutReport('failed', 9, ConcernCheckFailure::ClassifierError), 'concern classifier failed'],
 ]);
 
+it('retries a classifier error twice after waits for the lock, then writes the failed state', function (): void {
+    config(['queue.default' => 'database']);
+    $github = mediaSyncGitHub(mediaSyncBody(), report: PullRequestRiskReport::withoutReport('failed', 9, ConcernCheckFailure::ClassifierError));
+    $job = new SyncPullRequestDescriptionJob('acme/web', 9);
+    $runNext = function (): void {
+        $this->travel(61)->seconds();
+        Artisan::call('queue:work', ['--once' => true, '--sleep' => 0]);
+    };
+    $lock = Cache::lock((new WithoutOverlapping($job->uniqueId()))->getLockKey($job), 600);
+    $lock->get();
+    dispatch($job);
+
+    $runNext();
+    $runNext();
+    $lock->release();
+    expect(DB::table('jobs')->sole()->attempts)->toBe(2);
+
+    $runNext();
+    $runNext();
+    expect($github->patches)->toBe(0)->and(DB::table('jobs')->count())->toBe(1);
+
+    $runNext();
+    expect($github->patches)->toBeGreaterThan(0)
+        ->and(DB::table('jobs')->count())->toBe(0)
+        ->and(DB::table('failed_jobs')->count())->toBe(0);
+});
+
 it('syncs a thread repository pull request that has no task and places its header card', function (): void {
     $thread = mediaSyncThreadRow($this->task, 'changes');
     YakTask::factory()->create(['repo' => 'acme/web', 'thread_id' => $thread->id, 'pr_number' => null, 'author_name' => 'Ada', 'source' => 'manual']);
@@ -258,7 +289,7 @@ it('writes the poster as the first tile of a new screenshots block and empties t
 
     expect(trim(Str::between(mediaSection($github->body, 'walkthrough'), '<!-- yak:walkthrough -->', '<!-- /yak:walkthrough -->')))->toBe('')
         ->and($rows)->toHaveCount(2)
-        ->and($rows[0])->toStartWith('<a href="' . route('walkthroughs.show', $this->task) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough, 0:00\" width=\"480\" align=\"top\"></a>&emsp;<img")
+        ->and($rows[0])->toStartWith('<a href="' . route('walkthroughs.show', $this->task) . "\"><img src=\"{$poster->publicUrl()}\" alt=\"Walkthrough\" width=\"480\" align=\"top\"></a>&emsp;<img")
         ->toContain('title="Orders page"')
         ->and($rows[1])->toStartWith('<img')
         ->and($github->body)->not->toContain($thumbnail->publicUrl())

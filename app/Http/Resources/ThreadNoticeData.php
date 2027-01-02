@@ -342,7 +342,7 @@ final class ThreadNoticeData
         $owner = $ownerFirstName !== '' ? $ownerFirstName : 'the account owner';
 
         return [
-            "{$owner}'s token " . ($reason === ThreadBlockReason::AccountExpired ? 'has expired' : 'stopped working'),
+            ucfirst($owner) . "'s token " . ($reason === ThreadBlockReason::AccountExpired ? 'has expired' : 'stopped working'),
             ucfirst($accountName) . ", the account this thread runs on, {$verb}. Only {$owner} can replace it, and Yak already told them. This thread continues once they do. To keep going now, " . ($canSwitch ? 'switch this thread to another account.' : 'start a new thread on your own account.'),
         ];
     }

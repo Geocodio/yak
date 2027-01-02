@@ -4,9 +4,9 @@ namespace App\Services\Teleport;
 
 use App\Enums\TeleportDirection;
 use App\Enums\TeleportState;
-use App\Http\Resources\ThreadMessagesData;
 use App\Models\Teleport;
 use App\Models\Thread;
+use App\Models\User;
 use App\Services\SessionStore\SessionStore;
 use App\Support\Markdown;
 use App\Support\SecretRedactor;
@@ -75,7 +75,7 @@ class LocalTurns
                 'endedAt' => $turns[array_key_last($turns)]['at'],
                 'hasMore' => count($turns) > count($shown),
                 'authorName' => $name,
-                'authorInitials' => ThreadMessagesData::initials($name),
+                'authorInitials' => User::initialsOf($name),
                 'turns' => $shown,
             ];
         }

@@ -513,10 +513,6 @@ Check in order:
 - On the host, `incus list` shows whether the container is `RUNNING` or `STOPPED`.
 - Read the container's logs: `incus exec <container> -- journalctl -xe`, or `docker compose logs` inside it.
 
-### Template snapshots accumulate on disk
-
-Check that the hourly `deployments:gc-template-snapshots` job runs (`docker exec yak php artisan schedule:list`) and look for warnings in `storage/logs/laravel.log`. To delete a version by hand: `incus snapshot delete yak-tpl-<repo>/ready-v<n>`, only if no `branch_deployments` row has `template_version = n`.
-
 ### "At capacity" on a wake
 
 Every running deployment was active in the last 5 minutes, so eviction was refused. Wait, raise `YAK_DEPLOYMENTS_RUNNING_CAP` (default 6), or `incus stop` one.

@@ -70,7 +70,7 @@ test('prepends the walkthrough section when the body has none', function () {
     $task = reviewsG3MediaTask();
 
     reviewsG3Updater("## Summary\n\nNo walkthrough yet", fn (string $body): bool => str_starts_with($body, WalkthroughPrSection::MARKER_START)
-        && str_contains($body, '[Watch the walkthrough (0:00)](' . route('walkthroughs.show', $task) . ')')
+        && str_contains($body, '[Watch the walkthrough](' . route('walkthroughs.show', $task) . ')')
         && str_contains($body, 'No walkthrough yet'))
         ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
 });
@@ -148,7 +148,7 @@ test('a finished walkthrough becomes the first tile of a new screenshots block a
 
 test('a finished walkthrough with no image stays a plain link and the screenshots stay rows', function () {
     $task = reviewsG3MediaTask(1);
-    reviewsG3Updater(reviewsG3MediaBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, '[Watch the walkthrough (0:00)](')
+    reviewsG3Updater(reviewsG3MediaBody(WalkthroughPrSection::pending()), fn (string $body): bool => str_contains($body, '[Watch the walkthrough](')
         && ! str_contains($body, 'width="480" align="top"></a>')
         && substr_count($body, 'title="Shot 1"') === 1)
         ->setWalkthroughMedia('owner/repo', 42, $task, null, 0.0);
