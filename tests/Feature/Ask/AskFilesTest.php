@@ -184,7 +184,8 @@ test('an image with too many pixels is refused before it is unpacked', function 
 
 test('a screenshot of a thread is listed and shown, but not of a thread the person cannot read', function (ThreadVisibility $visibility, bool $mayRead): void {
     $message = askYak($this->person);
-    $thread = Thread::factory()->create(['visibility' => $visibility, 'created_by_user_id' => User::factory()]);
+    $repository = Repository::factory()->create();
+    $thread = Thread::factory()->create(['repo' => $repository->slug, 'visibility' => $visibility, 'created_by_user_id' => User::factory()]);
     $use = ThreadConnectionUse::factory()->create(['root_thread_id' => $thread->id, 'connection_id' => Connection::factory()->sensitive()->create()->id]);
     $task = YakTask::factory()->create(['thread_id' => $thread->id]);
     Storage::disk('artifacts')->put('shot.png', askPng());
@@ -196,11 +197,12 @@ test('a screenshot of a thread is listed and shown, but not of a thread the pers
     expect(str_contains($read, "{$shot->id} | The new invoices page"))->toBe($mayRead)->and($read)->not->toContain('A frame of the video');
 
     // Only the picture itself counts here, not the read before it.
-    $message->refresh()->update(['sensitive_connection_ids' => null]);
+    $message->refresh()->update(['sensitive_connection_ids' => null, 'repository_ids' => null]);
     expect(askToolAnswer($this->person, 'show_picture', ['title' => 'A', 'screenshot' => $still->id])['is_error'])->toBeTrue();
     $answer = askToolAnswer($this->person, 'show_picture', ['title' => 'The invoices page', 'screenshot' => $shot->id]);
 
     expect($message->refresh()->sensitive_connection_ids)->toBe($mayRead ? [$use->connection_id] : null)
+        ->and($message->repository_ids)->toBe($mayRead ? [$repository->id] : null)
         ->and($answer['is_error'])->toBe(! $mayRead)
         ->and(AskPicture::query()->count())->toBe($mayRead ? 1 : 0);
 
