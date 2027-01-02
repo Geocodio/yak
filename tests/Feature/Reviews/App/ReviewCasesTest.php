@@ -26,9 +26,11 @@ use App\Models\YakTask;
 use App\Services\Reviews\App\ReviewCasePicking;
 use App\Services\Reviews\App\ReviewCopies;
 use Illuminate\Contracts\Process\ProcessResult;
+use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -432,10 +434,18 @@ test('a recording that no video can be made from fails with a reason', function 
 
 test('the work stops when the pull request is no longer one that Yak may run', function (): void {
     $this->pullRequest['state'] = 'closed';
+    $levels = [];
+    Log::listen(function (MessageLogged $log) use (&$levels): void {
+        $levels[] = $log->level;
+    });
 
     $set = pickReviewCases($this, [['name' => 'Right', 'kind' => 'page', 'page' => '/a', 'expect' => ['Total']]]);
 
-    expect($set->status)->toBe('failed')->and($this->agent->calls)->toBe([])->and(implode("\n", $this->ran))->not->toContain('incus copy');
+    expect($set->status)->toBe('failed')->and($this->agent->calls)->toBe([])->and(implode("\n", $this->ran))->not->toContain('incus copy')
+        ->and($set->error)->toBe('This pull request is closed, so its copies are gone.')
+        ->and($set->yakTask()->withoutGlobalScopes()->first()->status)->toBe(TaskStatus::Failed)
+        // Warnings and errors go to Sentry, and a closed pull request is no fault.
+        ->and($levels)->toContain('info')->not->toContain('warning')->not->toContain('error');
 });
 
 test('an error of the branch never shows a secret', function (): void {
