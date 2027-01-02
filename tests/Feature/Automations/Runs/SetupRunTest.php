@@ -124,7 +124,7 @@ it('starts a setup run that only reads, from what the person may use', function 
         },
         'names nothing in a handed over setup thread that somebody who reads it may not see' => function (): void {
             [$earlier, $reader] = User::factory()->count(2)->create();
-            Connection::factory()->create(['slug' => 'secret', 'access' => ConnectionAccess::Chosen])->users()->attach([$this->person->id, $earlier->id]);
+            Connection::factory()->create(['slug' => 'secret', 'name' => 'Secret', 'access' => ConnectionAccess::Chosen])->users()->attach([$this->person->id, $earlier->id]);
             Automation::factory()->active()->create(['name' => 'Shared', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app']);
             Automation::factory()->active()->create(['name' => 'Private', 'created_by_user_id' => $this->person->id, 'repository' => 'acme/app', 'is_private' => true]);
             $thread = ($this->setup)();
