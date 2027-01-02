@@ -20,6 +20,17 @@ class ThreadPageRevision
     }
 
     /**
+     * For a change of who can see the thread: the main thread decides that for all its sub-threads, and the open page
+     * of a person who lost access closes only when it reads again.
+     */
+    public static function bumpFamily(int $rootId): void
+    {
+        foreach (DB::table('threads')->where('id', $rootId)->orWhere('root_thread_id', $rootId)->pluck('id') as $threadId) {
+            self::bump((int) $threadId);
+        }
+    }
+
+    /**
      * Tells the page of every thread that holds the pull request, and of the main thread each of them belongs to, that
      * a review of it changed. A main thread's page shows the reviews of its sub-threads' pull requests.
      */
